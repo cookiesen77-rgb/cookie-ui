@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<title>3D 倾斜卡 · Tilt card</title>
+<!--
+  Ported from Cue Kit · Tilt Card (cue-foundations 仓库内组件，未上架站点)
+  Source: https://github.com/aloksivastava1025-prog/cue-foundations/blob/main/components/foundations/tilt-card.tsx
+  Copyright (c) 2026 Alok Srivastava (Cue) · MIT License (full text in sources/cue-kit.md)
+  Rewritten as a single vanilla HTML file (framer-motion springs re-implemented in plain JS).
+  ?x=0.85&y=0.2 让指针停在卡片该相对位置（截图用）。
+-->
+<style>
+:root { color-scheme: dark; } /* theme: fixed —— 原组件是深色卡片，页面固定深底 */
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 Inter, system-ui, sans-serif; color: #111827; -webkit-font-smoothing: antialiased; }
+html, body { background: #0a0a0a; }
+.stage { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+.wrap { width: 240px; }
+.tilt { position: relative; aspect-ratio: 4 / 3; overflow: hidden; padding: 24px; border: 1px solid rgb(255 255 255 / .1); border-radius: 18px;
+  background-image: linear-gradient(to bottom right, lab(7.78201 0 0), lab(2.75381 0 0)); color: #fff; will-change: transform; }
+.glare { position: absolute; inset: 0; pointer-events: none; }
+.content { position: relative; z-index: 10; }
+.eyebrow { margin-bottom: 8px; font-size: 12px; line-height: 16px; letter-spacing: .1em; text-transform: uppercase; color: rgb(255 255 255 / .4); }
+.headline { font-family: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif; font-size: 30px; line-height: 36px; font-style: italic; }
+.copy { margin: 8px 0 0; max-width: 220px; font-size: 14px; line-height: 20px; color: rgb(255 255 255 / .6); }
+@media (prefers-reduced-motion: reduce) { .tilt { transform: none !important; } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="wrap">
+    <div class="tilt">
+      <div class="glare" aria-hidden="true"></div>
+      <div class="content">
+        <div class="eyebrow">Premium</div>
+        <div class="headline">Tilt me</div>
+        <p class="copy">Move your cursor across the card to see 3D tilt + glare.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// 弹簧：与 framer-motion 默认一致的质量 1、给定刚度与阻尼；半隐式欧拉，每帧按 1/120s 细分积分
+const spring = (stiffness, damping, onUpdate, from = 0) => {
+  let x = from, v = 0, target = from, raf = 0, last = 0
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  const step = (t) => {
+    let dt = Math.min((t - last) / 1000, 0.05); last = t
+    while (dt > 0) { const h = Math.min(dt, 1 / 120); v += (-stiffness * (x - target) - damping * v) * h; x += v * h; dt -= h }
+    if (Math.abs(v) < 0.001 && Math.abs(x - target) < 0.001) { x = target; v = 0; raf = 0; onUpdate(x); return }
+    onUpdate(x); raf = requestAnimationFrame(step)
+  }
+  return {
+    set(to) {
+      target = to
+      if (reduce.matches) { cancelAnimationFrame(raf); raf = 0; x = to; v = 0; onUpdate(x); return }
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(step) }
+    },
+    jump(to) { cancelAnimationFrame(raf); raf = 0; x = target = to; v = 0; onUpdate(x) },
+  }
+}
+const card = document.querySelector('.tilt'), glare = card.querySelector('.glare')
+let rx = 0, ry = 0
+const paint = () => { card.style.transform = `perspective(1000px) rotateX(${rx}deg) rotateY(${ry}deg)` }
+const sRX = spring(160, 18, (v) => { rx = v; paint() })
+const sRY = spring(160, 18, (v) => { ry = v; paint() })
+// 指针相对位置 (mx, my) ∈ [0,1]：rotateX 从 8° 到 -8°，rotateY 从 -8° 到 8°，都过弹簧；高光直接跟手
+const aim = (mx, my) => {
+  sRX.set(8 - my * 16); sRY.set(-8 + mx * 16)
+  glare.style.background = `radial-gradient(circle at ${mx * 100}% ${my * 100}%, rgba(255,255,255,0.14), transparent 55%)`
+}
+card.addEventListener('mousemove', (e) => { const r = card.getBoundingClientRect(); aim((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height) })
+card.addEventListener('mouseleave', () => aim(0.5, 0.5))
+aim(0.5, 0.5)
+const q = new URLSearchParams(location.search)
+if (q.has('x')) { const mx = +q.get('x'), my = +q.get('y'); sRX.jump(8 - my * 16); sRY.jump(-8 + mx * 16); aim(mx, my) }
+</script>
+</body>
+</html>

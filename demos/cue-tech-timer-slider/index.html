@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>编号计时评价轮播 · Numbered Timer Slider</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Cue 组件 Numbered Timer Testimonial Slider（https://www.cuedesign.space/?c=cue238）。代码全部自写，文案与人名已改写。MIT License -->
+<style>
+/* theme: fixed — 纯黑建筑感平铺轮播，保持原件高对比深色层次 */
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --card: #313131;
+  --hairline: #1f1f1f;
+  --avatar-bg: #4a4a4a;
+  --fg: #ffffff;
+  --quote: #f5f5f5;
+  --author: #f0f0f0;
+  --monogram: #d9d9d9;
+  --muted: #8d8d8d;
+  --count-muted: #8a8a8a;
+  --btn-border: #333333;
+  --bar-track: #1d3f8f;
+  --bar-fill: #3d7bff;
+  --dot-idle: #2a2a2a;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Inter", "PingFang SC", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+body {
+  display: flex;
+  align-items: center;
+}
+.slider-section {
+  width: 100%;
+  padding: 63px 0;
+  background: var(--bg);
+}
+.slider-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 12% 26px;
+}
+.slider-head h2 {
+  margin: 0;
+  max-width: 420px;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 33px;
+  letter-spacing: -0.75px;
+  color: var(--fg);
+  text-wrap: balance;
+}
+.slider-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.counter {
+  margin-right: 6px;
+  font-size: 13px;
+  color: var(--count-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.counter b {
+  font-weight: 400;
+  color: var(--fg);
+}
+.nav-btn {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--btn-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  transition: border-color .15s var(--ease-out), background .15s var(--ease-out), transform .12s var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-btn:hover { border-color: #666666; background: rgb(255 255 255 / .05); }
+}
+.nav-btn:active { transform: scale(.96); }
+.nav-btn:focus-visible, .dot:focus-visible, .card:focus-visible {
+  outline: 2px solid var(--bar-fill);
+  outline-offset: 2px;
+}
+.nav-btn svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.viewport {
+  padding-left: 12%;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+}
+.viewport.is-dragging { cursor: grabbing; }
+.track {
+  display: flex;
+  gap: 24px;
+  will-change: transform;
+  transition: transform .52s var(--ease-out);
+}
+.viewport.is-dragging .track { transition: none; }
+
+.card {
+  flex: 0 0 480px;
+  height: 400px;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  color: var(--fg);
+  opacity: .55;
+  transition: opacity .32s var(--ease-out);
+  cursor: pointer;
+}
+.card.is-active {
+  opacity: 1;
+  cursor: default;
+}
+.card-body {
+  flex: 1;
+  padding: 34px 34px 37.44px;
+  display: flex;
+  flex-direction: column;
+}
+.card-num {
+  margin: 0 0 20px;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.card-quote {
+  margin: 0;
+  font-size: 19.44px;
+  font-weight: 400;
+  line-height: 1.42;
+  letter-spacing: -0.012em;
+  color: var(--quote);
+}
+.card-foot {
+  height: 101px;
+  display: flex;
+  border-top: 1px solid var(--hairline);
+}
+.card-who {
+  flex: 1;
+  min-width: 0;
+  padding: 20px 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  font-size: 15.12px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--author);
+}
+.card-monogram {
+  width: 101px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--avatar-bg);
+  border-left: 1px solid var(--hairline);
+  font-size: 25.92px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.02em;
+  color: var(--monogram);
+}
+.card-bar {
+  height: 11px;
+  width: 100%;
+  background: var(--bar-track);
+  overflow: hidden;
+}
+.card-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--bar-fill);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 12% 0;
+}
+.dot {
+  position: relative;
+  width: 28px;
+  height: 4px;
+  padding: 0;
+  border: 0;
+  background: var(--dot-idle);
+  cursor: pointer;
+}
+/* 扩大指针/触屏点击热区至 28x28，不改变视觉 4px 细条 */
+.dot::before {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
+}
+.dot i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--bar-fill);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+.dot[aria-selected="true"] {
+  background: var(--bar-track);
+}
+
+@media (max-width: 700px) {
+  .slider-section { padding: 59px 0; }
+  .slider-head {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0 12% 26px;
+  }
+  .slider-head h2 {
+    font-size: 22px;
+    line-height: 24px;
+    letter-spacing: -0.5px;
+  }
+  .card {
+    flex: 0 0 76vw;
+    width: 76vw;
+    height: 316px;
+  }
+  .card-body {
+    padding: 20px 20px 22px;
+  }
+  .card-num { margin: 0 0 12px; font-size: 16px; }
+  .card-quote { font-size: 16px; line-height: 1.42; letter-spacing: -0.012em; }
+  .card-foot { height: 88px; }
+  .card-who { padding: 14px 20px; font-size: 13.5px; line-height: 1.45; }
+  .card-monogram { width: 84px; font-size: 20px; letter-spacing: -0.02em; }
+  .card-bar { height: 8px; }
+}
+@media (max-height: 460px) {
+  .slider-section { padding: 18px 0; }
+  .slider-head { flex-direction: row; align-items: center; padding: 0 8% 14px; }
+  .slider-head h2 { font-size: 20px; line-height: 24px; }
+  .nav-btn { width: 32px; height: 32px; }
+  .viewport { padding-left: 8%; }
+  .card { flex: 0 0 360px; height: 262px; }
+  .card-body { padding: 18px 20px; }
+  .card-num { margin: 0 0 10px; font-size: 14px; }
+  .card-quote { font-size: 14px; line-height: 20px; }
+  .card-foot { height: 64px; }
+  .card-who { padding: 10px 20px; font-size: 12px; line-height: 16px; }
+  .card-monogram { width: 64px; font-size: 18px; }
+  .card-bar { height: 8px; }
+  .dots { padding: 14px 8% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .track, .card, .nav-btn { transition: none; }
+}
+</style>
+</head>
+<body>
+<section class="slider-section" id="slider" aria-roledescription="carousel" aria-label="Team testimonials">
+  <div class="slider-head">
+    <h2>What engineers say after shipping faster</h2>
+    <div class="slider-nav">
+      <span class="counter" id="counter"><b>01</b> / 05</span>
+      <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous slide">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+          <path d="M14.5 9H4M8 4.5 3.5 9 8 13.5"/>
+        </svg>
+      </button>
+      <button class="nav-btn" id="nextBtn" type="button" aria-label="Next slide">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+          <path d="M3.5 9H14M10 4.5 14.5 9 10 13.5"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="viewport" id="viewport">
+    <div class="track" id="track"></div>
+  </div>
+
+  <div class="dots" id="dots" role="tablist" aria-label="Select slide"></div>
+</section>
+<script>
+const ITEMS = [
+  {
+    num: '01',
+    quote: '“Before this baseline, every launch page started from a blank canvas and took our team two full days. Now we swap tokens, refine copy and ship by afternoon.”',
+    name: 'Clara Vance,',
+    role: 'Founder at Meridian Studio',
+    initials: 'CV'
+  },
+  {
+    num: '02',
+    quote: '“We tested plenty of motion kits. This is the first one where interaction timing matches the preview and drops into our stack with zero friction.”',
+    name: 'Rohan Patel,',
+    role: 'Staff Engineer at Kestrel Labs',
+    initials: 'RP'
+  },
+  {
+    num: '03',
+    quote: '“Having exact measurements in the prompt changed our reviews: no more guessing curves or spacing, and the first pass lands pixel accurate.”',
+    name: 'Hannah Lind,',
+    role: 'Design Lead at Timber Digital',
+    initials: 'HL'
+  },
+  {
+    num: '04',
+    quote: '“Hover pause, touch swipe and infinite wrap all feel restrained—guiding attention without ever interrupting reading.”',
+    name: 'Tomasz Novak,',
+    role: 'Frontend Architect at Boreal',
+    initials: 'TN'
+  },
+  {
+    num: '05',
+    quote: '“Every transition stays on composite transforms, holding a steady 60fps even on older mobile hardware without any layout thrashing.”',
+    name: 'Nadia Okafor,',
+    role: 'Principal Designer at Looma',
+    initials: 'NO'
+  }
+]
+
+const CYCLE_MS = 6000
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+const sectionEl = document.getElementById('slider')
+const viewport = document.getElementById('viewport')
+const track = document.getElementById('track')
+const dotsHost = document.getElementById('dots')
+const counterEl = document.getElementById('counter')
+const prevBtn = document.getElementById('prevBtn')
+const nextBtn = document.getElementById('nextBtn')
+
+const cards = []
+const cardBars = []
+const dots = []
+const dotBars = []
+
+ITEMS.forEach((item, i) => {
+  const art = document.createElement('article')
+  art.className = 'card'
+  art.tabIndex = 0
+  art.setAttribute('aria-label', `${item.num} ${item.name}${item.role}`)
+  art.innerHTML = `
+    <div class="card-body">
+      <div class="card-num">${item.num}</div>
+      <p class="card-quote">${item.quote}</p>
+    </div>
+    <div class="card-foot">
+      <div class="card-who"><span>${item.name}</span><span>${item.role}</span></div>
+      <div class="card-monogram" aria-hidden="true">${item.initials}</div>
+    </div>
+    <div class="card-bar" aria-hidden="true"><i></i></div>
+  `
+  art.addEventListener('click', () => { if (i !== active && !movedDrag) go(i) })
+  art.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(i) }
+  })
+  track.appendChild(art)
+  cards.push(art)
+  cardBars.push(art.querySelector('.card-bar i'))
+
+  const dot = document.createElement('button')
+  dot.type = 'button'
+  dot.className = 'dot'
+  dot.setAttribute('role', 'tab')
+  dot.setAttribute('aria-label', `第 ${i + 1} 条`)
+  dot.innerHTML = '<i></i>'
+  dot.addEventListener('click', () => go(i))
+  dotsHost.appendChild(dot)
+  dots.push(dot)
+  dotBars.push(dot.querySelector('i'))
+})
+
+let active = 0
+let elapsed = 0
+let paused = false
+let frozen = false
+let lastTs = 0
+let dragStartX = 0
+let dragStartTime = 0
+let dragDeltaX = 0
+let dragging = false
+let movedDrag = false
+
+function stride() {
+  const w = cards[0].getBoundingClientRect().width
+  return w + 24
+}
+
+function applyTransform(extraX = 0) {
+  const x = -(active * stride()) + extraX
+  track.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`
+}
+
+function updateBars() {
+  const frac = reduced ? 1 : Math.max(0, Math.min(1, elapsed / CYCLE_MS))
+  cards.forEach((c, i) => {
+    const isAct = i === active
+    c.classList.toggle('is-active', isAct)
+    dots[i].setAttribute('aria-selected', String(isAct))
+    const val = isAct ? frac : 0
+    cardBars[i].style.transform = `scaleX(${val.toFixed(4)})`
+    dotBars[i].style.transform = `scaleX(${val.toFixed(4)})`
+  })
+  counterEl.innerHTML = `<b>${String(active + 1).padStart(2, '0')}</b> / ${String(ITEMS.length).padStart(2, '0')}`
+}
+
+function go(idx) {
+  active = (idx + ITEMS.length) % ITEMS.length
+  elapsed = 0
+  applyTransform(0)
+  updateBars()
+}
+
+prevBtn.addEventListener('click', () => go(active - 1))
+nextBtn.addEventListener('click', () => go(active + 1))
+
+sectionEl.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { e.preventDefault(); go(active + 1) }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); go(active - 1) }
+})
+
+viewport.addEventListener('mouseenter', () => { paused = true })
+viewport.addEventListener('mouseleave', () => { paused = false })
+sectionEl.addEventListener('focusin', () => { paused = true })
+sectionEl.addEventListener('focusout', () => { paused = false })
+
+// 指针拖拽切卡（支持速度阈值 > 0.11px/ms 与 60px 位移阈值）
+viewport.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return
+  dragging = true
+  movedDrag = false
+  dragStartX = e.clientX
+  dragStartTime = performance.now()
+  dragDeltaX = 0
+  viewport.classList.add('is-dragging')
+  viewport.setPointerCapture(e.pointerId)
+})
+viewport.addEventListener('pointermove', (e) => {
+  if (!dragging) return
+  dragDeltaX = e.clientX - dragStartX
+  if (Math.abs(dragDeltaX) > 6) movedDrag = true
+  applyTransform(dragDeltaX)
+})
+function endDrag(e) {
+  if (!dragging) return
+  dragging = false
+  viewport.classList.remove('is-dragging')
+  if (viewport.hasPointerCapture(e.pointerId)) viewport.releasePointerCapture(e.pointerId)
+  const dt = Math.max(16, performance.now() - dragStartTime)
+  const vel = Math.abs(dragDeltaX) / dt
+  if (Math.abs(dragDeltaX) > 60 || (vel > 0.11 && Math.abs(dragDeltaX) > 20)) {
+    go(dragDeltaX < 0 ? active + 1 : active - 1)
+  } else {
+    applyTransform(0)
+  }
+  setTimeout(() => { movedDrag = false }, 0)
+}
+viewport.addEventListener('pointerup', endDrag)
+viewport.addEventListener('pointercancel', endDrag)
+
+window.addEventListener('resize', () => applyTransform(0))
+
+function tick(ts) {
+  if (!lastTs) lastTs = ts
+  const dt = Math.min(80, ts - lastTs)
+  lastTs = ts
+  if (!paused && !dragging && !frozen && !reduced) {
+    elapsed += dt
+    if (elapsed >= CYCLE_MS) {
+      active = (active + 1) % ITEMS.length
+      elapsed = 0
+      applyTransform(0)
+    }
+    updateBars()
+  }
+  if (!frozen && !reduced) requestAnimationFrame(tick)
+}
+
+// URL 参数支持：?slide=0&p=0.28（截图对照用）
+const q = new URLSearchParams(location.search)
+if (q.has('slide')) {
+  active = ((parseInt(q.get('slide'), 10) || 0) % ITEMS.length + ITEMS.length) % ITEMS.length
+}
+if (q.has('p')) {
+  const ratio = Math.max(0, Math.min(1, parseFloat(q.get('p')) || 0))
+  elapsed = ratio * CYCLE_MS
+  frozen = true
+}
+applyTransform(0)
+updateBars()
+if (!frozen && !reduced) requestAnimationFrame(tick)
+</script>
+</body>
+</html>

@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>72 刻度径向进度仪 · Radial Processing Dial</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Cue 组件 Radial Processing Dial（https://www.cuedesign.space/?c=cue231）。代码全部自写，文案已改写。MIT License -->
+<style>
+/* theme: fixed — 暗色精密表盘，保持纯黑底与发光刻度对比 */
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --fg: #ffffff;
+  --muted: #8d8d93;
+  --track-pill: #17171a;
+  --pill-active: #2a2a2e;
+  --btn-neutral: #1f1f22;
+  --btn-neutral-hover: #29292d;
+  --accent-warm: #ff7a59;
+  --accent-warm-hover: #ff8d70;
+  --accent-done: #3b82f6;
+  --accent-done-hover: #5592f8;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Inter", "PingFang SC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  display: grid;
+  place-items: center;
+  padding: 24px 14px;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent-warm);
+  outline-offset: 4px;
+}
+.panel {
+  width: min(380px, 100%);
+  text-align: center;
+}
+.mode-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 18px;
+  border-radius: 999px;
+  background: var(--track-pill);
+}
+.mode-switch button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--muted);
+  transition: background .15s var(--ease-out), color .15s var(--ease-out);
+}
+.mode-switch button[aria-checked="true"] {
+  background: var(--pill-active);
+  color: var(--fg);
+}
+.dial-btn {
+  position: relative;
+  display: block;
+  width: min(340px, 100%);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 50%;
+}
+.dial-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: block;
+}
+.ring-halo {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #4f8dff, 0 0 44px rgb(79 141 255 / .55);
+  opacity: 0;
+  pointer-events: none;
+}
+.panel.is-done .ring-halo {
+  animation: dial-halo 1s var(--ease-out) forwards;
+}
+@keyframes dial-halo {
+  from { opacity: 1; transform: scale(.9); }
+  to { opacity: 0; transform: scale(1.12); }
+}
+.readout {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.pct {
+  font-size: 64px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  transition: opacity .25s var(--ease-out), transform .25s var(--ease-out);
+}
+.status {
+  font-size: 19px;
+  font-weight: 400;
+  line-height: normal;
+  min-height: 24px;
+  color: transparent;
+  background: linear-gradient(100deg, #8d8d93 30%, #ffffff 50%, #8d8d93 70%) 0 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: text-shimmer 2.2s linear -0.5s infinite;
+  transition: opacity .2s ease;
+}
+@keyframes text-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -60% 0; }
+}
+.panel.is-paused .pct { opacity: .45; }
+.panel.is-paused .status { animation-play-state: paused; }
+.panel.is-done .pct {
+  font-size: 44px;
+  letter-spacing: -0.02em;
+  color: transparent;
+  background: linear-gradient(100deg, #9fc2ff 30%, #ffffff 50%, #9fc2ff 70%) 0 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: text-shimmer 2.2s linear infinite;
+}
+.panel.is-done .status { display: none; }
+
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 26px;
+  min-height: 44px;
+}
+.act-btn {
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 500;
+  background: var(--btn-neutral);
+  color: #e6e6ea;
+  transition: background .15s var(--ease-out), transform .12s var(--ease-out);
+}
+.act-btn:hover { background: var(--btn-neutral-hover); }
+.act-btn:active { transform: scale(.97); }
+.act-btn.primary {
+  background: var(--accent-warm);
+  color: #1a0a05;
+}
+.act-btn.primary:hover { background: var(--accent-warm-hover); }
+.panel.is-done .act-btn.primary {
+  background: var(--accent-done);
+  color: #ffffff;
+}
+.panel.is-done .act-btn.primary:hover { background: var(--accent-done-hover); }
+.act-btn[hidden] { display: none; }
+
+@media (max-width: 400px) {
+  .pct { font-size: 52px; }
+}
+@media (max-height: 480px) {
+  body { padding: 12px; }
+  .mode-switch { margin-bottom: 10px; }
+  .dial-btn { width: min(236px, 59vh); }
+  .pct { font-size: 44px; }
+  .status { font-size: 14px; line-height: 18px; min-height: 18px; }
+  .actions { margin-top: 12px; min-height: 36px; }
+  .act-btn { height: 36px; padding: 0 16px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status, .panel.is-done .pct {
+    animation: none;
+    background: none;
+    color: var(--muted);
+  }
+  .panel.is-done .pct { color: #9fc2ff; }
+  .panel.is-done .ring-halo { animation: none; opacity: 0; }
+  .act-btn, .pct, .mode-switch button { transition: none; }
+}
+</style>
+</head>
+<body>
+<main class="panel" id="panel">
+  <div class="mode-switch" role="radiogroup" aria-label="Color mode">
+    <button type="button" role="radio" aria-checked="true" data-mode="1">Preset 1</button>
+    <button type="button" role="radio" aria-checked="false" data-mode="2">Preset 2</button>
+  </div>
+
+  <button class="dial-btn" id="dialBtn" type="button" aria-label="Toggle radial progress">
+    <svg class="dial-svg" id="dialSvg" viewBox="0 0 400 400" aria-hidden="true">
+      <defs>
+        <radialGradient id="dialFade" cx="200" cy="200" r="200" gradientUnits="userSpaceOnUse">
+          <stop offset=".7" stop-color="#000"/>
+          <stop offset=".94" stop-color="#fff"/>
+        </radialGradient>
+        <mask id="dialMask" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="400">
+          <rect width="400" height="400" fill="url(#dialFade)"/>
+        </mask>
+      </defs>
+    </svg>
+    <span class="ring-halo" aria-hidden="true"></span>
+    <span class="readout" aria-live="polite">
+      <span class="pct" id="pct">0%</span>
+      <span class="status" id="status">armed</span>
+    </span>
+  </button>
+
+  <div class="actions">
+    <button class="act-btn primary" id="primaryBtn" type="button">Begin</button>
+    <button class="act-btn" id="resetBtn" type="button" hidden>Reset</button>
+  </div>
+</main>
+<script>
+const TICK_COUNT = 72
+const DURATION_MS = 12000
+const STAGES = [
+  [0, 'armed'],
+  [1, 'loading data'],
+  [18, 'parsing tree'],
+  [48, 'building map'],
+  [78, 'verifying']
+]
+
+const panel = document.getElementById('panel')
+const svg = document.getElementById('dialSvg')
+const dialBtn = document.getElementById('dialBtn')
+const pctEl = document.getElementById('pct')
+const statusEl = document.getElementById('status')
+const primaryBtn = document.getElementById('primaryBtn')
+const resetBtn = document.getElementById('resetBtn')
+const modeBtns = [...document.querySelectorAll('[data-mode]')]
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const NS = 'http://www.w3.org/2000/svg'
+
+// 构建 72 根径向刻度线（400x400 坐标系，圆心 200,200，内径 144，外径 194，渲染外径 ~334px）
+// 未点亮刻度套用外亮内暗径向遮罩（offset .7 #000 -> .94 #fff），已点亮刻度置于无遮罩层保持高亮
+const ticks = []
+const gAmbient = document.createElementNS(NS, 'g')
+gAmbient.setAttribute('mask', 'url(#dialMask)')
+const gActive = document.createElementNS(NS, 'g')
+for (let i = 0; i < TICK_COUNT; i++) {
+  const angle = (i / TICK_COUNT) * Math.PI * 2 - Math.PI / 2
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const x1 = (200 + cos * 144).toFixed(2)
+  const y1 = (200 + sin * 144).toFixed(2)
+  const x2 = (200 + cos * 194).toFixed(2)
+  const y2 = (200 + sin * 194).toFixed(2)
+
+  const amb = document.createElementNS(NS, 'line')
+  amb.setAttribute('x1', x1)
+  amb.setAttribute('y1', y1)
+  amb.setAttribute('x2', x2)
+  amb.setAttribute('y2', y2)
+  amb.setAttribute('stroke', '#c9c9ce')
+  amb.setAttribute('stroke-width', '3.6')
+  amb.setAttribute('stroke-linecap', 'round')
+  gAmbient.appendChild(amb)
+
+  const act = document.createElementNS(NS, 'line')
+  act.setAttribute('x1', x1)
+  act.setAttribute('y1', y1)
+  act.setAttribute('x2', x2)
+  act.setAttribute('y2', y2)
+  act.setAttribute('stroke-width', '3.6')
+  act.setAttribute('stroke-linecap', 'round')
+  act.style.opacity = '0'
+  gActive.appendChild(act)
+
+  ticks.push({ amb, act, cos, sin })
+}
+svg.appendChild(gAmbient)
+svg.appendChild(gActive)
+
+let mode = 1
+let state = 'idle' // idle | running | paused | done
+let progress = 0   // 0..1
+let lastTs = 0
+let wavePhase = 1.65
+let rafId = 0
+
+function mixColor(c1, c2, t) {
+  const k = Math.max(0, Math.min(1, t))
+  const r = Math.round(c1[0] + (c2[0] - c1[0]) * k)
+  const g = Math.round(c1[1] + (c2[1] - c1[1]) * k)
+  const b = Math.round(c1[2] + (c2[2] - c1[2]) * k)
+  return `rgb(${r}, ${g}, ${b})`
+}
+
+function stageLabel(pPct) {
+  let label = STAGES[0][1]
+  for (const [threshold, text] of STAGES) {
+    if (pPct >= threshold) label = text
+  }
+  return label
+}
+
+function renderDial() {
+  const pPct = Math.round(progress * 100)
+  const litFloat = progress * TICK_COUNT
+  const litIndex = Math.floor(litFloat)
+
+  pctEl.textContent = state === 'done' ? 'Done' : `${pPct}%`
+  if (state !== 'done') {
+    statusEl.textContent = state === 'paused' ? 'paused' : stageLabel(state === 'idle' ? 0 : Math.max(1, pPct))
+  }
+
+  const warmA = [255, 107, 74]
+  const warmB = [255, 146, 98]
+  const midIndigo = [122, 134, 255]
+  const doneBlue = [79, 141, 255]
+
+  for (let i = 0; i < TICK_COUNT; i++) {
+    const t = ticks[i]
+    const isLit = i < litIndex
+    const isEdge = state !== 'idle' && state !== 'done' && i === litIndex
+
+    if (state === 'done') {
+      t.amb.style.opacity = '0'
+      t.act.setAttribute('x2', (200 + t.cos * 194).toFixed(2))
+      t.act.setAttribute('y2', (200 + t.sin * 194).toFixed(2))
+      t.act.style.stroke = 'rgb(79, 141, 255)'
+      t.act.style.opacity = '0.96'
+    } else if (isLit || isEdge) {
+      const frac = i / TICK_COUNT
+      let col
+      if (mode === 1) {
+        const finishBlend = progress > 0.85 ? (progress - 0.85) / 0.15 : 0
+        const warm = mixColor(warmA, warmB, frac)
+        col = finishBlend > 0 ? mixColor([255, 118, 82], doneBlue, finishBlend) : warm
+      } else {
+        col = frac < 0.55
+          ? mixColor(warmA, midIndigo, frac / 0.55)
+          : mixColor(midIndigo, doneBlue, (frac - 0.55) / 0.45)
+      }
+      const outerR = isEdge ? 199 : 194
+      t.amb.style.opacity = '0'
+      t.act.setAttribute('x2', (200 + t.cos * outerR).toFixed(2))
+      t.act.setAttribute('y2', (200 + t.sin * outerR).toFixed(2))
+      t.act.style.stroke = col
+      t.act.style.opacity = isEdge ? '0.92' : '1'
+    } else {
+      t.act.style.opacity = '0'
+      if (reduced) {
+        t.amb.style.opacity = '0.62'
+      } else {
+        const wave = Math.sin((i / TICK_COUNT) * Math.PI * 2 - wavePhase)
+        const op = 0.54 + (wave * 0.5 + 0.5) * 0.22
+        t.amb.style.opacity = op.toFixed(2)
+      }
+    }
+  }
+}
+
+function syncUI() {
+  panel.classList.toggle('is-paused', state === 'paused')
+  panel.classList.toggle('is-done', state === 'done')
+  if (state === 'idle') {
+    primaryBtn.textContent = 'Begin'
+    primaryBtn.classList.add('primary')
+    resetBtn.hidden = true
+  } else if (state === 'running') {
+    primaryBtn.textContent = 'Pause'
+    primaryBtn.classList.remove('primary')
+    resetBtn.hidden = false
+  } else if (state === 'paused') {
+    primaryBtn.textContent = 'Resume'
+    primaryBtn.classList.add('primary')
+    resetBtn.hidden = false
+  } else {
+    primaryBtn.textContent = 'Run again'
+    primaryBtn.classList.add('primary')
+    resetBtn.hidden = true
+  }
+}
+
+function loop(ts) {
+  if (!lastTs) lastTs = ts
+  const dt = Math.min(80, ts - lastTs)
+  lastTs = ts
+
+  if (!reduced && state !== 'paused') {
+    wavePhase += (dt / 1000) * (state === 'running' ? 2.6 : 1.1)
+  }
+  if (state === 'running') {
+    progress = Math.min(1, progress + dt / DURATION_MS)
+    if (progress >= 1) {
+      state = 'done'
+      syncUI()
+    }
+  }
+  renderDial()
+  if (state === 'running' || (!reduced && state === 'idle')) {
+    rafId = requestAnimationFrame(loop)
+  } else {
+    rafId = 0
+  }
+}
+
+function ensureLoop() {
+  lastTs = 0
+  if (!rafId) rafId = requestAnimationFrame(loop)
+}
+
+function toggleRun() {
+  if (state === 'idle' || state === 'done') {
+    progress = 0
+    state = 'running'
+  } else if (state === 'running') {
+    state = 'paused'
+  } else if (state === 'paused') {
+    state = 'running'
+  }
+  syncUI()
+  renderDial()
+  ensureLoop()
+}
+
+function resetRun() {
+  progress = 0
+  state = 'idle'
+  syncUI()
+  renderDial()
+  ensureLoop()
+}
+
+primaryBtn.addEventListener('click', toggleRun)
+dialBtn.addEventListener('click', toggleRun)
+resetBtn.addEventListener('click', resetRun)
+
+modeBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    mode = Number(btn.dataset.mode)
+    modeBtns.forEach((b) => b.setAttribute('aria-checked', String(b === btn)))
+    renderDial()
+  })
+})
+
+// URL 状态直达：?pct=38&mode=1（截图对照用）
+const q = new URLSearchParams(location.search)
+if (q.has('mode')) {
+  mode = q.get('mode') === '2' ? 2 : 1
+  modeBtns.forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.mode) === mode)))
+}
+if (q.has('pct')) {
+  const v = Math.max(0, Math.min(100, parseFloat(q.get('pct')) || 0))
+  progress = v / 100
+  state = v >= 100 ? 'done' : (v > 0 ? 'paused' : 'idle')
+  wavePhase = 1.2
+  syncUI()
+  renderDial()
+  if (q.get('running') === '1' && state === 'paused') {
+    panel.classList.remove('is-paused')
+    statusEl.textContent = stageLabel(Math.round(v))
+    primaryBtn.textContent = 'Pause'
+    primaryBtn.classList.remove('primary')
+  }
+} else {
+  syncUI()
+  renderDial()
+  if (!reduced) ensureLoop()
+}
+</script>
+</body>
+</html>

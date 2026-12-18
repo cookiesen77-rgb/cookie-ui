@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 唯一外部依赖：原件用的开源字体；离线时回退系统字体 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Brushable activity log · 可刷选的操作日志</title>
+<!--
+  技法复刻：参考 Cue 组件 Brushable Audit Log Timeline（https://www.cuedesign.space/?c=cue275），代码自写，人物、条目与文案全部替换，MIT。
+  图标：Lucide（ISC）的 download / search / chevron-down / undo-2 / x / check / monitor / smartphone / bot / key-round / sparkle。
+  技法：顶部三天 × 24 小时的密度条（有记录的小时按条数长高，含敏感操作的小时标橙），在条上横向拖选一个时间窗，
+  下方按天分组的列表用 grid-template-rows 1fr↔0fr 收起窗外的行；头像、敏感开关、搜索、点实体名「跟随」同时作用于列表和密度条。
+  行展开看「旧值（划掉）→ 新值」，可撤销：原行变灰标注，新条目从顶部长出并闪一下。
+  ?brush=起-止（0–71 的小时序号）、?flagged、?person=缩写、?q=词、?follow=实体名、?revert=1 直接进入对应状态，用于逐像素比对。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --page: #f3f3f2; --card: #fff; --line: #eeeeec; --soft: #fafaf9; --hover: #f6f6f4;
+  --ink: #18181a; --body: #55555b; --muted: #9a9a9f; --chip-ink: #3a3a40; --track: #d6d6d9;
+  --hot: #e5602f; --accent: #3d50e8; --old: #c93a3a; --new: #1f9d55;
+  --face-1: #e9ecfd; --face-2: #fbeee6; --face-3: #e6f4ec; --face-4: #f3e9f8;
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.3, 1.5, .5, 1);
+  --ease-knob: cubic-bezier(.3, 1.4, .5, 1); --ease-bar: cubic-bezier(.3, 1.3, .5, 1); --ease-line: cubic-bezier(.65, 0, .35, 1);
+  --font: Inter, system-ui, sans-serif;
+}
+/* 深色主题只压暗卡片外的页面；日志卡片保持浅色 */
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0e0e0f; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.log { padding: 24px 24px 10px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--ink); font-size: 13.5px; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.head h1 { margin: 0; font-size: 30px; font-weight: 400; line-height: 1.1; letter-spacing: -.03em; }
+.sub { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+.ghost { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; transition: background .15s, transform .12s; }
+.ghost:hover, .revert:hover { background: var(--hover); }
+.ghost:active, .revert:active { transform: scale(.97); }
+
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 20px; }
+.search { position: relative; flex: 1 1 220px; }
+.search svg { position: absolute; left: 11px; top: 50%; margin-top: -7px; color: var(--muted); pointer-events: none; }
+.search input {
+  width: 100%; height: 36px; padding: 0 12px 0 34px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); color: var(--ink); font: inherit; outline: 0; transition: border-color .15s;
+}
+.search input::placeholder { color: var(--muted); }
+.search input:focus { border-color: var(--accent); }
+.faces { display: flex; align-items: center; gap: 4px; }
+.face { width: 28px; height: 28px; border-radius: 50%; transition: transform .2s var(--ease-spring), opacity .2s; }
+.face:hover, .face[aria-pressed="true"] { transform: translateY(-2px); }
+.faces.picked .face[aria-pressed="false"] { opacity: .35; }
+.av {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  font-size: 10px; font-weight: 500; letter-spacing: .02em; color: var(--chip-ink);
+}
+.av.agent { background: var(--ink); color: #fff; }
+.sw { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--body); }
+.sw i { position: relative; width: 30px; height: 18px; border-radius: 99px; background: var(--track); transition: background .2s; }
+.sw i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .25s var(--ease-knob); }
+.sw[aria-checked="true"] i { background: var(--hot); }
+.sw[aria-checked="true"] i::after { transform: translateX(12px); }
+
+/* 密度条：三天 × 24 小时；空小时 12% 高，有记录按 40% + 20%/条 长高 */
+.strip { position: relative; margin-top: 20px; user-select: none; touch-action: none; }
+.days { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.days:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.day p { margin: 0 0 8px; font-size: 11.5px; color: var(--muted); }
+.hrs { display: flex; align-items: flex-end; gap: 2px; height: 34px; }
+.hrs i {
+  flex: 1; height: 12%; border-radius: 1.5px; background: var(--track); cursor: crosshair; transform-origin: bottom;
+  transition: height .4s var(--ease-bar), background .2s, opacity .2s;
+  animation: grow .5s var(--ease-out) both; animation-delay: calc(var(--n) * 6ms);
+}
+.hrs i.has { background: var(--ink); }
+.hrs i.hot { background: var(--hot); }
+.hrs i.later { opacity: .35; }
+.strip.brushed .hrs i:not(.in) { opacity: .25; }
+.brush { position: absolute; border: 1px solid rgba(61, 80, 232, .45); border-radius: 6px; background: rgba(61, 80, 232, .08); pointer-events: none; animation: fade .15s both; }
+.bl { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 22px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.bl b { font-weight: 500; color: var(--ink); }
+.clear { color: var(--accent); }
+.trail { display: flex; align-items: center; gap: 8px; color: var(--body); animation: fade .2s both; }
+.trail button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--muted); }
+
+/* 列表：分组与行都用 1fr↔0fr 收起 */
+.list { margin-top: 8px; }
+.fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .38s var(--ease-out), opacity .3s; }
+/* clip 而不是 hidden：不形成滚动容器，组头的 sticky 才能贴住页面顶部 */
+.fold > div { min-width: 0; min-height: 0; overflow: clip; }
+.fold.shut { grid-template-rows: 0fr; opacity: 0; }
+.fold.new { animation: open .5s var(--ease-out) both; }
+.dh { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding: 12px 0 8px; border-bottom: 1px solid var(--line); background: var(--card); font-size: 12px; font-weight: 500; color: var(--body); }
+.dh span { font-weight: 400; color: var(--muted); }
+.it { border-bottom: 1px solid var(--line); transition: background .25s; }
+.it.open { background: var(--soft); }
+.row {
+  position: relative; display: grid; grid-template-columns: 44px 28px 1fr auto 24px; align-items: center; gap: 12px;
+  min-height: 54px; padding: 8px 6px; border-radius: 10px; transition: background .15s;
+}
+.row:hover { background: var(--soft); }
+.fold.new .row { animation: flash 2s ease both; }
+.hit { position: absolute; inset: 0; border-radius: 10px; }
+.tm { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.say { position: relative; margin: 0; line-height: 1.45; color: var(--body); pointer-events: none; }
+.say.gone { opacity: .55; }
+.who, .ent { font-weight: 500; color: var(--ink); }
+.you, .rv { color: var(--muted); }
+.rv { margin-left: 8px; font-size: 12px; }
+.ent {
+  position: relative; z-index: 1; display: inline-block; pointer-events: auto;
+  background: linear-gradient(var(--ink), var(--ink)) 0 100% / 0% 1px no-repeat; transition: background-size .25s;
+}
+.ent:hover { background-size: 100% 1px; }
+.say mark { background: none; color: var(--accent); font-weight: 500; }
+.flag { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--hot); pointer-events: none; }
+.flag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.chev { display: grid; place-items: center; width: 24px; color: var(--muted); pointer-events: none; transition: transform .3s var(--ease-out); }
+.it.open .chev { transform: rotate(180deg); color: var(--ink); }
+.x { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .42s var(--ease-out), opacity .3s; }
+.x > div { min-width: 0; min-height: 0; overflow: clip; }
+.it.open .x { grid-template-rows: 1fr; opacity: 1; }
+.det { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 14px 24px; margin: 0 6px 16px 90px; }
+.diff { display: grid; grid-template-columns: repeat(4, max-content); align-items: center; gap: 9px 14px; font-size: 13px; }
+.diff > span { display: contents; }
+.f, .ar { color: var(--muted); }
+.ar { width: 16px; }
+.b { position: relative; display: block; color: var(--old); }
+.b::after { content: ""; position: absolute; left: 0; right: 0; top: 52%; height: 1px; background: currentColor; transform-origin: left; }
+.b.none { color: var(--muted); }
+.b.none::after { content: none; }
+.a { font-weight: 500; color: var(--new); }
+.it.open .b { animation: fade .3s ease both; animation-delay: calc(var(--i) * 60ms); }
+.it.open .b::after { animation: strike .35s var(--ease-line) both; animation-delay: calc(150ms + var(--i) * 60ms); }
+.it.open .a { animation: slide-in .35s var(--ease-out) both; animation-delay: calc(300ms + var(--i) * 60ms); }
+.revert { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); font-size: 12.5px; transition: background .15s, transform .12s; }
+.done { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--new); }
+.done path { stroke-dasharray: 1; animation: draw .45s var(--ease-line) .05s both; }
+.via { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12px; color: var(--muted); }
+.empty { margin: 0; padding: 30px 0; text-align: center; color: var(--muted); }
+.foot { display: flex; justify-content: space-between; gap: 10px; padding: 14px 6px 6px; font-size: 12px; color: var(--muted); }
+.foot b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+@keyframes grow { from { transform: scaleY(0); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes strike { from { transform: scaleX(0); } }
+@keyframes slide-in { from { transform: translateX(-6px); opacity: 0; } }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes open { from { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes flash { 0%, 35% { background-color: rgba(61, 80, 232, .08); } 100% { background-color: rgba(61, 80, 232, 0); } }
+
+@media (max-width: 640px) {
+  .head h1 { font-size: 24px; }
+  .ghost { padding: 0 12px; }
+  .ghost .lbl { display: none; }
+  .days { gap: 6px; }
+  .hrs { gap: 1px; height: 28px; }
+  .row { grid-template-columns: 40px 1fr 14px; gap: 10px; padding: 10px 4px; }
+  .row .av, .row .flag, .row .gap { display: none; }
+  .chev { width: 14px; }
+  .det { grid-template-columns: 1fr; margin-left: 54px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .log *, .log *::before, .log *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<main class="log" id="log">
+  <header class="head">
+    <div>
+      <h1>Activity log</h1>
+      <p class="sub">Each edit in this workspace — who did it, when, and what it replaced.</p>
+    </div>
+    <button class="ghost" id="export" type="button" aria-label="Export as CSV">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>
+      <span class="lbl">Export</span>
+    </button>
+  </header>
+  <div class="tools">
+    <label class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+      <input id="q" type="search" placeholder="Search edits, people, items" aria-label="Search" autocomplete="off">
+    </label>
+    <div class="faces" id="faces" role="group" aria-label="People"></div>
+    <button class="sw" id="flagged" type="button" role="switch" aria-checked="false"><i></i>Flagged only</button>
+  </div>
+  <section class="strip" id="strip" aria-label="Edits per hour">
+    <div class="days" id="days" tabindex="0" aria-label="Edits per hour. Arrow keys pick an hour, Shift+arrows widen the window, Escape clears it."></div>
+    <div class="bl" id="bl" aria-live="polite"></div>
+  </section>
+  <div class="list" id="list"></div>
+  <footer class="foot"><span id="shown"></span><span>Stored for 90 days</span></footer>
+</main>
+<script>
+const DAYS = ['Mar 14', 'Yesterday', 'Today']
+const NOW = { day: 2, hour: 11, time: '11:05' }
+const ME = 'DK'
+const PEOPLE = {
+  DK: { name: 'Dana K.', face: 'var(--face-1)' },
+  OT: { name: 'Omar T.', face: 'var(--face-2)' },
+  RP: { name: 'Rui P.', face: 'var(--face-3)' },
+  IB: { name: 'Ines B.', face: 'var(--face-4)' },
+  AT: { name: 'Atlas', agent: true },
+}
+const ICON = {
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  check: '<path d="M20 6 9 17l-5-5" pathLength="1"/>',
+  desktop: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>',
+  phone: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
+  agent: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+  key: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+  spark: '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/>',
+}
+const svg = (name, size, width = 2, cls = '') => `<svg${cls ? ` class="${cls}"` : ''} width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`
+
+// 条目：day 0–2、time、who、text = [实体前, 实体, 实体后]、diff = [[字段, 旧, 新]]、via = [图标, 文案]
+const ENTRIES = [
+  { day: 2, time: '10:42', who: 'OT', text: ['revoked the API key ', 'Postmark', ''], flag: true, diff: [['Status', 'Active', 'Revoked'], ['Last used', '9 days ago', '—']], via: ['desktop', 'Arc on Mac'] },
+  { day: 2, time: '10:15', who: 'DK', text: ['changed what ', 'Member', ' can do'], flag: true, diff: [['Billing', 'None', 'Manage'], ['Projects', 'Edit', 'Manage']], via: ['desktop', 'Chrome on Mac'], revert: true },
+  { day: 2, time: '09:58', who: 'AT', text: ['invited 2 people to ', 'Design', ''], diff: [['Members', '12', '14']], via: ['agent', 'Agent run #5127, asked by Rui P.'] },
+  { day: 2, time: '09:31', who: 'RP', text: ['renamed the project ', 'Fall drop', ''], diff: [['Name', 'Fall drop', 'Fall drop v2']], via: ['phone', 'Safari on iPhone'], revert: true },
+  { day: 2, time: '09:02', who: 'IB', text: ['signed in from a new device: ', 'Edge on Windows', ''], flag: true, diff: [], via: ['key', 'Password and passkey'] },
+  { day: 1, time: '18:47', who: 'DK', text: ['moved the plan to ', 'Growth', ''], flag: true, diff: [['Plan', 'Starter', 'Growth'], ['Price', '$19 / month', '$79 / month'], ['Seats', '5', '25']], via: ['desktop', 'Chrome on Mac'] },
+  { day: 1, time: '17:20', who: 'OT', text: ['created the API key ', 'Usage report', ''], diff: [['Access', '', 'Read only'], ['Expires', '', 'In 90 days']], via: ['desktop', 'Arc on Mac'] },
+  { day: 1, time: '16:05', who: 'RP', text: ['removed ', 'Lena F.', ' from the workspace'], flag: true, diff: [['Role', 'Editor', '—'], ['Projects', '4', '0']], via: ['desktop', 'Safari on Mac'], revert: true },
+  { day: 1, time: '14:12', who: 'AT', text: ['archived 3 projects in ', 'Sales', ''], diff: [['Active projects', '11', '8']], via: ['agent', 'Agent run #5109, weekly cleanup'], revert: true },
+  { day: 1, time: '14:08', who: 'RP', text: ['renamed the project ', 'Fall drop', ''], diff: [['Name', 'Drop fall', 'Fall drop']], via: ['desktop', 'Safari on Mac'] },
+  { day: 1, time: '11:30', who: 'DK', text: ['turned on ', 'Single sign-on', ' for everyone'], flag: true, diff: [['Single sign-on', 'Optional', 'Required']], via: ['desktop', 'Chrome on Mac'] },
+  { day: 0, time: '19:02', who: 'IB', text: ['exported ', 'Receipts', ' as CSV'], diff: [['Rows', '', '48']], via: ['desktop', 'Firefox on Mac'] },
+  { day: 0, time: '15:44', who: 'OT', text: ['renamed the workspace to ', 'Northwind Co.', ''], diff: [['Name', 'Northwind', 'Northwind Co.']], via: ['desktop', 'Arc on Mac'], revert: true },
+  { day: 0, time: '12:10', who: 'RP', text: ['updated the card for ', 'Billing', ''], flag: true, diff: [['Card', '···· 4242', '···· 5103'], ['Expires', '08/28', '03/29']], via: ['desktop', 'Safari on Mac'] },
+  { day: 0, time: '10:26', who: 'DK', text: ['changed what ', 'Member', ' can do'], diff: [['Documents', 'View', 'Edit']], via: ['desktop', 'Chrome on Mac'] },
+  { day: 0, time: '09:00', who: 'AT', text: ['imported new contacts from ', 'Pipedrive', ''], diff: [['Contacts', '1,902', '2,116']], via: ['agent', 'Agent run #5040, nightly sync'] },
+].map((e, id) => ({ ...e, id, hour: +e.time.slice(0, 2) }))
+
+const $ = (id) => document.getElementById(id)
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const slot = (e) => e.day * 24 + e.hour
+const sentence = (e) => `${PEOPLE[e.who].name}${e.who === ME ? ' (you)' : ''} ${e.text.join('')}`
+const count = (n) => `${n} ${n === 1 ? 'edit' : 'edits'}`
+// 时间窗终点 72 记作今天 24:00；与起点同一天时省略日期
+const dayOf = (s) => Math.min(2, Math.floor(s / 24))
+const hourLabel = (s, from) => `${from === undefined || dayOf(from) !== dayOf(s) ? DAYS[dayOf(s)] + ' ' : ''}${String(s === 72 ? 24 : s % 24).padStart(2, '0')}:00`
+
+const state = { q: '', person: null, flagged: false, follow: null, brush: null, open: 1 }
+const rows = new Map()
+const bars = []
+
+function avatar(code) {
+  const p = PEOPLE[code]
+  return p.agent ? `<span class="av agent">${svg('spark', 13)}</span>` : `<span class="av" style="background:${p.face}">${code}</span>`
+}
+// 搜索词高亮：只包 <mark>，其余照常转义
+function hl(text) {
+  if (!state.q) return esc(text)
+  const lower = text.toLowerCase(), q = state.q.toLowerCase()
+  let out = '', i = 0, j
+  while ((j = lower.indexOf(q, i)) !== -1) { out += esc(text.slice(i, j)) + `<mark>${esc(text.slice(j, j + q.length))}</mark>`; i = j + q.length }
+  return out + esc(text.slice(i))
+}
+function sayHtml(e) {
+  const [pre, ent, post] = e.text
+  return `<span class="who">${hl(PEOPLE[e.who].name)}</span>${e.who === ME ? ' <span class="you">(you)</span>' : ''} ${hl(pre)}<button class="ent" type="button" data-ent="${esc(ent)}">${hl(ent)}</button>${hl(post)}${e.reverted ? '<span class="rv">Reverted</span>' : ''}`
+}
+function detHtml(e) {
+  const diff = e.diff.length ? `<div class="diff">${e.diff.map(([f, b, a], i) => `<span style="--i:${i}"><span class="f">${f}</span><span class="b${b ? '' : ' none'}">${b || '—'}</span><span class="ar">→</span><span class="a">${a}</span></span>`).join('')}</div>` : '<span></span>'
+  const side = e.reverted ? `<span class="done">${svg('check', 13, 2.8, 'drawn')}Reverted. The undo is now the newest edit.</span>`
+    : e.revert ? `<button class="revert" type="button">${svg('undo', 13)}Revert</button>` : ''
+  return `<div class="det">${diff}${side}<p class="via">${svg(e.via[0], 12)}${esc(e.via[1])}</p></div>`
+}
+function rowEl(e) {
+  const fold = document.createElement('div')
+  fold.className = 'fold'
+  fold.innerHTML = `<div><div class="it" data-id="${e.id}"><div class="row">
+    <button class="hit" type="button" aria-label="${esc(sentence(e))}"></button>
+    <span class="tm">${e.time}</span>${avatar(e.who)}<p class="say"></p>
+    ${e.flag ? '<span class="flag">Flagged</span>' : '<span class="gap"></span>'}<span class="chev">${svg('chev', 14)}</span>
+  </div><div class="x"><div></div></div></div></div>`
+  const it = fold.querySelector('.it')
+  rows.set(e.id, { e, fold, it, hit: it.querySelector('.hit'), say: it.querySelector('.say'), x: it.querySelector('.x'), body: it.querySelector('.x > div') })
+  paintRow(e.id)
+  return fold
+}
+function paintRow(id) {
+  const r = rows.get(id)
+  r.say.innerHTML = sayHtml(r.e)
+  r.say.classList.toggle('gone', !!r.e.reverted)
+  r.body.innerHTML = detHtml(r.e)
+  setOpen(id, state.open === id)
+}
+function setOpen(id, open) {
+  const r = rows.get(id)
+  r.it.classList.toggle('open', open)
+  r.hit.setAttribute('aria-expanded', open)
+  r.x.inert = !open
+}
+
+const groups = DAYS.map((label, day) => {
+  const fold = document.createElement('div')
+  fold.className = 'fold'
+  fold.innerHTML = `<div><p class="dh">${label}<span></span></p></div>`
+  const box = fold.firstElementChild
+  for (const e of ENTRIES.filter((x) => x.day === day)) box.appendChild(rowEl(e))
+  return { fold, box, count: fold.querySelector('.dh span') }
+}).reverse()
+groups.forEach((g) => $('list').appendChild(g.fold))
+const empty = Object.assign(document.createElement('p'), { className: 'empty', hidden: true })
+empty.innerHTML = 'Nothing fits these filters. <button class="clear" type="button">Clear all</button>'
+$('list').appendChild(empty)
+
+for (const [code, p] of Object.entries(PEOPLE)) {
+  $('faces').insertAdjacentHTML('beforeend', `<button class="face" type="button" data-who="${code}" aria-pressed="false" aria-label="Only ${esc(p.name)}">${avatar(code)}</button>`)
+}
+DAYS.forEach((label, day) => {
+  $('days').insertAdjacentHTML('beforeend', `<div class="day"><p>${label}</p><div class="hrs"></div></div>`)
+  const hrs = $('days').lastElementChild.lastElementChild
+  for (let h = 0; h < 24; h++) bars.push(hrs.appendChild(Object.assign(document.createElement('i'), { style: `--n:${day * 24 + h}` })))
+})
+
+// 除时间窗外的筛选同时决定密度条；时间窗只决定列表
+const passes = (e) => (!state.person || e.who === state.person) && (!state.flagged || e.flag) && (!state.follow || e.text[1] === state.follow)
+  && (!state.q || sentence(e).toLowerCase().includes(state.q.toLowerCase()))
+const inBrush = (e) => !state.brush || (slot(e) >= state.brush[0] && slot(e) <= state.brush[1])
+
+function render() {
+  const all = ENTRIES.filter(passes)
+  const perSlot = new Map()
+  for (const e of all) { const s = perSlot.get(slot(e)) ?? { n: 0, hot: false }; s.n++; s.hot ||= !!e.flag; perSlot.set(slot(e), s) }
+  bars.forEach((bar, s) => {
+    const v = perSlot.get(s)
+    bar.style.height = v ? `${Math.min(100, 40 + 20 * v.n)}%` : ''
+    bar.className = [v && 'has', v?.hot && 'hot', !v && s > NOW.day * 24 + NOW.hour && 'later', state.brush && s >= state.brush[0] && s <= state.brush[1] && 'in'].filter(Boolean).join(' ')
+  })
+  const shown = all.filter(inBrush)
+  // 被筛掉的展开行一并收起，和原件一致，也避免筛选回来时突然弹开
+  if (state.open !== null && !shown.some((e) => e.id === state.open)) { setOpen(state.open, false); state.open = null }
+  for (const [id, r] of rows) {
+    const on = shown.includes(r.e)
+    r.fold.classList.toggle('shut', !on)
+    r.fold.inert = !on
+    if (state.q !== r.q) { r.q = state.q; r.say.innerHTML = sayHtml(r.e) }
+  }
+  groups.forEach((g, i) => {
+    const n = shown.filter((e) => e.day === 2 - i).length
+    g.count.textContent = count(n)
+    g.fold.classList.toggle('shut', !n)
+  })
+  empty.hidden = shown.length > 0
+  $('shown').innerHTML = `<b>${shown.length}</b> of ${count(ENTRIES.length)} shown`
+  $('strip').classList.toggle('brushed', !!state.brush)
+  for (const f of document.querySelectorAll('.face')) f.setAttribute('aria-pressed', f.dataset.who === state.person)
+  $('faces').classList.toggle('picked', !!state.person)
+  $('flagged').setAttribute('aria-checked', state.flagged)
+  renderLine(shown.length)
+}
+function renderLine(n) {
+  const any = state.q || state.person || state.flagged || state.follow || state.brush
+  const clear = any ? '<button class="clear" type="button">Clear all</button>' : ''
+  const lead = state.follow ? `<span class="trail">Tracking <b>${esc(state.follow)}</b><button type="button" class="unfollow" aria-label="Stop tracking">${svg('x', 12)}</button></span>`
+    : state.brush ? `<span><b>${hourLabel(state.brush[0])}</b> to <b>${hourLabel(state.brush[1] + 1, state.brush[0])}</b> · ${count(n)}</span>`
+    : '<span>Drag over the bars to zoom into a time range. Click a name to track it.</span>'
+  $('bl').innerHTML = lead + clear
+}
+
+// 刷选：指针落在哪一天的哪一小时；时间窗框在首尾两根条外各让 4px
+function slotAt(x) {
+  const hrs = [...document.querySelectorAll('.hrs')]
+  let day = hrs.findIndex((h) => x <= h.getBoundingClientRect().right)
+  if (day < 0) day = 2
+  const r = hrs[day].getBoundingClientRect()
+  return day * 24 + Math.max(0, Math.min(23, Math.floor((x - r.left) / r.width * 24)))
+}
+function drawBrush(a, b) {
+  let box = $('days').querySelector('.brush')
+  if (!box) box = $('days').appendChild(Object.assign(document.createElement('span'), { className: 'brush' }))
+  const d = $('days').getBoundingClientRect(), first = bars[a].getBoundingClientRect(), last = bars[b].getBoundingClientRect(), hrs = bars[a].parentElement.getBoundingClientRect()
+  Object.assign(box.style, { left: `${first.left - d.left - 4}px`, width: `${last.right - first.left + 8}px`, top: `${hrs.top - d.top - 6}px`, height: `${hrs.height + 10}px` })
+}
+function setBrush(a, b) {
+  state.brush = a === null ? null : [Math.min(a, b), Math.max(a, b)]
+  if (state.brush) drawBrush(...state.brush); else $('days').querySelector('.brush')?.remove()
+  render()
+}
+let anchor = null
+$('days').addEventListener('pointerdown', (e) => { anchor = slotAt(e.clientX); $('days').setPointerCapture(e.pointerId); setBrush(anchor, anchor) })
+$('days').addEventListener('pointermove', (e) => { if (anchor !== null) setBrush(anchor, slotAt(e.clientX)) })
+$('days').addEventListener('pointerup', () => { anchor = null })
+$('days').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') return setBrush(null)
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+  if (!step) return
+  e.preventDefault()
+  const [a, b] = state.brush ?? [NOW.day * 24 + NOW.hour, NOW.day * 24 + NOW.hour]
+  const end = Math.max(0, Math.min(71, (step < 0 ? a : b) + step))
+  if (e.shiftKey && state.brush) setBrush(step < 0 ? end : a, step < 0 ? b : end); else setBrush(end, end)
+})
+
+function clearAll() {
+  Object.assign(state, { q: '', person: null, flagged: false, follow: null })
+  $('q').value = ''
+  setBrush(null)
+}
+$('q').addEventListener('input', (e) => { state.q = e.target.value.trim(); render() })
+$('faces').addEventListener('click', (e) => { const f = e.target.closest('.face'); if (f) { state.person = state.person === f.dataset.who ? null : f.dataset.who; render() } })
+$('flagged').addEventListener('click', () => { state.flagged = !state.flagged; render() })
+$('bl').addEventListener('click', (e) => {
+  // 被点的按钮会随重绘消失，焦点交给搜索框
+  if (e.target.closest('.clear')) { clearAll(); $('q').focus() }
+  if (e.target.closest('.unfollow')) { state.follow = null; render(); $('q').focus() }
+})
+empty.addEventListener('click', (e) => { if (e.target.closest('.clear')) { clearAll(); $('q').focus() } })
+$('list').addEventListener('click', (e) => {
+  const ent = e.target.closest('.ent')
+  if (ent) { state.follow = ent.dataset.ent; return render() }
+  const it = e.target.closest('.it')
+  if (e.target.closest('.revert')) return revert(+it.dataset.id)
+  if (e.target.closest('.hit')) {
+    const id = +it.dataset.id, prev = state.open
+    state.open = prev === id ? null : id
+    if (prev !== null && rows.has(prev)) setOpen(prev, false)
+    if (state.open !== null) { setOpen(id, true); rows.get(id).body.innerHTML = detHtml(rows.get(id).e) }
+  }
+})
+
+// 撤销：原行变灰并就地确认，顶部插入一条反向的新记录
+function revert(id) {
+  const src = rows.get(id).e
+  src.reverted = true
+  const by = src.who === ME ? 'your edit' : `${PEOPLE[src.who].name}’s edit`
+  const e = {
+    id: ENTRIES.length, day: NOW.day, hour: NOW.hour, time: NOW.time, who: ME, flag: src.flag, isNew: true,
+    text: ['restored ', src.text[1], ` (undoing ${by} from ${DAYS[src.day].toLowerCase()} ${src.time})`],
+    diff: src.diff.map(([f, b, a]) => [f, a === '—' ? '' : a, b || '—']), via: ['desktop', 'Reverted from the activity log'],
+  }
+  ENTRIES.push(e)
+  paintRow(id)
+  const fold = rowEl(e)
+  fold.classList.add('new')
+  groups[0].box.firstElementChild.after(fold)
+  render()
+}
+
+$('export').addEventListener('click', () => {
+  const shown = ENTRIES.filter((e) => passes(e) && inBrush(e))
+  const csv = ['day,time,who,edit,flagged', ...shown.map((e) => [DAYS[e.day], e.time, PEOPLE[e.who].name, sentence(e), e.flag ? 'yes' : 'no'].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n')
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+  Object.assign(document.createElement('a'), { href: url, download: 'activity-log.csv' }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
+})
+
+const q = new URLSearchParams(location.search)
+if (q.has('flagged')) state.flagged = true
+if (q.get('person')) state.person = q.get('person')
+if (q.get('q')) { state.q = q.get('q'); $('q').value = state.q }
+if (q.get('follow')) state.follow = q.get('follow')
+render()
+if (q.get('brush')) setBrush(...q.get('brush').split('-').map(Number))
+if (q.has('revert')) revert(1)
+</script>
+</body>
+</html>

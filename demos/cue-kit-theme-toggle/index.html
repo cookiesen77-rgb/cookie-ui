@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<title>明暗切换胶囊 · Theme toggle</title>
+<!--
+  Ported from Cue Kit · Theme Toggle (cue-foundations 仓库内组件，未上架站点)
+  Source: https://github.com/aloksivastava1025-prog/cue-foundations/blob/main/components/foundations/theme-toggle.tsx
+  Copyright (c) 2026 Alok Srivastava (Cue) · MIT License (full text in sources/cue-kit.md)
+  Rewritten as a single vanilla HTML file (framer-motion layoutId spring re-implemented in plain JS).
+  ?active=<序号> 预选第几项（从 0 起，截图用）。
+-->
+<style>
+:root { color-scheme: dark; } /* theme: fixed —— 原组件按深色文档站设计，页面固定深底 */
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 Inter, system-ui, sans-serif; color: #111827; -webkit-font-smoothing: antialiased; }
+html, body { background: #0a0a0a; }
+.stage { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+.seg { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 12px; padding: 4px; border: 1px solid rgb(255 255 255 / .1);
+  border-radius: calc(infinity * 1px); background: rgb(255 255 255 / .03); }
+.seg button { position: relative; padding: 6px 16px; border: 0; border-radius: calc(infinity * 1px); background: none; font: inherit; font-size: 12px; line-height: 16px; font-weight: 500;
+  color: rgb(255 255 255 / .5); cursor: pointer; transition: color .15s cubic-bezier(.4, 0, .2, 1); }
+@media (hover: hover) { .seg button:hover { color: rgb(255 255 255 / .7); } }
+.seg button[aria-selected="true"] { color: #fff; }
+.seg button:focus-visible { outline: 2px solid rgb(255 255 255 / .6); outline-offset: 2px; }
+/* 选中胶囊：单独一层，位置和宽度用弹簧追到选中项（等价 framer-motion 的 layoutId 过渡） */
+.thumb { position: absolute; top: 4px; left: 0; z-index: -1; height: calc(100% - 8px); border-radius: calc(infinity * 1px); background: rgb(255 255 255 / .1); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="seg" role="tablist"><span class="thumb" aria-hidden="true"></span></div>
+</div>
+<script>
+// 弹簧：与 framer-motion 默认一致的质量 1、给定刚度与阻尼；半隐式欧拉，每帧按 1/120s 细分积分
+const spring = (stiffness, damping, onUpdate, from = 0) => {
+  let x = from, v = 0, target = from, raf = 0, last = 0
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  const step = (t) => {
+    let dt = Math.min((t - last) / 1000, 0.05); last = t
+    while (dt > 0) { const h = Math.min(dt, 1 / 120); v += (-stiffness * (x - target) - damping * v) * h; x += v * h; dt -= h }
+    if (Math.abs(v) < 0.001 && Math.abs(x - target) < 0.001) { x = target; v = 0; raf = 0; onUpdate(x); return }
+    onUpdate(x); raf = requestAnimationFrame(step)
+  }
+  return {
+    set(to) {
+      target = to
+      if (reduce.matches) { cancelAnimationFrame(raf); raf = 0; x = to; v = 0; onUpdate(x); return }
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(step) }
+    },
+    jump(to) { cancelAnimationFrame(raf); raf = 0; x = target = to; v = 0; onUpdate(x) },
+  }
+}
+const LABELS = ["Light", "Dark"]
+const seg = document.querySelector('.seg'), thumb = seg.querySelector('.thumb')
+const btns = LABELS.map((t) => { const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.textContent = t; seg.appendChild(b); return b })
+let tx = 0, tw = 0
+const paint = () => { thumb.style.transform = `translateX(${tx}px)`; thumb.style.width = `${tw}px` }
+const sx = spring(300, 24, (v) => { tx = v; paint() }), sw = spring(300, 24, (v) => { tw = v; paint() })
+const select = (i, animate) => {
+  btns.forEach((b, j) => { b.setAttribute('aria-selected', String(i === j)); b.tabIndex = i === j ? 0 : -1 })
+  const b = btns[i]
+  ;(animate ? sx.set : sx.jump)(b.offsetLeft); (animate ? sw.set : sw.jump)(b.offsetWidth)
+}
+btns.forEach((b, i) => b.addEventListener('click', () => select(i, true)))
+// 方向键在项之间移动并选中
+seg.addEventListener('keydown', (e) => {
+  const i = btns.indexOf(document.activeElement), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+  if (i < 0 || !d) return
+  const n = (i + d + btns.length) % btns.length
+  btns[n].focus(); select(n, true)
+})
+const qs = new URLSearchParams(location.search), q = qs.has('active') ? Number(qs.get('active')) : NaN
+document.fonts.ready.then(() => select(Number.isInteger(q) && btns[q] ? q : 1, false))
+select(Number.isInteger(q) && btns[q] ? q : 1, false)
+</script>
+</body>
+</html>

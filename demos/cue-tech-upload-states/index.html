@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 唯一外部依赖：原件用的开源字体；离线时回退系统字体 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<title>Upload states card · 上传状态卡</title>
+<!--
+  技法复刻：参考 Cue 组件 Stateful Dark Upload Card（https://www.cuedesign.space/?c=cue206），代码自写，文案替换，MIT。
+  图标：上传、回形针、对勾用 Lucide（ISC）的 upload / paperclip / check 路径。
+  技法：一张卡片走完上传的全部状态——就绪（虚线拖放区）→ 检查（24 格分段条整体扫描）→ 上传（逐格点亮，
+  前沿一格呼吸，大号百分比 + 已传 / 剩余 / 速率）→ 暂停（分段降饱和）→ 失败（面板横向抖动、保留进度可重试）
+  → 收尾 → 完成（对勾弹出描边、分段条逐格压扁成进度回执）。右上角状态角标用圆点颜色和呼吸区分进行中与终态。
+  演示时间约压缩 3 倍：速率读数是模拟带宽，剩余秒数按演示实际推进计算。
+  ?state=ready|checking|uploading|paused|failed|done|cancelled（可带 mb、speed、eta）停在对应状态，用于逐像素比对。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --page: #f3f3f2;
+  --card: #18181a; --card-line: #2b2b2f; --panel: #222225; --panel-line: #2e2e33;
+  --ink: #f2f2f4; --muted: #9a9aa3; --faint: #5f5f68; --icon: #c9c9cf;
+  --dash: #3c3c43; --dash-hover: #55555e; --chip: #2c2c31;
+  --blue: #3d7cf0; --blue-hi: #6fa0ff; --blue-press: #4f8bf7; --amber: #e6b34a; --red: #ff5d5d;
+  --seg-off: #e6e6ea; --seg-scan-a: #3a3a40; --seg-scan-b: #55555e; --seg-paused-on: #4d6aa8; --seg-paused-off: #bcbcc2;
+  --btn: #1c1c1f; --btn-line: #3a3a40; --btn-hover: #26262a; --btn-hover-line: #4a4a52;
+  --ease-view: cubic-bezier(.2, .8, .2, 1); --ease-lift: cubic-bezier(.3, 1.4, .5, 1);
+  --ease-pop: cubic-bezier(.3, 1.5, .5, 1); --ease-draw: cubic-bezier(.3, .8, .3, 1);
+  --sans: Inter, system-ui, sans-serif; --mono: "JetBrains Mono", monospace;
+}
+/* 深色主题只压暗页面；卡片本身就是深色 */
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0e0e0f; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+.stage { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+
+.card {
+  width: min(480px, 100%); padding: 14px; border-radius: 16px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--card-line);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .2);
+}
+.head { display: flex; align-items: center; gap: 12px; padding: 4px 6px 14px; font-size: 19px; font-weight: 500; letter-spacing: -.01em; }
+.head svg { flex: none; }
+.badge {
+  margin-left: auto; display: flex; align-items: center; gap: 7px; color: var(--muted);
+  font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+}
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); transition: background-color .3s; }
+.card[data-s="uploading"] .badge::before, .card[data-s="finishing"] .badge::before { background: var(--blue); animation: pulse 1.2s ease infinite; }
+.card[data-s="paused"] .badge::before { background: var(--amber); }
+.card[data-s="failed"] .badge::before { background: var(--red); }
+.card[data-s="done"] .badge::before { background: var(--blue-hi); }
+
+.panel { min-height: 196px; padding: 16px; border-radius: 12px; background: var(--panel); border: 1px solid var(--panel-line); }
+.panel.shake { animation: shake .34s ease; }
+.view { animation: view-in .28s var(--ease-view); }
+
+/* 就绪：虚线拖放区 */
+.drop {
+  display: grid; justify-items: center; align-items: center; gap: 10px; min-height: 162px; padding: 18px;
+  border: 1px dashed var(--dash); border-radius: 10px; text-align: center; cursor: pointer;
+  transition: border-color .2s, background-color .2s;
+}
+.drop:hover, .drop:focus-visible { border-color: var(--dash-hover); }
+.drop:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 2px; }
+.drop.over { border-color: var(--blue); background: rgba(61, 124, 240, .08); }
+.ico { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--chip); transition: transform .25s var(--ease-lift), background-color .2s; }
+.drop.over .ico { transform: translateY(-4px) scale(1.06); background: rgba(61, 124, 240, .2); }
+.drop b, .alert b, .done b { display: block; font-size: 15px; font-weight: 500; }
+.drop u { color: var(--blue-hi); text-decoration: none; }
+.drop small { display: block; font: 11.5px/1.4 var(--mono); color: var(--muted); }
+.note { min-height: 16px; margin: 10px 0 0; text-align: center; font: 11.5px/1.3 var(--mono); color: var(--muted); }
+.sample { display: inline-block; padding: 0; border: 0; background: none; font: inherit; color: var(--blue-hi); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* 进行中：文件名 + 大号百分比、24 格分段条、读数、操作 */
+.row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.fname { display: flex; align-items: center; gap: 6px; min-width: 0; padding-bottom: 6px; font-size: 14px; color: var(--muted); }
+.fname svg { flex: none; }
+.fname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pct { font-size: 32px; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.bar { display: grid; grid-template-columns: repeat(24, 1fr); gap: 7px; height: 38px; margin: 16px 0 14px; }
+.bar i { border-radius: 1.5px; background: var(--seg-off); transition: background-color .2s, opacity .3s, transform .3s; }
+.bar i.on { background: var(--blue); }
+.bar i.edge { background: var(--blue-hi); animation: edge .6s ease-in-out infinite alternate; }
+.card[data-s="checking"] .bar i { animation: scan 1s ease-in-out infinite; }
+.card[data-s="paused"] .bar i { background: var(--seg-paused-off); }
+.card[data-s="paused"] .bar i.on { background: var(--seg-paused-on); }
+.stats { display: flex; justify-content: space-between; gap: 12px; font: 12.5px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--blue-hi); }
+.card[data-s="paused"] .stats { color: var(--muted); }
+.stats .r { display: flex; gap: 14px; }
+.eta { color: var(--muted); }
+.acts { display: flex; gap: 8px; margin-top: 18px; }
+.btn {
+  flex: 1; height: 34px; padding: 1px 6px; border: 1px solid var(--btn-line); border-radius: 9px;
+  background: var(--btn); color: var(--ink); font: 13px var(--sans); cursor: pointer;
+  transition: background-color .15s, border-color .15s, transform .1s;
+}
+.btn:hover { background: var(--btn-hover); border-color: var(--btn-hover-line); }
+.btn:active { transform: scale(.98); }
+.btn.pri { background: var(--blue); border-color: var(--blue); }
+.btn.pri:hover { background: var(--blue-press); }
+.btn:focus-visible, .sample:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 2px; }
+
+/* 失败与完成：46px 圆形徽记 + 两行说明 */
+.alert, .done { display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: 14px; }
+.alert small, .done small { display: block; margin-top: 4px; font: 12px/1.4 var(--mono); color: var(--muted); }
+.bang { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 93, 93, .14); color: var(--red); font-size: 20px; font-weight: 600; }
+.tick { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: rgba(61, 124, 240, .18); box-shadow: 0 0 0 1px rgba(111, 160, 255, .25); animation: pop .4s var(--ease-pop); }
+.tick path { stroke-dasharray: 24; animation: draw .45s var(--ease-draw); }
+.done .bar { grid-column: 1 / -1; height: 10px; margin: 6px 0 0; }
+.done .bar i { background: var(--blue); animation: sweep .5s ease both; animation-delay: calc(var(--i) * 18ms); }
+
+@keyframes view-in { from { transform: translateY(4px); opacity: 0; } }
+@keyframes pulse { 50% { opacity: .35; } }
+@keyframes edge { to { opacity: .55; } }
+@keyframes scan { 0%, 100% { background: var(--seg-scan-a); } 50% { background: var(--seg-scan-b); } }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } }
+@keyframes draw { from { stroke-dashoffset: 24; } }
+@keyframes sweep { from { transform: scaleY(.4); opacity: .2; } }
+
+@media (max-width: 520px) { .stage { place-items: start center; padding: 12px 10px 28px; } }
+@media (max-width: 420px) {
+  .head { font-size: 17px; }
+  .pct { font-size: 26px; }
+  .bar { gap: 4px; height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card, .card *, .card ::before { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<main class="stage" id="stage">
+  <section class="card" id="card" data-s="ready" aria-labelledby="ttl">
+    <header class="head">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+      <span id="ttl">Send a file</span>
+      <span class="badge" id="badge" role="status">Ready</span>
+    </header>
+    <div class="panel" id="panel">
+      <div class="view" id="v-drop">
+        <div class="drop" id="drop" role="button" tabindex="0" aria-label="Choose a file to upload">
+          <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--icon)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg></span>
+          <b>Drag a file in, or <u>browse</u></b>
+          <small>Max 50 MB · .zip .pdf .jpg .mov</small>
+        </div>
+        <input type="file" id="file" hidden>
+        <p class="note"><span id="note-lead">Nothing to send?</span> <button class="sample" id="sample" type="button">Use a sample file</button></p>
+      </div>
+      <div class="view" id="v-prog" hidden>
+        <div class="row">
+          <div class="fname"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><span id="fname"></span></div>
+          <div class="pct" id="pct" aria-hidden="true"></div>
+        </div>
+        <div class="bar" id="bar" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100"></div>
+        <div class="stats"><span id="size"></span><span class="r"><span class="eta" id="eta"></span><span id="rate"></span></span></div>
+        <div class="acts"><button class="btn" id="pause" type="button">Pause</button><button class="btn" id="cancel" type="button">Cancel</button></div>
+      </div>
+      <div class="view" id="v-err" hidden>
+        <div class="alert">
+          <span class="bang" aria-hidden="true">!</span>
+          <span><b>Network dropped</b><small id="err-note"></small></span>
+        </div>
+        <div class="acts"><button class="btn" id="another" type="button">Pick another</button><button class="btn pri" id="retry" type="button">Try again</button></div>
+      </div>
+      <div class="view" id="v-done" hidden>
+        <div class="done">
+          <span class="tick"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--blue-hi)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
+          <span><b id="done-name"></b><small id="done-meta"></small></span>
+          <div class="bar" id="done-bar" aria-hidden="true"></div>
+        </div>
+        <div class="acts"><button class="btn" id="view" type="button">View file</button><button class="btn pri" id="again" type="button">Send another</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+const SEGMENTS = 24
+const CHECK_MS = 700
+const FINISH_MS = 450
+// 示例文件第一次上传在总量 42% 处断线（原件 50 MB 断在 21 MB），重试后跑完；真实文件不模拟断线
+const FAIL_RATIO = 0.42
+// 模拟带宽（Mbps）乘这个系数得到演示里每秒推进的 MB（时间约压缩 2.8 倍）；和 speedAt 的相位一起取值，让断线前 / 重试后两段时长落在原件 4 次实测均值 5.3s / 6.4s 的 ±10% 内
+const MB_PER_MBPS = 0.345
+const SAMPLE = { name: 'Q3_launch_assets_v2.zip', mb: 50 }
+const BADGE = { ready: 'Ready', checking: 'Checking', uploading: 'Uploading', paused: 'Paused', failed: 'Failed', finishing: 'Finishing', done: 'Complete', cancelled: 'Cancelled' }
+
+const $ = (id) => document.getElementById(id)
+const card = $('card'), panel = $('panel'), bar = $('bar')
+const views = { drop: $('v-drop'), prog: $('v-prog'), err: $('v-err'), done: $('v-done') }
+const segs = Array.from({ length: SEGMENTS }, () => bar.appendChild(document.createElement('i')))
+for (let i = 0; i < SEGMENTS; i++) $('done-bar').appendChild(document.createElement('i')).style.setProperty('--i', i)
+// 切视图后的焦点落点：失败给「重试」、回到就绪给拖放区（与原件一致）；进行中和完成只在焦点原本就在卡片里时跟过去，避免掉回 body
+const FOCUS = { drop: 'drop', prog: 'pause', err: 'retry', done: 'again' }
+const ALWAYS_FOCUS = new Set(['drop', 'err'])
+
+// 确定性的带宽曲线：两条正弦叠加，约 8.6–16.6 Mbps
+const speedAt = (ms) => 12.6 + 2.6 * Math.sin(ms / 1100 + 2.15) + 1.4 * Math.sin(ms / 430 + 1.3)
+const fmtMb = (mb) => String(+mb.toFixed(1))
+
+let job = null, frame = 0, timer = 0
+// eta 只在 ?state= 定格时由参数给出；真实推进时按速率现算
+const newJob = (name, total, file) => ({ name, total, file, mb: 0, speed: speedAt(0), clock: 0, eta: null, failOnce: !file, began: performance.now() })
+
+function show(name) {
+  const leaving = Object.values(views).find((v) => !v.hidden)
+  if (leaving === views[name]) return
+  const follow = ALWAYS_FOCUS.has(name) || card.contains(document.activeElement)
+  for (const [k, v] of Object.entries(views)) v.hidden = k !== name
+  restart(views[name])
+  if (follow) $(FOCUS[name]).focus({ preventScroll: true })
+}
+// 同一元素重新挂上进场动画
+function restart(el, cls) {
+  if (cls) el.classList.remove(cls)
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''
+  if (cls) el.classList.add(cls)
+}
+function setState(s) {
+  card.dataset.s = s
+  $('badge').textContent = BADGE[s]
+}
+
+function renderProgress() {
+  const { mb, total, speed } = job
+  const s = card.dataset.s
+  const p = mb / total
+  const lit = Math.floor(p * SEGMENTS)
+  segs.forEach((el, i) => {
+    el.classList.toggle('on', s !== 'checking' && i < lit)
+    el.classList.toggle('edge', s === 'uploading' && i === lit)
+  })
+  const pct = Math.floor(p * 100)
+  $('pct').textContent = s === 'checking' ? '—' : pct + '%'
+  bar.setAttribute('aria-valuenow', s === 'checking' ? 0 : pct)
+  $('size').textContent = `${fmtMb(mb)} MB / ${fmtMb(total)} MB`
+  $('eta').textContent = s === 'uploading' ? `${job.eta ?? Math.ceil((total - mb) / (speed * MB_PER_MBPS))}s left` : ''
+  $('rate').textContent = s === 'checking' ? 'Verifying…' : s === 'paused' ? 'Paused' : speed.toFixed(1) + 'Mbps'
+  const pause = $('pause')
+  pause.textContent = s === 'paused' ? 'Resume' : 'Pause'
+  pause.classList.toggle('pri', s === 'paused')
+}
+
+function start(name, total, file = null) {
+  stop()
+  job = newJob(name, total, file)
+  $('fname').textContent = name
+  setState('checking'); renderProgress(); show('prog')
+  timer = setTimeout(() => { setState('uploading'); run() }, CHECK_MS)
+}
+function run() {
+  job.eta = null
+  let last = performance.now()
+  const tick = (now) => {
+    const dt = Math.min(now - last, 64); last = now
+    job.clock += dt
+    job.speed = speedAt(job.clock)
+    job.mb = Math.min(job.total, job.mb + job.speed * MB_PER_MBPS * dt / 1000)
+    const failAt = job.total * FAIL_RATIO
+    if (job.failOnce && job.mb >= failAt) { job.mb = failAt; renderProgress(); return fail() }
+    renderProgress()
+    if (job.mb >= job.total) return finish()
+    frame = requestAnimationFrame(tick)
+  }
+  frame = requestAnimationFrame(tick)
+}
+function stop() { cancelAnimationFrame(frame); clearTimeout(timer) }
+
+function fail() {
+  job.failOnce = false
+  setState('failed')
+  $('err-note').textContent = `Paused at ${fmtMb(job.mb)} MB. Nothing is lost — try again to pick up here.`
+  show('err'); restart(panel, 'shake')
+}
+function finish() {
+  setState('finishing'); renderProgress()
+  timer = setTimeout(() => complete((performance.now() - job.began) / 1000), FINISH_MS)
+}
+function complete(seconds) {
+  setState('done')
+  $('done-name').textContent = job.name
+  $('done-meta').textContent = `${fmtMb(job.total)} MB · sent in ${seconds.toFixed(1)}s`
+  show('done')
+}
+function toReady(cancelled) {
+  stop()
+  setState(cancelled ? 'cancelled' : 'ready')
+  $('note-lead').textContent = cancelled ? 'Upload stopped ·' : 'Nothing to send?'
+  show('drop')
+}
+
+const pick = () => $('file').click()
+const startFile = (file) => start(file.name, Math.max(0.1, file.size / 1048576), file)
+$('drop').addEventListener('click', pick)
+$('drop').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick() } })
+$('file').addEventListener('change', (e) => { if (e.target.files[0]) startFile(e.target.files[0]); e.target.value = '' })
+$('drop').addEventListener('dragover', (e) => { e.preventDefault(); $('drop').classList.add('over') })
+$('drop').addEventListener('dragleave', () => $('drop').classList.remove('over'))
+$('drop').addEventListener('drop', (e) => {
+  e.preventDefault(); $('drop').classList.remove('over')
+  if (e.dataTransfer.files[0]) startFile(e.dataTransfer.files[0])
+})
+$('sample').addEventListener('click', () => start(SAMPLE.name, SAMPLE.mb))
+$('pause').addEventListener('click', () => {
+  const s = card.dataset.s
+  if (s === 'uploading') { stop(); setState('paused'); renderProgress() }
+  else if (s === 'paused') { setState('uploading'); renderProgress(); run() }
+})
+$('cancel').addEventListener('click', () => toReady(true))
+$('retry').addEventListener('click', () => { setState('uploading'); renderProgress(); show('prog'); run() })
+$('another').addEventListener('click', () => toReady(false))
+$('again').addEventListener('click', () => toReady(false))
+$('view').addEventListener('click', () => {
+  const blob = job.file ?? new Blob([`${job.name}\nSample upload from the demo.\n`], { type: 'text/plain' })
+  const url = URL.createObjectURL(blob)
+  window.open(url, '_blank', 'noopener')
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
+})
+
+// ?state= 停在某个状态（不启动计时，进场动画照常播完）；mb / speed / eta 用于和原件同读数比对
+const q = new URLSearchParams(location.search)
+const frozen = q.get('state')
+if (frozen && frozen !== 'ready') {
+  const total = SAMPLE.mb, mb = q.has('mb') ? +q.get('mb') : frozen === 'done' ? total : total * FAIL_RATIO
+  job = { ...newJob(SAMPLE.name, total, null), mb, speed: +(q.get('speed') ?? 12.4), eta: q.get('eta'), failOnce: false }
+  $('fname').textContent = job.name
+  if (frozen === 'failed') { job.mb = total * FAIL_RATIO; fail() }
+  else if (frozen === 'done') complete(14.9)
+  else if (frozen === 'cancelled') toReady(true)
+  else { if (frozen === 'checking') job.mb = 0; setState(frozen); renderProgress(); show('prog') }
+}
+</script>
+</body>
+</html>

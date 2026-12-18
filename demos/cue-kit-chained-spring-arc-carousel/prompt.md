@@ -1,0 +1,29 @@
+# Prompt
+
+> 入库前用一个没有上下文的新 agent 只喂本文件，产出截成 `oneshot.png`，和 `preview.png` 对比；差异写进 `demo.json` 的 `oneshot.notes`。
+> 借鉴技法：Cue Kit `chained-spring-arc-carousel` 的两阶段链式弹簧扇形轮播（入场滑升 + 独立懒弹簧展开 + 稳态领头卡带动邻卡的弦波传递物理循环）。
+
+做一个零依赖单文件 HTML（原生 HTML / CSS / JS，除 Google Fonts 外无其他外链资源），实现一个 10 卡物理驱动的链式弹簧扇形轮播（Chained Spring Arc Carousel）：
+
+## 字体加载
+- 通过 Google Fonts 显式加载字体：`https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;900&display=swap`。
+
+## 视觉与尺寸 Token
+- 页面锁定 `100vw × 100vh; overflow: hidden`，白底 `#ffffff`。
+- 底部巨型灰弧 `.ac-arch`：`1600px × 800px`，置于 `bottom: -600px`，`border-radius: 50% 50% 0 0`，底色 `#d4d4d4`（露出底部 200px 弧缘作为卡片依托）。
+- 旋转枢轴 `.ac-pivot`：`0×0` 锚点位于 `bottom: -600px`，入场从 `translateY(100vh); opacity: 0` 以 `1.2s cubic-bezier(0.16, 1, 0.3, 1)` 滑升至 `translateY(0); opacity: 1`。
+- 顶部居中状态标签 `.ac-global-label`（`top: 12%`）：编号 `56px / 300 / -2px / tabular-nums`（`#111`）+ 分类名 `13px / 600 / uppercase / letter-spacing: 5px`（`#777`）。入场展开期间透明，全部卡片落位后以 `0.8s ease` 淡入。
+- 10 张卡片（`220px × 340px`、`r6`，默认索引 `4` 即 `05 VINTAGE` 居中）：每卡以 `rotate(angle) translateY(-800px)` 沿 800px 半径排成扇面，`z-index = 10 - |i - 4|`。卡片内用 10 幅自绘内联 SVG 平面海报艺术图（对应 `PORTRAIT, STREET, URBAN, FASHION, VINTAGE, NATURE, MINIMAL, CLASSIC, MODERN, EDGY`），不引入外链图片。悬停或聚焦卡片时，内层以 `0.4s ease` 抬升 `translateY(-40px)` 并加深投影 `0 20px 50px rgba(0,0,0,0.25)`。
+
+## 两阶段物理引擎（单 RAF 循环）
+- 常量：`GAP_ANGLE = 16`（相邻卡夹角 16°）、`STIFFNESS = 0.2`、`DAMPING = 0.4`、初始 `activeIndex = 4`。
+- **Phase A 入场扇展**：10 张卡初始堆叠在 `angle = 0°`；延迟 `1000ms` 开启扇展，每卡独立以极柔和弹簧 `force = (target - angle) * 0.01`、`velocity *= 0.88` 向 `(i - activeIndex) * 16°` 展开；当所有卡误差 < 0.5° 且速度 < 0.5 时切换至 Phase B 并淡入顶部标签。
+- **Phase B 稳态链式弹簧**：
+  - 领头卡（索引 9）追踪绝对目标 `(9 - activeIndex) * 16°`（`STIFFNESS = 0.2`, `DAMPING = 0.4`）。
+  - 其余卡（`i = 8 → 0`）不追踪绝对目标，而是追踪 `cards[i + 1].angle - 16°`，使每次滚动像拨动琴弦一样从外向内逐卡传递波纹张力。
+  - 每帧找出 `|angle|` 最小的卡，实时更新顶部编号与分类名。
+
+## 交互、响应式与无障碍
+- 滚轮（`|deltaY| >= 15`，400ms 节流，`deltaY > 0` 减索引、`deltaY < 0` 加索引，钳制 `[0, 9]`）、点击任意卡片、键盘 `←`/`→`、触屏左右滑动均可切卡。
+- `<= 900px`：卡片缩至 `160×240`、半径 `600px`、灰弧 `1200×600`（`bottom: -450px`）；矮视口（`max-height: 460px`）等比收紧半径至 `360px` 与卡尺寸 `112×170`，保证 `640×400` 画幅完整呈现顶部标签与扇形卡片。
+- `prefers-reduced-motion: reduce` 或 URL 带 `?settled` 跳过入场直接渲染落位扇面。

@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 唯一外部依赖：原件用的开源字体；离线时回退系统字体 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<title>Verify code dialog · 验证码弹窗</title>
+<!--
+  技法复刻：参考 Cue 组件 Verify Button Code Dialog（https://www.cuedesign.space/?c=cue337），代码自写，文案与插图替换，MIT。
+  图标：关闭用 Lucide x（ISC）；信封插图与对勾自绘。
+  技法：按钮本身「长」成弹窗——一层变形层从按钮矩形补间到弹窗矩形（位置尺寸弹性、圆角与蓝→白缓动），
+  到位后弹窗内容上浮淡入；6 格验证码填满即原地换成转圈，再以弹簧圆点 + 两圈光环 + 描边对勾确认成功。关闭时原路缩回按钮。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --page: #f3f3f2; --stage: #f4f5f7; --scrim: rgb(18 20 26 / .38);
+  --ink: #15171c; --title: #1b1e24; --muted: #7c818a; --faint: #a3a8b0; --note: #b0b4ba;
+  --blue: #2f86f6; --cell: #f7f9fb; --cell-line: #e7eaee; --focus-line: #a1c9fb; --focus-halo: #eaf3fe;
+  --spin-track: #e6f0fe; --ring-a: #d5e7fd; --ring-b: #eaf3fe;
+  --ease-morph: cubic-bezier(.2, 1, .25, 1); --ease-rise: cubic-bezier(.2, 1, .3, 1);
+  --ease-pop: cubic-bezier(.2, 1.5, .35, 1); --ease-ring: cubic-bezier(.2, 1.4, .4, 1);
+  --font: Inter, system-ui, sans-serif;
+}
+/* 深色主题只压暗页面和舞台；弹窗本身保持白底 */
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --page: #0e0e0f; --stage: #17181b; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--page); font: 16px/normal var(--font); color: var(--ink); }
+button { font: inherit; }
+
+.stage { position: relative; display: grid; place-items: center; width: 100%; height: 600px; overflow: hidden; background: var(--stage); -webkit-font-smoothing: antialiased; }
+.cta { height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: var(--blue); color: #fff; font-size: 15px; font-weight: 500; cursor: pointer;
+  transition: filter .15s, transform .12s, opacity .12s; }
+@media (hover: hover) { .cta:hover { filter: brightness(.94); } }
+.cta:active { transform: scale(.98); }
+.cta:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.stage.open .cta, .stage.busy .cta { opacity: 0; pointer-events: none; }
+
+.scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity .3s; }
+.stage.open .scrim { opacity: 1; pointer-events: auto; }
+
+/* 变形层：只在开合的 0.55s 里出现，负责「按钮长成弹窗」 */
+.morph { position: absolute; display: none; background: var(--blue); border-radius: 24px; pointer-events: none;
+  transition: left .55s var(--ease-morph), top .55s var(--ease-morph), width .55s var(--ease-morph), height .55s var(--ease-morph),
+    border-radius .55s ease, background-color .35s ease; }
+.morph.on { display: block; }
+
+.wrap { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.card { position: relative; width: 316px; padding: 66px 30px 30px; border-radius: 34px; background: #fff; text-align: center; opacity: 0; transition: opacity .12s; }
+.card.in { opacity: 1; pointer-events: auto; }
+/* 内容：进场比弹窗晚 0.05s 上浮 6px 淡入；退场不等 */
+.rise { opacity: 0; transform: translateY(6px); transition: opacity .25s, transform .4s var(--ease-rise); }
+.card.in .rise { opacity: 1; transform: none; transition-delay: .05s; }
+
+.x { position: absolute; top: 22px; right: 22px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.x svg { width: 15px; height: 15px; }
+.art { display: block; width: 50px; height: 50px; margin: 0 103px 16px; }
+h2 { margin: 0; color: var(--title); font-size: 18px; font-weight: 400; line-height: 23.4px; letter-spacing: -.012em; }
+.mail { margin-top: 8px; font-size: 15px; font-weight: 600; }
+.mid { display: grid; height: 104px; margin-top: 16px; }
+.pane { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transform: scale(.94); pointer-events: none;
+  transition: opacity .3s, transform .45s var(--ease-rise); }
+.pane.on { opacity: 1; transform: none; pointer-events: auto; }
+
+.cells { display: flex; gap: 6px; }
+.cells input { width: 36px; height: 44px; padding: 0; border: 1px solid var(--cell-line); border-radius: 12px; background: var(--cell); color: var(--ink);
+  font: 500 18px var(--font); text-align: center; caret-color: var(--blue); outline: none; transition: border-color .15s, background .15s, box-shadow .15s; }
+.cells input.filled { background: #fff; }
+.cells input:focus { background: #fff; border-color: var(--focus-line); box-shadow: 0 0 0 3px var(--focus-halo); }
+.resend { margin-top: 14px; color: var(--faint); font-size: 12.5px; }
+.resend button { padding: 0; border: 0; background: none; color: var(--faint); font-weight: 500; cursor: pointer; }
+.resend button:disabled { cursor: default; }
+.resend button:not(:disabled) { color: var(--blue); }
+.resend button:focus-visible, .x:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+
+.spin { width: 30px; height: 30px; border: 2px solid var(--spin-track); border-top-color: var(--blue); border-radius: 50%; animation: rot .8s linear infinite; }
+@keyframes rot { to { transform: rotate(1turn); } }
+
+.badge { position: relative; width: 46px; height: 46px; }
+.ring { position: absolute; left: 50%; top: 50%; border-radius: 50%; transform: translate(-50%, -50%); }
+.ring.a { width: 62px; height: 62px; border: 1px solid var(--ring-a); }
+.ring.b { width: 78px; height: 78px; border: 1px solid var(--ring-b); }
+.pane.ok.on .ring { animation: ring .6s var(--ease-ring) both; }
+.pane.ok.on .ring.b { animation-delay: .08s; }
+@keyframes ring { from { transform: translate(-50%, -50%) scale(.7); opacity: 0; } to { transform: translate(-50%, -50%); opacity: 1; } }
+.dot { position: absolute; inset: 0; display: grid; border-radius: 50%; background: var(--blue); opacity: 0; transform: scale(.4); transition: transform .55s var(--ease-pop), opacity .2s; }
+.pane.ok.on .dot { opacity: 1; transform: none; }
+.dot path { stroke-dasharray: 30; stroke-dashoffset: 30; transition: stroke-dashoffset .4s ease .28s; }
+.pane.ok.on .dot path { stroke-dashoffset: 0; }
+.okay { margin-top: 20px; color: var(--blue); font-size: 13px; font-weight: 500; }
+.note { margin: 20px 0 0; color: var(--note); font-size: 12px; line-height: 18px; }
+
+/* 窄屏：舞台贴顶，左右各留 10px */
+@media (max-width: 480px) {
+  body { place-items: start center; padding: 12px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* 不变形、不弹跳：直接淡入淡出，转圈换成静止的半圈 */
+  .morph { display: none !important; }
+  .rise, .pane, .dot, .dot path, .card { transition: opacity .15s; }
+  .rise, .pane, .dot { transform: none !important; }
+  .dot path { stroke-dashoffset: 0; }
+  .pane.ok.on .ring { animation: none; opacity: 1; }
+  .spin { animation: none; }
+  .cta { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <button class="cta" id="cta" type="button" aria-haspopup="dialog">Verify your inbox</button>
+  <div class="scrim" id="scrim"></div>
+  <div class="morph" id="morph" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="card" id="card" role="dialog" aria-modal="true" aria-labelledby="title" aria-hidden="true" inert>
+      <button class="x rise" id="close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+      <svg class="art rise" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="env" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#c6e7ff"/><stop offset=".55" stop-color="#86c2fb"/><stop offset="1" stop-color="#4d9bf5"/></linearGradient>
+          <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa6ff"/><stop offset="1" stop-color="#2a78ee"/></linearGradient>
+        </defs>
+        <g transform="rotate(-11 32 32)">
+          <rect x="7" y="15" width="48" height="33" rx="6" fill="url(#env)"/>
+          <path d="M10 18.5 31 33.5 52 18.5M10 45 25.5 30.5M52 45 37 30.5" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2" stroke-linecap="round"/>
+        </g>
+        <path d="M29 34.5 38.5 31l9.5 3.5v7.2c0 6-4.1 10.2-9.5 12.3-5.4-2.1-9.5-6.3-9.5-12.3Z" fill="url(#shield)" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="m34.2 42.6 3 3 5.6-5.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <h2 class="rise" id="title">Enter the code we just sent to</h2>
+      <div class="mail rise">name@example.com</div>
+      <div class="mid rise">
+        <div class="pane on" id="p-code">
+          <div class="cells" id="cells"></div>
+          <div class="resend">No code yet? <button type="button" id="resend" disabled></button></div>
+        </div>
+        <div class="pane" id="p-wait" aria-hidden="true"><div class="spin"></div></div>
+        <div class="pane ok" id="p-ok">
+          <div class="badge" aria-hidden="true">
+            <i class="ring a"></i><i class="ring b"></i>
+            <div class="dot"><svg viewBox="0 0 46 46" fill="none"><path d="M14.8 23.6l5.8 5.9L31.4 17.3" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          </div>
+          <div class="okay">Confirmed</div>
+        </div>
+      </div>
+      <p class="note rise" id="note" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+<script>
+// 实测时序（毫秒）
+const CARD_IN = 380        // 变形层基本到位，弹窗淡入、内容随后上浮
+const MORPH_DONE = 620     // 打开：撤掉变形层
+const CLOSE_MORPH = 72     // 关闭：变形层先垫在弹窗下（白底不闪），内容退场后再缩回按钮
+const CLOSE_DONE = 712     // 关闭：撤掉变形层、按钮淡回
+const VERIFY_MS = 1100     // 填满到确认成功
+const RESEND_S = 30
+const NOTE_WAIT = 'The code stays valid for 10 minutes. Can’t find it? Look in your spam folder or ask for a new one.'
+const NOTE_DONE = 'Your email is confirmed. You may now close this window and finish setting up your account.'
+
+const $ = (id) => document.getElementById(id)
+const stage = $('stage'), cta = $('cta'), morph = $('morph'), card = $('card')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const timers = []
+const later = (ms, fn) => timers.push(setTimeout(fn, reduce.matches ? 0 : ms))
+const clearTimers = () => { while (timers.length) clearTimeout(timers.pop()) }
+
+$('cells').innerHTML = Array.from({ length: 6 }, (_, i) =>
+  `<input inputmode="numeric" maxlength="1" autocomplete="${i ? 'off' : 'one-time-code'}" aria-label="Digit ${i + 1}">`).join('')
+const cells = [...$('cells').children]
+
+// 相对舞台的矩形
+const rectIn = (el) => { const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect(); return { left: r.left - s.left, top: r.top - s.top, width: r.width, height: r.height } }
+const place = (r, color, radius) => { Object.assign(morph.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', backgroundColor: color, borderRadius: radius }) }
+function setAt(r, color, radius) { morph.style.transition = 'none'; place(r, color, radius); morph.classList.add('on'); morph.getBoundingClientRect() }
+function tween(from, to, fromColor, toColor, fromR, toR) {
+  setAt(from, fromColor, fromR)                       // 先落到起点再开过渡
+  morph.style.transition = ''; place(to, toColor, toR)
+}
+
+let countdown = 0, tick = 0, state = 'closed'
+function setResend() {
+  const b = $('resend')
+  b.disabled = countdown > 0
+  b.textContent = countdown > 0 ? `Resend in 0:${String(countdown).padStart(2, '0')}` : 'Resend code'
+}
+function startCountdown() {
+  clearInterval(tick); countdown = RESEND_S; setResend()
+  tick = setInterval(() => { countdown--; setResend(); if (countdown <= 0) clearInterval(tick) }, 1000)
+}
+function showPane(id) {
+  for (const p of ['p-code', 'p-wait', 'p-ok']) { $(p).classList.toggle('on', p === id); $(p).inert = p !== id }
+}
+function resetCode() {
+  cells.forEach((c) => { c.value = ''; c.classList.remove('filled') })
+  showPane('p-code'); $('note').textContent = NOTE_WAIT
+}
+
+function open() {
+  if (state !== 'closed') return
+  clearTimers(); state = 'opening'; resetCode(); startCountdown()
+  stage.classList.add('open')
+  card.removeAttribute('inert'); card.setAttribute('aria-hidden', 'false')
+  if (!reduce.matches) tween(rectIn(cta), rectIn(card), getComputedStyle(cta).backgroundColor, '#ffffff', '24px', '34px')
+  later(CARD_IN, () => { card.classList.add('in'); cells[0].focus({ preventScroll: true }) })
+  later(MORPH_DONE, () => { morph.classList.remove('on'); state = 'open' })
+}
+function close() {
+  if (state === 'closed' || state === 'closing') return
+  clearTimers(); state = 'closing'
+  const from = rectIn(card)
+  if (!reduce.matches) setAt(from, '#ffffff', '34px')
+  card.classList.remove('in'); card.setAttribute('inert', ''); card.setAttribute('aria-hidden', 'true')
+  later(CLOSE_MORPH, () => {
+    stage.classList.remove('open'); stage.classList.add('busy')
+    if (!reduce.matches) { morph.style.transition = ''; place(rectIn(cta), getComputedStyle(cta).backgroundColor, '24px') }
+  })
+  later(CLOSE_DONE, () => { morph.classList.remove('on'); stage.classList.remove('busy'); state = 'closed'; clearInterval(tick); cta.focus({ preventScroll: true }) })
+}
+
+function verify() {
+  cells.forEach((c) => c.blur())
+  showPane('p-wait')
+  later(VERIFY_MS, () => { showPane('p-ok'); $('note').textContent = NOTE_DONE; clearInterval(tick) })
+}
+function fill(from, digits) {
+  let i = from
+  for (const d of digits) { if (i > 5) break; cells[i].value = d; cells[i].classList.add('filled'); i++ }
+  if (cells.every((c) => c.value)) verify(); else cells[Math.min(i, 5)].focus()
+}
+
+$('cells').addEventListener('input', (e) => {
+  const i = cells.indexOf(e.target), digits = e.target.value.replace(/\D/g, '')
+  e.target.value = ''; e.target.classList.remove('filled')
+  if (digits) fill(i, digits)
+})
+$('cells').addEventListener('keydown', (e) => {
+  const i = cells.indexOf(e.target)
+  if (e.key === 'Backspace' && !e.target.value && i > 0) { e.preventDefault(); cells[i - 1].value = ''; cells[i - 1].classList.remove('filled'); cells[i - 1].focus() }
+  else if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); cells[i - 1].focus() }
+  else if (e.key === 'ArrowRight' && i < 5) { e.preventDefault(); cells[i + 1].focus() }
+})
+$('cells').addEventListener('paste', (e) => {
+  const digits = (e.clipboardData?.getData('text') || '').replace(/\D/g, '')
+  if (!digits) return
+  e.preventDefault(); fill(cells.indexOf(e.target), digits)
+})
+$('resend').addEventListener('click', () => { resetCode(); startCountdown(); cells[0].focus() })
+cta.addEventListener('click', open)
+$('close').addEventListener('click', close)
+$('scrim').addEventListener('click', close)
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state !== 'closed') close() })
+// 焦点困在弹窗里
+card.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return
+  const f = [...card.querySelectorAll('button:not(:disabled), input')].filter((el) => !el.closest('[inert]') && el.offsetParent)
+  const first = f[0], last = f.at(-1)
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+})
+setResend()
+
+// ?state=open|wait|ok 直接定格到对应画面（截图用）
+const st = new URLSearchParams(location.search).get('state')
+if (st) {
+  stage.querySelectorAll('*').forEach((el) => { el.style.transition = 'none' })
+  resetCode(); countdown = RESEND_S; setResend(); stage.classList.add('open'); state = 'open'
+  card.removeAttribute('inert'); card.setAttribute('aria-hidden', 'false'); card.classList.add('in')
+  if (st === 'open') cells[0].focus({ preventScroll: true })
+  if (st === 'wait' || st === 'ok') { '481592'.split('').forEach((d, i) => { cells[i].value = d; cells[i].classList.add('filled') }) ; showPane(st === 'wait' ? 'p-wait' : 'p-ok'); $('note').textContent = st === 'ok' ? NOTE_DONE : NOTE_WAIT }
+}
+</script>
+</body>
+</html>

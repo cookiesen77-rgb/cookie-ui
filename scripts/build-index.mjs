@@ -1,0 +1,187 @@
+#!/usr/bin/env node
+// demo 库索引：从 demos/<slug>/demo.json 生成 demos/INDEX.md、demos/index.json 和静态画廊 demos/index.html。
+//   node scripts/build-index.mjs           重新生成
+//   node scripts/build-index.mjs --check   只校验完整性和索引是否最新，不写（check.mjs 也调用这里）
+// 以 `_` 开头的目录（如 `_template`）照常校验完整性，但不进索引。
+import fs from 'node:fs'
+import path from 'node:path'
+
+export const DEMO_FILES = ['index.html', 'prompt.md', 'demo.json', 'preview.png', 'oneshot.png']
+const SLUG_RE = /^_?[a-z0-9]+(?:-[a-z0-9]+)*$/
+const TAG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const ONESHOT_RESULTS = ['pass', 'partial', 'fail']
+const ONESHOT_PENDING = 'pending'
+const OUTPUTS = ['INDEX.md', 'index.json', 'index.html']
+
+const isBilingual = (v) => v && typeof v.zh === 'string' && v.zh.trim() && typeof v.en === 'string' && v.en.trim()
+
+function validate(slug, demo) {
+  const errs = []
+  const at = `demos/${slug}/demo.json`
+  if (demo.slug !== slug) errs.push(`${at} slug 应为 ${slug}`)
+  if (!isBilingual(demo.title)) errs.push(`${at} title 需要 zh 和 en`)
+  if (!isBilingual(demo.summary)) errs.push(`${at} summary 需要 zh 和 en`)
+  if (!Array.isArray(demo.tags) || !demo.tags.length || !demo.tags.every((t) => TAG_RE.test(t))) errs.push(`${at} tags 需要至少一个 kebab-case 标签`)
+  if (!Array.isArray(demo.techniques) || !demo.techniques.length) errs.push(`${at} techniques 需要至少一条（用 vocabulary.md 的术语）`)
+  if (!DATE_RE.test(demo.added ?? '')) errs.push(`${at} added 需要 YYYY-MM-DD`)
+  // source 为 null 表示原创；技法复刻必须写出处，素材和文案已替换
+  if (demo.source !== null) {
+    const s = demo.source ?? {}
+    if (!s.name || !/^https:\/\//.test(s.url ?? '')) errs.push(`${at} source 需要 name 和 https url，原创写 null`)
+  }
+  // "pending" = 已过自检、one-shot 待补跑；此时不要求 oneshot.png
+  if (demo.oneshot !== ONESHOT_PENDING) {
+    const o = demo.oneshot ?? {}
+    if (!DATE_RE.test(o.date ?? '') || !o.agent || !ONESHOT_RESULTS.includes(o.result)) {
+      errs.push(`${at} oneshot 需要 date、agent、result（${ONESHOT_RESULTS.join(' / ')}），或写 "${ONESHOT_PENDING}"`)
+    }
+  }
+  return errs
+}
+
+export function loadDemos(demosDir) {
+  const errors = []
+  const demos = []
+  for (const slug of fs.readdirSync(demosDir).sort()) {
+    const dir = path.join(demosDir, slug)
+    if (!fs.statSync(dir).isDirectory()) continue
+    if (!SLUG_RE.test(slug)) errors.push(`demos/${slug} 目录名需要 kebab-case`)
+    let demo = null
+    if (fs.existsSync(path.join(dir, 'demo.json'))) {
+      try {
+        demo = JSON.parse(fs.readFileSync(path.join(dir, 'demo.json'), 'utf8'))
+      } catch (e) {
+        errors.push(`demos/${slug}/demo.json 不是合法 JSON：${e.message}`)
+      }
+    }
+    const required = demo?.oneshot === ONESHOT_PENDING ? DEMO_FILES.filter((f) => f !== 'oneshot.png') : DEMO_FILES
+    const missing = required.filter((f) => !fs.existsSync(path.join(dir, f)))
+    if (missing.length) errors.push(`demos/${slug} 缺少 ${missing.join('、')}`)
+    if (!demo) continue
+    errors.push(...validate(slug, demo))
+    if (!slug.startsWith('_')) demos.push(demo)
+  }
+  return { demos, errors }
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const cell = (s) => String(s).replace(/\|/g, '\\|')
+
+function renderIndexMd(demos) {
+  const head = [
+    '# Demo 索引 · Demo index',
+    '',
+    '> 由 `node scripts/build-index.mjs` 从各 demo 的 `demo.json` 生成，不要手改。',
+    '> Generated from each `demo.json` by `node scripts/build-index.mjs`. Do not edit by hand.',
+    '',
+    '找 demo：按「标签」和「技法」列匹配任务；命中就从该目录的 `index.html` 起步，并读它的 `prompt.md`。',
+    '',
+  ]
+  if (!demos.length) return [...head, '暂无 demo。No demos yet.', ''].join('\n')
+  const rows = demos.map((d) => `| [${d.slug}](./${d.slug}/) | ${cell(d.title.zh)} / ${cell(d.title.en)} | ${cell(d.summary.zh)} | ${d.tags.join(', ')} | ${cell(d.techniques.join('、'))} | ${d.source ? `[${cell(d.source.name)}](${d.source.url})` : '原创'} |`)
+  return [...head, '| slug | 名称 / Title | 说明 | 标签 | 技法 | 出处 |', '|---|---|---|---|---|---|', ...rows, ''].join('\n')
+}
+
+function renderIndexJson(demos) {
+  const entries = demos.map((d) => ({ ...d, path: `${d.slug}/index.html`, preview: `${d.slug}/preview.png` }))
+  return `${JSON.stringify(entries, null, 2)}\n`
+}
+
+// 画廊页本身也要过本 skill 的规矩：深浅主题、语义变量、窄屏单列、无横向滚动。
+function renderGallery(demos) {
+  const cards = demos.map((d) => `      <li class="card" data-tags="${esc(d.tags.join(' '))}">
+        <a href="./${esc(d.slug)}/index.html">
+          <img src="./${esc(d.slug)}/preview.png" alt="" width="640" height="400" loading="lazy" decoding="async">
+          <span class="t"><span lang="zh">${esc(d.title.zh)}</span><span lang="en">${esc(d.title.en)}</span></span>
+          <span class="s"><span lang="zh">${esc(d.summary.zh)}</span><span lang="en">${esc(d.summary.en)}</span></span>
+          <span class="tags">${d.tags.map((t) => `<span>${esc(t)}</span>`).join('')}</span>
+        </a>
+      </li>`).join('\n')
+  return `<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cookie-ui demos</title>
+<style>
+:root { color-scheme: light dark; --bg: #f7f7f7; --surface: #fff; --fg: #171717; --muted: #5c5c5c; --line: rgb(0 0 0 / .08); --field: rgb(0 0 0 / .05); }
+@media (prefers-color-scheme: dark) { :root { --bg: #111; --surface: #1b1b1b; --fg: #f2f2f2; --muted: #a3a3a3; --line: rgb(255 255 255 / .08); --field: rgb(255 255 255 / .06); } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.6 Inter, "PingFang SC", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 1200px; margin: 0 auto; padding: 40px 16px 64px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -.02em; }
+.lang { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--field); }
+.lang button { height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
+.lang button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 0 0 1px var(--line); }
+.lang button:focus-visible, .card a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 24px 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.card a { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; border-radius: 12px; }
+.card img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 12px; background: var(--field); transition: transform .18s cubic-bezier(.23, 1, .32, 1); }
+@media (hover: hover) and (pointer: fine) { .card a:hover img { transform: translateY(-2px); } }
+.t { font-weight: 600; }
+.s { color: var(--muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags span { padding: 0 8px; border-radius: 999px; background: var(--field); color: var(--muted); font-size: 12px; line-height: 22px; }
+.empty { color: var(--muted); }
+html[data-lang="zh"] [lang="en"], html[data-lang="en"] [lang="zh"] { display: none; }
+@media (prefers-reduced-motion: reduce) { .card img { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><span lang="zh">Demo 库</span><span lang="en">Demo library</span></h1>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-set="zh" aria-pressed="true">中文</button>
+      <button type="button" data-set="en" aria-pressed="false">EN</button>
+    </div>
+  </header>
+${demos.length ? `  <ul>\n${cards}\n  </ul>` : '  <p class="empty"><span lang="zh">暂无 demo。</span><span lang="en">No demos yet.</span></p>'}
+</main>
+<script>
+const root = document.documentElement
+const set = (lang) => {
+  root.dataset.lang = lang
+  root.lang = lang
+  for (const b of document.querySelectorAll('[data-set]')) b.setAttribute('aria-pressed', String(b.dataset.set === lang))
+}
+set(navigator.language.startsWith('zh') ? 'zh' : 'en')
+for (const b of document.querySelectorAll('[data-set]')) b.addEventListener('click', () => set(b.dataset.set))
+</script>
+</body>
+</html>
+`
+}
+
+export function renderOutputs(demos) {
+  return { 'INDEX.md': renderIndexMd(demos), 'index.json': renderIndexJson(demos), 'index.html': renderGallery(demos) }
+}
+
+export function checkDemos(demosDir) {
+  if (!fs.existsSync(demosDir)) return [`${path.basename(demosDir)}/ 不存在`]
+  const { demos, errors } = loadDemos(demosDir)
+  const outputs = renderOutputs(demos)
+  for (const f of OUTPUTS) {
+    const p = path.join(demosDir, f)
+    if (!fs.existsSync(p) || fs.readFileSync(p, 'utf8') !== outputs[f]) errors.push(`demos/${f} 不是最新，跑 node scripts/build-index.mjs`)
+  }
+  return errors
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const demosDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../demos')
+  if (process.argv.includes('--check')) {
+    const errors = checkDemos(demosDir)
+    for (const e of errors) console.error(`  - ${e}`)
+    process.exit(errors.length ? 1 : 0)
+  }
+  const { demos, errors } = loadDemos(demosDir)
+  if (errors.length) {
+    for (const e of errors) console.error(`  - ${e}`)
+    process.exit(1)
+  }
+  for (const [f, content] of Object.entries(renderOutputs(demos))) fs.writeFileSync(path.join(demosDir, f), content)
+  console.log(`demos: ${demos.length} 个 demo，已生成 ${OUTPUTS.join('、')}`)
+}

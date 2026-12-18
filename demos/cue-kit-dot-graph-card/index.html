@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<title>点阵柱状收入卡 · Dot graph card</title>
+<!--
+  Ported from Cue Kit · Dot Graph Card
+  https://kit.cuedesign.space/components/dot-graph-card
+  Upstream: https://github.com/aloksivastava1025-prog/cue-foundations
+  Copyright (c) 2026 Alok Srivastava (Cue) · MIT License (full text in sources/cue-kit.md)
+  Rewritten as a single vanilla HTML file; copy rewritten.
+  ?tab=weekly|daily 预选时间段；?hover=30 让第 30 列停在悬停态（截图用）。
+-->
+<style>
+:root { color-scheme: light dark; --page: #e5e5e5; --card: #f9f9f9; --line: #eaeaea; --ink: #111; --muted: #777; --faint: #aaa; --tab-hover: #666;
+  --dot-past: #c4c4c4; --dot-now: #555; --label-past: #a0a0a0; --tip: #111; --tip-ink: #fff; --tip-sub: #a0a0a0;
+  --pop: cubic-bezier(.34, 1.56, .64, 1); }
+@media (prefers-color-scheme: dark) { :root { --page: #0f0f0f; --card: #181818; --line: #2a2a2a; --ink: #f2f2f2; --muted: #9a9a9a; --faint: #6b6b6b;
+  --tab-hover: #bdbdbd; --dot-past: #4a4a4a; --dot-now: #d4d4d4; --label-past: #7a7a7a; --tip: #f2f2f2; --tip-ink: #111; --tip-sub: #6b6b6b; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: var(--page); color: var(--ink);
+  font: 16px/1.5 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.card { position: relative; width: 460px; max-width: 100%; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--card); border: 1px solid var(--line); border-radius: 24px; box-shadow: 0 10px 30px rgb(0 0 0 / .05); }
+.head { display: flex; justify-content: space-between; align-items: flex-start; padding: 24px 32px 20px; }
+.head-l { display: flex; flex-direction: column; gap: 4px; }
+.cap { font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .5px; text-transform: uppercase; }
+.value { display: flex; align-items: baseline; font-size: 42px; line-height: 1; font-weight: 300; letter-spacing: -1px; }
+.value .pct { margin-left: 2px; font-size: 24px; }
+.tabs { display: flex; gap: 16px; padding-top: 4px; }
+.tab { padding: 0; border: 0; background: none; font: inherit; font-size: 11px; font-weight: 500; letter-spacing: .5px;
+  text-transform: uppercase; color: var(--faint); cursor: pointer; line-height: inherit; transition: color .2s; position: relative; }
+.tab::before { content: ''; position: absolute; inset: -6px -4px; }
+@media (hover: hover) { .tab:hover { color: var(--tab-hover); } }
+.tab[aria-selected="true"] { color: var(--ink); }
+.tab:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 2px; }
+.divider { height: 1px; background: var(--line); }
+.body { position: relative; padding: 32px 32px 24px; }
+.graph { position: relative; display: flex; align-items: flex-end; gap: 5px; height: 120px;
+  -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
+.col { display: flex; flex-direction: column-reverse; gap: 5px; padding-top: 20px; margin-top: -20px; cursor: crosshair; transition: opacity .3s ease; }
+.graph:is(:hover, .has-hover) .col { opacity: .25; }
+.graph .col:is(:hover, .is-hover) { opacity: 1; }
+.col:is(:hover, .is-hover) .dot { transform: scale(1.4); }
+.dot { width: 4px; height: 4px; border-radius: 50%; background: var(--dot-now); opacity: 0;
+  animation: pop .4s var(--pop) forwards; transition: transform .2s var(--pop); }
+.dot.past { background: var(--dot-past); }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(0); } to { opacity: 1; transform: none; } }
+.labels { display: flex; margin-top: 16px; font-size: 12px; font-weight: 500; }
+.labels .past { color: var(--label-past); }
+.labels .now { position: absolute; left: 215px; color: var(--ink); }
+.tip { position: absolute; top: 0; left: 0; z-index: 10; padding: 6px 10px; border-radius: 6px; background: var(--tip); color: var(--tip-ink);
+  font-size: 11px; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, -10px);
+  box-shadow: 0 4px 12px rgb(0 0 0 / .15); transition: opacity .2s, transform .1s ease-out; }
+.tip .amt { margin-left: 4px; color: var(--tip-sub); }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none; opacity: 1; } .col, .tab, .tip, .dot { transition: none; } }
+</style>
+</head>
+<body>
+<article class="card">
+  <header class="head">
+    <div class="head-l">
+      <div class="cap">Revenue</div>
+      <div class="value" aria-live="polite">+<span class="num">0</span><span class="pct">%</span></div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Period">
+      <button class="tab" type="button" role="tab" data-tab="daily">Daily</button>
+      <button class="tab" type="button" role="tab" data-tab="weekly">Weekly</button>
+      <button class="tab" type="button" role="tab" data-tab="monthly">Monthly</button>
+    </div>
+  </header>
+  <div class="divider"></div>
+  <div class="body">
+    <div class="tip" role="status"></div>
+    <div class="graph"></div>
+    <div class="labels"><span class="past"></span><span class="now"></span></div>
+  </div>
+</article>
+<script>
+// 每项是一列的点数；P = 上一周期（浅色），N = 本周期（深色）
+const DATA = {
+  monthly: { rise: 326, past: 'MAY $3,250', now: 'JUN $12,392', pastTag: 'May', nowTag: 'Jun',
+    P: [2, 2, 2, 3, 6, 8, 3, 2, 4, 5, 3, 2, 2, 1, 1, 1, 2, 3, 2, 1, 2, 1, 1], N: [3, 4, 5, 7, 13, 9, 7, 8, 6, 5, 4, 4, 3, 2, 2, 1, 2, 1, 4, 2, 3, 4, 5, 4, 3, 4] },
+  weekly: { rise: 84, past: 'LAST WK $1,120', now: 'THIS WK $2,840', pastTag: 'Last Wk', nowTag: 'This Wk',
+    P: [1, 2, 3, 2, 5, 3, 2, 4, 5, 3, 2, 2], N: [4, 5, 8, 11, 9, 7, 6, 8, 5, 4, 3, 6] },
+  daily: { rise: 12, past: 'YESTERDAY $420', now: 'TODAY $680', pastTag: 'Yest', nowTag: 'Today',
+    P: [1, 2, 1, 3, 4, 2, 1, 2, 1], N: [3, 5, 7, 4, 6, 8, 5, 3, 4] },
+}
+const $ = (s) => document.querySelector(s)
+const graph = $('.graph'), tip = $('.tip'), num = $('.num')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+let shown = 0, raf = 0
+// 计数器：1200ms easeOutQuart，从当前值滚到目标值
+const countTo = (target) => {
+  cancelAnimationFrame(raf)
+  if (reduce) { shown = target; num.textContent = target; return }
+  const from = shown, t0 = performance.now()
+  const step = (now) => {
+    const p = Math.min((now - t0) / 1200, 1)
+    shown = Math.round(from + (target - from) * (1 - (1 - p) ** 4))
+    num.textContent = shown
+    if (p < 1) raf = requestAnimationFrame(step)
+  }
+  raf = requestAnimationFrame(step)
+}
+const showTip = (col) => {
+  const r = col.getBoundingClientRect(), g = graph.getBoundingClientRect()
+  tip.innerHTML = `${col.dataset.label} <span class="amt">${col.dataset.amount}</span>`
+  // 与原作一致：横向按列中心相对图表计算（不含主体左内边距），纵向 -15px 压在分隔线上
+  tip.style.left = `${r.left - g.left + r.width / 2}px`
+  tip.style.top = '-15px'
+  tip.style.opacity = '1'
+}
+const render = (key) => {
+  const d = DATA[key]
+  for (const t of document.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t.dataset.tab === key))
+  $('.labels .past').textContent = d.past
+  $('.labels .now').textContent = d.now
+  countTo(d.rise)
+  const cols = [...d.P.map((v, i) => [v, 'past', `${d.pastTag} ${i + 1}`]), ...d.N.map((v, i) => [v, 'now', `${d.nowTag} ${i + 1}`])]
+  graph.innerHTML = ''
+  cols.forEach(([v, kind, label], c) => {
+    const col = document.createElement('div')
+    col.className = 'col'
+    col.dataset.label = label
+    col.dataset.amount = `$${(v * 240 + 100).toLocaleString('en-US')}`
+    // 对角线错峰：列 20ms、行 40ms
+    for (let i = 0; i < v; i++) col.insertAdjacentHTML('beforeend', `<div class="dot ${kind === 'past' ? 'past' : ''}" style="animation-delay:${c * 20 + i * 40}ms"></div>`)
+    col.addEventListener('mouseenter', () => showTip(col))
+    col.addEventListener('mouseleave', () => { tip.style.opacity = '0' })
+    graph.appendChild(col)
+  })
+}
+for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => render(t.dataset.tab))
+const q = new URLSearchParams(location.search)
+render(DATA[q.get('tab')] ? q.get('tab') : 'monthly')
+if (q.get('hover')) {
+  const col = graph.children[Number(q.get('hover')) - 1]
+  graph.classList.add('has-hover'); col.classList.add('is-hover')
+  setTimeout(() => showTip(col), 50)
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<title>磁吸按钮 · Magnetic button</title>
+<!--
+  Ported from Cue Kit · Magnetic Button (cue-foundations 仓库内组件，未上架站点)
+  Source: https://github.com/aloksivastava1025-prog/cue-foundations/blob/main/components/foundations/button-magnetic.tsx
+  Copyright (c) 2026 Alok Srivastava (Cue) · MIT License (full text in sources/cue-kit.md)
+  Rewritten as a single vanilla HTML file (framer-motion springs re-implemented in plain JS).
+  ?state=hover 让按钮停在向右下偏移 12px 的磁吸位置（截图用）。
+-->
+<style>
+/* 原组件按深色文档站设计；页面固定深底居中 —— theme: fixed */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 Inter, system-ui, sans-serif; color: #111827; -webkit-font-smoothing: antialiased; }
+html, body { background: #0a0a0a; }
+.stage { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+.magnetic { display: inline-flex; align-items: center; gap: 8px; padding: 12px 24px; border: 0; border-radius: calc(infinity * 1px); background: #000; color: #fff;
+  font: inherit; font-size: 14px; line-height: 20px; font-weight: 500; cursor: pointer; will-change: transform;
+  transition: background-color .15s cubic-bezier(.4, 0, .2, 1); }
+@media (hover: hover) { .magnetic:hover { background: #262626; } }
+.magnetic:focus-visible { outline: none; box-shadow: 0 0 0 2px rgb(0 0 0 / .4); }
+.magnetic span { opacity: .7; font-family: Arial, sans-serif; } /* 站点的 Inter 子集不含 →，原件实际回落到 Arial */
+@media (prefers-reduced-motion: reduce) { .magnetic { transform: none !important; } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <button class="magnetic" type="button">Hover me <span aria-hidden="true">→</span></button>
+</div>
+<script>
+// 弹簧：与 framer-motion 默认一致的质量 1、给定刚度与阻尼；半隐式欧拉，每帧按 1/120s 细分积分
+const spring = (stiffness, damping, onUpdate, from = 0) => {
+  let x = from, v = 0, target = from, raf = 0, last = 0
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  const step = (t) => {
+    let dt = Math.min((t - last) / 1000, 0.05); last = t
+    while (dt > 0) { const h = Math.min(dt, 1 / 120); v += (-stiffness * (x - target) - damping * v) * h; x += v * h; dt -= h }
+    if (Math.abs(v) < 0.001 && Math.abs(x - target) < 0.001) { x = target; v = 0; raf = 0; onUpdate(x); return }
+    onUpdate(x); raf = requestAnimationFrame(step)
+  }
+  return {
+    set(to) {
+      target = to
+      if (reduce.matches) { cancelAnimationFrame(raf); raf = 0; x = to; v = 0; onUpdate(x); return }
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(step) }
+    },
+    jump(to) { cancelAnimationFrame(raf); raf = 0; x = target = to; v = 0; onUpdate(x) },
+  }
+}
+const btn = document.querySelector('.magnetic')
+let tx = 0, ty = 0
+const paint = () => { btn.style.transform = `translate(${tx}px, ${ty}px)` }
+const sx = spring(150, 15, (v) => { tx = v; paint() })
+const sy = spring(150, 15, (v) => { ty = v; paint() })
+// 指针离按钮中心 60px 以内才吸附，位移 = 偏离量 × 0.4；离开按钮回到原位
+btn.addEventListener('mousemove', (e) => {
+  const r = btn.getBoundingClientRect()
+  const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2)
+  if (Math.hypot(dx, dy) < 60) { sx.set(dx * 0.4); sy.set(dy * 0.4) }
+})
+btn.addEventListener('mouseleave', () => { sx.set(0); sy.set(0) })
+if (new URLSearchParams(location.search).get('state') === 'hover') { sx.jump(12); sy.jump(12) }
+</script>
+</body>
+</html>

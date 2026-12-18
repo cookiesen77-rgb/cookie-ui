@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment Status Pill</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Cue 组件 Payment Status Pill（https://www.cuedesign.space/?c=cue362）；代码自写、文案与图标自绘，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage-bg: #ffffff;
+  --pill-bg: #ffffff;
+  --pill-border: #e6e6e8;
+  --pill-fg: #0a0a0a;
+  --pill-muted: #71717a;
+  --btn-bg: #0a0a0a;
+  --btn-busy-bg: #3f3f46;
+  --btn-fg: #ffffff;
+  --coin-blue: #2563eb;
+  --badge-wait-bg: #f1f1f2;
+  --badge-wait-fg: #71717a;
+  --glow-a: rgba(96, 165, 250, 0.28);
+  --glow-b: rgba(59, 130, 246, 0.08);
+  --ease-spring: cubic-bezier(0.3, 1.35, 0.5, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage-bg: #111113;
+    --pill-bg: #1c1c1f;
+    --pill-border: rgba(255, 255, 255, 0.1);
+    --pill-fg: #f4f4f5;
+    --pill-muted: #a1a1aa;
+    --btn-bg: #f4f4f5;
+    --btn-busy-bg: #a1a1aa;
+    --btn-fg: #09090b;
+    --badge-wait-bg: #27272a;
+    --badge-wait-fg: #a1a1aa;
+    --glow-a: rgba(59, 130, 246, 0.34);
+    --glow-b: rgba(59, 130, 246, 0.08);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--stage-bg);
+  color: var(--pill-fg);
+  font: 400 14px/19.6px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.stack {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+.pill-slot {
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.status-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 8px 22px 8px 9px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  overflow: hidden;
+  opacity: 0;
+  filter: blur(4px);
+  transform: translateY(-8px) scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity 350ms ease,
+    transform 550ms var(--ease-spring),
+    filter 350ms ease,
+    width 420ms var(--ease-out);
+}
+.status-pill[data-visible="true"] {
+  opacity: 1;
+  filter: blur(0);
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+/* 完成态右侧柔蓝扫光 */
+.pill-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent 48%, var(--glow-b) 72%, var(--glow-a) 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 420ms var(--ease-out);
+}
+.status-pill[data-phase="done"] .pill-glow {
+  opacity: 1;
+}
+.coin-wrap {
+  position: relative;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.coin-svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.sub-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--badge-wait-bg);
+  color: var(--badge-wait-fg);
+  box-shadow: 0 0 0 2.5px var(--pill-bg);
+  display: grid;
+  place-items: center;
+  transition: background-color 250ms ease, color 250ms ease, transform 360ms var(--ease-spring);
+}
+.status-pill[data-phase="done"] .sub-badge {
+  background: var(--coin-blue);
+  color: #ffffff;
+  transform: scale(1.04);
+}
+.badge-icon {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  display: block;
+  transition: opacity 220ms ease, transform 300ms var(--ease-out);
+}
+.badge-spinner {
+  opacity: 1;
+  transform: scale(1);
+  animation: spin 900ms linear infinite;
+}
+.badge-check {
+  opacity: 0;
+  transform: scale(0.5);
+}
+.status-pill[data-phase="done"] .badge-spinner {
+  opacity: 0;
+  transform: scale(0.5);
+}
+.status-pill[data-phase="done"] .badge-check {
+  opacity: 1;
+  transform: scale(1);
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.copy-col {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.line-stack {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+}
+.line-item {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+  transition: transform 380ms var(--ease-out), opacity 280ms ease, filter 280ms ease;
+}
+.title-line {
+  font-size: 14px;
+  line-height: 19.6px;
+  font-weight: 500;
+  letter-spacing: -0.14px;
+  color: var(--pill-fg);
+}
+.sub-line {
+  font-size: 12.5px;
+  line-height: 17.5px;
+  font-weight: 400;
+  color: var(--pill-muted);
+  font-variant-numeric: tabular-nums;
+}
+.line-item[data-state="enter"] {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+}
+.line-item[data-state="before"] {
+  opacity: 0;
+  transform: translateY(10px);
+  filter: blur(2px);
+}
+.line-item[data-state="after"] {
+  opacity: 0;
+  transform: translateY(-10px);
+  filter: blur(2px);
+}
+.pay-btn {
+  min-width: 148px;
+  height: 44px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font: 500 14px/normal Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -0.07px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 220ms ease, transform 240ms var(--ease-out), opacity 200ms ease;
+}
+.pay-btn:hover:not([data-busy="true"]) {
+  opacity: 0.88;
+}
+.pay-btn:active {
+  transform: scale(0.95);
+}
+.pay-btn[data-busy="true"] {
+  background: var(--btn-busy-bg);
+  transform: scale(0.95);
+  cursor: default;
+}
+.pay-btn:focus-visible {
+  outline: 2px solid var(--coin-blue);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-pill,
+  .pill-glow,
+  .sub-badge,
+  .badge-icon,
+  .line-item,
+  .pay-btn {
+    transition-duration: 150ms !important;
+    transition-timing-function: ease !important;
+    filter: none !important;
+  }
+  .status-pill,
+  .line-item {
+    transform: none !important;
+  }
+  .badge-spinner {
+    animation-duration: 2400ms;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stack">
+  <div class="pill-slot">
+    <div class="status-pill" id="pill" role="status" aria-live="polite" data-visible="false" data-phase="processing">
+      <div class="pill-glow" aria-hidden="true"></div>
+      <span class="coin-wrap" aria-hidden="true">
+        <svg class="coin-svg" viewBox="0 0 32 32" fill="none">
+          <circle cx="16" cy="16" r="16" fill="#2563eb"/>
+          <path d="M11.6 11.2a7 7 0 0 0 0 9.6M20.4 11.2a7 7 0 0 1 0 9.6" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
+          <path d="M16 9.5v13M18.3 12.6c0-1.1-1-1.9-2.3-1.9s-2.3.8-2.3 1.9c0 1.2 1 1.6 2.3 2 1.3.4 2.4.9 2.4 2.1s-1.1 2-2.4 2-2.4-.8-2.4-2" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <span class="sub-badge">
+          <svg class="badge-icon badge-spinner" viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="2" opacity="0.25"/>
+            <path d="M8 2.5A5.5 5.5 0 0 1 13.5 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <svg class="badge-icon badge-check" viewBox="0 0 16 16" fill="none">
+            <path d="M4.5 8.2 7 10.6 11.6 5.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+      </span>
+      <span class="copy-col">
+        <span class="line-stack">
+          <span class="line-item title-line" data-key="t-proc" data-state="enter">Transfer processing…</span>
+          <span class="line-item title-line" data-key="t-conf" data-state="before">Confirming ledger…</span>
+          <span class="line-item title-line" data-key="t-done" data-state="before">Transfer completed</span>
+        </span>
+        <span class="line-stack">
+          <span class="line-item sub-line" data-key="s-proc" data-state="enter">$42.50 · awaiting confirmation</span>
+          <span class="line-item sub-line" data-key="s-conf" data-state="before">$42.50 · verifying receipt</span>
+          <span class="line-item sub-line" data-key="s-done" data-state="before">$42.50 · credited to balance</span>
+        </span>
+      </span>
+    </div>
+  </div>
+  <button class="pay-btn" id="payBtn" type="button">Send $42.50</button>
+</main>
+<script>
+const pill = document.getElementById('pill')
+const btn = document.getElementById('payBtn')
+const timers = []
+
+const clearTimers = () => {
+  while (timers.length) clearTimeout(timers.pop())
+}
+
+const setLines = (phase) => {
+  const order = ['proc', 'conf', 'done']
+  const idx = order.indexOf(phase)
+  for (const kind of ['t', 's']) {
+    order.forEach((k, i) => {
+      const el = pill.querySelector(`[data-key="${kind}-${k}"]`)
+      if (!el) return
+      el.dataset.state = i === idx ? 'enter' : (i < idx ? 'after' : 'before')
+    })
+  }
+}
+
+const applyPhase = (phase, visible) => {
+  pill.dataset.visible = String(visible)
+  pill.dataset.phase = phase === 'done' ? 'done' : 'processing'
+  setLines(phase)
+  const busy = phase === 'proc' || phase === 'conf'
+  btn.dataset.busy = String(busy)
+  btn.setAttribute('aria-disabled', String(busy))
+  btn.textContent = busy ? 'Sending…' : 'Send $42.50'
+}
+
+const runFlow = (autoDismiss = true) => {
+  if (btn.dataset.busy === 'true') return
+  clearTimers()
+  applyPhase('proc', true)
+  timers.push(setTimeout(() => applyPhase('conf', true), 1100))
+  timers.push(setTimeout(() => applyPhase('done', true), 2100))
+  if (autoDismiss) {
+    timers.push(setTimeout(() => {
+      pill.dataset.visible = 'false'
+    }, 5200))
+  }
+}
+
+btn.addEventListener('click', () => runFlow(true))
+
+const params = new URLSearchParams(location.search)
+const forced = params.get('state')
+if (forced === 'processing') {
+  applyPhase('proc', true)
+} else if (forced === 'confirming') {
+  applyPhase('conf', true)
+} else if (forced === 'done') {
+  applyPhase('done', true)
+} else if (forced === 'idle') {
+  applyPhase('proc', false)
+  btn.dataset.busy = 'false'
+  btn.setAttribute('aria-disabled', 'false')
+  btn.textContent = 'Send $42.50'
+} else {
+  // 默认演示：打开后自动跑一遍完整状态流，用户可随时点击按钮重播
+  applyPhase('proc', false)
+  btn.dataset.busy = 'false'
+  btn.setAttribute('aria-disabled', 'false')
+  btn.textContent = 'Send $42.50'
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    timers.push(setTimeout(() => runFlow(false), 350))
+  } else {
+    applyPhase('done', true)
+  }
+}
+</script>
+</body>
+</html>

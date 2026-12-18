@@ -1,0 +1,391 @@
+<!doctype html>
+<!--
+  Technique reproduction of Cue Kit · Dot-Matrix Cascade Typography
+  Source: https://kit.cuedesign.space/components/dot-matrix-cascade-typography
+  Repo:   https://github.com/aloksivastava1025-prog/cue-foundations
+  Upstream License: MIT License — Copyright (c) 2026 Alok Srivastava (Cue)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dot-Matrix Cascade Typography · 点阵级联动态字效</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --dash-bg: rgba(255, 255, 255, 0.9);
+  --dash-border: #dddddd;
+  --dash-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  --fg: #333333;
+  --input-border: #cccccc;
+  --input-focus: #666666;
+  --input-bg: #ffffff;
+  --accent: #333333;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111215;
+    --dash-bg: rgba(28, 30, 36, 0.9);
+    --dash-border: rgba(255, 255, 255, 0.14);
+    --dash-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    --fg: #eceef2;
+    --input-border: rgba(255, 255, 255, 0.2);
+    --input-focus: #a3a9b8;
+    --input-bg: #171920;
+    --accent: #f2c94c;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  object-fit: contain;
+}
+
+#dashboard {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  z-index: 10;
+  background: var(--dash-bg);
+  border: 1px solid var(--dash-border);
+  border-radius: 8px;
+  box-shadow: var(--dash-shadow);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 220px;
+}
+
+.dash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.dash-row input[type="text"] {
+  border: 1px solid var(--input-border);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-weight: 700;
+  width: 120px;
+  background: var(--input-bg);
+  color: var(--fg);
+  transition: border-color 0.2s;
+}
+.dash-row input[type="text"]:focus-visible,
+.dash-row input[type="color"]:focus-visible,
+.dash-row input[type="range"]:focus-visible {
+  outline: 2px solid var(--input-focus);
+  outline-offset: 2px;
+}
+
+.dash-row input[type="color"] {
+  border: 1px solid var(--input-border);
+  padding: 0;
+  width: 48px;
+  height: 28px;
+  cursor: pointer;
+  border-radius: 4px;
+  background: transparent;
+}
+
+.dash-row input[type="range"] {
+  cursor: pointer;
+  width: 120px;
+  accent-color: var(--accent);
+}
+</style>
+</head>
+<body>
+  <div id="dashboard" role="region" aria-label="Dot-matrix controls">
+    <label class="dash-row">
+      Text <input type="text" id="textIn" value="WAVE" maxlength="8" aria-label="Display text">
+    </label>
+    <label class="dash-row">
+      Color <input type="color" id="colorIn" value="#f2c94c" aria-label="Base color">
+    </label>
+    <label class="dash-row">
+      Scale <input type="range" id="scaleIn" min="0.2" max="2.0" step="0.05" value="0.75" aria-label="Matrix scale">
+    </label>
+  </div>
+
+  <canvas id="matrixCanvas" aria-label="Animated dot-matrix typography"></canvas>
+
+<script>
+const REF_W = 600
+const REF_H = 337
+const AXIS = 281.5
+const ROW_START = 76.5
+const ROW_PITCH = 20.5
+const NUM_ROWS = 10
+const STROKE_HEIGHT = 18
+const FPS_LIMIT = 10
+
+const DOWN_AT = 4.85
+const DOWN_RATE = 0.58
+const UP_AT = 4.56
+const UP_RATE = 0.42
+const PINCH_DOWN = [4.98, 0.68]
+const PINCH_UP = [4.73, 0.4]
+
+const WAVE = [
+  0.001, 0.003, 0.009, 0.028, 0.07, 0.148, 0.334, 0.674, 0.872, 0.95, 0.985,
+  0.998, 0.998, 0.985, 0.95, 0.873, 0.676, 0.33, 0.129, 0.052, 0.016, 0.003,
+  0.001, 0.0, 0.001,
+]
+
+function hexToHsl(hex) {
+  const clean = hex.replace(/^#/, '')
+  const r = parseInt(clean.slice(0, 2), 16) / 255
+  const g = parseInt(clean.slice(2, 4), 16) / 255
+  const b = parseInt(clean.slice(4, 6), 16) / 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  let h = 0
+  let s = 0
+  const l = (max + min) / 2
+  if (max !== min) {
+    const d = max - min
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0)
+    else if (max === g) h = (b - r) / d + 2
+    else h = (r - g) / d + 4
+    h /= 6
+  }
+  return [h * 360, s, l]
+}
+
+function getDelay(row, zone) {
+  if (zone === 0) return DOWN_AT + row * DOWN_RATE
+  if (zone === 2) return UP_AT + row * UP_RATE
+  return row % 2 === 0
+    ? PINCH_DOWN[0] + row * PINCH_DOWN[1]
+    : PINCH_UP[0] + row * PINCH_UP[1]
+}
+
+function generateWordSegments(text) {
+  const off = document.createElement('canvas')
+  off.width = REF_W
+  off.height = REF_H
+  const ctx = off.getContext('2d', { willReadFrequently: true })
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, REF_W, REF_H)
+  ctx.font = '900 170px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#fff'
+  ctx.fillText(text, REF_W / 2, REF_H / 2 + 15)
+
+  const bounds = []
+  const totalW = ctx.measureText(text).width
+  let curX = (REF_W - totalW) / 2
+  for (let i = 0; i < text.length; i++) {
+    const cw = ctx.measureText(text[i]).width
+    bounds.push({ minX: curX, maxX: curX + cw, i })
+    curX += cw
+  }
+
+  const segments = []
+  for (let r = 0; r < NUM_ROWS; r++) {
+    const y = Math.round(ROW_START + r * ROW_PITCH)
+    const imgData = ctx.getImageData(0, y, REF_W, 1).data
+    let inSpan = false
+    let x0 = 0
+    for (let x = 0; x <= REF_W; x++) {
+      const alpha = x < REF_W ? imgData[x * 4] : 0
+      if (alpha > 128 && !inSpan) {
+        inSpan = true
+        x0 = x
+      } else if (alpha <= 128 && inSpan) {
+        inSpan = false
+        const x1 = x - 1
+        if (x1 >= x0) {
+          const mid = (x0 + x1) / 2
+          let charIdx = 0
+          for (const b of bounds) {
+            if (mid >= b.minX && mid <= b.maxX) { charIdx = b.i; break }
+          }
+          let zone = 1
+          if (charIdx === 0) zone = 0
+          else if (charIdx === text.length - 1 && text.length > 1) zone = 2
+          segments.push({ row: r, rowY: ROW_START + r * ROW_PITCH, zone, x0, x1, delay: getDelay(r, zone) })
+        }
+      }
+    }
+  }
+  return segments
+}
+
+class DashCascade {
+  constructor(canvas) {
+    this.canvas = canvas
+    this.ctx = canvas.getContext('2d')
+    this.textIn = document.getElementById('textIn')
+    this.colorIn = document.getElementById('colorIn')
+    this.scaleIn = document.getElementById('scaleIn')
+    this.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const params = new URLSearchParams(location.search)
+    if (params.get('text')) this.textIn.value = params.get('text')
+    if (params.get('scale')) this.scaleIn.value = params.get('scale')
+    this.lockedFrame = params.has('frame') ? parseInt(params.get('frame'), 10) : null
+
+    this.text = this.textIn.value
+    this.baseHSL = hexToHsl(this.colorIn.value)
+    this.scale = parseFloat(this.scaleIn.value)
+    this.segments = []
+    this.globalFrame = this.lockedFrame ?? 0
+    this.hueClock = this.lockedFrame !== null ? this.lockedFrame * 0.1 : 0
+    this.hoverTarget = 0
+    this.hoverState = 0
+    this.isActive = true
+    this.lastTime = performance.now()
+    this.accumulator = 0
+    this.W = 0
+    this.H = 0
+
+    this.initEvents()
+    this.resize()
+    this.parseText()
+    this.render()
+    this.loop = this.loop.bind(this)
+    if (!this.reduced && this.lockedFrame === null) requestAnimationFrame(this.loop)
+  }
+
+  initEvents() {
+    this.textIn.addEventListener('input', (e) => {
+      this.text = e.target.value || ' '
+      this.parseText()
+      this.render()
+    })
+    this.colorIn.addEventListener('input', (e) => {
+      this.baseHSL = hexToHsl(e.target.value)
+      this.render()
+    })
+    this.scaleIn.addEventListener('input', (e) => {
+      this.scale = parseFloat(e.target.value)
+      this.render()
+    })
+    this.canvas.addEventListener('mouseenter', () => { this.hoverTarget = 1 })
+    this.canvas.addEventListener('mouseleave', () => { this.hoverTarget = 0 })
+
+    new ResizeObserver(() => { this.resize(); this.render() }).observe(document.body)
+    new IntersectionObserver((entries) => {
+      this.isActive = entries[0].isIntersecting
+    }, { threshold: 0.2 }).observe(this.canvas)
+    document.addEventListener('visibilitychange', () => {
+      this.isActive = !document.hidden
+    })
+  }
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1
+    this.W = Math.round(window.innerWidth * dpr)
+    this.H = Math.round(window.innerHeight * dpr)
+    this.canvas.width = this.W
+    this.canvas.height = this.H
+  }
+
+  parseText() {
+    this.segments = generateWordSegments(this.text)
+  }
+
+  loop(time) {
+    requestAnimationFrame(this.loop)
+    if (!this.isActive) { this.lastTime = time; return }
+    let dt = (time - this.lastTime) / 1000
+    this.lastTime = time
+    if (dt > 0.5) dt = 0.5
+
+    const step = dt / 0.5
+    if (this.hoverState < this.hoverTarget) this.hoverState = Math.min(1, this.hoverState + step)
+    if (this.hoverState > this.hoverTarget) this.hoverState = Math.max(0, this.hoverState - step)
+
+    this.hueClock += dt * (1 + 0.6 * this.hoverState)
+    this.accumulator += dt
+    const frameTime = 1 / FPS_LIMIT
+    if (this.accumulator >= frameTime) {
+      const ticks = Math.floor(this.accumulator / frameTime)
+      this.accumulator -= ticks * frameTime
+      this.globalFrame += ticks
+      this.render()
+    }
+  }
+
+  render() {
+    const ctx = this.ctx
+    const dpr = window.devicePixelRatio || 1
+    const effScale = this.scale * dpr
+    ctx.clearRect(0, 0, this.W, this.H)
+
+    const offsetX = (this.W - REF_W * effScale) / 2
+    const offsetY = (this.H - REF_H * effScale) / 2
+    ctx.lineCap = 'round'
+    ctx.lineWidth = STROKE_HEIGHT * effScale
+
+    const satLift = 0.07 * this.hoverState
+
+    for (const seg of this.segments) {
+      let val = 0
+      if (!this.reduced) {
+        let t = Math.floor(this.globalFrame - seg.delay * 3) % 80
+        if (t < 0) t += 80
+        val = t < WAVE.length ? WAVE[t] : 0
+      }
+      const mult = 1 - val
+      const mX0 = AXIS + (seg.x0 - AXIS) * mult
+      const mX1 = AXIS + (seg.x1 - AXIS) * mult
+      const width = (mX1 - mX0) * effScale
+      const drawY = offsetY + seg.rowY * effScale
+
+      const hueShift = this.reduced ? 0
+        : Math.cos(this.hueClock * 2 + mX0 * 0.02) * 12 + Math.cos(this.hueClock * 3 + seg.row * 0.3) * 12
+      const h = this.baseHSL[0] + hueShift
+      const s = Math.min(100, (this.baseHSL[1] + satLift) * 100)
+      const l = this.baseHSL[2] * 100
+
+      ctx.strokeStyle = `hsl(${h}, ${s}%, ${l}%)`
+      ctx.fillStyle = ctx.strokeStyle
+      ctx.beginPath()
+      if (width < 0.5) {
+        const cx = offsetX + ((mX0 + mX1) / 2) * effScale
+        ctx.arc(cx, drawY, (STROKE_HEIGHT / 2) * effScale, 0, Math.PI * 2)
+        ctx.fill()
+      } else {
+        ctx.moveTo(offsetX + mX0 * effScale, drawY)
+        ctx.lineTo(offsetX + mX1 * effScale, drawY)
+        ctx.stroke()
+      }
+    }
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new DashCascade(document.getElementById('matrixCanvas'))
+})
+</script>
+</body>
+</html>

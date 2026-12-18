@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>符号乱码波浪解码 · Cryptic Decoder Reveal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Cue 组件 Cryptic Decoder Reveal（https://www.cuedesign.space/?c=cue095）。代码全部自写，文案已改写。MIT License -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f2f2f2;
+  --card: #ffffff;
+  --fg: #171717;
+  --muted: #737373;
+  --border: #eaeaea;
+  --field: #f9f9f9;
+  --shadow: 0 4px 24px rgb(0 0 0 / .06);
+  --accent: #4b8fe8;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113;
+    --card: #1b1b1e;
+    --fg: #f2f2f4;
+    --muted: #9e9ea7;
+    --border: #2c2c31;
+    --field: #141417;
+    --shadow: inset 0 0 0 1px rgb(255 255 255 / .05), 0 12px 32px rgb(0 0 0 / .45);
+  }
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Geist Mono", ui-monospace, monospace;
+  -webkit-font-smoothing: antialiased;
+}
+.shell {
+  position: relative;
+  min-height: 100dvh;
+  max-width: 660px;
+  margin: 0 auto;
+  padding: 40px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+.controls {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(481px, calc(100% - 48px));
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: "Inter", "PingFang SC", sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--muted);
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 19px;
+}
+.row label {
+  flex: none;
+  line-height: 1.25;
+}
+.color-input {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+  overflow: hidden;
+}
+.color-input::-webkit-color-swatch-wrapper { padding: 0; }
+.color-input::-webkit-color-swatch { border: 0; border-radius: 3px; }
+.check-input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.text-input {
+  flex: 1;
+  min-width: 0;
+  max-width: 326px;
+  height: 32px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--field);
+  color: var(--fg);
+  font-family: "Geist Mono", monospace;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  outline: none;
+  transition: border-color .15s var(--ease-out);
+}
+.text-input:focus-visible,
+.color-input:focus-visible,
+.check-input:focus-visible,
+.replay:focus-visible,
+.word:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.text-input:focus { border-color: var(--accent); }
+
+.stage {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+}
+.target {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  text-align: center;
+  font-family: "Geist Mono", monospace;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 28px;
+  letter-spacing: -0.4px;
+  color: var(--fg);
+  text-transform: none;
+  overflow-wrap: break-word;
+}
+.word {
+  display: inline-flex;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.char {
+  display: inline-block;
+  min-width: 0.6em;
+  text-align: center;
+  transition: color .1s ease;
+}
+.char[data-scrambling] {
+  color: var(--accent);
+}
+
+.replay {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 24px;
+  border-radius: 30px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-family: "Geist Mono", monospace;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15px;
+  letter-spacing: 0.65px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s var(--ease-out), border-color .15s var(--ease-out), transform .12s var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .replay:hover {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  }
+}
+.replay:active { transform: translateX(-50%) scale(.97); }
+
+@media (max-width: 520px), (max-height: 460px) {
+  .shell { justify-content: space-between; padding: 20px 16px 28px; }
+  .controls { position: static; transform: none; width: min(481px, 100%); padding: 18px; gap: 14px; }
+  .replay { position: static; transform: none; }
+  .replay:active { transform: scale(.97); }
+  .row { gap: 12px; flex-wrap: wrap; }
+  .text-input { max-width: none; width: 100%; flex-basis: 180px; }
+  .target { font-size: 17px; line-height: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .char { transition: none; }
+  .target { transition: opacity .15s ease; }
+}
+</style>
+</head>
+<body>
+<main class="shell">
+  <section class="controls" aria-label="Decoder controls">
+    <div class="row">
+      <label for="accent">Cipher Accent:</label>
+      <input class="color-input" id="accent" type="color" value="#4b8fe8">
+    </div>
+    <div class="row">
+      <label for="autoplay">Autoplay on Load/Reset:</label>
+      <input class="check-input" id="autoplay" type="checkbox" checked>
+    </div>
+    <div class="row">
+      <label for="phrase">Source Text:</label>
+      <input class="text-input" id="phrase" type="text" value="SIGNAL HANDSHAKE VERIFIED. STREAMING TELEMETRY..." maxlength="84" spellcheck="false">
+    </div>
+  </section>
+
+  <section class="stage" aria-live="polite">
+    <div class="target" id="target"></div>
+  </section>
+
+  <button class="replay" id="replay" type="button">REPLAY DECODER</button>
+</main>
+<script>
+const GLYPHS = '!@#$%^&*()-_=+[]{}<>/?\\|~'
+const STEP_MS = 17          // 前沿波推进步长（约 58.8 字符/秒）
+const WINDOW_CHARS = 13     // 尾部乱码窗口宽度（约 220ms/字）
+const TICK_MS = 42          // 乱码字符刷新节拍
+
+const accentEl = document.getElementById('accent')
+const autoplayEl = document.getElementById('autoplay')
+const phraseEl = document.getElementById('phrase')
+const targetEl = document.getElementById('target')
+const replayBtn = document.getElementById('replay')
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const hoverFine = matchMedia('(hover: hover) and (pointer: fine)').matches
+
+let charNodes = []
+let fullRaf = 0
+const wordRafs = new WeakMap()
+
+const pickGlyph = (seed) => GLYPHS[Math.abs(seed) % GLYPHS.length]
+const randomGlyph = () => GLYPHS[(Math.random() * GLYPHS.length) | 0]
+
+function buildDOM(text) {
+  cancelAnimationFrame(fullRaf)
+  targetEl.innerHTML = ''
+  charNodes = []
+  const words = text.trim().split(/\s+/).filter(Boolean)
+  words.forEach((word) => {
+    const wSpan = document.createElement('span')
+    wSpan.className = 'word'
+    wSpan.tabIndex = 0
+    const spans = []
+    for (const ch of [...word]) {
+      const cSpan = document.createElement('span')
+      cSpan.className = 'char'
+      cSpan.dataset.final = ch
+      cSpan.textContent = ch
+      wSpan.appendChild(cSpan)
+      spans.push(cSpan)
+      charNodes.push(cSpan)
+    }
+    const rerunWord = () => runSubset(spans, 22, 6)
+    if (hoverFine) wSpan.addEventListener('mouseenter', rerunWord)
+    wSpan.addEventListener('click', rerunWord)
+    wSpan.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); rerunWord() }
+    })
+    targetEl.appendChild(wSpan)
+  })
+}
+
+function runSubset(spans, stepMs, tailWidth) {
+  if (!spans.length) return
+  if (reduced) {
+    spans.forEach((s) => { s.textContent = s.dataset.final; s.removeAttribute('data-scrambling') })
+    return
+  }
+  const host = spans[0].parentElement
+  const prev = wordRafs.get(host)
+  if (prev) cancelAnimationFrame(prev)
+
+  const totalMs = (spans.length + tailWidth) * stepMs
+  const t0 = performance.now()
+  let lastTick = 0
+
+  function frame(now) {
+    const elapsed = now - t0
+    const settledCount = Math.floor(elapsed / stepMs) - tailWidth
+    const shouldMutate = now - lastTick >= TICK_MS
+    if (shouldMutate) lastTick = now
+
+    for (let i = 0; i < spans.length; i++) {
+      const s = spans[i]
+      if (i <= settledCount) {
+        s.textContent = s.dataset.final
+        s.removeAttribute('data-scrambling')
+      } else {
+        if (shouldMutate || !s.hasAttribute('data-scrambling')) s.textContent = randomGlyph()
+        s.setAttribute('data-scrambling', '')
+      }
+    }
+    if (elapsed < totalMs) {
+      wordRafs.set(host, requestAnimationFrame(frame))
+    } else {
+      spans.forEach((s) => { s.textContent = s.dataset.final; s.removeAttribute('data-scrambling') })
+    }
+  }
+  wordRafs.set(host, requestAnimationFrame(frame))
+}
+
+function runFull(freezeRatio = null) {
+  cancelAnimationFrame(fullRaf)
+  const n = charNodes.length
+  if (!n) return
+  if (reduced && freezeRatio === null) {
+    targetEl.style.opacity = '0'
+    charNodes.forEach((s) => { s.textContent = s.dataset.final; s.removeAttribute('data-scrambling') })
+    requestAnimationFrame(() => { targetEl.style.opacity = '1' })
+    return
+  }
+
+  // URL 静态关键帧模式（用于截图对照）
+  if (freezeRatio !== null) {
+    const head = Math.round((n + WINDOW_CHARS) * freezeRatio)
+    const settled = head - WINDOW_CHARS
+    for (let i = 0; i < n; i++) {
+      const s = charNodes[i]
+      if (i < settled) {
+        s.textContent = s.dataset.final
+        s.removeAttribute('data-scrambling')
+        s.style.opacity = '1'
+      } else if (i < head) {
+        s.textContent = pickGlyph(i * 7 + 3)
+        s.setAttribute('data-scrambling', '')
+        s.style.opacity = '1'
+      } else {
+        s.textContent = ''
+        s.removeAttribute('data-scrambling')
+        s.style.opacity = '0'
+      }
+    }
+    return
+  }
+
+  const totalMs = (n + WINDOW_CHARS) * STEP_MS
+  const t0 = performance.now()
+  let lastTick = 0
+
+  function frame(now) {
+    const elapsed = now - t0
+    const head = Math.floor(elapsed / STEP_MS) + 1
+    const settled = head - WINDOW_CHARS
+    const shouldMutate = now - lastTick >= TICK_MS
+    if (shouldMutate) lastTick = now
+
+    for (let i = 0; i < n; i++) {
+      const s = charNodes[i]
+      if (i < settled) {
+        s.textContent = s.dataset.final
+        s.removeAttribute('data-scrambling')
+        s.style.opacity = '1'
+      } else if (i < head) {
+        if (shouldMutate || !s.hasAttribute('data-scrambling')) s.textContent = randomGlyph()
+        s.setAttribute('data-scrambling', '')
+        s.style.opacity = '1'
+      } else {
+        s.textContent = ''
+        s.removeAttribute('data-scrambling')
+        s.style.opacity = '0'
+      }
+    }
+    if (elapsed < totalMs) {
+      fullRaf = requestAnimationFrame(frame)
+    } else {
+      charNodes.forEach((s) => {
+        s.textContent = s.dataset.final
+        s.removeAttribute('data-scrambling')
+        s.style.opacity = '1'
+      })
+    }
+  }
+  fullRaf = requestAnimationFrame(frame)
+}
+
+accentEl.addEventListener('input', () => {
+  document.documentElement.style.setProperty('--accent', accentEl.value)
+})
+phraseEl.addEventListener('input', () => {
+  buildDOM(phraseEl.value || 'SIGNAL LINK ESTABLISHED.')
+  if (autoplayEl.checked) runFull()
+})
+replayBtn.addEventListener('click', () => {
+  buildDOM(phraseEl.value || 'SIGNAL LINK ESTABLISHED.')
+  runFull()
+})
+
+buildDOM(phraseEl.value)
+const qState = new URLSearchParams(location.search).get('state')
+if (qState === 'mid') {
+  runFull(0.56)
+} else if (qState === 'end') {
+  charNodes.forEach((s) => { s.textContent = s.dataset.final; s.style.opacity = '1' })
+} else if (autoplayEl.checked) {
+  runFull()
+}
+</script>
+</body>
+</html>

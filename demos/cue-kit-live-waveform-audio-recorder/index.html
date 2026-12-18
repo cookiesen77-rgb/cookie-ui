@@ -1,0 +1,760 @@
+<!doctype html>
+<!--
+  Based on Cue Kit (Live Waveform Audio Recorder)
+  Source: https://kit.cuedesign.space/components/live-waveform-audio-recorder
+  Upstream repo: https://github.com/aloksivastava1025-prog/cue-foundations
+  MIT License — Copyright (c) 2026 Alok Srivastava (Cue)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Waveform Audio Recorder</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page-bg: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page-bg: #0f0f11; }
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background-color: var(--page-bg);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 24px 12px 80px;
+}
+
+.recorder-widget {
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  background: #1C1C1E;
+  border-radius: 5px;
+  padding: 12px;
+  box-shadow:
+    0 30px 60px rgba(0, 0, 0, 0.4),
+    0 10px 20px rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+  transition: padding 0.4s cubic-bezier(0.25, 1, 0.5, 1), border-radius 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+}
+.recorder-widget.expanded {
+  border-radius: 5px;
+  padding: 12px 12px 20px 12px;
+}
+
+.recorder-screen {
+  background: linear-gradient(180deg, #0A0A0C 0%, #1C1C1E 100%);
+  border-radius: 20px;
+  height: 0;
+  margin-bottom: 0;
+  opacity: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow:
+    inset 0 24px 32px -10px rgba(0, 0, 0, 1),
+    inset 0 6px 12px rgba(0, 0, 0, 0.9),
+    inset 0 1px 2px rgba(0, 0, 0, 0.9),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  padding-top: 0;
+  transition:
+    height 0.4s cubic-bezier(0.25, 1, 0.5, 1),
+    margin-bottom 0.4s cubic-bezier(0.25, 1, 0.5, 1),
+    padding-top 0.4s cubic-bezier(0.25, 1, 0.5, 1),
+    opacity 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+}
+.recorder-widget.expanded .recorder-screen {
+  height: 160px;
+  margin-bottom: 20px;
+  padding-top: 30px;
+  opacity: 1;
+}
+
+.waveform-container {
+  width: 100%;
+  height: 50px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.waveform-bars {
+  position: absolute;
+  left: 0;
+  width: 50%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  z-index: 2;
+  justify-content: flex-end;
+  padding-right: 4px;
+}
+.waveform-bars.playback-mode {
+  width: 100%;
+  justify-content: flex-start;
+  padding-right: 0;
+  padding-left: 4px;
+}
+
+.bar-wrapper {
+  position: relative;
+  height: 50px;
+  width: 2px;
+  display: flex;
+  align-items: center;
+}
+.tick-label {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: #8E8E93;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tick-mark {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 2px;
+  height: 4px;
+  background-color: #555555;
+  border-radius: 1px;
+}
+.bar {
+  width: 2px;
+  background-color: #FFFFFF;
+  border-radius: 2px;
+  height: 2px;
+  transition: height 0.05s ease;
+}
+.bar.dim { background-color: rgba(255, 255, 255, 0.25); }
+
+.waveform-dotted-line {
+  position: absolute;
+  left: 50%;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background-image: linear-gradient(to right, #555555 50%, transparent 50%);
+  background-size: 5px 1px;
+  background-repeat: repeat-x;
+  opacity: 0.8;
+  padding-left: 4px;
+  background-position: 4px 0;
+}
+
+.scrubber {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 2px;
+  height: 74px;
+  background-color: #0A84FF;
+  z-index: 3;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.scrubber::before,
+.scrubber::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 5px;
+  height: 5px;
+  background-color: #0A84FF;
+  border-radius: 50%;
+}
+.scrubber::before { top: -1px; }
+.scrubber::after  { bottom: -1px; }
+
+.time-display {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 48px;
+  color: #FFFFFF;
+  margin-top: 4px;
+  margin-bottom: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.meta-info { display: flex; align-items: center; gap: 6px; }
+.meta-text { font-size: 12px; font-weight: 400; color: #8E8E93; }
+.meta-avatar {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #555555;
+  border: 1px solid #333333;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.meta-avatar svg { width: 12px; height: 12px; fill: #cccccc; }
+
+.recorder-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 32px;
+  width: 100%;
+}
+.control-btn {
+  background-color: #2C2C2E;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: #8E8E93;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.1s ease, opacity 0.2s ease;
+}
+.control-btn:active:not(:disabled) { transform: scale(0.96); opacity: 0.8; }
+.control-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.control-btn:focus-visible { outline: 2px solid #0A84FF; outline-offset: 4px; }
+
+.btn-side { width: 40px; height: 40px; }
+.btn-side svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: #FFFFFF;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.btn-main {
+  width: 48px;
+  height: 48px;
+  flex-direction: column;
+  gap: 4px;
+  background-color: #4A4A4F;
+  box-shadow: 0 0 0 3px #1C1C1E, 0 0 0 5px #4A4A4F;
+}
+.play-pause-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.play-pause-icon svg { width: 20px; height: 20px; fill: #FF3B30; }
+.play-pause-icon svg.icon-record { width: 26px; height: 26px; fill: #FF3B30; }
+
+.recording-dot {
+  width: 4px;
+  height: 4px;
+  background-color: #FF3B30;
+  border-radius: 50%;
+  box-shadow: 0 0 6px rgba(255, 59, 48, 0.9);
+  position: absolute;
+  bottom: 10px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.recording-dot.active {
+  opacity: 1;
+  animation: ar-pulse 1s infinite alternate;
+}
+@keyframes ar-pulse { from { opacity: 1; } to { opacity: 0.4; } }
+
+.stop-square {
+  width: 16px;
+  height: 16px;
+  background-color: #FFFFFF;
+  border-radius: 6px;
+}
+
+@media (max-height: 450px) {
+  body { align-items: center; padding-bottom: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recorder-widget, .recorder-screen, .bar { transition: none !important; }
+  .recording-dot.active { animation: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="recorder-widget" id="widget" role="region" aria-label="Audio recorder">
+  <div class="recorder-screen">
+    <div class="waveform-container" id="waveformContainer" aria-label="Waveform timeline">
+      <div class="waveform-bars" id="waveformBars"></div>
+      <div class="scrubber" id="scrubber" aria-hidden="true"></div>
+      <div class="waveform-dotted-line" id="dottedLine" aria-hidden="true"></div>
+    </div>
+    <div class="time-display" id="timeDisplay">00:00</div>
+    <div class="meta-info">
+      <span class="meta-text" id="statusText" role="status" aria-live="polite">Ready to record</span>
+      <div class="meta-avatar" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="recorder-controls">
+    <button type="button" class="control-btn btn-side" id="stopBtn" aria-label="Stop recording" disabled>
+      <div class="stop-square"></div>
+    </button>
+
+    <button type="button" class="control-btn btn-main" id="mainBtn" aria-label="Start recording">
+      <div class="play-pause-icon" id="mainBtnIcon">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 4 L 13 12 L 4 20 Z"/>
+          <rect x="15" y="5" width="3" height="14" rx="1"/>
+          <rect x="20" y="5" width="3" height="14" rx="1"/>
+        </svg>
+      </div>
+      <div class="recording-dot" id="recordingDot"></div>
+    </button>
+
+    <button type="button" class="control-btn btn-side" id="deleteBtn" aria-label="Delete recording" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const NUM_BARS = 20
+  const MAX_PLAYBACK_BARS = 54
+  const ICONS = {
+    record: '<svg viewBox="0 0 24 24" class="icon-record" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l11 7-11 7z"/></svg>',
+  }
+
+  const widget = document.getElementById('widget')
+  const waveformContainer = document.getElementById('waveformContainer')
+  const barsContainer = document.getElementById('waveformBars')
+  const scrubber = document.getElementById('scrubber')
+  const dottedLine = document.getElementById('dottedLine')
+  const timeDisplay = document.getElementById('timeDisplay')
+  const statusText = document.getElementById('statusText')
+  const stopBtn = document.getElementById('stopBtn')
+  const mainBtn = document.getElementById('mainBtn')
+  const mainBtnIcon = document.getElementById('mainBtnIcon')
+  const recordingDot = document.getElementById('recordingDot')
+  const deleteBtn = document.getElementById('deleteBtn')
+  const params = new URLSearchParams(location.search)
+
+  let state = 'IDLE' // IDLE | RECORDING | PAUSED | STOPPED | PLAYING
+  let secondsElapsed = 0
+  let timerInterval = null
+  let volumeHistory = new Array(NUM_BARS).fill(2)
+  let rulerHistory = Array.from({ length: NUM_BARS }, () => ({ text: '', mark: false }))
+  let fullRecording = []
+  let totalBarsAdded = 0
+  let lastTick = 0
+  let isDragging = false
+
+  // Real mic handles (used only when mic permission is already granted)
+  let audioCtx = null
+  let analyser = null
+  let mediaRecorder = null
+  let audioChunks = []
+  let audioBlobUrl = null
+  const audioPlayer = new Audio()
+
+  // Synthetic fallback engine (ensures full offline/no-mic interactivity with 0 console errors)
+  let usingSim = true
+  let simPhase = 0
+  let simDuration = 0
+  let simCurrentTime = 0
+  let lastPlayFrame = 0
+
+  const bars = []
+  const labels = []
+  const marks = []
+  let playbackBars = []
+
+  function formatTime(total) {
+    const t = Math.max(0, Math.floor(total))
+    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
+  }
+
+  function statusFor(s) {
+    if (s === 'IDLE') return 'Ready to record'
+    if (s === 'RECORDING') return 'Recording...'
+    if (s === 'PAUSED') return 'Paused'
+    if (s === 'PLAYING') return 'Playing audio...'
+    return 'New Audio from you'
+  }
+
+  function syncButtons() {
+    statusText.textContent = statusFor(state)
+    stopBtn.disabled = state !== 'RECORDING' && state !== 'PAUSED'
+    deleteBtn.disabled = state !== 'STOPPED'
+    mainBtn.setAttribute(
+      'aria-label',
+      state === 'IDLE' ? 'Start recording'
+        : state === 'RECORDING' ? 'Pause recording'
+        : state === 'PAUSED' ? 'Resume recording'
+        : state === 'STOPPED' ? 'Play recording'
+        : 'Pause playback'
+    )
+  }
+
+  function buildRecordingBars() {
+    barsContainer.innerHTML = ''
+    bars.length = 0
+    labels.length = 0
+    marks.length = 0
+    for (let i = 0; i < NUM_BARS; i++) {
+      const wrapper = document.createElement('div')
+      wrapper.className = 'bar-wrapper'
+      const label = document.createElement('span')
+      label.className = 'tick-label'
+      const mark = document.createElement('div')
+      mark.className = 'tick-mark'
+      mark.style.opacity = '0'
+      const bar = document.createElement('div')
+      bar.className = 'bar'
+      if (i < NUM_BARS - 10) bar.classList.add('dim')
+      wrapper.append(label, mark, bar)
+      barsContainer.appendChild(wrapper)
+      bars.push(bar)
+      labels.push(label)
+      marks.push(mark)
+    }
+  }
+
+  function restoreRecordingBars() {
+    barsContainer.innerHTML = ''
+    for (let i = 0; i < NUM_BARS; i++) barsContainer.appendChild(bars[i].parentElement)
+  }
+
+  function updatePlaybackBarsColors(progress) {
+    const active = Math.floor(progress * playbackBars.length)
+    for (let i = 0; i < playbackBars.length; i++) {
+      playbackBars[i].classList.toggle('dim', i > active)
+    }
+  }
+
+  function renderPlaybackWaveform() {
+    barsContainer.innerHTML = ''
+    playbackBars = []
+    const step = Math.max(1, fullRecording.length / MAX_PLAYBACK_BARS)
+    for (let i = 0; i < MAX_PLAYBACK_BARS; i++) {
+      const index = Math.floor(i * step)
+      const h = fullRecording[index] || 2
+      const wrapper = document.createElement('div')
+      wrapper.className = 'bar-wrapper'
+      const label = document.createElement('span')
+      label.className = 'tick-label'
+      const mark = document.createElement('div')
+      mark.className = 'tick-mark'
+      mark.style.opacity = '0'
+      if (index > 0 && index % 20 === 0) { label.textContent = formatTime(index / 20); mark.style.opacity = '1' }
+      else if (index > 0 && index % 10 === 0) mark.style.opacity = '1'
+      const bar = document.createElement('div')
+      bar.className = 'bar dim'
+      bar.style.height = `${h}px`
+      wrapper.append(label, mark, bar)
+      barsContainer.appendChild(wrapper)
+      playbackBars.push(bar)
+    }
+  }
+
+  async function initAudioIfGranted() {
+    if (mediaRecorder) return
+    try {
+      if (navigator.permissions && navigator.mediaDevices?.getUserMedia) {
+        const perm = await navigator.permissions.query({ name: 'microphone' })
+        if (perm.state === 'granted') {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+          const AC = window.AudioContext || window.webkitAudioContext
+          audioCtx = new AC()
+          analyser = audioCtx.createAnalyser()
+          analyser.fftSize = 256
+          const mic = audioCtx.createMediaStreamSource(stream)
+          mic.connect(analyser)
+          mediaRecorder = new MediaRecorder(stream)
+          mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data)
+          mediaRecorder.onstop = () => {
+            const blob = new Blob(audioChunks, { type: 'audio/webm' })
+            if (audioBlobUrl) URL.revokeObjectURL(audioBlobUrl)
+            audioBlobUrl = URL.createObjectURL(blob)
+            audioPlayer.src = audioBlobUrl
+            audioChunks = []
+          }
+          usingSim = false
+          return
+        }
+      }
+    } catch {
+      // Fallback to synthetic waveform engine silently
+    }
+    usingSim = true
+  }
+
+  function sampleAmplitude() {
+    if (!usingSim && analyser) {
+      const data = new Uint8Array(analyser.frequencyBinCount)
+      analyser.getByteFrequencyData(data)
+      let sum = 0
+      for (let i = 0; i < data.length; i++) sum += data[i]
+      return Math.min(60, Math.max(2, (sum / data.length / 64) * 60))
+    }
+    simPhase += 0.34
+    const syllable = Math.max(0, Math.sin(simPhase * 0.65)) * 0.7 + 0.3
+    const wave = (Math.sin(simPhase * 1.9) * 0.5 + 0.5) * 34 + (Math.cos(simPhase * 3.7) * 0.5 + 0.5) * 18
+    return Math.min(56, Math.max(4, Math.round(wave * syllable + 4)))
+  }
+
+  function startTimer() {
+    clearInterval(timerInterval)
+    timerInterval = setInterval(() => {
+      secondsElapsed++
+      timeDisplay.textContent = formatTime(secondsElapsed)
+    }, 1000)
+  }
+  function stopTimer() { clearInterval(timerInterval); timerInterval = null }
+
+  function visualize(ts) {
+    requestAnimationFrame(visualize)
+    if (state === 'RECORDING') {
+      if (ts - lastTick > 50) {
+        const h = sampleAmplitude()
+        volumeHistory.shift()
+        volumeHistory.push(h)
+        fullRecording.push(h)
+        totalBarsAdded++
+        let text = '', showMark = false
+        if (totalBarsAdded % 20 === 0) { text = formatTime(totalBarsAdded / 20); showMark = true }
+        else if (totalBarsAdded % 10 === 0) showMark = true
+        rulerHistory.shift()
+        rulerHistory.push({ text, mark: showMark })
+        lastTick = ts
+      }
+      for (let i = 0; i < NUM_BARS; i++) {
+        bars[i].style.height = `${volumeHistory[i]}px`
+        labels[i].textContent = rulerHistory[i].text
+        marks[i].style.opacity = rulerHistory[i].mark ? '1' : '0'
+      }
+    } else if (state === 'PLAYING' && !isDragging) {
+      if (!usingSim && audioPlayer.duration) {
+        const progress = audioPlayer.currentTime / audioPlayer.duration
+        scrubber.style.left = `${progress * 100}%`
+        updatePlaybackBarsColors(progress)
+        timeDisplay.textContent = formatTime(audioPlayer.currentTime)
+      } else if (usingSim && simDuration > 0) {
+        const dt = lastPlayFrame ? (ts - lastPlayFrame) / 1000 : 0
+        simCurrentTime += dt
+        if (simCurrentTime >= simDuration) {
+          simCurrentTime = 0
+          state = 'STOPPED'
+          mainBtnIcon.innerHTML = ICONS.play
+          scrubber.style.left = '0%'
+          updatePlaybackBarsColors(0)
+          timeDisplay.textContent = formatTime(simDuration)
+          syncButtons()
+        } else {
+          const progress = simCurrentTime / simDuration
+          scrubber.style.left = `${progress * 100}%`
+          updatePlaybackBarsColors(progress)
+          timeDisplay.textContent = formatTime(simCurrentTime)
+        }
+      }
+      lastPlayFrame = ts
+    } else {
+      lastPlayFrame = 0
+      if (state === 'IDLE') {
+        for (let i = 0; i < NUM_BARS; i++) {
+          bars[i].style.height = '2px'
+          volumeHistory[i] = 2
+          labels[i].textContent = ''
+          marks[i].style.opacity = '0'
+        }
+      }
+    }
+  }
+
+  audioPlayer.onended = () => {
+    state = 'STOPPED'
+    mainBtnIcon.innerHTML = ICONS.play
+    scrubber.style.left = '0%'
+    updatePlaybackBarsColors(0)
+    syncButtons()
+  }
+
+  function handleDrag(e) {
+    const rect = waveformContainer.getBoundingClientRect()
+    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width))
+    const progress = rect.width ? x / rect.width : 0
+    scrubber.style.left = `${progress * 100}%`
+    updatePlaybackBarsColors(progress)
+    if (!usingSim && audioPlayer.duration) {
+      audioPlayer.currentTime = progress * audioPlayer.duration
+      timeDisplay.textContent = formatTime(audioPlayer.currentTime)
+    } else if (simDuration > 0) {
+      simCurrentTime = progress * simDuration
+      timeDisplay.textContent = formatTime(simCurrentTime)
+    }
+  }
+
+  waveformContainer.addEventListener('pointerdown', (e) => {
+    if (state !== 'STOPPED' && state !== 'PLAYING') return
+    isDragging = true
+    handleDrag(e)
+  })
+  document.addEventListener('pointermove', (e) => { if (isDragging) handleDrag(e) })
+  document.addEventListener('pointerup', () => {
+    if (!isDragging) return
+    isDragging = false
+    if (state === 'PLAYING' && !usingSim) audioPlayer.play().catch(() => {})
+  })
+
+  mainBtn.addEventListener('click', async () => {
+    if (state === 'IDLE') {
+      await initAudioIfGranted()
+      widget.classList.add('expanded')
+      audioChunks = []
+      fullRecording = []
+      totalBarsAdded = 0
+      secondsElapsed = 0
+      timeDisplay.textContent = '00:00'
+      rulerHistory = Array.from({ length: NUM_BARS }, () => ({ text: '', mark: false }))
+      if (!usingSim) mediaRecorder?.start()
+      state = 'RECORDING'
+      barsContainer.classList.remove('playback-mode')
+      restoreRecordingBars()
+      dottedLine.style.display = 'block'
+      scrubber.style.left = '50%'
+      mainBtnIcon.innerHTML = ICONS.pause
+      recordingDot.classList.add('active')
+      startTimer()
+      syncButtons()
+    } else if (state === 'RECORDING') {
+      if (!usingSim) mediaRecorder?.pause()
+      stopTimer()
+      state = 'PAUSED'
+      mainBtnIcon.innerHTML = ICONS.record
+      recordingDot.classList.remove('active')
+      syncButtons()
+    } else if (state === 'PAUSED') {
+      if (!usingSim) mediaRecorder?.resume()
+      state = 'RECORDING'
+      mainBtnIcon.innerHTML = ICONS.pause
+      recordingDot.classList.add('active')
+      startTimer()
+      syncButtons()
+    } else if (state === 'STOPPED') {
+      state = 'PLAYING'
+      lastPlayFrame = 0
+      if (!usingSim) audioPlayer.play().catch(() => {})
+      mainBtnIcon.innerHTML = ICONS.pause
+      syncButtons()
+    } else if (state === 'PLAYING') {
+      state = 'STOPPED'
+      if (!usingSim) audioPlayer.pause()
+      mainBtnIcon.innerHTML = ICONS.play
+      syncButtons()
+    }
+  })
+
+  stopBtn.addEventListener('click', () => {
+    if (state !== 'RECORDING' && state !== 'PAUSED') return
+    if (!usingSim) mediaRecorder?.stop()
+    stopTimer()
+    simDuration = Math.max(2, secondsElapsed || Math.ceil(fullRecording.length / 20))
+    simCurrentTime = 0
+    state = 'STOPPED'
+    mainBtnIcon.innerHTML = ICONS.play
+    recordingDot.classList.remove('active')
+    barsContainer.classList.add('playback-mode')
+    dottedLine.style.display = 'none'
+    scrubber.style.left = '0%'
+    renderPlaybackWaveform()
+    syncButtons()
+  })
+
+  deleteBtn.addEventListener('click', () => {
+    if (state !== 'STOPPED') return
+    if (audioBlobUrl) { URL.revokeObjectURL(audioBlobUrl); audioBlobUrl = null }
+    state = 'IDLE'
+    secondsElapsed = 0
+    simDuration = 0
+    simCurrentTime = 0
+    timeDisplay.textContent = '00:00'
+    mainBtnIcon.innerHTML = ICONS.record
+    barsContainer.classList.remove('playback-mode')
+    restoreRecordingBars()
+    dottedLine.style.display = 'block'
+    scrubber.style.left = '50%'
+    volumeHistory.fill(2)
+    totalBarsAdded = 0
+    widget.classList.remove('expanded')
+    syncButtons()
+  })
+
+  buildRecordingBars()
+  syncButtons()
+  requestAnimationFrame(visualize)
+
+  // Support URL preview states (?state=recording | ?state=playback)
+  const st = params.get('state')
+  if (st === 'recording') {
+    widget.classList.add('expanded')
+    for (let k = 0; k < 42; k++) {
+      const h = sampleAmplitude()
+      volumeHistory.shift(); volumeHistory.push(h); fullRecording.push(h); totalBarsAdded++
+      let text = '', showMark = false
+      if (totalBarsAdded % 20 === 0) { text = formatTime(totalBarsAdded / 20); showMark = true }
+      else if (totalBarsAdded % 10 === 0) showMark = true
+      rulerHistory.shift(); rulerHistory.push({ text, mark: showMark })
+    }
+    secondsElapsed = 2
+    timeDisplay.textContent = '00:02'
+    state = 'RECORDING'
+    mainBtnIcon.innerHTML = ICONS.pause
+    recordingDot.classList.add('active')
+    startTimer()
+    syncButtons()
+  } else if (st === 'playback') {
+    widget.classList.add('expanded')
+    for (let k = 0; k < 64; k++) fullRecording.push(sampleAmplitude())
+    simDuration = 4
+    simCurrentTime = 1.6
+    secondsElapsed = 4
+    timeDisplay.textContent = '00:04'
+    state = 'STOPPED'
+    mainBtnIcon.innerHTML = ICONS.play
+    barsContainer.classList.add('playback-mode')
+    dottedLine.style.display = 'none'
+    renderPlaybackWaveform()
+    scrubber.style.left = '40%'
+    updatePlaybackBarsColors(0.4)
+    syncButtons()
+  }
+})()
+</script>
+</body>
+</html>

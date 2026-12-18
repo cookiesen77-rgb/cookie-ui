@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鱼眼色散卡片网格 · Fisheye chromatic card grid</title>
+<!--
+  Ported from Cue Kit · Fisheye Chromatic Card Grid
+  https://kit.cuedesign.space/components/fisheye-chromatic-card-grid
+  Upstream: https://github.com/aloksivastava1025-prog/cue-foundations
+  Copyright (c) 2026 Alok Srivastava (Cue) · MIT License (full text in sources/cue-kit.md)
+  Rewritten without Three.js: cards are composited on a 2D canvas, then one raw-WebGL pass applies the
+  same edge fisheye + chromatic aberration shader. Photos replaced with drawn gradient placeholders.
+  ?state=still 不漂移，停在第一帧；?cam=x,y 指定第一帧的相机位置（截图对照用）。
+-->
+<style>
+:root { color-scheme: light dark; --bg: #fff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0a0a0a; } }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
+.stage { position: fixed; inset: 0; overflow: hidden; cursor: grab; touch-action: none; }
+.stage.dragging { cursor: grabbing; }
+.stage:focus-visible { outline: 2px solid #3b82f6; outline-offset: -4px; }
+canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div class="stage" tabindex="0" role="img" aria-label="Infinite card grid. Drag, or use the arrow keys, to pan.">
+  <canvas></canvas>
+</div>
+<script>
+// 世界坐标沿用原作：正交相机视高 2000，卡片 600×750、圆角 40，5×5 网格，列距 800、行距 950
+const FRUSTUM = 2000, CARD_W = 600, CARD_H = 750, RADIUS = 40, GRID = 5, GAP_X = 800, GAP_Y = 950
+const DRIFT = [1.0, -0.5] // 每帧的世界坐标漂移量
+const stage = document.querySelector('.stage'), glCanvas = document.querySelector('canvas')
+const q = new URLSearchParams(location.search)
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+const still = q.get('state') === 'still'
+const drift = reduce ? [0, 0] : DRIFT
+
+// 占位「照片」：6 张渐变画，预先画成带圆角透明的 600×750 位图
+const PALETTES = [['#f6c28b', '#b4532a', '#5a2414'], ['#9aa6b2', '#3c4a57', '#12181d'], ['#fdf6e3', '#9cc3d5', '#4f7f96'],
+  ['#f59e6b', '#6d3a7a', '#2b1636'], ['#c7e3c0', '#4f8a66', '#1d3a2e'], ['#f2d0d9', '#b5657e', '#4a1f2c']]
+const art = PALETTES.map(([a, b, c], i) => {
+  const cv = document.createElement('canvas'); cv.width = CARD_W; cv.height = CARD_H
+  const g = cv.getContext('2d')
+  g.beginPath(); g.roundRect(0, 0, CARD_W, CARD_H, RADIUS); g.clip()
+  const lin = g.createLinearGradient(0, 0, CARD_W * .4, CARD_H); lin.addColorStop(0, a); lin.addColorStop(.55, b); lin.addColorStop(1, c)
+  g.fillStyle = lin; g.fillRect(0, 0, CARD_W, CARD_H)
+  const rad = g.createRadialGradient(CARD_W * (.25 + i * .1), CARD_H * .3, 0, CARD_W * (.25 + i * .1), CARD_H * .3, CARD_W * .7)
+  rad.addColorStop(0, 'rgb(255 255 255 / .45)'); rad.addColorStop(1, 'rgb(255 255 255 / 0)')
+  g.fillStyle = rad; g.fillRect(0, 0, CARD_W, CARD_H)
+  return cv
+})
+const cards = []
+for (let i = 0; i < GRID; i++) for (let j = 0; j < GRID; j++) {
+  const c = (GRID - 1) / 2
+  cards.push({ x: (i - c) * GAP_X, y: (j - c) * -GAP_Y, art: art[(i * GRID + j) % art.length] })
+}
+
+// 第一遍：2D 画布按正交相机把卡片画出来
+const scene = document.createElement('canvas'), sg = scene.getContext('2d')
+// 第二遍：WebGL 全屏四边形 + 原作的边缘鱼眼 / 色散片元着色器
+const gl = glCanvas.getContext('webgl', { antialias: false })
+const VS = 'attribute vec2 p; varying vec2 vUv; void main(){ vUv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }'
+const FS = `precision highp float;
+uniform sampler2D tDiffuse; varying vec2 vUv;
+void main() {
+  vec2 pos = vUv * 2.0 - 1.0;
+  float r = max(abs(pos.x), abs(pos.y));
+  float edgeStrength = smoothstep(0.75, 1.05, r);
+  float k = 0.3 * edgeStrength;
+  vec2 warpUv = (pos / (1.0 + k * r * r)) * 0.5 + 0.5;
+  vec2 offset = normalize(pos) * edgeStrength * 0.008;
+  gl_FragColor = vec4(texture2D(tDiffuse, warpUv + offset).r, texture2D(tDiffuse, warpUv).g, texture2D(tDiffuse, warpUv - offset).b, 1.0);
+}`
+const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s }
+const prog = gl.createProgram()
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog)
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+
+let W = 0, H = 0, dpr = 1
+const resize = () => {
+  dpr = Math.min(devicePixelRatio, 2); W = innerWidth; H = innerHeight
+  for (const c of [scene, glCanvas]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr) }
+  gl.viewport(0, 0, glCanvas.width, glCanvas.height)
+}
+addEventListener('resize', resize); resize()
+
+const cam = { x: 0, y: 0 }
+if (q.get('cam')) { const [x, y] = q.get('cam').split(',').map(Number); cam.x = x - drift[0]; cam.y = y - drift[1] } // ?cam=x,y 第一帧相机落在该处（截图对照用）
+let dragging = false, prev = { x: 0, y: 0 }
+const TX = GAP_X * (GRID / 2), TY = GAP_Y * (GRID / 2)
+const frame = () => {
+  if (!still) requestAnimationFrame(frame)
+  if (!dragging) { cam.x += drift[0]; cam.y += drift[1] }
+  // 无限平铺：卡片离相机超过半个网格就绕到另一侧
+  for (const c of cards) {
+    if (c.x < cam.x - TX) c.x += TX * 2; if (c.x > cam.x + TX) c.x -= TX * 2
+    if (c.y < cam.y - TY) c.y += TY * 2; if (c.y > cam.y + TY) c.y -= TY * 2
+  }
+  const s = scene.height / FRUSTUM // 世界单位 → 设备像素
+  sg.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg'); sg.fillRect(0, 0, scene.width, scene.height)
+  for (const c of cards) sg.drawImage(c.art, scene.width / 2 + (c.x - cam.x - CARD_W / 2) * s, scene.height / 2 - (c.y - cam.y + CARD_H / 2) * s, CARD_W * s, CARD_H * s)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scene)
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+}
+
+// 拖拽平移：每像素移动 (2000 / 视口高) × 1.5 个世界单位
+const pan = (dx, dy) => { const k = (FRUSTUM / innerHeight) * 1.5; cam.x -= dx * k; cam.y += dy * k; if (still) frame() }
+stage.addEventListener('pointerdown', (e) => { dragging = true; prev = { x: e.clientX, y: e.clientY }; stage.classList.add('dragging'); stage.setPointerCapture(e.pointerId) })
+stage.addEventListener('pointermove', (e) => { if (!dragging) return; pan(e.clientX - prev.x, e.clientY - prev.y); prev = { x: e.clientX, y: e.clientY } })
+const end = () => { dragging = false; stage.classList.remove('dragging') }
+stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end)
+stage.addEventListener('keydown', (e) => {
+  const d = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key]
+  if (d) { e.preventDefault(); pan(...d) }
+})
+frame()
+</script>
+</body>
+</html>

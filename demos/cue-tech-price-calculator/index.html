@@ -1,0 +1,1055 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-Building Price Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<!-- 技法参考 Cue 组件 Self-Building Price Calculator（https://www.cuedesign.space/?c=cue313）；代码自写、文案改写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage-bg: #ececea;
+  --card-bg: #ffffff;
+  --track-bg: #f4f4f2;
+  --line: #efefec;
+  --input-border: #e3e2dd;
+  --fg: #17181a;
+  --secondary: #6f6e69;
+  --muted: #8b8a84;
+  --accent: #3d50e8;
+  --accent-soft: #6474f0;
+  --green: #1f9d55;
+  --switch-off: #e3e2dd;
+  --switch-on: #17181a;
+  --ease-calc: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage-bg: #121214;
+    --card-bg: #1b1c1f;
+    --track-bg: #26272b;
+    --line: rgba(255, 255, 255, 0.08);
+    --input-border: rgba(255, 255, 255, 0.14);
+    --fg: #f4f4f5;
+    --secondary: #a1a1aa;
+    --muted: #8b8b94;
+    --accent: #5266ff;
+    --accent-soft: #7586ff;
+    --green: #34d399;
+    --switch-off: #3f3f46;
+    --switch-on: #f4f4f5;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 48px 16px 64px;
+  background: var(--stage-bg);
+  color: var(--fg);
+  font: 400 14px/1.45 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.calc-card {
+  width: min(980px, 100%);
+  border-radius: 24px;
+  background: var(--card-bg);
+  display: grid;
+  grid-template-columns: 524px 1fr;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 16px 40px rgba(0, 0, 0, 0.06);
+}
+.col-left {
+  padding: 30px 32px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.col-right {
+  padding: 30px 32px 32px;
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+}
+.calc-title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  line-height: 26.4px;
+  font-weight: 500;
+  letter-spacing: -0.66px;
+}
+.field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--secondary);
+}
+
+/* 金属拉丝滑动分段器 */
+.seg-track {
+  position: relative;
+  display: grid;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--track-bg);
+}
+.seg-plans {
+  grid-template-columns: repeat(3, 1fr);
+  height: 62px;
+}
+.seg-billing {
+  grid-template-columns: repeat(2, 1fr);
+  width: 220px;
+  height: 38px;
+  padding: 3px;
+  border-radius: 11px;
+}
+.seg-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  height: calc(100% - 8px);
+  border-radius: 10px;
+  overflow: hidden;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.14) 0px, rgba(255, 255, 255, 0.14) 1px,
+      rgba(0, 0, 0, 0.024) 1px, rgba(0, 0, 0, 0.024) 2px,
+      rgba(255, 255, 255, 0.05) 2px, rgba(255, 255, 255, 0.05) 3px
+    ),
+    linear-gradient(
+      160deg,
+      rgb(251, 251, 252) 0%,
+      rgb(223, 226, 231) 26%,
+      rgb(247, 248, 250) 46%,
+      rgb(207, 211, 218) 68%,
+      rgb(238, 240, 243) 86%,
+      rgb(217, 220, 225) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.12),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+  transition: transform 340ms var(--ease-calc), width 340ms var(--ease-calc);
+  pointer-events: none;
+}
+.seg-thumb::after {
+  content: "";
+  position: absolute;
+  inset: -16px 14%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+  transform: skewX(-24deg);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.seg-billing .seg-thumb {
+  top: 3px;
+  left: 3px;
+  height: calc(100% - 6px);
+  border-radius: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  .seg-thumb {
+    background-image:
+      repeating-linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.06) 0px, rgba(255, 255, 255, 0.06) 1px,
+        rgba(0, 0, 0, 0.08) 1px, rgba(0, 0, 0, 0.08) 2px,
+        rgba(255, 255, 255, 0.02) 2px, rgba(255, 255, 255, 0.02) 3px
+      ),
+      linear-gradient(160deg, #43454d 0%, #2e3036 32%, #3d4048 56%, #292b30 82%, #383a42 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .seg-thumb::after {
+    opacity: 0.16;
+  }
+}
+.seg-btn {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--secondary);
+  padding: 0 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  font: inherit;
+  transition: color 180ms ease;
+}
+.seg-btn[aria-checked="true"] {
+  color: var(--fg);
+}
+.seg-btn:focus-visible,
+.seat-input:focus-visible,
+.tick-slider:focus-visible,
+.addon-row:focus-visible,
+.cta-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.seg-btn .plan-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 16.5px;
+}
+.seg-btn .plan-price {
+  font-size: 11.5px;
+  line-height: 14px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.seg-btn[aria-checked="true"] .plan-price {
+  color: var(--secondary);
+}
+.seg-billing .seg-btn {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  padding: 0 16px;
+}
+.seg-billing .seg-btn[aria-checked="true"] {
+  font-weight: 500;
+}
+.save-tag {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--green);
+  font-style: normal;
+}
+.plan-note {
+  margin: 1px 0 0;
+  font-size: 12px;
+  line-height: normal;
+  color: var(--muted);
+}
+
+/* 刻度条座位滑块 */
+.seat-input {
+  width: 64px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--input-border);
+  background: var(--card-bg);
+  color: var(--fg);
+  text-align: right;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+  font-variant-numeric: tabular-nums;
+}
+.tick-wrap {
+  position: relative;
+  padding-top: 28px;
+}
+.seat-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, 4px) scale(0.96);
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: normal;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transition: left 80ms linear, opacity 180ms ease, transform 180ms var(--ease-calc);
+}
+.tick-wrap:hover .seat-badge,
+.tick-wrap:focus-within .seat-badge,
+.tick-wrap[data-active="true"] .seat-badge {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.tick-slider {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.tick {
+  flex: 1;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--input-border);
+  transition: transform 140ms var(--ease-calc), background-color 140ms ease;
+}
+.tick.active {
+  background: var(--tick-color, var(--accent));
+}
+.tick-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--card-bg);
+  border: 2.5px solid var(--accent);
+  transform: translate(-50%, 6px);
+  box-shadow: 0 2px 6px rgba(61, 80, 232, 0.25);
+  pointer-events: none;
+}
+.tick-stem {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 24px;
+  background: var(--accent);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.tick-scale {
+  position: relative;
+  height: 16px;
+  margin-top: 6px;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.tick-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.tick-scale span.reached {
+  color: var(--accent);
+  font-weight: 500;
+}
+.vol-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--secondary);
+}
+.vol-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: background-color 200ms ease;
+}
+.vol-dot.on {
+  background: var(--green);
+}
+
+/* 加购开关 */
+.addons-list {
+  display: flex;
+  flex-direction: column;
+}
+.addon-row {
+  width: 100%;
+  min-height: 53.5px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.addon-row:last-child {
+  border-bottom: 0;
+}
+.addon-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.addon-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 16.5px;
+}
+.addon-sub {
+  font-size: 11.5px;
+  line-height: 14px;
+  color: var(--muted);
+}
+.addon-price {
+  font-size: 12.5px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--switch-off);
+  flex: none;
+  transition: background-color 200ms var(--ease-calc);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 220ms var(--ease-calc);
+}
+.addon-row[aria-checked="true"] .switch {
+  background: var(--switch-on);
+}
+.addon-row[aria-checked="true"] .switch::after {
+  transform: translateX(14px);
+}
+@media (prefers-color-scheme: dark) {
+  .addon-row[aria-checked="true"] .switch::after {
+    background: #17181a;
+  }
+}
+
+/* 右侧实时滚动总价与逐行明细 */
+.summary-label {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--secondary);
+}
+.odometer-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.currency {
+  font-size: 28px;
+  line-height: 28px;
+  font-weight: 500;
+  color: var(--secondary);
+  transform: translateY(-18px);
+}
+.odometer {
+  display: inline-flex;
+  align-items: center;
+  height: 56px;
+  overflow: hidden;
+  font-size: 56px;
+  line-height: 56px;
+  font-weight: 500;
+  letter-spacing: -2.52px;
+}
+.odo-slot {
+  position: relative;
+  display: inline-block;
+  height: 56px;
+  overflow: hidden;
+}
+.odo-col {
+  display: flex;
+  flex-direction: column;
+  transition: transform 420ms var(--ease-calc);
+}
+.odo-col span {
+  height: 56px;
+  line-height: 56px;
+  text-align: center;
+}
+.odo-comma {
+  line-height: 56px;
+  padding: 0 1px;
+}
+.per-seat {
+  margin: 4px 0 18px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ledger {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ledger-item {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 260ms var(--ease-calc), opacity 220ms ease;
+}
+.ledger-item.hidden {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: -6px;
+  pointer-events: none;
+}
+.ledger-inner {
+  overflow: hidden;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 22px;
+}
+.ledger-name {
+  color: var(--secondary);
+}
+.ledger-val {
+  font-weight: 400;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.ledger-val .pfx {
+  color: var(--fg);
+}
+.ledger-val.discount .pfx {
+  color: var(--green);
+}
+.annual-note {
+  margin: 14px 0 6px;
+  font-size: 12.5px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.savings-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+.savings-line::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  flex: none;
+}
+.cta-wrap {
+  margin-top: auto;
+  padding-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cta-btn {
+  width: 100%;
+  height: 46px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: normal;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 160ms ease, transform 120ms var(--ease-calc);
+}
+.cta-btn:hover {
+  background: #3142d4;
+}
+.cta-btn:active {
+  transform: scale(0.985);
+}
+.cta-foot {
+  margin: 0;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+@media (max-width: 860px) {
+  body {
+    padding: 20px 12px 32px;
+  }
+  .calc-card {
+    grid-template-columns: 1fr;
+    border-radius: 20px;
+  }
+  .col-left,
+  .col-right {
+    padding: 22px 18px 24px;
+  }
+  .col-right {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .seg-btn {
+    padding: 0 10px;
+  }
+  .odometer {
+    font-size: 46px;
+    height: 52px;
+    line-height: 52px;
+  }
+  .odo-slot,
+  .odo-col span,
+  .odo-comma {
+    height: 52px;
+    line-height: 52px;
+  }
+  .tick-slider {
+    gap: 2px;
+  }
+}
+html.boot *,
+html.boot *::before,
+html.boot *::after {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg-thumb,
+  .odo-col,
+  .ledger-item,
+  .tick,
+  .switch,
+  .switch::after,
+  .seat-badge {
+    transition-duration: 120ms !important;
+    transition-timing-function: ease !important;
+  }
+}
+</style>
+</head>
+<body>
+<section class="calc-card" aria-label="Interactive pricing calculator">
+  <div class="col-left">
+    <h1 class="calc-title">Build your plan</h1>
+
+    <div class="field-block">
+      <div class="field-head"><span>Tier</span></div>
+      <div class="seg-track seg-plans" id="planGroup" role="radiogroup" aria-label="Plan tier">
+        <div class="seg-thumb" id="planThumb" aria-hidden="true"></div>
+        <button class="seg-btn" type="button" role="radio" data-plan="core" aria-checked="false">
+          <span class="plan-name">Core</span>
+          <small class="plan-price">$9 / seat</small>
+        </button>
+        <button class="seg-btn" type="button" role="radio" data-plan="growth" aria-checked="true">
+          <span class="plan-name">Growth</span>
+          <small class="plan-price">$19 / seat</small>
+        </button>
+        <button class="seg-btn" type="button" role="radio" data-plan="scale" aria-checked="false">
+          <span class="plan-name">Scale</span>
+          <small class="plan-price">$32 / seat</small>
+        </button>
+      </div>
+      <p class="plan-note" id="planNote">Everything a growing studio needs</p>
+    </div>
+
+    <div class="field-block">
+      <div class="field-head">
+        <label for="seatInput">Seats</label>
+        <input class="seat-input" id="seatInput" type="number" min="1" max="250" value="18" aria-label="Number of seats">
+      </div>
+      <div class="tick-wrap">
+        <div class="seat-badge" id="seatBadge">18 seats</div>
+        <div class="tick-slider" id="tickSlider" role="slider" tabindex="0" aria-label="Seats slider" aria-valuemin="1" aria-valuemax="250" aria-valuenow="18">
+          <div class="tick-stem" id="tickStem" aria-hidden="true"></div>
+          <div class="tick-thumb" id="tickThumb" aria-hidden="true"></div>
+        </div>
+        <div class="tick-scale" aria-hidden="true">
+          <span id="mark25" style="left: 58.3%">25+</span>
+          <span id="mark100" style="left: 83.4%">100+</span>
+          <span id="mark250" style="left: 100%; transform: translateX(-100%)">250</span>
+        </div>
+      </div>
+      <div class="vol-note">
+        <span class="vol-dot" id="volDot" aria-hidden="true"></span>
+        <span id="volText">10% off from 25 seats</span>
+      </div>
+    </div>
+
+    <div class="field-block">
+      <div class="field-head"><span>Cycle</span></div>
+      <div class="seg-track seg-billing" id="billingGroup" role="radiogroup" aria-label="Billing cycle">
+        <div class="seg-thumb" id="billingThumb" aria-hidden="true"></div>
+        <button class="seg-btn" type="button" role="radio" data-billing="monthly" aria-checked="false">Monthly</button>
+        <button class="seg-btn" type="button" role="radio" data-billing="annual" aria-checked="true">Annual <em class="save-tag">−20%</em></button>
+      </div>
+    </div>
+
+    <div class="field-block">
+      <div class="field-head"><span>Add-ons</span></div>
+      <div class="addons-list">
+        <button class="addon-row" type="button" role="switch" data-addon="sso" aria-checked="false">
+          <span class="addon-meta">
+            <span class="addon-name">Single Sign-On</span>
+            <span class="addon-sub">SAML 2.0 &amp; directory sync</span>
+          </span>
+          <span class="addon-price">$4 / seat</span>
+          <span class="switch" aria-hidden="true"></span>
+        </button>
+        <button class="addon-row" type="button" role="switch" data-addon="archive" aria-checked="true">
+          <span class="addon-meta">
+            <span class="addon-name">Activity Archive</span>
+            <span class="addon-sub">Every revision kept 12 months</span>
+          </span>
+          <span class="addon-price">$2 / seat</span>
+          <span class="switch" aria-hidden="true"></span>
+        </button>
+        <button class="addon-row" type="button" role="switch" data-addon="sla" aria-checked="false">
+          <span class="addon-meta">
+            <span class="addon-name">Dedicated SLA</span>
+            <span class="addon-sub">Guaranteed 4-hour response</span>
+          </span>
+          <span class="addon-price">$49 / mo</span>
+          <span class="switch" aria-hidden="true"></span>
+        </button>
+        <button class="addon-row" type="button" role="switch" data-addon="vault" aria-checked="false">
+          <span class="addon-meta">
+            <span class="addon-name">Expanded Vault</span>
+            <span class="addon-sub">+1 TB shared project storage</span>
+          </span>
+          <span class="addon-price">$20 / mo</span>
+          <span class="switch" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-right">
+    <p class="summary-label" id="summaryLabel">Total, billed annually</p>
+    <div class="odometer-row" aria-live="polite">
+      <span class="currency">$</span>
+      <div class="odometer" id="odometer"></div>
+    </div>
+    <p class="per-seat" id="perSeat">per month · $16.80 a seat</p>
+
+    <div class="ledger" id="ledger">
+      <div class="ledger-item" id="row-base"><div class="ledger-inner"><span class="ledger-name" id="row-base-name"></span><span class="ledger-val" id="row-base-val"></span></div></div>
+      <div class="ledger-item hidden" id="row-sso"><div class="ledger-inner"><span class="ledger-name" id="row-sso-name"></span><span class="ledger-val" id="row-sso-val"></span></div></div>
+      <div class="ledger-item" id="row-archive"><div class="ledger-inner"><span class="ledger-name" id="row-archive-name"></span><span class="ledger-val" id="row-archive-val"></span></div></div>
+      <div class="ledger-item hidden" id="row-sla"><div class="ledger-inner"><span class="ledger-name">Dedicated SLA</span><span class="ledger-val"><span class="pfx">$</span>49</span></div></div>
+      <div class="ledger-item hidden" id="row-vault"><div class="ledger-inner"><span class="ledger-name">Expanded Vault</span><span class="ledger-val"><span class="pfx">$</span>20</span></div></div>
+      <div class="ledger-item hidden" id="row-vol"><div class="ledger-inner"><span class="ledger-name" id="row-vol-name"></span><span class="ledger-val discount" id="row-vol-val"></span></div></div>
+      <div class="ledger-item" id="row-annual"><div class="ledger-inner"><span class="ledger-name">Annual 20%</span><span class="ledger-val discount" id="row-annual-val"></span></div></div>
+    </div>
+
+    <p class="annual-note" id="annualNote"></p>
+    <div class="savings-line" id="savingsLine"></div>
+
+    <div class="cta-wrap">
+      <button class="cta-btn" id="ctaBtn" type="button">Launch workspace <span aria-hidden="true">→</span></button>
+      <p class="cta-foot">14-day trial · no card needed · switch anytime</p>
+    </div>
+  </div>
+</section>
+<script>
+const PLANS = {
+  core: { name: 'Core', rate: 9, note: 'Essentials for compact product teams' },
+  growth: { name: 'Growth', rate: 19, note: 'Everything a growing studio needs' },
+  scale: { name: 'Scale', rate: 32, note: 'Controls and throughput at scale' }
+}
+const TICKS = 48
+const state = {
+  plan: 'growth',
+  seats: 18,
+  billing: 'annual',
+  addons: { sso: false, archive: true, sla: false, vault: false }
+}
+
+// 对数刻度映射（ln(seats) / ln(250)：25+ 在 58.3%，100+ 在 83.4%），小团队段精度更高
+const MAX_SEATS = 250
+const LOG_MAX = Math.log(MAX_SEATS)
+const seatsToRatio = (s) => Math.log(Math.max(1, Math.min(MAX_SEATS, s))) / LOG_MAX
+const ratioToSeats = (r) => Math.round(Math.exp(Math.max(0, Math.min(1, r)) * LOG_MAX))
+
+const tickSlider = document.getElementById('tickSlider')
+const tickStem = document.getElementById('tickStem')
+const tickThumb = document.getElementById('tickThumb')
+const seatBadge = document.getElementById('seatBadge')
+const seatInput = document.getElementById('seatInput')
+const ticks = []
+
+for (let i = 0; i < TICKS; i++) {
+  const el = document.createElement('i')
+  el.className = 'tick'
+  const t = i / (TICKS - 1)
+  const r = Math.round(118 - t * 57)
+  const g = Math.round(132 - t * 52)
+  const b = Math.round(239 - t * 7)
+  el.style.setProperty('--tick-color', `rgb(${r}, ${g}, ${b})`)
+  tickSlider.appendChild(el)
+  ticks.push(el)
+}
+
+const moveThumb = (groupEl, thumbEl) => {
+  const active = groupEl.querySelector('[aria-checked="true"]')
+  if (!active) return
+  const pad = parseFloat(getComputedStyle(groupEl).paddingLeft) || 4
+  const gr = groupEl.getBoundingClientRect()
+  const ar = active.getBoundingClientRect()
+  thumbEl.style.width = `${ar.width}px`
+  thumbEl.style.transform = `translateX(${ar.left - gr.left - pad}px)`
+}
+
+const odoEl = document.getElementById('odometer')
+const renderOdometer = (num) => {
+  const str = Math.round(num).toLocaleString('en-US')
+  const existing = [...odoEl.children]
+  const sameShape = existing.length === str.length && existing.every((node, idx) =>
+    (str[idx] === ',' && node.classList.contains('odo-comma')) ||
+    (str[idx] !== ',' && node.classList.contains('odo-slot'))
+  )
+  if (!sameShape) {
+    odoEl.innerHTML = ''
+    for (const ch of str) {
+      if (ch === ',') {
+        const c = document.createElement('span')
+        c.className = 'odo-comma'
+        c.textContent = ','
+        odoEl.appendChild(c)
+      } else {
+        const slot = document.createElement('span')
+        slot.className = 'odo-slot'
+        const col = document.createElement('span')
+        col.className = 'odo-col'
+        col.innerHTML = '0123456789'.split('').map((d) => `<span>${d}</span>`).join('')
+        slot.appendChild(col)
+        odoEl.appendChild(slot)
+      }
+    }
+  }
+  const children = [...odoEl.children]
+  for (let i = 0; i < str.length; i++) {
+    if (str[i] === ',') continue
+    const col = children[i].querySelector('.odo-col')
+    col.style.transform = `translateY(${-Number(str[i]) * 10}%)`
+  }
+}
+
+const fmt = (n) => `$${Math.round(n).toLocaleString('en-US')}`
+const setVal = (id, n, discount = false) => {
+  const num = Math.round(n).toLocaleString('en-US')
+  document.getElementById(id).innerHTML = discount
+    ? `<span class="pfx">−$</span>${num}`
+    : `<span class="pfx">$</span>${num}`
+}
+
+const update = () => {
+  const plan = PLANS[state.plan]
+  const seats = state.seats
+  const ratio = seatsToRatio(seats)
+  const pct = `${(ratio * 100).toFixed(2)}%`
+  const activeTick = Math.round(ratio * (TICKS - 1))
+
+  seatInput.value = String(seats)
+  tickSlider.setAttribute('aria-valuenow', String(seats))
+  seatBadge.textContent = seats === 1 ? '1 seat' : `${seats} seats`
+  const clampedBadge = Math.max(8, Math.min(92, ratio * 100))
+  seatBadge.style.left = `${clampedBadge.toFixed(2)}%`
+  tickStem.style.left = pct
+  tickThumb.style.left = pct
+
+  ticks.forEach((tEl, idx) => {
+    tEl.classList.toggle('active', idx <= activeTick)
+    const dist = Math.abs(idx - activeTick)
+    const scaleY = dist === 0 ? 1.45 : dist === 1 ? 1.24 : dist === 2 ? 1.1 : 1
+    tEl.style.transform = `scaleY(${scaleY})`
+  })
+
+  document.getElementById('mark25').classList.toggle('reached', seats >= 25)
+  document.getElementById('mark100').classList.toggle('reached', seats >= 100)
+  document.getElementById('mark250').classList.toggle('reached', seats >= 250)
+
+  const volRate = seats >= 100 ? 0.2 : seats >= 25 ? 0.1 : 0
+  const volDot = document.getElementById('volDot')
+  const volText = document.getElementById('volText')
+  volDot.classList.toggle('on', volRate > 0)
+  volText.textContent = volRate === 0.2
+    ? '20% volume discount applied'
+    : volRate === 0.1
+      ? '10% volume discount applied · 20% from 100 seats'
+      : '10% off from 25 seats'
+
+  document.getElementById('planNote').textContent = plan.note
+
+  const base = seats * plan.rate
+  const sso = state.addons.sso ? seats * 4 : 0
+  const archive = state.addons.archive ? seats * 2 : 0
+  const sla = state.addons.sla ? 49 : 0
+  const vault = state.addons.vault ? 20 : 0
+  const volDiscount = Math.round(base * volRate)
+  const subtotal = base + sso + archive + sla + vault - volDiscount
+  const annualDiscount = state.billing === 'annual' ? Math.round(subtotal * 0.2) : 0
+  const monthlyTotal = subtotal - annualDiscount
+  const perSeat = monthlyTotal / seats
+
+  document.getElementById('summaryLabel').textContent =
+    state.billing === 'annual' ? 'Total, billed annually' : 'Total'
+  renderOdometer(monthlyTotal)
+  document.getElementById('perSeat').textContent = `per month · $${perSeat.toFixed(2)} a seat`
+
+  document.getElementById('row-base-name').textContent = `${plan.name} · ${seats} seats × $${plan.rate}`
+  setVal('row-base-val', base)
+
+  document.getElementById('row-sso').classList.toggle('hidden', !state.addons.sso)
+  document.getElementById('row-sso-name').textContent = `Single Sign-On · ${seats} × $4`
+  setVal('row-sso-val', sso)
+
+  document.getElementById('row-archive').classList.toggle('hidden', !state.addons.archive)
+  document.getElementById('row-archive-name').textContent = `Activity Archive · ${seats} × $2`
+  setVal('row-archive-val', archive)
+
+  document.getElementById('row-sla').classList.toggle('hidden', !state.addons.sla)
+  document.getElementById('row-vault').classList.toggle('hidden', !state.addons.vault)
+
+  document.getElementById('row-vol').classList.toggle('hidden', volDiscount === 0)
+  document.getElementById('row-vol-name').textContent = volRate === 0.2 ? 'Volume 20% (100+ seats)' : 'Volume 10% (25+ seats)'
+  setVal('row-vol-val', volDiscount, true)
+
+  document.getElementById('row-annual').classList.toggle('hidden', state.billing !== 'annual')
+  setVal('row-annual-val', annualDiscount, true)
+
+  const annualNote = document.getElementById('annualNote')
+  const savingsLine = document.getElementById('savingsLine')
+  if (state.billing === 'annual') {
+    annualNote.style.display = 'block'
+    annualNote.textContent = `${fmt(monthlyTotal * 12)} billed once a year`
+    savingsLine.textContent = `You save ${fmt(Math.round(subtotal * 0.2) * 12)} a year with annual billing`
+  } else {
+    annualNote.style.display = 'none'
+    savingsLine.textContent = `Switch to annual and save ${fmt(Math.round(subtotal * 0.2) * 12)} a year`
+  }
+
+  moveThumb(document.getElementById('planGroup'), document.getElementById('planThumb'))
+  moveThumb(document.getElementById('billingGroup'), document.getElementById('billingThumb'))
+}
+
+// 绑定交互
+document.querySelectorAll('#planGroup .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.plan = btn.dataset.plan
+    document.querySelectorAll('#planGroup .seg-btn').forEach((b) => b.setAttribute('aria-checked', String(b === btn)))
+    update()
+  })
+})
+document.querySelectorAll('#billingGroup .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.billing = btn.dataset.billing
+    document.querySelectorAll('#billingGroup .seg-btn').forEach((b) => b.setAttribute('aria-checked', String(b === btn)))
+    update()
+  })
+})
+document.querySelectorAll('.addon-row').forEach((row) => {
+  row.addEventListener('click', () => {
+    const key = row.dataset.addon
+    state.addons[key] = !state.addons[key]
+    row.setAttribute('aria-checked', String(state.addons[key]))
+    update()
+  })
+})
+seatInput.addEventListener('input', () => {
+  const v = Number(seatInput.value)
+  if (!Number.isFinite(v)) return
+  state.seats = Math.max(1, Math.min(250, Math.round(v)))
+  update()
+})
+
+const setFromPointer = (clientX) => {
+  const r = tickSlider.getBoundingClientRect()
+  const ratio = (clientX - r.left) / r.width
+  state.seats = ratioToSeats(ratio)
+  update()
+}
+const tickWrap = document.querySelector('.tick-wrap')
+let dragging = false
+tickSlider.addEventListener('pointerdown', (e) => {
+  dragging = true
+  tickWrap.dataset.active = 'true'
+  tickSlider.setPointerCapture(e.pointerId)
+  setFromPointer(e.clientX)
+})
+tickSlider.addEventListener('pointermove', (e) => {
+  if (dragging) setFromPointer(e.clientX)
+})
+const endDrag = () => { dragging = false; delete tickWrap.dataset.active }
+tickSlider.addEventListener('pointerup', endDrag)
+tickSlider.addEventListener('pointercancel', endDrag)
+tickSlider.addEventListener('keydown', (e) => {
+  const step = e.shiftKey ? 10 : 1
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    state.seats = Math.min(250, state.seats + step)
+    update()
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+    e.preventDefault()
+    state.seats = Math.max(1, state.seats - step)
+    update()
+  }
+})
+
+const ctaBtn = document.getElementById('ctaBtn')
+ctaBtn.addEventListener('click', () => {
+  ctaBtn.textContent = 'Plan locked ✓'
+  setTimeout(() => { ctaBtn.innerHTML = 'Launch workspace <span aria-hidden="true">→</span>' }, 1400)
+})
+
+window.addEventListener('resize', () => {
+  moveThumb(document.getElementById('planGroup'), document.getElementById('planThumb'))
+  moveThumb(document.getElementById('billingGroup'), document.getElementById('billingThumb'))
+})
+
+const params = new URLSearchParams(location.search)
+if (params.get('state') === 'changed') {
+  state.plan = 'scale'
+  state.seats = 40
+  state.billing = 'monthly'
+  state.addons.sso = true
+  state.addons.archive = true
+  document.querySelectorAll('#planGroup .seg-btn').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.plan === 'scale')))
+  document.querySelectorAll('#billingGroup .seg-btn').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.billing === 'monthly')))
+  document.querySelector('[data-addon="sso"]').setAttribute('aria-checked', 'true')
+}
+if (params.get('badge') === 'show') {
+  tickWrap.dataset.active = 'true'
+}
+document.documentElement.classList.add('boot')
+update()
+requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('boot')))
+</script>
+</body>
+</html>

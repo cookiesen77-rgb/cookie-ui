@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 唯一外部依赖：原件用的开源字体；离线时回退系统字体 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap">
+<title>Tool approval queue · 工具调用审批队列</title>
+<!--
+  技法复刻：参考 Cue 组件 Agent Tool Approval Card（https://www.cuedesign.space/?c=cue277），代码、图标自写，文案改写，MIT。
+  技法：智能体的工具调用排成审批队列；当前一张写清「谁、用什么工具、风险、理由、明细 / 原始调用」，Enter / E / R 三键处理；
+  批准后操作行原地换成执行进度（spinner + 线性进度条），结束后下一张上浮补位，结果收进「已处理」。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --page: #f3f3f2;
+  /* 卡片是固定深色件，两种主题一致；深色主题只换页面底色 */
+  --card: #101012; --inset: #0b0b0d; --line: #222226; --hover: #17171a; --box: #3c3c43;
+  --fg: #f2f2f3; --fg-2: #c6c6cb; --muted: #7a7a82;
+  --danger: #f0575f; --warn: #e8b04a; --ok: #3ccf7d; --info: #6ea2ff;
+  --ring: #6ea2ff;
+  --font: Inter, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ease-rise: cubic-bezier(.2, .8, .2, 1);
+}
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0b0b0c; --line: #2a2a2f; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--page); font: 14px/normal var(--font); }
+button { font: inherit; color: inherit; }
+b { font-weight: 500; }
+
+.ta { position: relative; width: min(640px, 100%); border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--fg); overflow: hidden; -webkit-font-smoothing: antialiased; }
+
+.head { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.head h2 { margin: 0; font-size: 14px; font-weight: 500; }
+.n { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; }
+.n i { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); animation: beat 1.6s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: .3; } }
+.keys { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.keys b { color: var(--fg-2); }
+
+.card { padding: 18px 20px 16px; }
+.card.up { animation: up .45s var(--ease-rise) both; }
+@keyframes up { from { opacity: 0; transform: translateY(14px); } }
+.who { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.who svg { width: 14px; height: 14px; }
+.who b { color: var(--fg-2); }
+.risk { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.risk i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.risk.high { color: var(--danger); } .risk.medium { color: var(--warn); } .risk.low { color: var(--ok); }
+.card h3 { margin: 10px 0 0; font-size: 19px; line-height: 23.75px; font-weight: 500; letter-spacing: -.015em; }
+.tool { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
+.why { margin: 12px 0 0; color: var(--fg-2); font-size: 13.5px; line-height: 20.925px; }
+.why span { color: var(--muted); }
+
+.pv { margin-top: 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--inset); overflow: hidden; }
+.pv .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.raw { padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; transition: color .2s; }
+@media (hover: hover) { .raw:hover { color: var(--fg); } }
+.money { padding: 16px 14px 14px; }
+.money strong { display: block; font-size: 30px; font-weight: 500; letter-spacing: -.03em; }
+.money p, .fields, .body { margin: 0; color: var(--fg-2); font-size: 13px; }
+.money p { margin-top: 6px; }
+.money span, .fields span { color: var(--muted); }
+.fields { display: grid; grid-template-columns: 70px 1fr; }
+.fields > * { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); color: var(--fg); }
+.fields span { padding-left: 12px; }
+.body { display: block; width: 100%; min-height: 120px; padding: 12px; border: 0; background: none; line-height: 1.55; white-space: pre-wrap; resize: none; }
+textarea.body { color: var(--fg); font: 13px/1.55 var(--font); outline: none; }
+textarea.body:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
+.args { margin: 0; padding: 12px; border-top: 1px solid var(--line); color: var(--fg-2); font: 12.5px/1.6 var(--mono); white-space: pre-wrap; }
+
+.act { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; margin-top: 16px; }
+.always { position: relative; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+.always input { position: absolute; opacity: 0; width: 16px; height: 16px; margin: 0; }
+.box { display: grid; place-items: center; width: 16px; height: 16px; flex: none; border: 1.5px solid var(--box); border-radius: 4.5px; transition: background-color .2s, border-color .2s; }
+.box svg { width: 10px; height: 10px; opacity: 0; }
+.always input:checked + .box { background: var(--fg); border-color: var(--fg); color: var(--card); }
+.always input:checked + .box svg { opacity: 1; }
+.always input:focus-visible + .box { outline: 2px solid var(--ring); outline-offset: 2px; }
+.btns { display: flex; gap: 6px; }
+.b { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 0; border-radius: 9px; background: none; color: var(--fg-2);
+  font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color .2s, color .2s, opacity .2s; }
+.b.no { color: var(--danger); }
+.b.go { background: var(--fg); color: var(--card); }
+.b kbd { font: 500 11px/normal var(--font); opacity: .55; }
+@media (hover: hover) { .b:not(.go):hover { background: var(--hover); } .b.go:hover { opacity: .88; } }
+.b:active { transform: scale(.97); }
+.b:focus-visible, .raw:focus-visible, .item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* 批准后：操作行原地变成执行进度 */
+.run { display: flex; align-items: center; gap: 8px; min-height: 34px; margin-top: 16px; color: var(--fg-2); font-size: 13px; }
+.spin { width: 18px; height: 18px; margin-left: -2px; flex: none; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+.track { flex: 1; height: 2px; margin-left: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.track i { display: block; height: 100%; background: var(--fg); transform-origin: left; animation: fill 1.5s linear both; }
+@keyframes fill { from { transform: scaleX(0); } }
+
+.sec { display: flex; gap: 8px; padding: 12px 20px 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.list { padding-bottom: 8px; }
+.item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 20px; border: 0; background: none; font-size: 13px; text-align: left; cursor: pointer; transition: background-color .2s; }
+@media (hover: hover) { button.item:hover { background: var(--hover); } }
+.item .d { width: 6px; height: 6px; flex: none; border-radius: 50%; }
+.item .t { flex: 1; min-width: 0; overflow: hidden; color: var(--fg-2); white-space: nowrap; text-overflow: ellipsis; }
+.item em { margin-left: 4px; color: var(--muted); font-style: normal; }
+.item .w { color: var(--muted); font-size: 12px; }
+.item.done { cursor: default; }
+.item.done .t { color: var(--muted); }
+.item.fresh { animation: up .4s var(--ease-rise) both; }
+.st { display: grid; width: 10px; height: 10px; flex: none; }
+.st.ok { color: var(--ok); } .st.no { color: var(--danger); }
+.st path { stroke-dasharray: 16; animation: draw .4s ease-out .05s both; }
+@keyframes draw { from { stroke-dashoffset: 16; } }
+.empty { display: grid; justify-items: center; gap: 12px; padding: 28px 20px 24px; color: var(--muted); font-size: 13px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 窄屏：贴顶、收内边距、隐藏快捷键说明与按钮上的回车提示（触屏无键盘）；操作钮另起一行并等分 */
+@media (max-width: 520px) {
+  body { place-items: start center; padding: 12px 10px; }
+  .ta { width: 100%; }
+  .keys, .b kbd { display: none; }
+  .head { padding: 14px 16px; }
+  .card { padding: 16px 16px 14px; }
+  .card h3 { font-size: 17px; line-height: 21.25px; }
+  .sec, .item { padding-left: 16px; padding-right: 16px; }
+  .act { flex-wrap: wrap; }
+  .btns { flex: 0 0 100%; }
+  .btns .b { flex: 1; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card.up, .item.fresh { animation: fade .2s both; }
+  @keyframes fade { from { opacity: 0; } }
+  .n i, .spin, .st path { animation: none; }
+  .b, .raw, .item, .box { transition: none; }
+}
+</style>
+</head>
+<body>
+<section class="ta" aria-label="Tool calls waiting for approval">
+  <div class="head">
+    <h2>Approvals</h2>
+    <span class="n"><i aria-hidden="true"></i><span id="count"></span></span>
+    <span class="keys" aria-hidden="true"><b>Enter</b> approve · <b>E</b> edit · <b>R</b> reject</span>
+  </div>
+  <div id="current"></div>
+  <div id="next"></div>
+  <div id="done"></div>
+  <p class="sr" role="status" aria-live="polite" id="live"></p>
+</section>
+<script>
+const AGENT = { 'Finance agent': '#ec8a3c', 'Support agent': '#6ea2ff', Coder: '#3ccf7d', 'Data agent': '#c084fc' }
+const SEED = [
+  { agent: 'Finance agent', tool: 'Refund a charge', risk: 'high', title: 'Refund $240.00 to Lumen Co.', via: 'Payments',
+    why: 'Lumen Co. was billed twice in March. The second charge on invoice LM-2041 matches the first one exactly.',
+    kind: 'money', amount: '$240.00', to: 'Lumen Co. · card ending 4242', note: 'Charged twice, invoice LM-2041',
+    call: 'payments.refund({\n  "charge": "ch_8Fq21x",\n  "amount": 24000,\n  "reason": "duplicate"\n})',
+    run: 'Running refund a charge on Payments …', result: 'Refunded $240.00 · rf_7Kp2' },
+  { agent: 'Support agent', tool: 'Send email', risk: 'medium', title: 'Reply to Ana at Lumen Co.', via: 'Mail',
+    why: 'Ana asked when the refund will show up on her card. The draft says it went out today and how long banks take.',
+    kind: 'mail', to: 'ana@lumen.example', subject: 'Re: Billed twice in March',
+    body: 'Hi Ana,\n\nSorry about that. We refunded the second charge of $240.00 today. Most banks show it within 5 to 10 working days.\n\nBest,\nSam',
+    call: 'mail.send({\n  "to": "ana@lumen.example",\n  "subject": "Re: Billed twice in March"\n})',
+    run: 'Running send email on Mail …', result: 'Sent reply to Ana' },
+  { agent: 'Coder', tool: 'Open pull request', risk: 'low', title: 'Update the Team plan price', via: 'Repo',
+    why: 'The pricing page says $99 but the billing config still says $129. This brings the config in line with the page.',
+    kind: 'money', amount: '$129 → $99', to: 'pricing.team.monthly', note: 'Opens a pull request for review',
+    call: 'repo.commit({\n  "file": "pricing.json",\n  "set": { "team.monthly": 99 }\n})',
+    run: 'Running open pull request on Repo …', result: 'Opened pull request #482' },
+  { agent: 'Data agent', tool: 'Delete rows', risk: 'high', title: 'Purge stale sessions', via: 'Database',
+    why: 'Storage is 12% over quota and these sessions are past the 90 day retention window.',
+    kind: 'money', amount: '12,084 rows', to: 'sessions table', note: 'This cannot be undone',
+    call: 'db.delete({\n  "table": "sessions",\n  "where": "created_at < now() - 90d"\n})',
+    run: 'Running delete rows on Database …', result: 'Purged 12,084 rows' },
+]
+const RISK = { high: 'High risk', medium: 'Medium risk', low: 'Low risk' }
+const DOT = { high: 'var(--danger)', medium: 'var(--warn)', low: 'var(--ok)' }
+const $ = (id) => document.getElementById(id)
+let queue, done, busy, raw, editing
+const ago = (s) => s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+const hex = (c) => `<svg viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1.8 13.4,4.9 13.4,11.1 8,14.2 2.6,11.1 2.6,4.9" fill="${c}" fill-opacity=".22" stroke="${c}" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.9" fill="${c}"/></svg>`
+const check = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 5.5 4 8l4.5-6"/></svg>'
+const cross = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2 2 8"/></svg>'
+
+function reset() { queue = SEED.map((r, i) => ({ ...r, age: 15 + i * 41 })); done = []; busy = false; raw = false; editing = false; render(false) }
+
+function preview(r) {
+  const head = `<div class="bar"><span>${r.kind === 'mail' ? 'Message' : 'Payment'}</span><button class="raw" type="button" data-act="raw" aria-expanded="${raw}">${raw ? 'Hide call' : 'Show call'}</button></div>`
+  const main = r.kind === 'mail'
+    ? `<div class="fields"><span>To</span><div>${r.to}</div><span>Subject</span><div>${r.subject}</div></div>`
+      + (editing ? `<textarea class="body" id="body-edit" aria-label="Message body">${r.body}</textarea>` : `<div class="body">${r.body}</div>`)
+    : `<div class="money"><strong>${r.amount}</strong><p><span>To </span>${r.to}</p><p><span>Note </span>${r.note}</p></div>`
+  return `<div class="pv">${head}${main}${raw ? `<pre class="args">${r.call}</pre>` : ''}</div>`
+}
+function renderCurrent(animate) {
+  const r = queue[0]
+  if (!r) {
+    $('current').innerHTML = `<div class="empty card${animate ? ' up' : ''}">Queue is clear. Agents keep working.<button class="b go" type="button" data-act="reset">Replay demo</button></div>`
+    return
+  }
+  $('current').innerHTML = `<article class="card${animate ? ' up' : ''}" aria-labelledby="req-title">
+    <div class="who">${hex(AGENT[r.agent])}<span><b>${r.agent}</b> wants to use <b>${r.tool}</b></span><span class="risk ${r.risk}"><i></i>${RISK[r.risk]}</span></div>
+    <h3 id="req-title">${r.title}</h3>
+    <div class="tool">${r.via} · waiting <span id="wait">${ago(r.age)}</span></div>
+    <p class="why"><span>Why · </span>${r.why}</p>
+    ${preview(r)}
+    <div class="act" id="act">
+      <label class="always"><input type="checkbox"><span class="box">${check}</span><span>Always allow ${r.tool.toLowerCase()} this session</span></label>
+      <div class="btns">
+        <button class="b no" type="button" data-act="reject">Reject</button>
+        ${r.kind === 'mail' ? `<button class="b" type="button" data-act="edit">${editing ? 'Done' : 'Edit'}</button>` : ''}
+        <button class="b go" type="button" data-act="approve">Approve <kbd aria-hidden="true">⏎</kbd></button>
+      </div>
+    </div>
+  </article>`
+}
+function renderLists() {
+  const rest = queue.slice(1)
+  $('count').textContent = `${queue.length} waiting`
+  $('next').innerHTML = rest.length ? `<div class="sec">Up next · ${rest.length}</div><div class="list">` + rest.map((r, i) =>
+    `<button class="item" type="button" data-pick="${i + 1}"><span class="d" style="background:${DOT[r.risk]}"></span><span class="t">${r.title}<em>${r.agent} · ${r.via}</em></span><span class="w">${ago(r.age)}</span></button>`).join('') + '</div>' : ''
+  $('done').innerHTML = done.length ? '<div class="sec">Decided</div><div class="list">' + done.map((d, i) =>
+    `<div class="item done${i === 0 && d.fresh ? ' fresh' : ''}"><span class="st ${d.ok ? 'ok' : 'no'}">${d.ok ? check : cross}</span><span class="t">${d.text}<em>${d.agent}</em></span></div>`).join('') + '</div>' : ''
+  for (const d of done) d.fresh = false
+}
+function render(animate) { renderCurrent(animate); renderLists() }
+
+function settle(ok) {
+  const r = queue.shift()
+  done.unshift({ ok, fresh: true, agent: r.agent, text: ok ? r.result : `Rejected: ${r.title}` })
+  busy = false; raw = false; editing = false
+  render(true)
+  $('live').textContent = ok ? r.result : 'Rejected'
+}
+function approve() {
+  if (busy || !queue.length) return
+  if (editing) saveEdit()
+  busy = true
+  const r = queue[0]
+  // 操作行原地换成执行进度：spinner 0.9s 匀速转，进度线 1.5s 线性走完再结算
+  $('act').outerHTML = `<div class="run" role="status"><svg class="spin" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="6.5" stroke="var(--line)" stroke-width="1.6"/><path d="M9 2.5a6.5 6.5 0 0 1 6.5 6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>${r.run}</span><span class="track" aria-hidden="true"><i></i></span></div>`
+  setTimeout(() => settle(true), 1500)
+}
+function reject() { if (!busy && queue.length) settle(false) }
+function saveEdit() { const t = $('body-edit'); if (t) queue[0].body = t.value }
+function toggleEdit() {
+  if (busy || queue[0]?.kind !== 'mail') return
+  if (editing) saveEdit()
+  editing = !editing
+  renderCurrent(false)
+  if (editing) { const t = $('body-edit'); t.focus(); t.setSelectionRange(t.value.length, t.value.length) }
+  else document.querySelector('[data-act="edit"]').focus()
+}
+function pick(i) {
+  if (busy) return
+  saveEdit(); editing = false; raw = false
+  queue.unshift(queue.splice(i, 1)[0])
+  render(true)
+  document.querySelector('[data-act="approve"]').focus()
+}
+
+document.querySelector('.ta').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-act], [data-pick]')
+  if (!t) return
+  const act = t.dataset.act
+  if (t.dataset.pick) pick(+t.dataset.pick)
+  else if (act === 'approve') approve()
+  else if (act === 'reject') reject()
+  else if (act === 'edit') toggleEdit()
+  else if (act === 'reset') reset()
+  else if (act === 'raw') { saveEdit(); raw = !raw; renderCurrent(false); document.querySelector('[data-act="raw"]').focus() }
+})
+// 快捷键：焦点在输入控件里不响应（编辑正文时 Esc 退出编辑）；输入法组字时不响应
+document.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.target.closest('textarea, input:not([type="checkbox"])')) { if (e.key === 'Escape' && editing) toggleEdit(); return }
+  const k = e.key.toLowerCase()
+  if (k === 'enter' && !e.target.closest('button')) { e.preventDefault(); approve() }
+  else if (k === 'r') reject()
+  else if (k === 'e') { e.preventDefault(); toggleEdit() }
+})
+// 等待时长每秒走一次，只改数字节点
+setInterval(() => {
+  for (const r of queue) r.age++
+  if ($('wait') && queue[0]) $('wait').textContent = ago(queue[0].age)
+  document.querySelectorAll('[data-pick] .w').forEach((w, i) => { if (queue[i + 1]) w.textContent = ago(queue[i + 1].age) })
+}, 1000)
+
+reset()
+</script>
+</body>
+</html>

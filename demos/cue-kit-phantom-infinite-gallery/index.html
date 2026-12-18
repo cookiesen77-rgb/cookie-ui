@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>幻影无限画廊 · Phantom infinite gallery</title>
+<!--
+  Ported from Cue Kit · Phantom Infinite Gallery
+  https://kit.cuedesign.space/components/phantom-infinite-gallery
+  Upstream: https://github.com/aloksivastava1025-prog/cue-foundations
+  Copyright (c) 2026 Alok Srivastava (Cue) · MIT License (full text in sources/cue-kit.md)
+  Rewritten as vanilla JS; photos replaced with drawn gradient placeholders.
+  Keyboard (added): arrow keys pan one cell, Enter opens the centre cell, Escape closes.
+  ?focus=x,y 开场直接打开该格的聚焦卡并写完文字（截图用）。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+html, body { margin: 0; -webkit-font-smoothing: antialiased; }
+/* 聚焦时 body 带 perspective，会成为 fixed 子元素的包含块；body 必须撑满视口 */
+body { min-height: 100vh; background: #fff; color: #111827; }
+#pg-stage {
+  position: fixed; inset: 0; z-index: 1;
+  background: #000; overflow: hidden;
+  touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+  perspective: 1000px; transform-style: preserve-3d;
+}
+#pg-stage:focus { outline: none; }
+#pg-stage:focus-visible ~ #pg-vignette { box-shadow: inset 0 0 0 2px #3b82f6; }
+#pg-stage.dragging { cursor: grabbing; }
+#pg-grid { position: absolute; width: 100%; height: 100%; transform-style: preserve-3d; }
+.pg-cell {
+  position: absolute;
+  background-color: rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+  display: flex; flex-direction: column;
+  box-sizing: border-box;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+.pg-thumb { flex: 1; background-size: cover; background-position: center; border-radius: 4px; }
+.pg-meta {
+  display: flex; justify-content: space-between; align-items: center;
+  color: #808080;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px; line-height: 1.5;
+}
+.pg-meta span:first-child { font-weight: 700; text-transform: uppercase; }
+
+#pg-dim { position: fixed; inset: 0; pointer-events: none; z-index: 8; background: rgba(0, 0, 0, 0.38); }
+#pg-spotlight {
+  position: fixed; inset: 0; pointer-events: none; z-index: 9;
+  background: radial-gradient(circle 340px at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.30) 25%, rgba(255, 255, 255, 0.08) 50%,
+    rgba(0, 0, 0, 0) 65%, rgba(0, 0, 0, 0.30) 100%);
+  mix-blend-mode: overlay;
+  transition: background 0.05s linear;
+}
+#pg-vignette {
+  position: fixed; inset: 0; pointer-events: none; z-index: 10;
+  background: radial-gradient(ellipse at center, transparent 30%, rgba(0,0,0,0.2) 60%, rgba(0,0,0,0.8) 90%, rgba(0,0,0,1) 100%);
+}
+#pg-focus-dim {
+  position: fixed; inset: 0; pointer-events: none; z-index: 11;
+  background: rgba(0, 0, 0, 0.72); opacity: 0;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#pg-focus-dim.on { opacity: 1; pointer-events: auto; cursor: pointer; }
+#pg-focus-card {
+  position: fixed; z-index: 12;
+  border-radius: 10px; overflow: hidden;
+  background: #222;
+  opacity: 0; pointer-events: none;
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.85);
+  transform-style: preserve-3d;
+}
+#pg-focus-card.on { pointer-events: auto; cursor: pointer; }
+#pg-focus-img { width: 100%; height: 100%; background-size: cover; background-position: center; transform: translateZ(0); }
+.pg-cap {
+  position: absolute; left: 20px; right: 20px; bottom: 18px;
+  display: flex; flex-direction: column; gap: 6px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  color: rgba(255, 255, 255, 0.95);
+  font-size: 12px; font-weight: 400; line-height: 1.5; letter-spacing: 0.02em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
+}
+.pg-cap-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 400; text-transform: uppercase; }
+.pg-cap-desc { font-size: 11px; line-height: 1.55; color: rgba(255, 255, 255, 0.78); font-weight: 400; }
+.pg-caret {
+  display: inline-block; width: 6px; height: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  vertical-align: middle; margin-left: 2px;
+  animation: pg-caret-blink 0.8s steps(1) infinite;
+}
+.pg-caret[hidden] { display: none; }
+@keyframes pg-caret-blink { 50% { opacity: 0; } }
+body.pg-focused #pg-spotlight { opacity: 0; transition: opacity 0.4s ease; }
+body.pg-focused #pg-dim { background: rgba(0, 0, 0, 0.72); transition: background 0.45s ease; }
+body.pg-focused { perspective: 1400px; }
+@media (prefers-reduced-motion: reduce) {
+  .pg-cell { transition: none !important; }
+  #pg-focus-dim, #pg-focus-card, #pg-spotlight, #pg-dim { transition: none !important; }
+  .pg-caret { animation: none; }
+}
+</style>
+</head>
+<body>
+<div id="pg-stage" tabindex="0" role="application" aria-label="Infinite gallery. Drag to pan, click a card to open it. Arrow keys pan, Enter opens the centre card, Escape closes.">
+  <div id="pg-grid"></div>
+</div>
+<div id="pg-dim"></div>
+<div id="pg-spotlight"></div>
+<div id="pg-vignette"></div>
+<div id="pg-focus-dim"></div>
+<div id="pg-focus-card" role="dialog" aria-live="polite">
+  <div id="pg-focus-img"></div>
+  <div class="pg-cap">
+    <div class="pg-cap-head"><span></span><span></span></div>
+    <div class="pg-cap-desc"><span></span><span class="pg-caret" hidden></span></div>
+  </div>
+</div>
+<script>
+// 占位「照片」：每项一组三色渐变 + 一团柔光，按 (色1, 色2, 色3, 光斑 x%, y%)
+const ART = [
+  ['#2b2d42', '#8d99ae', '#edf2f4', 30, 25], ['#3d405b', '#e07a5f', '#f4f1de', 70, 30], ['#003049', '#d62828', '#f77f00', 40, 70],
+  ['#cdb4db', '#ffc8dd', '#bde0fe', 60, 35], ['#606c38', '#dda15e', '#fefae0', 35, 40], ['#0b090a', '#660708', '#a4161a', 50, 30],
+  ['#582f0e', '#936639', '#c2c5aa', 25, 65], ['#10002b', '#5a189a', '#e0aaff', 65, 45], ['#463f3a', '#8a817c', '#e0afa0', 45, 30],
+  ['#03045e', '#0077b6', '#90e0ef', 70, 60], ['#f8f9fa', '#adb5bd', '#343a40', 30, 30], ['#5f0f40', '#fb8b24', '#e36414', 55, 25],
+  ['#1b263b', '#415a77', '#e0e1dd', 40, 55], ['#283618', '#606c38', '#bc6c25', 60, 40], ['#ff006e', '#8338ec', '#3a86ff', 35, 35],
+  ['#e9edc9', '#ccd5ae', '#d4a373', 65, 30], ['#2f3e46', '#52796f', '#cad2c5', 30, 60], ['#370617', '#9d0208', '#ffba08', 50, 70],
+  ['#0d1b2a', '#1b9aaa', '#dddbcb', 45, 25],
+].map(([a, b, c, x, y]) => `radial-gradient(circle at ${x}% ${y}%, rgb(255 255 255 / .35), rgb(255 255 255 / 0) 45%), linear-gradient(155deg, ${a}, ${b} 55%, ${c})`)
+
+const ITEMS = [
+  { title: 'Reveat', year: 2024, desc: 'A study of stillness — the way an object waits for the light to notice it.' },
+  { title: 'Nixole', year: 2023, desc: 'Ambient forms from an afternoon that refused to hold a shape.' },
+  { title: 'Syncrun', year: 2024, desc: 'Two rhythms sharing one frame — the quieter one leads.' },
+  { title: 'Lumae', year: 2023, desc: 'Soft chroma — testing how gently a colour can arrive.' },
+  { title: 'Falafel', year: 2024, desc: 'A love letter to warm oil, crushed herbs and a very good afternoon.' },
+  { title: 'Vault', year: 2024, desc: 'The room where every idea we ever kept is still breathing.' },
+  { title: 'Grain', year: 2023, desc: 'Texture as memory — small unbeautiful things, honestly framed.' },
+  { title: 'Pulse', year: 2024, desc: 'A frame taken between two heartbeats. Neither is louder.' },
+  { title: 'Vera', year: 2023, desc: 'Portrait sequence, first pass — the honest one before we edited it.' },
+  { title: 'Nexo', year: 2024, desc: 'Where two systems meet, and briefly agree on a single language.' },
+  { title: 'Kite', year: 2023, desc: 'Tethered but not held — how weight and lift argue politely.' },
+  { title: 'Aurora', year: 2024, desc: 'First light on skin — the exact minute before the room admits it.' },
+  { title: 'Meridian', year: 2024, desc: 'The imaginary line that decides where a day tips into the next.' },
+  { title: 'Solace', year: 2023, desc: 'A quiet interior. Nothing happens. This is the point.' },
+  { title: 'Prism', year: 2024, desc: 'The same subject, refracted six different ways — pick your favourite lie.' },
+  { title: 'Halcyon', year: 2023, desc: 'A season we made up so we could describe how the light felt.' },
+  { title: 'Vessel', year: 2024, desc: 'The container is always more interesting than what it carries.' },
+  { title: 'Ember', year: 2023, desc: 'The part of the fire that still has an opinion about the room.' },
+  { title: 'Cascade', year: 2024, desc: 'One thing giving way to the next, gracefully and without ceremony.' },
+].map((it, i) => ({ ...it, art: ART[i] }))
+
+const CFG = {
+  cellSize: 200, hoverColor: '#FF5588', cellPadding: 10, gap: 12,
+  arcAmount: 0.6, arcMaxAngleDeg: 28, edgeFade: 0.25,
+  parallaxStrength: 0.1, parallaxEase: 0.12,
+  throwFriction: 0.92, throwMinSpeed: 80, throwMaxSpeed: 2500,
+  zoomValue: 0.7, DRAG_THRESHOLD: 4, PRESS_ZOOM_DELAY: 120, GRID_SIZE: 20,
+}
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
+const toRad = (d) => d * Math.PI / 180
+
+// 以 pivot 为不动点缩放网格时的新偏移
+const pinnedOffset = (prevSize, nextSize, pivot, prevOffset) => ({
+  x: pivot.x - (pivot.x - prevOffset.x) / prevSize * nextSize,
+  y: pivot.y - (pivot.y - prevOffset.y) / prevSize * nextSize,
+})
+// 水平弧面：格子按到视口中线的距离绕 Y 轴转、向后推，越靠边越小越暗
+const arc = (cx, vw) => {
+  const maxAngle = toRad(CFG.arcMaxAngleDeg) * CFG.arcAmount
+  const dx = (cx - vw / 2) / (vw / 2), angle = dx * maxAngle
+  const radius = vw / (2 * Math.sin(maxAngle))
+  return { z: -radius * (Math.cos(angle) - 1), yawDeg: -(angle * 180) / Math.PI, edge: Math.min(1, Math.abs(dx)) }
+}
+
+const stage = document.getElementById('pg-stage'), grid = document.getElementById('pg-grid')
+let offset = { x: 0, y: 0 }, targetOffset = { x: 0, y: 0 }, inertia = { x: 0, y: 0 }, velocity = { x: 0, y: 0 }
+let mouseOffset = { x: 0, y: 0 }, targetMouseOff = { x: 0, y: 0 }
+let currentCellSize = CFG.cellSize, targetCellSize = CFG.cellSize
+let isPressing = false, isDragging = false, inertiaActive = false
+let pressPos = { x: 0, y: 0 }, startOffset = { x: 0, y: 0 }, lastMove = { x: 0, y: 0, t: 0 }, pressTimer = 0
+let lastTime = performance.now()
+
+const cells = new Map()
+const ensureCell = (key) => {
+  let el = cells.get(key)
+  if (!el) {
+    el = document.createElement('div'); el.className = 'pg-cell'
+    el.innerHTML = '<div class="pg-thumb"></div><div class="pg-meta"><span class="pg-title"></span><span class="pg-year"></span></div>'
+    el.addEventListener('mouseenter', () => { el.style.backgroundColor = CFG.hoverColor })
+    el.addEventListener('mouseleave', () => { el.style.backgroundColor = 'rgba(0,0,0,0.1)' })
+    grid.appendChild(el); cells.set(key, el)
+  }
+  return el
+}
+
+// 只铺视口附近 20×20 格，离开的格子回收
+function render() {
+  const size = currentCellSize
+  const startX = Math.floor(-offset.x / size) - 5, startY = Math.floor(-offset.y / size) - 5
+  const active = new Set()
+  for (let y = startY; y < startY + CFG.GRID_SIZE; y++) for (let x = startX; x < startX + CFG.GRID_SIZE; x++) {
+    const item = ITEMS[Math.abs((x + y * 3) % ITEMS.length)], key = `${x},${y}`
+    active.add(key)
+    const el = ensureCell(key)
+    const left = x * size + offset.x + mouseOffset.x + inertia.x, top = y * size + offset.y + mouseOffset.y + inertia.y
+    const { z, yawDeg, edge } = arc(left + size / 2, innerWidth)
+    el.style.left = left + 'px'; el.style.top = top + 'px'
+    el.style.width = size + 'px'; el.style.height = size + 'px'; el.style.padding = CFG.cellPadding + 'px'
+    el.style.transform = `translate3d(0, 0, ${z}px) rotateY(${yawDeg}deg) rotateX(0deg) scale(${1 - CFG.edgeFade * edge * edge})`
+    el.style.opacity = String(1 - 0.4 * (edge * CFG.arcAmount))
+    if (el.item !== item) {
+      el.item = item
+      const thumb = el.firstChild
+      thumb.style.backgroundImage = item.art; thumb.style.marginBottom = CFG.gap + 'px'
+      el.querySelector('.pg-title').textContent = item.title
+      el.querySelector('.pg-year').textContent = String(item.year)
+    }
+  }
+  for (const [key, el] of cells) if (!active.has(key)) { el.remove(); cells.delete(key) }
+}
+
+function tick() {
+  const now = performance.now(), dt = Math.min(0.05, (now - lastTime) / 1000)
+  lastTime = now
+  currentCellSize += (targetCellSize - currentCellSize) * 0.15
+  if (Math.abs(currentCellSize - targetCellSize) < 0.05) currentCellSize = targetCellSize
+  if (!isDragging) {
+    offset.x += (targetOffset.x - offset.x) * 0.15; offset.y += (targetOffset.y - offset.y) * 0.15
+    if (Math.abs(offset.x - targetOffset.x) < 0.1) offset.x = targetOffset.x
+    if (Math.abs(offset.y - targetOffset.y) < 0.1) offset.y = targetOffset.y
+  }
+  if (inertiaActive) {
+    const f = Math.pow(CFG.throwFriction, dt * 60)
+    velocity.x *= f; velocity.y *= f
+    if (Math.hypot(velocity.x, velocity.y) < 1) { const dir = Math.atan2(velocity.y, velocity.x); velocity = { x: Math.cos(dir) * 1e-4, y: Math.sin(dir) * 1e-4 } }
+    inertia.x += velocity.x * dt; inertia.y += velocity.y * dt
+  }
+  const pa = !isDragging && !reduce
+  mouseOffset.x += ((pa ? targetMouseOff.x : 0) - mouseOffset.x) * CFG.parallaxEase
+  mouseOffset.y += ((pa ? targetMouseOff.y : 0) - mouseOffset.y) * CFG.parallaxEase
+  render()
+  requestAnimationFrame(tick)
+}
+
+const commitInertia = () => {
+  offset = { x: offset.x + inertia.x, y: offset.y + inertia.y }
+  targetOffset = { ...offset }; inertia = { x: 0, y: 0 }; inertiaActive = false
+}
+const spotlight = document.getElementById('pg-spotlight')
+const updateSpotlight = (x, y) => { spotlight.style.setProperty('--mx', x + 'px'); spotlight.style.setProperty('--my', y + 'px') }
+updateSpotlight(innerWidth / 2, innerHeight / 2)
+const centre = () => ({ x: stage.clientWidth / 2, y: stage.clientHeight / 2 })
+
+stage.addEventListener('pointerdown', (e) => {
+  if (inertiaActive || inertia.x || inertia.y) commitInertia()
+  stage.setPointerCapture(e.pointerId)
+  isPressing = true; isDragging = false; stage.classList.remove('dragging')
+  lastMove = { x: e.clientX, y: e.clientY, t: performance.now() }
+  velocity = { x: 0, y: 0 }; pressPos = { x: e.clientX, y: e.clientY }; startOffset = { ...offset }
+  clearTimeout(pressTimer)
+  // 按住 120ms 不动：以视口中心为不动点缩到 0.7 倍
+  pressTimer = setTimeout(() => {
+    if (isDragging || !isPressing) return
+    const size = CFG.cellSize * CFG.zoomValue
+    targetOffset = pinnedOffset(currentCellSize, size, centre(), { x: offset.x + inertia.x, y: offset.y + inertia.y })
+    targetCellSize = size
+  }, CFG.PRESS_ZOOM_DELAY)
+})
+stage.addEventListener('pointermove', (e) => {
+  updateSpotlight(e.clientX, e.clientY)
+  if (isPressing) {
+    const now = performance.now(), dt = Math.max(0.001, (now - lastMove.t) / 1000)
+    const vx = clamp((e.clientX - lastMove.x) / dt, -CFG.throwMaxSpeed, CFG.throwMaxSpeed)
+    const vy = clamp((e.clientY - lastMove.y) / dt, -CFG.throwMaxSpeed, CFG.throwMaxSpeed)
+    velocity = { x: vx * 0.6 + velocity.x * 0.4, y: vy * 0.6 + velocity.y * 0.4 }
+    lastMove = { x: e.clientX, y: e.clientY, t: now }
+  } else {
+    // 视差：网格朝指针反方向偏 10%
+    const c = centre()
+    targetMouseOff = { x: (c.x - e.clientX) * CFG.parallaxStrength, y: (c.y - e.clientY) * CFG.parallaxStrength }
+    return
+  }
+  const dx = e.clientX - pressPos.x, dy = e.clientY - pressPos.y
+  if (!isDragging && Math.hypot(dx, dy) > CFG.DRAG_THRESHOLD) { isDragging = true; stage.classList.add('dragging'); startOffset = { ...offset } }
+  if (isDragging) { offset = { x: startOffset.x + dx, y: startOffset.y + dy }; targetOffset = { ...offset } }
+})
+const endPress = (e) => {
+  const wasDragging = isDragging
+  isPressing = false; clearTimeout(pressTimer)
+  if (!reduce && Math.hypot(velocity.x, velocity.y) >= CFG.throwMinSpeed) inertiaActive = true
+  else { inertiaActive = false; inertia = { x: 0, y: 0 } }
+  isDragging = false; stage.classList.remove('dragging')
+  targetOffset = pinnedOffset(currentCellSize, CFG.cellSize, centre(), { x: offset.x + inertia.x, y: offset.y + inertia.y })
+  targetMouseOff = { x: 0, y: 0 }; targetCellSize = CFG.cellSize
+  if (!wasDragging && e.type === 'pointerup') handleClick(e)
+}
+stage.addEventListener('pointerup', endPress)
+stage.addEventListener('pointercancel', endPress)
+stage.addEventListener('pointerleave', () => { targetMouseOff = { x: 0, y: 0 } })
+
+// ---------- 聚焦卡：从格子飞到中央 + 打字机说明 + 3D 跟手倾斜 ----------
+const focusDim = document.getElementById('pg-focus-dim'), focusCard = document.getElementById('pg-focus-card')
+const focusImg = document.getElementById('pg-focus-img')
+const [focusTitle, focusYear] = focusCard.querySelectorAll('.pg-cap-head span')
+const [focusDesc, focusCaret] = focusCard.querySelectorAll('.pg-cap-desc span')
+let focusOn = false, focusCell = null, typeTimer = 0
+
+const stopTypewriter = () => { clearTimeout(typeTimer); focusCaret.hidden = true }
+// 逐字：标题 60ms、年份 45ms、说明 22ms，每字再加 0–20ms 随机；段间停 180ms，写完 400ms 后光标消失
+const typewriter = (it) => {
+  stopTypewriter()
+  const parts = [[focusTitle, it.title, 60], [focusYear, String(it.year), 45], [focusDesc, it.desc, 22]]
+  for (const [el] of parts) el.textContent = ''
+  focusCaret.hidden = false
+  let pi = 0, ci = 0
+  const step = () => {
+    if (pi >= parts.length) { typeTimer = setTimeout(() => { focusCaret.hidden = true }, 400); return }
+    const [el, text, speed] = parts[pi]
+    if (ci < text.length) { el.textContent += text[ci++]; typeTimer = setTimeout(step, speed + Math.random() * 20) }
+    else { pi++; ci = 0; typeTimer = setTimeout(step, 180) }
+  }
+  step()
+}
+
+const FLY = 'left 0.55s cubic-bezier(0.22, 1, 0.36, 1), top 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.34, 1.25, 0.64, 1), opacity 0.3s ease'
+// instant：跳过飞入、倾斜与打字机，直接停在终态（减少动态与截图参数用）
+function openFocus(cell, instant = reduce) {
+  const r = cell.getBoundingClientRect()
+  const w = Math.min(currentCellSize * 1.5, innerWidth * 0.45), h = w * 1.25
+  focusImg.style.backgroundImage = cell.item.art
+  focusTitle.textContent = focusYear.textContent = focusDesc.textContent = ''
+  Object.assign(focusCard.style, {
+    width: w + 'px', height: h + 'px', transition: 'none',
+    left: r.left + r.width / 2 + 'px', top: r.top + r.height / 2 + 'px',
+    transform: `translate(-50%, -50%) scale(${r.width / w})`, opacity: '0',
+  })
+  void focusCard.offsetHeight
+  Object.assign(focusCard.style, {
+    transition: instant ? 'none' : FLY, opacity: '1',
+    left: innerWidth / 2 + 'px', top: innerHeight / 2 + 'px', transform: 'translate(-50%, -50%) scale(1)',
+  })
+  focusDim.classList.add('on'); focusCard.classList.add('on'); document.body.classList.add('pg-focused')
+  focusOn = true; focusCell = cell
+  tiltRX = tiltRY = tiltTX = tiltTY = 0
+  if (instant) { stopTypewriter(); focusTitle.textContent = cell.item.title; focusYear.textContent = String(cell.item.year); focusDesc.textContent = cell.item.desc; return }
+  requestAnimationFrame(tiltTick)
+  setTimeout(() => { if (focusOn) typewriter(cell.item) }, 550)
+}
+function closeFocus() {
+  if (!focusOn) return
+  stopTypewriter()
+  const w = parseFloat(focusCard.style.width)
+  let to = { left: innerWidth / 2, top: innerHeight / 2, scale: 0.3 }
+  if (focusCell && focusCell.isConnected) {
+    const r = focusCell.getBoundingClientRect()
+    to = { left: r.left + r.width / 2, top: r.top + r.height / 2, scale: r.width / w }
+  }
+  Object.assign(focusCard.style, { left: to.left + 'px', top: to.top + 'px', transform: `translate(-50%, -50%) scale(${to.scale})`, opacity: '0' })
+  focusDim.classList.remove('on'); document.body.classList.remove('pg-focused')
+  setTimeout(() => focusCard.classList.remove('on'), reduce ? 0 : 450)
+  focusOn = false; focusCell = null
+  stage.focus({ preventScroll: true })
+}
+function handleClick(e) {
+  if (focusOn) { closeFocus(); return }
+  const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pg-cell')
+  if (cell) openFocus(cell)
+}
+
+// 聚焦卡跟手倾斜：指针相对卡心的偏移（夹在 ±1.4）× 10°，每帧趋近 14%
+let tiltRX = 0, tiltRY = 0, tiltTX = 0, tiltTY = 0
+function tiltTick() {
+  if (!focusOn) return
+  tiltRX += (tiltTX - tiltRX) * 0.14; tiltRY += (tiltTY - tiltRY) * 0.14
+  focusCard.style.transform = `translate(-50%, -50%) rotateX(${tiltRX}deg) rotateY(${tiltRY}deg) scale(1)`
+  requestAnimationFrame(tiltTick)
+}
+addEventListener('mousemove', (e) => {
+  if (!focusOn || reduce) return
+  const r = focusCard.getBoundingClientRect(), cl = (v) => clamp(v, -1.4, 1.4)
+  tiltTY = cl((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * 10
+  tiltTX = -cl((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * 10
+})
+focusCard.addEventListener('click', closeFocus)
+focusDim.addEventListener('click', closeFocus)
+
+// 键盘：方向键平移一格，Enter / 空格打开视口中心那格，Esc 关闭
+const centreCell = () => {
+  const c = centre(), size = currentCellSize
+  const gx = Math.floor((c.x - offset.x - inertia.x) / size), gy = Math.floor((c.y - offset.y - inertia.y) / size)
+  return cells.get(`${gx},${gy}`)
+}
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && focusOn) { closeFocus(); return }
+  if (document.activeElement !== stage) return
+  const d = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]
+  if (d && !focusOn) { e.preventDefault(); commitInertia(); targetOffset = { x: targetOffset.x + d[0] * CFG.cellSize, y: targetOffset.y + d[1] * CFG.cellSize }; if (reduce) offset = { ...targetOffset } }
+  if ((e.key === 'Enter' || e.key === ' ') && !focusOn) { e.preventDefault(); const cell = centreCell(); if (cell) openFocus(cell) }
+})
+
+render()
+const q = new URLSearchParams(location.search)
+if (q.get('focus')) { focusDim.style.transition = 'none'; openFocus(cells.get(q.get('focus')), true) }
+requestAnimationFrame(tick)
+</script>
+</body>
+</html>

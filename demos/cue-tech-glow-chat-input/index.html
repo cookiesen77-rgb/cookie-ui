@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 唯一外部依赖：原件用的开源字体；离线时回退系统字体 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Glow chat input · 光晕收束输入框</title>
+<!--
+  技法复刻：参考 Cue 组件 Morphing Glow Chat Input（https://www.cuedesign.space/?c=cue183），代码自写，文案改写，MIT。
+  图标：Google Material Icons（Apache-2.0），与原件同一开源图标集。
+  技法：角落光晕的宽高是注册过的自定义属性（@property），发送时光晕收成 0，同一条色带变成沿边框绕行的 2px 光束；
+  处理结束光束淡出、光晕长回。两种光晕色可调。
+-->
+<style>
+@property --glow-w { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --glow-h { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --beam { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+:root {
+  color-scheme: light;
+  --page: #f3f3f2;
+  /* 卡片本身是固定深色件，两种主题都一样；深色主题只换页面底色和描边 */
+  --card: #19191b; --card-line: rgb(255 255 255 / .06); --dot: rgb(255 255 255 / .05);
+  --text: #ffffff; --placeholder: rgb(255 255 255 / .5);
+  --chip: #262628; --chip-hover: #2c2c2e; --chip-fg: #d1d5db;
+  --ring: #2563eb;
+  --glow-a: #ec4899; --glow-b: #f97316;
+  --font: Inter, -apple-system, system-ui, sans-serif;
+  --ease-glow: cubic-bezier(.4, 0, .2, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --page: #0e0e0f; --card-line: rgb(255 255 255 / .1); --ring: #8ab4ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--page); font: 16px/normal var(--font); }
+
+.stack { display: flex; flex-direction: column; align-items: center; gap: 24px; width: min(600px, 100%); }
+
+/* 调色条：两个原生取色器 */
+.tune { display: flex; align-items: center; justify-content: center; gap: 12px; max-width: 100%; padding: 12px 20px; border-radius: 8px;
+  background: var(--card); border: 1px solid rgb(255 255 255 / .1); color: var(--text); font-size: 14px; }
+.tune input { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.tune input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.composer {
+  --glow-w: 500px; --glow-h: 100px;
+  position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between;
+  width: 100%; height: 150px; padding: 24px 24px 20px; overflow: hidden; border: 1px solid var(--card-line); border-radius: 6px;
+  background: radial-gradient(var(--glow-w) var(--glow-h) at 0% 100%, var(--glow-a) 0%, var(--glow-b) 50%, transparent 80%), var(--card);
+  transition: --glow-w .6s var(--ease-glow), --glow-h .6s var(--ease-glow), border-color .6s;
+}
+/* 4px 点阵压在光晕上 */
+.composer::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(var(--dot) 1px, transparent 0) 0 0 / 4px 4px; }
+/* 处理中的绕边光束：2px 环，mask 挖掉内容区 */
+.composer::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; padding: 2px; border-radius: 6px; pointer-events: none; opacity: 0;
+  background: conic-gradient(from var(--beam), transparent 60%, transparent 75%, var(--glow-a) 90%, var(--glow-b) 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0);
+  transition: opacity .6s var(--ease-glow);
+}
+.composer[data-state="processing"] { --glow-w: 0px; --glow-h: 0px; border-color: transparent; }
+.composer[data-state="processing"]::after { opacity: 1; animation: beam 2s linear infinite; }
+@keyframes beam { to { --beam: 1turn; } }
+.composer:has(.field:focus-visible) { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--ring); }
+
+.field { position: relative; z-index: 3; display: block; width: 100%; padding: 1px 2px; border: 0; background: none; color: var(--text);
+  font: 500 14px/normal var(--font); outline: none; }
+.field::placeholder { color: var(--placeholder); }
+
+.bar { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* 右组跟发送钮一样高（32px），左组按内容高（约 31.5px） */
+.group:last-child { align-items: stretch; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 0; border-radius: 8px; background: var(--chip);
+  color: var(--chip-fg); font: 500 13px/normal var(--font); white-space: nowrap; cursor: pointer;
+  box-shadow: 0 2px 5px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 255 255 / .08); transition: background-color .2s, transform .2s; }
+/* 纯图标钮也按一行文字的高度撑开，和带字的钮同高 */
+.chip.icon { width: 34px; padding: 8px 10px; min-height: calc(1lh + 16px); }
+.chip svg { width: 14px; height: 14px; flex: none; fill: currentColor; }
+@media (hover: hover) { .chip:hover { background: var(--chip-hover); } }
+.chip:active, .send:active { transform: scale(.96); }
+.chip[aria-pressed="true"] { color: #fff; }
+.chip:focus-visible, .send:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.send { display: grid; place-items: center; width: 40px; height: 32px; padding: 8px 12px; border: 0; border-radius: 8px; color: #fff; cursor: pointer;
+  background: linear-gradient(135deg, var(--glow-a) 0%, var(--glow-b) 100%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / .4), inset 0 1px 0 rgb(255 255 255 / .3); transition: opacity .2s, transform .2s; }
+.send svg { grid-area: 1 / 1; width: 16px; height: 16px; fill: currentColor; transition: opacity .2s, transform .2s; }
+.send .stop { opacity: 0; transform: scale(.6); }
+.composer[data-state="processing"] .send .arrow { opacity: 0; transform: scale(.6); }
+.composer[data-state="processing"] .send .stop { opacity: 1; transform: none; }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 窄屏：整组贴顶，调色条撑满，卡片左右各收 6px；工具钮缩到 26.5px 高，发送钮保持 40×32 */
+@media (max-width: 480px) {
+  body { place-items: start center; padding: 12px 10px; }
+  .stack { width: 100%; }
+  .tune { align-self: stretch; justify-content: flex-start; }
+  .composer { width: calc(100% - 12px); height: 140px; padding: 16px; }
+  .chip { padding: 6px 8px; font-size: 12px; }
+  .chip.icon { width: 30px; padding: 6px 8px; min-height: calc(1lh + 12px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* 不收缩、不绕行：光晕直接淡掉，边框换成静止的色带 */
+  .composer, .composer::after, .chip, .send, .send svg { transition: none; }
+  .composer[data-state="processing"] { --glow-w: 500px; --glow-h: 100px; background: var(--card); }
+  .composer[data-state="processing"]::after { animation: none; --beam: 200deg; }
+}
+</style>
+</head>
+<body>
+<div class="stack">
+  <div class="tune">
+    <label for="c1">Primary Glow Color:</label><input type="color" id="c1" value="#ec4899">
+    <label for="c2">Secondary Glow Color:</label><input type="color" id="c2" value="#f97316">
+  </div>
+  <form class="composer" data-state="idle" aria-label="Chat input">
+    <label class="sr" for="q">Message to the assistant</label>
+    <input class="field" id="q" autocomplete="off" placeholder="Ask Studio to create a prototype">
+    <div class="bar">
+      <div class="group">
+        <button class="chip icon" type="button" aria-label="More">
+          <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+        </button>
+        <button class="chip label" type="button">
+          <svg viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg><span>Attach</span>
+        </button>
+        <button class="chip label" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg><span>Public</span>
+        </button>
+      </div>
+      <div class="group">
+        <button class="chip icon" type="button" aria-label="Voice input">
+          <svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5-3c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+        </button>
+        <button class="send" type="submit" aria-label="Send">
+          <svg class="arrow" viewBox="0 0 24 24"><path d="M5 13h11.17l-4.88 4.88c-.39.39-.39 1.03 0 1.42.39.39 1.02.39 1.41 0l6.59-6.59c.39-.39.39-1.02 0-1.41l-6.58-6.6c-.39-.39-1.02-.39-1.41 0-.39.39-.39 1.02 0 1.41L16.17 11H5c-.55 0-1 .45-1 1s.45 1 1 1z"/></svg>
+          <svg class="stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+        </button>
+      </div>
+    </div>
+  </form>
+  <p class="sr" role="status" aria-live="polite" id="status"></p>
+</div>
+<script>
+const form = document.querySelector('.composer')
+const field = form.querySelector('.field')
+const send = form.querySelector('.send')
+const status = document.getElementById('status')
+const PROCESS_MS = 3500
+let timer = 0
+
+const setState = (state) => {
+  form.dataset.state = state
+  send.setAttribute('aria-label', state === 'processing' ? 'Stop' : 'Send')
+  field.readOnly = state === 'processing'
+}
+const finish = (text) => { clearTimeout(timer); setState('idle'); status.textContent = text; field.focus() }
+const start = () => {
+  setState('processing')
+  status.textContent = 'Generating'
+  timer = setTimeout(() => { field.value = ''; finish('Done (demo)') }, PROCESS_MS)
+}
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault()
+  // 空内容时发送钮不变灰（与原件一致），点了把焦点送回输入框，不做死钮
+  if (form.dataset.state === 'processing') finish('Stopped'); else if (field.value.trim()) start(); else field.focus()
+})
+// 输入法组字中的 Enter 只用来上屏，不提交
+field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.isComposing) e.preventDefault() })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && form.dataset.state === 'processing') finish('Stopped') })
+for (const b of form.querySelectorAll('[aria-pressed]')) b.addEventListener('click', () => b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')))
+for (const [id, prop] of [['c1', '--glow-a'], ['c2', '--glow-b']]) document.getElementById(id).addEventListener('input', (e) => document.documentElement.style.setProperty(prop, e.target.value))
+
+// ?state=processing 直接进入处理中，供截图
+if (new URLSearchParams(location.search).get('state') === 'processing') { field.value = 'An order table with filters'; setState('processing') }
+</script>
+</body>
+</html>

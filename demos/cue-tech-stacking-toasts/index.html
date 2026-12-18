@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stacking Toast Notifications</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<!-- 技法参考 Cue 组件 Stacking Toast Notifications（https://www.cuedesign.space/?c=cue297）；代码自写、文案与图标自绘，MIT -->
+<style>
+:root {
+  color-scheme: dark;
+  --stage-bg: #3c3c3c;
+  --shell-bg: #000000;
+  --panel-bg: #1c1c1e;
+  --btn-bg: #2c2c2e;
+  --btn-hover: #363639;
+  --fg: #ffffff;
+  --muted: #8e8e93;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --ease-stack: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --stage-bg: #3c3c3c;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px 16px;
+  background: var(--stage-bg);
+  color: var(--fg);
+  font: 400 14px/1.45 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.shell {
+  position: relative;
+  width: min(760px, 100%);
+  height: min(600px, calc(100dvh - 24px));
+  min-height: 368px;
+  padding: 10px;
+  border-radius: 30px;
+  background: var(--shell-bg);
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38);
+}
+.control-card {
+  width: 100%;
+  padding: 20px;
+  border-radius: 22px;
+  background: var(--panel-bg);
+}
+.eyebrow {
+  margin: 0;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: normal;
+  font-weight: 500;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #636366;
+}
+.heading {
+  margin: 8px 0 4px;
+  font-size: 22px;
+  line-height: normal;
+  font-weight: 600;
+  letter-spacing: -0.44px;
+}
+.desc {
+  margin: 0 0 18px;
+  max-width: 390px;
+  font-size: 13.5px;
+  line-height: 20.25px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.btn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.trigger {
+  height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--btn-bg);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: normal;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 120ms var(--ease-stack);
+}
+.trigger:hover {
+  background: var(--btn-hover);
+}
+.trigger:active {
+  transform: scale(0.97);
+}
+.trigger:focus-visible,
+.clear-btn:focus-visible,
+.toast-undo:focus-visible,
+.toast-close:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.dot-success { background: #30d158; }
+.dot-error { background: #ff453a; }
+.dot-info { background: #0a84ff; }
+.dot-promise { background: #8e8e93; }
+.dot-undo { background: #ffd60a; }
+.dot-plain { background: #8e8e93; }
+
+.clear-btn {
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: normal;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+.clear-btn:hover {
+  color: var(--fg);
+}
+
+/* 角落堆叠区 */
+.toast-viewport {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  width: min(360px, calc(100% - 44px));
+  height: 66px;
+  pointer-events: none;
+  z-index: 10;
+}
+.toast-viewport[data-expanded="true"] {
+  height: 290px;
+}
+.toast {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 66px;
+  padding: 0 14px;
+  border-radius: 20px;
+  background: var(--panel-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline), 0 10px 28px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  transform-origin: center bottom;
+  transition: transform 450ms var(--ease-stack), opacity 350ms ease, height 450ms var(--ease-stack);
+}
+.toast.dragging {
+  cursor: grabbing;
+  transition: opacity 120ms ease;
+}
+.toast-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.toast-icon svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+.toast-icon.success { background: #30d158; color: #0b1f10; }
+.toast-icon.error { background: #ff453a; color: #ffffff; }
+.toast-icon.info { background: #0a84ff; color: #ffffff; }
+.toast-icon.neutral { background: #2c2c2e; color: #d1d1d6; }
+.toast-icon .spin {
+  animation: toastSpin 850ms linear infinite;
+}
+@keyframes toastSpin {
+  to { transform: rotate(360deg); }
+}
+.toast-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.toast-title {
+  font-size: 14px;
+  line-height: 18.2px;
+  font-weight: 600;
+  letter-spacing: -0.14px;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toast-desc {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18.2px;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toast-undo {
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: #2c2c2e;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: normal;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 140ms ease, transform 100ms ease;
+}
+.toast-undo:hover {
+  background: #3a3a3d;
+}
+.toast-undo:active {
+  transform: scale(0.95);
+}
+.toast-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: #2c2c2e;
+  color: #a1a1aa;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 22px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 160ms ease, color 140ms ease;
+}
+.toast:hover .toast-close,
+.toast:focus-within .toast-close,
+.toast-viewport[data-expanded="true"] .toast:first-of-type .toast-close {
+  opacity: 1;
+}
+.toast-close:hover {
+  color: var(--fg);
+}
+@media (max-width: 520px) {
+  .shell {
+    height: 620px;
+    border-radius: 24px;
+  }
+  .btn-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .trigger {
+    height: 44px;
+    border-radius: 14px;
+  }
+}
+html.boot .toast {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .trigger {
+    transition-duration: 140ms !important;
+    transition-timing-function: ease !important;
+  }
+  .toast-icon .spin {
+    animation-duration: 2400ms;
+  }
+}
+</style>
+</head>
+<body>
+<main class="shell">
+  <section class="control-card" aria-label="Toast triggers">
+    <p class="eyebrow">NOTIFICATIONS</p>
+    <h1 class="heading">Trigger one</h1>
+    <p class="desc">Cards stack in the corner. Hover the deck to fan them out, or drag any card sideways to fling it away.</p>
+    <div class="btn-grid">
+      <button class="trigger" type="button" data-kind="success"><span class="dot dot-success" aria-hidden="true"></span>Success</button>
+      <button class="trigger" type="button" data-kind="error"><span class="dot dot-error" aria-hidden="true"></span>Error</button>
+      <button class="trigger" type="button" data-kind="info"><span class="dot dot-info" aria-hidden="true"></span>Info</button>
+      <button class="trigger" type="button" data-kind="promise"><span class="dot dot-promise" aria-hidden="true"></span>Promise</button>
+      <button class="trigger" type="button" data-kind="undo"><span class="dot dot-undo" aria-hidden="true"></span>Undo</button>
+      <button class="trigger" type="button" data-kind="plain"><span class="dot dot-plain" aria-hidden="true"></span>Plain</button>
+    </div>
+    <button class="clear-btn" type="button" id="clearAll">Clear all</button>
+  </section>
+  <div class="toast-viewport" id="viewport" role="region" aria-label="Notifications" aria-live="polite"></div>
+</main>
+<script>
+const viewport = document.getElementById('viewport')
+const MAX_VISIBLE = 3
+let seq = 0
+let toasts = []
+let expanded = false
+let lockedExpanded = false
+
+const ICONS = {
+  success: `<svg viewBox="0 0 16 16" fill="none"><path d="M3.8 8.3 6.7 11.2 12.2 5.3" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  error: `<svg viewBox="0 0 16 16" fill="none"><path d="M5 5l6 6M11 5l-6 6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>`,
+  info: `<svg viewBox="0 0 16 16" fill="none"><path d="M8 7v4.5M8 4.4v.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>`,
+  spinner: `<svg class="spin" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.9" opacity="0.25"/><path d="M8 2.5A5.5 5.5 0 0 1 13.5 8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>`,
+  bell: `<svg viewBox="0 0 16 16" fill="none"><path d="M8 2.8a3.2 3.2 0 0 0-3.2 3.2v2.2l-1 1.8h8.4l-1-1.8V6A3.2 3.2 0 0 0 8 2.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.7 12a1.4 1.4 0 0 0 2.6 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`
+}
+
+const PRESETS = {
+  success: { tone: 'success', icon: 'success', title: 'Workspace synced', desc: 'All draft changes are safely stored.' },
+  error: { tone: 'error', icon: 'error', title: 'Export rejected', desc: 'Connection dropped. Try again shortly.' },
+  info: { tone: 'info', icon: 'info', title: 'Release available', desc: 'Reload the tab to pick up build 2.4.' },
+  promise: { tone: 'neutral', icon: 'spinner', title: 'Uploading bundle…', desc: 'Packaging assets for preview.' },
+  undo: { tone: 'neutral', icon: 'bell', title: 'Thread archived', desc: 'Moved out of your active inbox.', action: 'Undo' },
+  plain: { tone: 'plain', icon: null, title: 'Shortcut copied', desc: 'Link placed on your clipboard.' }
+}
+
+const layout = () => {
+  viewport.dataset.expanded = String(expanded)
+  toasts.forEach((item, idx) => {
+    const el = item.el
+    el.style.zIndex = String(100 - idx)
+    if (item.exiting) return
+    if (item.dragging) return
+    if (expanded) {
+      const visible = idx < MAX_VISIBLE
+      const y = visible ? -76 * idx : -76 * (MAX_VISIBLE - 1)
+      el.style.transform = `translate3d(0, ${y}px, 0) scale(1)`
+      el.style.opacity = visible ? '1' : '0'
+      el.style.pointerEvents = visible ? 'auto' : 'none'
+    } else {
+      const visible = idx < MAX_VISIBLE
+      const scale = Math.max(0.85, 1 - 0.05 * idx)
+      const y = visible ? -12 * idx : -24
+      el.style.transform = `translate3d(0, ${y}px, 0) scale(${scale})`
+      el.style.opacity = visible ? '1' : '0'
+      el.style.pointerEvents = idx === 0 ? 'auto' : 'none'
+    }
+  })
+}
+
+const removeToast = (id, dir = 1) => {
+  const item = toasts.find((t) => t.id === id)
+  if (!item || item.exiting) return
+  item.exiting = true
+  clearTimeout(item.timer)
+  item.el.classList.remove('dragging')
+  const idx = toasts.indexOf(item)
+  const y = expanded ? -76 * Math.min(idx, MAX_VISIBLE - 1) : -12 * Math.min(idx, MAX_VISIBLE - 1)
+  item.el.style.transform = `translate3d(${dir * 420}px, ${y}px, 0) scale(0.95)`
+  item.el.style.opacity = '0'
+  item.el.style.pointerEvents = 'none'
+  toasts = toasts.filter((t) => t.id !== id)
+  layout()
+  setTimeout(() => item.el.remove(), 380)
+}
+
+const bindSwipe = (item) => {
+  let startX = 0
+  let startTime = 0
+  let dx = 0
+  const el = item.el
+  el.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return
+    item.dragging = true
+    startX = e.clientX
+    startTime = performance.now()
+    dx = 0
+    el.setPointerCapture(e.pointerId)
+    el.classList.add('dragging')
+  })
+  el.addEventListener('pointermove', (e) => {
+    if (!item.dragging) return
+    dx = e.clientX - startX
+    const idx = toasts.indexOf(item)
+    const y = expanded ? -76 * idx : -12 * idx
+    const scale = expanded ? 1 : Math.max(0.85, 1 - 0.05 * idx)
+    el.style.transform = `translate3d(${dx}px, ${y}px, 0) scale(${scale})`
+    el.style.opacity = String(Math.max(0.25, 1 - Math.abs(dx) / 260))
+  })
+  const finish = () => {
+    if (!item.dragging) return
+    item.dragging = false
+    el.classList.remove('dragging')
+    const dt = Math.max(1, performance.now() - startTime)
+    const velocity = Math.abs(dx) / dt
+    if (Math.abs(dx) > 90 || velocity > 0.45) {
+      removeToast(item.id, dx >= 0 ? 1 : -1)
+    } else {
+      layout()
+    }
+  }
+  el.addEventListener('pointerup', finish)
+  el.addEventListener('pointercancel', finish)
+}
+
+const addToast = (kind, { autoDismiss = true } = {}) => {
+  const cfg = PRESETS[kind]
+  const id = ++seq
+  const el = document.createElement('div')
+  el.className = 'toast'
+  el.setAttribute('role', 'status')
+  el.innerHTML = `
+    ${cfg.icon ? `<span class="toast-icon ${cfg.tone}" aria-hidden="true">${ICONS[cfg.icon]}</span>` : ''}
+    <div class="toast-body">
+      <div class="toast-title">${cfg.title}</div>
+      <div class="toast-desc">${cfg.desc}</div>
+    </div>
+    ${cfg.action ? `<button class="toast-undo" type="button">${cfg.action}</button>` : ''}
+    <button class="toast-close" type="button" aria-label="Dismiss">×</button>
+  `
+  // 初始从底部轻滑进入
+  el.style.transform = 'translate3d(0, 28px, 0) scale(0.96)'
+  el.style.opacity = '0'
+  viewport.appendChild(el)
+
+  const item = { id, el, kind, exiting: false, dragging: false, timer: null }
+  toasts.unshift(item)
+  bindSwipe(item)
+
+  el.querySelector('.toast-close').addEventListener('click', () => removeToast(id, 1))
+  const undoBtn = el.querySelector('.toast-undo')
+  if (undoBtn) {
+    undoBtn.addEventListener('click', () => {
+      removeToast(id, 1)
+      addToast('success', { autoDismiss })
+    })
+  }
+
+  requestAnimationFrame(() => requestAnimationFrame(() => layout()))
+
+  if (kind === 'promise') {
+    setTimeout(() => {
+      if (item.exiting) return
+      const iconBox = el.querySelector('.toast-icon')
+      iconBox.className = 'toast-icon success'
+      iconBox.innerHTML = ICONS.success
+      el.querySelector('.toast-title').textContent = 'Bundle published'
+      el.querySelector('.toast-desc').textContent = 'Preview link is ready to share.'
+    }, 1500)
+  }
+
+  if (autoDismiss) {
+    item.timer = setTimeout(() => {
+      if (!expanded && !item.dragging) removeToast(id, 1)
+    }, kind === 'promise' ? 6000 : 5200)
+  }
+  return item
+}
+
+viewport.addEventListener('pointerenter', () => {
+  expanded = true
+  layout()
+})
+viewport.addEventListener('pointerleave', () => {
+  if (!lockedExpanded) {
+    expanded = false
+    layout()
+  }
+})
+viewport.addEventListener('focusin', () => {
+  expanded = true
+  layout()
+})
+viewport.addEventListener('focusout', (e) => {
+  if (!lockedExpanded && !viewport.contains(e.relatedTarget)) {
+    expanded = false
+    layout()
+  }
+})
+
+document.querySelectorAll('.trigger').forEach((btn) => {
+  btn.addEventListener('click', () => addToast(btn.dataset.kind))
+})
+document.getElementById('clearAll').addEventListener('click', () => {
+  ;[...toasts].forEach((t) => removeToast(t.id, 1))
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && toasts.length) removeToast(toasts[0].id, 1)
+})
+
+const params = new URLSearchParams(location.search)
+const demo = params.get('demo')
+if (demo === 'stacked' || demo === 'expanded') {
+  document.documentElement.classList.add('boot')
+  addToast('success', { autoDismiss: false })
+  addToast('error', { autoDismiss: false })
+  addToast('info', { autoDismiss: false })
+  addToast('undo', { autoDismiss: false })
+  if (demo === 'expanded') {
+    expanded = true
+    lockedExpanded = true
+  }
+  layout()
+  requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('boot')))
+}
+</script>
+</body>
+</html>

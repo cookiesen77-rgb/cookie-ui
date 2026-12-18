@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Book Carousel Reading Mode</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
+<!--
+  Based on Cue Kit (3d-book-carousel-reading-mode) — https://kit.cuedesign.space/components/3d-book-carousel-reading-mode
+  Upstream: https://github.com/aloksivastava1025-prog/cue-foundations
+  MIT License — Copyright (c) 2026 Alok Srivastava (Cue)
+-->
+<style>
+:root {
+  color-scheme: light dark;
+  --bc-bg: #ffffff;
+  --bc-text: #1a1a1a;
+  --bc-muted: #777777;
+  --bc-line: rgba(0, 0, 0, 0.1);
+  --bc-line-hover: rgba(0, 0, 0, 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bc-bg: #121214;
+    --bc-text: #f2f2f2;
+    --bc-muted: #a1a1aa;
+    --bc-line: rgba(255, 255, 255, 0.16);
+    --bc-line-hover: rgba(255, 255, 255, 0.42);
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+button { font: inherit; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bc-bg);
+  color: var(--bc-text);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.bc-tl, .bc-tr {
+  position: absolute;
+  top: 40px;
+  z-index: 10;
+  opacity: 0.8;
+  color: var(--bc-text);
+}
+.bc-tl { left: 40px; font-family: "Cormorant Garamond", Georgia, serif; font-size: 20px; font-weight: 400; }
+.bc-tr { right: 40px; font-size: 12px; font-weight: 500; }
+
+.bc-header {
+  position: absolute;
+  bottom: calc(4% + 400px);
+  left: 0;
+  width: 100%;
+  text-align: center;
+  z-index: 10;
+  pointer-events: none;
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+.bc-header.hidden { opacity: 0; transform: translateY(-10px); }
+.bc-title {
+  font-size: 14px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  margin: 0;
+  color: var(--bc-text);
+}
+
+.bc-close {
+  position: fixed;
+  top: 40px;
+  right: 40px;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--bc-line);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.4s ease, transform 0.4s ease, border-color 0.4s ease;
+}
+.bc-close:hover { transform: scale(1.08); border-color: var(--bc-line-hover); }
+.bc-close.visible { opacity: 1; pointer-events: auto; }
+.bc-close-wrap { position: relative; width: 14px; height: 14px; }
+.bc-line {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--bc-text);
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.bc-close.visible .bc-line-1 { transform: translateY(-50%) rotate(45deg); }
+.bc-close.visible .bc-line-2 { transform: translateY(-50%) rotate(-45deg); }
+.bc-close:hover .bc-line-1 { transform: translateY(-50%) rotate(135deg); }
+.bc-close:hover .bc-line-2 { transform: translateY(-50%) rotate(45deg); }
+
+.bc-scene {
+  position: absolute;
+  inset: 0;
+  perspective: 3000px;
+  overflow: hidden;
+  cursor: grab;
+}
+.bc-scene:active { cursor: grabbing; }
+.bc-track {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.bc-wrapper {
+  position: absolute;
+  bottom: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  background: none;
+  text-align: left;
+}
+.bc-book {
+  position: relative;
+  width: 240px;
+  transform-style: preserve-3d;
+  transform-origin: left center;
+}
+.bc-face {
+  position: absolute;
+  backface-visibility: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.bc-hinge {
+  position: absolute;
+  width: 240px;
+  height: 100%;
+  top: 0;
+  left: 0;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.bc-front { width: 100%; height: 100%; top: 0; left: 0; }
+.bc-inside {
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+  background: #e0e0e0;
+  transform: rotateY(180deg) translateZ(1px);
+  background-image: linear-gradient(to right, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0) 10%);
+}
+.bc-page {
+  width: 236px;
+  height: calc(100% - 4px);
+  top: 2px;
+  left: 2px;
+  background: #fdfdfd;
+  box-shadow: inset -5px 0 10px rgba(0, 0, 0, 0.02);
+  border-radius: 1px 3px 3px 1px;
+}
+.bc-page-inner { text-align: center; padding: 20px; }
+.bc-page-eyebrow {
+  font-size: 10px;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: #888;
+  margin-bottom: 15px;
+}
+.bc-page-title {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #111;
+  margin: 0;
+  line-height: 1.4;
+}
+.bc-page-rule { width: 20px; height: 1px; background: #111; margin: 20px auto 0; }
+
+.bc-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to right, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 10%, rgba(0, 0, 0, 0.1) 95%, rgba(0, 0, 0, 0.2) 100%);
+  z-index: 2;
+}
+.bc-cover-svg { width: 100%; height: 100%; display: block; }
+
+.bc-back { width: 240px; height: 100%; top: 0; left: 0; }
+
+.bc-spine {
+  height: 100%;
+  top: 0;
+  transform: rotateY(-90deg);
+  box-shadow: inset 5px 0 10px rgba(255, 255, 255, 0.2), inset -5px 0 10px rgba(0, 0, 0, 0.3);
+  border-right: 1px solid rgba(0, 0, 0, 0.1);
+}
+.bc-spine-text {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  transform: rotate(180deg);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 20px 0;
+  width: 100%;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+}
+
+.bc-pages {
+  background: #f4f4f4;
+  background-image: repeating-linear-gradient(to right, transparent, transparent 2px, rgba(0, 0, 0, 0.05) 2px, rgba(0, 0, 0, 0.05) 3px);
+}
+.bc-pages-right { height: 100%; top: 0; transform: rotateY(90deg); }
+.bc-pages-top {
+  width: 240px; left: 0; transform: rotateX(90deg);
+  background-image: repeating-linear-gradient(to bottom, transparent, transparent 2px, rgba(0, 0, 0, 0.05) 2px, rgba(0, 0, 0, 0.05) 3px);
+}
+.bc-pages-bottom {
+  width: 240px; left: 0; transform: rotateX(-90deg);
+  background-image: repeating-linear-gradient(to bottom, transparent, transparent 2px, rgba(0, 0, 0, 0.05) 2px, rgba(0, 0, 0, 0.05) 3px);
+  box-shadow: 0 0 15px 5px rgba(0, 0, 0, 0.2);
+}
+
+.bc-progress {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 200px;
+  height: 2px;
+  background: var(--bc-line);
+  z-index: 20;
+}
+.bc-progress-bar { height: 100%; width: 0%; background: var(--bc-text); will-change: width; }
+
+button:focus-visible { outline: 2px solid var(--bc-text); outline-offset: 4px; }
+
+@media (max-width: 900px) {
+  .bc-progress { width: 140px; }
+}
+@media (max-width: 600px) {
+  .bc-tl, .bc-tr, .bc-header { display: none; }
+  .bc-scene { perspective: 2000px; }
+}
+@media (max-height: 460px) {
+  .bc-tl, .bc-tr { top: 16px; }
+  .bc-tl { left: 20px; font-size: 16px; }
+  .bc-tr { right: 20px; font-size: 11px; }
+  .bc-header { bottom: auto; top: 18px; }
+  .bc-track { bottom: 10%; transform: scale(0.72); transform-origin: center bottom; }
+  .bc-progress { bottom: 16px; width: 140px; }
+  .bc-close { top: 14px; right: 16px; width: 34px; height: 34px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bc-book, .bc-hinge, .bc-header, .bc-close, .bc-line { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="bc-tl">ARC</div>
+<div class="bc-tr">INDEX</div>
+
+<button type="button" class="bc-close" id="closeBtn" aria-label="Close reading mode">
+  <span class="bc-close-wrap" aria-hidden="true">
+    <span class="bc-line bc-line-1"></span>
+    <span class="bc-line bc-line-2"></span>
+  </span>
+</button>
+
+<div class="bc-header" id="header">
+  <h1 class="bc-title" id="activeTitle">VISIBLE SIGNS</h1>
+</div>
+
+<div class="bc-scene" id="scene" tabindex="0" aria-label="3D book shelf, use arrow keys, wheel or drag to browse">
+  <div class="bc-track" id="track"></div>
+</div>
+
+<div class="bc-progress" aria-hidden="true">
+  <div class="bc-progress-bar" id="progressBar"></div>
+</div>
+
+<script>
+const BOOKS = [
+  { title: 'FORM & ILLUSTRATION', color: '#FFC82C', textColor: '#111', accent: '#111', spineW: 50, h: 330, motif: 'grid' },
+  { title: 'NORTHERN ARCHIVE', color: '#D661A3', textColor: '#fff', accent: '#fde2f0', spineW: 25, h: 300, motif: 'circles' },
+  { title: 'DESIGN BY CHANCE', color: '#2E5296', textColor: '#fff', accent: '#93c5fd', spineW: 70, h: 370, motif: 'diag' },
+  { title: 'THE STUDIO ACT', color: '#E03F35', textColor: '#fff', accent: '#fecaca', spineW: 20, h: 350, rotZ: -2.5, motif: 'arch' },
+  { title: 'S M L XL', color: '#7C3AED', textColor: '#fff', accent: '#ddd6fe', spineW: 35, h: 360, motif: 'type' },
+  { title: 'OPTIC NOTES', color: '#D97706', textColor: '#fff', accent: '#fef3c7', spineW: 50, h: 340, motif: 'rings' },
+  { title: 'MONO THIRTEEN', color: '#FFC82C', textColor: '#111', accent: '#111', spineW: 25, h: 320, motif: 'bars' },
+  { title: 'VISIBLE SIGNS', color: '#192041', textColor: '#fff', accent: '#60a5fa', spineW: 45, h: 360, isMain: true, motif: 'eye' },
+  { title: 'MANUAL OF STYLE', color: '#555555', textColor: '#d4d4d4', accent: '#e5e5e5', spineW: 60, h: 370, motif: 'frame' },
+  { title: 'COLOR & PRINT', color: '#EE8EBD', textColor: '#111', accent: '#831843', spineW: 55, h: 380, motif: 'circles' },
+  { title: 'SYSTEMS GUIDE', color: '#227B36', textColor: '#fff', accent: '#bbf7d0', spineW: 25, h: 300, motif: 'grid' },
+  { title: 'MINIMAL', color: '#0D9488', textColor: '#fff', accent: '#99f6e4', spineW: 15, h: 280, motif: 'arch' },
+  { title: 'PRINTABLE', color: '#95C6EF', textColor: '#174391', accent: '#174391', spineW: 45, h: 360, rotZ: -5, motif: 'diag' },
+];
+
+const OPEN_W = 240;
+const GAP = 80;
+const smoothstep = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function coverMarkup(b, idx) {
+  const shapes = {
+    eye: `<circle cx="120" cy="150" r="64" fill="none" stroke="${b.accent}" stroke-width="2" opacity="0.55"/><path d="M46 150 Q120 82 194 150 Q120 218 46 150 Z" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="120" cy="150" r="22" fill="${b.accent}"/><circle cx="120" cy="150" r="8" fill="#192041"/>`,
+    grid: `<g stroke="${b.accent}" stroke-opacity="0.28" stroke-width="1.5"><line x1="60" y1="60" x2="60" y2="230"/><line x1="120" y1="60" x2="120" y2="230"/><line x1="180" y1="60" x2="180" y2="230"/><line x1="30" y1="100" x2="210" y2="100"/><line x1="30" y1="160" x2="210" y2="160"/></g><rect x="60" y="100" width="60" height="60" fill="${b.accent}" opacity="0.85"/>`,
+    circles: `<circle cx="95" cy="135" r="52" fill="${b.accent}" opacity="0.4"/><circle cx="148" cy="165" r="52" fill="none" stroke="${b.textColor}" stroke-width="2" opacity="0.7"/>`,
+    diag: `<path d="M24 230 L216 70 M24 190 L176 70 M64 230 L216 110" stroke="${b.accent}" stroke-width="2.5" opacity="0.65"/><circle cx="164" cy="186" r="28" fill="${b.accent}" opacity="0.35"/>`,
+    arch: `<path d="M56 230 V134 A64 64 0 0 1 184 134 V230" fill="none" stroke="${b.accent}" stroke-width="3" opacity="0.8"/><circle cx="120" cy="134" r="18" fill="${b.accent}" opacity="0.7"/>`,
+    type: `<text x="120" y="172" text-anchor="middle" font-family="Inter,sans-serif" font-size="68" font-weight="700" fill="${b.accent}" opacity="0.32">XL</text>`,
+    rings: `<circle cx="120" cy="148" r="68" fill="none" stroke="${b.accent}" stroke-width="1.5" opacity="0.5"/><circle cx="120" cy="148" r="46" fill="none" stroke="${b.accent}" stroke-width="2" opacity="0.7"/><circle cx="120" cy="148" r="24" fill="${b.accent}" opacity="0.85"/>`,
+    bars: `<rect x="44" y="92" width="152" height="18" fill="${b.accent}" opacity="0.8"/><rect x="44" y="126" width="108" height="18" fill="${b.accent}" opacity="0.5"/><rect x="44" y="160" width="132" height="18" fill="${b.accent}" opacity="0.3"/>`,
+    frame: `<rect x="34" y="64" width="172" height="172" fill="none" stroke="${b.accent}" stroke-width="1.5" opacity="0.55"/><rect x="58" y="88" width="124" height="124" fill="none" stroke="${b.accent}" stroke-width="1.5" opacity="0.8"/>`,
+  }[b.motif] || '';
+
+  return `<svg class="bc-cover-svg" viewBox="0 0 240 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect width="240" height="360" fill="${b.color}"/>
+    ${shapes}
+    <text x="24" y="42" font-family="Inter,sans-serif" font-size="9" font-weight="600" letter-spacing="2.2" fill="${b.textColor}" opacity="0.72">EDITION ${String(idx + 1).padStart(2, '0')}</text>
+    <text x="24" y="314" font-family="Inter,sans-serif" font-size="14" font-weight="600" letter-spacing="1.4" fill="${b.textColor}">${b.title}</text>
+    <line x1="24" y1="330" x2="72" y2="330" stroke="${b.textColor}" stroke-width="1.5" opacity="0.6"/>
+  </svg>`;
+}
+
+const track = document.getElementById('track');
+const progressBar = document.getElementById('progressBar');
+const activeTitleEl = document.getElementById('activeTitle');
+const headerEl = document.getElementById('header');
+const closeBtn = document.getElementById('closeBtn');
+const scene = document.getElementById('scene');
+
+const state = {
+  target: 7,
+  current: 7,
+  dragging: false,
+  moved: false,
+  startX: 0,
+  scrollStart: 7,
+  opened: -1,
+  openness: BOOKS.map(() => 0),
+};
+
+const wrappers = BOOKS.map((b, i) => {
+  const sW = b.spineW || 40;
+  const wrap = document.createElement('button');
+  wrap.type = 'button';
+  wrap.className = 'bc-wrapper';
+  wrap.setAttribute('aria-label', `${b.title}`);
+  wrap.innerHTML = `
+    <div class="bc-book" style="height:${b.h}px">
+      <div class="bc-face bc-hinge" style="transform:translateZ(${sW / 2}px)">
+        <div class="bc-face bc-front" style="width:${OPEN_W}px;background:${b.color}">
+          <div class="bc-overlay"></div>
+          ${coverMarkup(b, i)}
+        </div>
+        <div class="bc-face bc-inside" style="width:${OPEN_W}px"></div>
+      </div>
+      <div class="bc-face bc-page" style="transform:translateZ(${sW / 2 - 1}px)">
+        <div class="bc-page-inner">
+          <div class="bc-page-eyebrow">Selected Work</div>
+          <h3 class="bc-page-title">${b.title}</h3>
+          <div class="bc-page-rule"></div>
+        </div>
+      </div>
+      <div class="bc-face bc-back" style="width:${OPEN_W}px;background:${b.color};transform:rotateY(180deg) translateZ(${sW / 2}px)"></div>
+      <div class="bc-face bc-spine" style="width:${sW}px;left:${-sW / 2}px;background:${b.isMain ? '#121830' : b.color}">
+        <div class="bc-spine-text" style="color:${b.textColor}">${b.title}</div>
+      </div>
+      <div class="bc-face bc-pages bc-pages-right" style="width:${sW}px;left:${OPEN_W - sW / 2}px"></div>
+      <div class="bc-face bc-pages bc-pages-top" style="height:${sW}px;top:${-sW / 2}px"></div>
+      <div class="bc-face bc-pages bc-pages-bottom" style="height:${sW}px;bottom:${-sW / 2}px"></div>
+    </div>
+  `;
+  wrap.addEventListener('click', () => {
+    if (state.moved) return;
+    if (Math.round(state.current) === i) {
+      state.opened = state.opened === i ? -1 : i;
+      syncReadingUi();
+    } else {
+      state.target = i;
+    }
+  });
+  track.appendChild(wrap);
+  return {
+    el: wrap,
+    inner: wrap.querySelector('.bc-book'),
+    hinge: wrap.querySelector('.bc-hinge'),
+    spine: wrap.querySelector('.bc-spine'),
+    sW,
+    rotZ: b.rotZ || 0,
+  };
+});
+
+function syncReadingUi() {
+  const reading = state.opened !== -1;
+  headerEl.classList.toggle('hidden', reading);
+  closeBtn.classList.toggle('visible', reading);
+}
+
+closeBtn.addEventListener('click', () => {
+  state.opened = -1;
+  syncReadingUi();
+});
+
+const clamp = (v) => Math.max(0, Math.min(v, BOOKS.length - 1));
+window.addEventListener('wheel', (e) => {
+  if (state.opened !== -1) return;
+  state.target = clamp(state.target + Math.sign(e.deltaY || e.deltaX) * 0.3);
+}, { passive: true });
+
+scene.addEventListener('pointerdown', (e) => {
+  if (state.opened !== -1) return;
+  state.dragging = true;
+  state.moved = false;
+  state.startX = e.clientX;
+  state.scrollStart = state.target;
+});
+window.addEventListener('pointermove', (e) => {
+  if (!state.dragging || state.opened !== -1) return;
+  const dx = e.clientX - state.startX;
+  if (Math.abs(dx) > 4) state.moved = true;
+  state.target = clamp(state.scrollStart + dx * -0.01);
+});
+window.addEventListener('pointerup', () => {
+  state.dragging = false;
+  setTimeout(() => { state.moved = false; }, 0);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.opened !== -1) {
+    state.opened = -1;
+    syncReadingUi();
+  } else if (state.opened === -1 && e.key === 'ArrowRight') {
+    state.target = clamp(Math.round(state.target) + 1);
+  } else if (state.opened === -1 && e.key === 'ArrowLeft') {
+    state.target = clamp(Math.round(state.target) - 1);
+  }
+});
+
+let lastTitle = '';
+function renderFrame() {
+  const rm = reducedMotion();
+  state.current = rm ? state.target : state.current + (state.target - state.current) * 0.08;
+
+  const positions = [];
+  let left = 0;
+  for (let i = 0; i < BOOKS.length; i++) {
+    positions[i] = left;
+    const eo = smoothstep(Math.max(0, 1 - Math.abs(i - state.current)));
+    left += wrappers[i].sW + eo * (OPEN_W - wrappers[i].sW) + GAP;
+  }
+
+  const getCenter = (i) => {
+    const eo = smoothstep(Math.max(0, 1 - Math.abs(i - state.current)));
+    const w = wrappers[i].sW + eo * (OPEN_W - wrappers[i].sW);
+    return positions[i] + w / 2;
+  };
+  const prev = Math.floor(state.current);
+  const next = Math.min(BOOKS.length - 1, prev + 1);
+  const frac = state.current - prev;
+  const cameraX = getCenter(prev) * (1 - frac) + getCenter(next) * frac;
+
+  const activeIdx = Math.max(0, Math.min(BOOKS.length - 1, Math.round(state.current)));
+  if (BOOKS[activeIdx].title !== lastTitle) {
+    lastTitle = BOOKS[activeIdx].title;
+    activeTitleEl.textContent = lastTitle;
+  }
+
+  wrappers.forEach((w, i) => {
+    const diff = i - state.current;
+    const eo = smoothstep(Math.max(0, 1 - Math.abs(diff)));
+    let x = positions[i] - cameraX + (1 - eo) * (w.sW / 2);
+    let z = eo * 60;
+    let y = 0;
+    const rotateY = (1 - eo) * 90;
+    const zIndex = Math.round(100 - Math.abs(diff) * 10);
+    const scale = 1 + eo * 0.05;
+    const rotZ = w.rotZ * (1 - eo);
+
+    const openTarget = state.opened === i ? 1 : 0;
+    state.openness[i] = rm ? openTarget : state.openness[i] + (openTarget - state.openness[i]) * 0.06;
+    const cOpen = state.openness[i];
+    const easeRise = rm ? openTarget : smoothstep(Math.min(1, cOpen * 2));
+    const easeSwing = rm ? openTarget : smoothstep(Math.max(0, (cOpen - 0.5) * 2));
+
+    x += easeSwing * (OPEN_W / 2);
+    z += easeRise * 150;
+    y += easeRise * -120;
+
+    w.el.style.zIndex = String(zIndex);
+    w.el.style.transform = `translateX(${x}px) translateY(${y}px) translateZ(${z}px) scale(${scale}) rotateZ(${rotZ}deg)`;
+    w.inner.style.transform = `rotateY(${rotateY}deg)`;
+    w.hinge.style.transform = `translateZ(${w.sW / 2}px) rotateY(${easeSwing * -140}deg)`;
+    w.spine.style.filter = `brightness(${0.6 + eo * 0.4})`;
+  });
+
+  progressBar.style.width = `${(state.current / (BOOKS.length - 1)) * 100}%`;
+  requestAnimationFrame(renderFrame);
+}
+
+if (new URLSearchParams(location.search).has('open')) {
+  state.opened = 7;
+  state.openness[7] = 1;
+  syncReadingUi();
+}
+renderFrame();
+</script>
+</body>
+</html>

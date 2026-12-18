@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<title>向上展开的个人菜单 · Grid-row profile expander</title>
+<!--
+  Ported from Cue Kit · Grid-Row Profile Expander
+  https://kit.cuedesign.space/components/grid-row-profile-expander
+  Upstream: https://github.com/aloksivastava1025-prog/cue-foundations
+  Copyright (c) 2026 Alok Srivastava (Cue) · MIT License (full text in sources/cue-kit.md)
+  Rewritten as a single vanilla HTML file; avatar drawn, copy rewritten.
+  ?open 停在展开态；?theme=dark 预选深色。
+-->
+<style>
+:root { color-scheme: light; --page: #fff; --card: #f6f5f0; --card-line: rgb(0 0 0 / .05); --box: #fff; --item: #374151; --item-hover-bg: #f3f4f6;
+  --item-hover: #111827; --icon: #9ca3af; --icon-hover: #4b5563; --divider: #f3f4f6; --danger: #dc2626; --danger-hover: #b91c1c; --danger-bg: #fef2f2;
+  --seg: rgb(0 0 0 / .04); --seg-on: #fff; --seg-ink: #9ca3af; --seg-ink-on: #111827; --ink: #111827; --trigger-hover: rgb(0 0 0 / .02); --name: #111827;
+  --badge-ink: #6b7280; --badge-line: #e5e7eb; --badge-bg: rgb(255 255 255 / .5); --sub: #9ca3af; --ring: #111827; --ease: cubic-bezier(.16, 1, .3, 1); }
+:root[data-theme="dark"] { color-scheme: dark; --page: #000; --card: #1a1a1a; --card-line: rgb(255 255 255 / .1); --box: #262626; --item: #d1d5db;
+  --item-hover-bg: #333; --item-hover: #fff; --icon-hover: #e5e7eb; --divider: #333; --danger: #ef4444; --danger-hover: #f87171; --danger-bg: rgb(239 68 68 / .1);
+  --seg: rgb(255 255 255 / .05); --seg-on: #333; --seg-ink-on: #fff; --ink: #f2f2f2; --trigger-hover: rgb(255 255 255 / .05); --name: #fff;
+  --badge-ink: #d1d5db; --badge-line: #404040; --badge-bg: rgb(255 255 255 / .1); --ring: #fff; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--page); transition: background-color .3s ease;
+  font: 16px/1.5 Inter, system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+button { font: inherit; }
+
+.menu { color: #333; width: 320px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; overflow: hidden; border-radius: 16px;
+  background: var(--card); border: 1px solid var(--card-line); transition: background-color .4s var(--ease), border-color .4s var(--ease); }
+/* 0fr → 1fr：给不定高度的内容做高度过渡；面板在触发器上方，所以视觉上是向上长 */
+.grow { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .4s var(--ease); }
+.menu.open .grow { grid-template-rows: 1fr; }
+.grow-inner { overflow: hidden; min-height: 0; opacity: 0; transform: translateY(10px); visibility: hidden;
+  transition: opacity .3s ease, transform .4s var(--ease), visibility 0s .4s; }
+.menu.open .grow-inner { opacity: 1; transform: none; visibility: visible; transition: opacity .3s ease, transform .4s var(--ease), visibility 0s; }
+.box { margin: 4px; padding: 8px; display: flex; flex-direction: column; gap: 8px; border-radius: 12px; background: var(--box); }
+.list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: var(--item);
+  font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; transition: background-color .2s, color .2s; }
+.item svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--icon); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: stroke .2s; }
+.item:is(:hover, :focus-visible) { background: var(--item-hover-bg); color: var(--item-hover); outline: none; }
+.item:is(:hover, :focus-visible) svg { stroke: var(--icon-hover); }
+.item.danger { color: var(--danger); } .item.danger svg { stroke: var(--danger); }
+.item.danger:is(:hover, :focus-visible) { background: var(--danger-bg); color: var(--danger-hover); }
+.item.danger:is(:hover, :focus-visible) svg { stroke: var(--danger-hover); }
+.divider { height: 1px; margin: 0 4px; background: var(--divider); }
+.seg { display: flex; margin: 0 4px 4px; padding: 4px; border-radius: 12px; background: var(--seg); }
+.seg button { flex: 1; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--seg-ink); cursor: pointer;
+  transition: background-color .2s, color .2s, box-shadow .2s; }
+.seg button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.seg button[aria-pressed="true"] { background: var(--seg-on); color: var(--seg-ink-on); box-shadow: 0 2px 6px rgb(0 0 0 / .05); }
+.seg button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+.trigger { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px 16px; border: 0; background: transparent; text-align: left; cursor: pointer;
+  transition: background-color .2s; }
+@media (hover: hover) { .trigger:hover { background: var(--trigger-hover); } }
+.trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 0 0 16px 16px; }
+.avatar { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 2px solid #fff;
+  background: linear-gradient(135deg, #f0b27a, #b9714a); box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
+.info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.name-row { display: flex; align-items: center; gap: 8px; }
+.name { font-size: 15px; font-weight: 600; color: var(--name); }
+.badge { padding: 2px 6px; border-radius: 12px; border: 1px solid var(--badge-line); background: var(--badge-bg); color: var(--badge-ink); font-size: 11px; font-weight: 500; }
+.mail { font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: reduce) { .menu, .grow, .grow-inner, body { transition: none !important; } .grow-inner { transform: none; } }
+</style>
+</head>
+<body>
+<div class="menu">
+  <div class="grow">
+    <div class="grow-inner" id="panel">
+      <div class="box">
+        <div><ul class="list">
+          <li><button class="item" type="button"><svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>Home</button></li>
+          <li><button class="item" type="button"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>Pages</button></li>
+          <li><button class="item" type="button"><svg viewBox="0 0 24 24"><path d="M22 7l-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></svg>Activity stream</button></li>
+          <li><button class="item" type="button"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><circle cx="12" cy="12" r="3"/></svg>Site settings</button></li>
+        </ul>
+        <div class="divider"></div></div>
+        <div><ul class="list">
+          <li><button class="item" type="button"><svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>My preferences &amp; profile</button></li>
+          <li><button class="item" type="button"><svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>Documentations</button></li>
+          <li><button class="item danger" type="button"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>Sign out</button></li>
+        </ul></div>
+      </div>
+      <div class="seg" role="group" aria-label="Theme">
+        <button type="button" data-theme="light" aria-label="Light theme" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg></button>
+        <button type="button" data-theme="dark" aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg></button>
+        <button type="button" data-theme="system" aria-label="System theme" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
+      </div>
+    </div>
+  </div>
+  <button class="trigger" type="button" aria-expanded="false" aria-controls="panel">
+    <span class="avatar" aria-hidden="true"></span>
+    <span class="info">
+      <span class="name-row"><span class="name">Jordan Avery</span><span class="badge">Admin</span></span>
+      <span class="mail">jordan@example.com</span>
+    </span>
+  </button>
+</div>
+<script>
+const menu = document.querySelector('.menu')
+const trigger = menu.querySelector('.trigger')
+const setOpen = (open) => { menu.classList.toggle('open', open); trigger.setAttribute('aria-expanded', String(open)) }
+trigger.addEventListener('click', () => setOpen(!menu.classList.contains('open')))
+document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target)) setOpen(false) })
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !e.isComposing && menu.classList.contains('open')) { setOpen(false); trigger.focus() }
+})
+
+// 主题：浅 / 深直接写 html[data-theme]；跟随系统时监听媒体查询
+const mq = matchMedia('(prefers-color-scheme: dark)')
+let mode = 'light'
+const apply = () => { document.documentElement.dataset.theme = mode === 'system' ? (mq.matches ? 'dark' : 'light') : mode }
+mq.addEventListener('change', apply)
+for (const b of menu.querySelectorAll('.seg button')) b.addEventListener('click', () => {
+  mode = b.dataset.theme
+  for (const x of menu.querySelectorAll('.seg button')) x.setAttribute('aria-pressed', String(x === b))
+  apply()
+})
+const q = new URLSearchParams(location.search)
+if (q.get('theme')) menu.querySelector(`.seg [data-theme="${q.get('theme')}"]`).click()
+apply()
+if (q.has('open')) setOpen(true)
+</script>
+</body>
+</html>
