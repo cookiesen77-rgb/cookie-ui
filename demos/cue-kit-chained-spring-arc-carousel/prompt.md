@@ -13,7 +13,7 @@
 - 底部巨型灰弧 `.ac-arch`：`1600px × 800px`，置于 `bottom: -600px`，`border-radius: 50% 50% 0 0`，底色 `#d4d4d4`（露出底部 200px 弧缘作为卡片依托）。
 - 旋转枢轴 `.ac-pivot`：`0×0` 锚点位于 `bottom: -600px`，入场从 `translateY(100vh); opacity: 0` 以 `1.2s cubic-bezier(0.16, 1, 0.3, 1)` 滑升至 `translateY(0); opacity: 1`。
 - 顶部居中状态标签 `.ac-global-label`（`top: 12%`）：编号 `56px / 300 / -2px / tabular-nums`（`#111`）+ 分类名 `13px / 600 / uppercase / letter-spacing: 5px`（`#777`）。入场展开期间透明，全部卡片落位后以 `0.8s ease` 淡入。
-- 10 张卡片（`220px × 340px`、`r6`，默认索引 `4` 即 `05 HARVEST` 居中）：每卡以 `rotate(angle) translateY(-800px)` 沿 800px 半径排成扇面，`z-index = 10 - |i - 4|`。
+- 10 张卡片（`220px × 340px`、`r6`，默认索引 `4` 即 `05 HARVEST` 居中）：每卡以 `rotate(angle) translateY(-800px)` 沿 800px 半径排成扇面，`z-index = 10 - |i - 当前居中索引|`，居中卡变化时立即重排（否则切换后邻卡会压住当前卡一角）。
 - 卡面放 10 张原创照片，一个系列：褪色的 1970 年代 Kodachrome 35mm 胶片快照，柔和颗粒、边缘轻微漏光、暖调偏灰，纪实式平视构图；每张是普通日常场景里发生一件违反常识的事，而画中人毫不在意（遛一朵云、客厅涨潮、影子反向走路、扶手椅排成人字形迁徙）。不要商业图库味。
   - 分类名与图对应，单个英文大写词：`LEASH, TIDE, ORBIT, SHADOW, HARVEST, MIGRATION, FROST, COMMUTE, BLOOM, ECHO`。
   - 卡面结构：`<img>` `object-fit: cover` 铺满并写 `alt`，卡底色取图的中间调占位；上层内联 SVG 画顶部 0→22% 与底部 72%→100% 的黑色压暗（`0.34` / `0.5`），左上 `11px / 600` 白色编号、左下 `10px / 600 / letter-spacing 3px` 白色分类名。
