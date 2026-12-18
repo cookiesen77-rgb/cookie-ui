@@ -2,7 +2,7 @@
 
 > 技法借鉴：Cue Kit · Stacked Deck Scroll Reveal（堆叠卡组滚动揭示）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800（0.5 缩放输出 640×400）下以 `?p=0.45` 截 `oneshot.png` 与 `preview.png` 对比。
 
-构建一个**除 Google Fonts 外零依赖的单文件 HTML**（原生 HTML / CSS / Vanilla JS，无需外部 GSAP/Lenis 或外链图片）的吸顶滚动堆叠卡组页面：首尾两段纯白引导区包裹一段固定 `5 × 100vh` 滚动行程的暗黑舞台，5 张彩底双栏编辑风卡片先从视口下方错峰升起堆叠，再逐张向左上角旋转飞出、后方卡片同步前移补位。
+构建一个**除 Google Fonts 外零依赖的单文件 HTML**（原生 HTML / CSS / Vanilla JS，无需外部 GSAP/Lenis 或外链图片；卡片配图是同目录下自己生成的 5 张原创拼贴）的吸顶滚动堆叠卡组页面：首尾两段纯白引导区包裹一段固定 `5 × 100vh` 滚动行程的暗黑舞台，5 张彩底双栏编辑风卡片先从视口下方错峰升起堆叠，再逐张向左上角旋转飞出、后方卡片同步前移补位。
 
 ## 1. 字体、三段结构与色彩
 
@@ -20,8 +20,9 @@
 - 桌面双栏：`grid-template-columns: 1fr 1fr; gap: clamp(1rem, 3vw, 2.5rem); padding: clamp(1.25rem, 3vw, 2.25rem)`。
 - 5 张卡片底色严格为：`#d6ef4a`（青柠）、`#f4f4f2`（象牙白）、`#6db5a8`（松石绿）、`#e8d5c4`（暖沙）、`#c8b8e8`（淡紫），正文字色均为 `#141414`。
 - 左栏（纵向 flex）：顶部行含 `"Instrument Serif"` 衬线标题 `clamp(2rem, 4.5vw, 3.4rem) / 400 / line-height: 1 / letter-spacing: -0.02em` 与右上角序号 `01–05`（`clamp(1.5rem, 3vw, 2.25rem) / line-height: 1 / opacity: 0.35 / tabular-nums`）；其下短导语 `lede`（`clamp(0.85rem, 1.4vw, 1rem) / line-height: 1.45 / max-width: 28ch / margin-bottom: auto / opacity: 0.75`）；底部正文 `body`（`clamp(0.8rem, 1.2vw, 0.92rem) / line-height: 1.55 / max-width: 36ch / margin: 1.5rem 0 1.25rem / opacity: 0.85`）与深黑按钮 `.ss-card__cta`（`background: #111; color: #fff; font-size: 0.85rem; padding: 0.55rem 0.55rem 0.55rem 1rem; gap: 0.75rem`），内嵌 `1.75rem × 1.75rem` 青柠色 `#d6ef4a` 箭头方块（`→`）。
-- 右栏媒体框 `.ss-card__frame`：`width: 100%; height: 100%; overflow: hidden; background: #1a1a1a`，内嵌与每张卡主色调呼应的原创抽象几何 SVG（禁止外链图），施加缓慢呼吸缩放 `12s ease-in-out infinite alternate`（`scale(1) → scale(1.08)`）。
-- 5 张原创案例文案（如 Koto / Arc / Cedar / Dune / Folio，每张带具体数字细节）。
+- 右栏媒体框 `.ss-card__frame`：`width: 100%; height: 100%; overflow: hidden; background: #1a1a1a`，内嵌一张 `<img>`（`object-fit: cover`，写 `alt`），施加缓慢呼吸缩放 `12s ease-in-out infinite alternate`（`scale(1) → scale(1.08)`）。
+- 5 张配图是一个系列：模拟手工纸拼贴——米白卡纸底，剪自旧百科全书的黑白铜版画 + 网点印刷的杂志碎片，看得见剪刀边、纸影和胶水渍，全组只用信号橙和酸性青柠两个专色；每张用尺度错位讲一个荒诞项目（花椰菜头的维多利亚女士站在齐膝高的灯塔旁、地板上涨潮的美术馆、火焰朝下的蜡烛、长着暴躁老头脸的雨云、像橱柜一样打开的地球仪）。
+- 5 张案例文案是同一家虚构工作室的荒诞项目，一本正经地写，每张带具体数字细节：Brassica「Identity for a lighthouse that only works by day.」、Undertow「Wayfinding for a museum that floods every Tuesday.」、Paraffin「Packaging for candles that burn backwards.」、Tantrum「Art direction for a weather bureau with feelings.」、Hollow Atlas「An atlas of countries that exist only on Thursdays.」。
 
 ## 3. 滚动时间线数学公式（核心）
 
