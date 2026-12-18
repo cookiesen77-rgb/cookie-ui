@@ -6,7 +6,7 @@
 
 ## 外部来源
 
-- [ ] https://github.com/emilkowalski/skills （`gestures`、`apple-design`、`animate`、`break-ui`）— 本轮只读了 `emil-design-eng` — `motion-and-polish.md` §5（2026-12-18）
+- [ ] https://github.com/emilkowalski/skills （`apple-design`、`animate`）— 已读 `emil-design-eng`、`gestures`、`break-ui` — `motion-and-polish.md` §5（2026-12-18）
 - [ ] https://github.com/jakubkrehel/skills （`better-typography`、`better-colors`、`better-layout`、`interface-review`）与 https://github.com/jakubkrehel/make-interfaces-feel-better — 排版、配色、布局的可检查规则 — `principles.md`（2026-12-18）
 - [ ] https://github.com/ibelick/ui-skills （`baseline-ui`、`fixing-accessibility`、`fixing-motion-performance`、`improve-ui`）— 可访问性和动效性能修复清单 — `principles.md` §7–§8（2026-12-18）
 - [ ] https://github.com/raphaelsalaja/userinterface-wiki — 界面术语百科 — `vocabulary.md`（2026-12-18）

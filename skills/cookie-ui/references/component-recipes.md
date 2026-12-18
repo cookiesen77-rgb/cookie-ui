@@ -80,6 +80,7 @@
 - 表单浮层：内边距 16px、字段间 14px、圆角 16px；可滚动时 `scrollbar-gutter: stable`。
 - 底色 `--surface-overlay` + `--shadow-popover`；浅色主题的阴影里要带一圈约 3% 黑的 0 偏移描边，否则白浮层在白页面上丢边。
 - 定位：距触发钮 8px、距视口边 ≥ 8px（空间允许时 16px）；放不下依次翻转 → 平移 → 限高滚动；`transform-origin` 对准触发钮那一角。细节和级联子菜单的安全三角见 `motion-and-polish.md` §4。
+- 挂载点跟随全屏：某个元素进入全屏（Fullscreen API）后浏览器只绘制它的子树，挂在 `body` 上的 Tooltip、菜单、Toast 都看不见；全屏期间浮层挂到全屏元素内的宿主节点，弹出到新窗口时挂到新窗口的文档。挂载点只在两个真实节点之间切换，不在中途置空交给组件库默认值（有的库会趁机把旧宿主搬到 `body`）。验收：进入 → 退出 → 再进入全屏后，浮层仍在 `document.fullscreenElement` 内。
 - 选择类菜单（Select）里已选项用行尾对勾，不用单选圆点；行首复选框只给多选。
 - 7 态要点：Hover 行底 `--surface-hover`，危险项悬停用 `--danger` 的浅底；键盘上下键高亮同 Hover；Disabled 行 `opacity: .45` 并在 handler 里拦截（不用 `pointer-events: none`，否则 `cursor` 不生效）；Loading 行尾放 12px spinner，行高不变。
 - 交互：触发钮 `aria-expanded`；再点触发钮收起；开 A 时点 B 一步切换（`micro-interactions.md` §2–§3）。
