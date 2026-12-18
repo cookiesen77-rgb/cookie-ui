@@ -12,7 +12,7 @@
 - 页面锁定整屏无滚动，白底 `#ffffff`、主色 `#1a1a1a`；左上角（`top: 40px; left: 40px`）衬线标 `ARC`（`20px`），右上角（`top: 40px; right: 40px`）`INDEX`（`12px / 500`）。
 - 居中书名标题位于 `bottom: calc(4% + 400px)`，`14px / 400 / uppercase / letter-spacing: 3px`，进入阅读模式时以 `0.5s ease` 上移 `-10px` 淡出。
 - 底部进度条位于 `bottom: 40px` 居中，`200px × 2px`（`<= 900px` 缩至 `140px`），宽度实时映射 `currentScroll / (n - 1) * 100%`。
-- 右上固定 `44×44` 圆形描边关闭钮（阅读模式显示），内部两条 `1px` 细线旋转 ±45° 组成 `×`，悬停时以 `0.4s cubic-bezier(0.16, 1, 0.3, 1)` 旋转至 135°/45°。
+- 右上固定 `44×44` 圆形描边关闭钮（阅读模式显示，同时 `INDEX` 以 `0.4s` 淡出让位），内部两条 `1px` 细线旋转 ±45° 组成 `×`，悬停时以 `0.4s cubic-bezier(0.16, 1, 0.3, 1)` 旋转至 135°/45°。
 
 ## 3D 书架几何（13 本差异化书脊宽度与高度）
 - 场景 `.bc-scene` 设 `perspective: 3000px`（`<= 600px` 降为 `2000px`）；轨道 `.bc-track` 锚定在 `bottom: 4%; left: 50%`，启用 `transform-style: preserve-3d`。
