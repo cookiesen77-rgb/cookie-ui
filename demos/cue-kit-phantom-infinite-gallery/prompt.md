@@ -2,7 +2,7 @@
 
 > 技法来源：Cue Kit「Phantom Infinite Gallery」（MIT）。借鉴的是「暗场无限网格 + 水平弧面透视 + 跟手聚光 + 拖拽惯性 + 点击飞入聚焦卡并打字机写说明」。
 
-做一个单文件 HTML，原生 JS，不加载外部图片；唯一外部依赖是 Google Fonts 的 `JetBrains+Mono:wght@400;700`（`display=swap`，配 preconnect）。图片全部用 CSS 渐变占位。
+做一个单文件 HTML，原生 JS，不加载外链图片；唯一外部依赖是 Google Fonts 的 `JetBrains+Mono:wght@400;700`（`display=swap`，配 preconnect）。图片是同目录下自己生成的 12 张原创照片，以 `background-image: url(...)` 铺在缩略图和聚焦卡上。
 
 ## 层级（都是 body 的直接子元素，依次）
 
@@ -22,10 +22,10 @@
 
 - `.pg-cell`：`position: absolute; background-color: rgba(0,0,0,.1); cursor: pointer; transition: background-color .3s ease; display: flex; flex-direction: column; box-sizing: border-box; transform-style: preserve-3d; will-change: transform, opacity`。mouseenter 设背景 `#FF5588`，mouseleave 设回 `rgba(0,0,0,0.1)`。
 - 结构：`.pg-thumb`（`flex: 1`、圆角 4px、`background-size: cover`、居中、`margin-bottom: 12px`）+ `.pg-meta`（flex 两端对齐、垂直居中、`#808080`、JetBrains Mono 12px / 1.5；第一个 span 700 大写写标题，第二个写年份）。
-- 19 项内容（标题、年份、说明），按 `ITEMS[|(x + y×3) % 19|]` 分配给格子 (x, y)：
-  Reveat 2024「A study of stillness — the way an object waits for the light to notice it.」；Nixole 2023「Ambient forms from an afternoon that refused to hold a shape.」；Syncrun 2024「Two rhythms sharing one frame — the quieter one leads.」；Lumae 2023「Soft chroma — testing how gently a colour can arrive.」；Falafel 2024「A love letter to warm oil, crushed herbs and a very good afternoon.」；Vault 2024「The room where every idea we ever kept is still breathing.」；Grain 2023「Texture as memory — small unbeautiful things, honestly framed.」；Pulse 2024「A frame taken between two heartbeats. Neither is louder.」；Vera 2023「Portrait sequence, first pass — the honest one before we edited it.」；Nexo 2024「Where two systems meet, and briefly agree on a single language.」；Kite 2023「Tethered but not held — how weight and lift argue politely.」；Aurora 2024「First light on skin — the exact minute before the room admits it.」；Meridian 2024「The imaginary line that decides where a day tips into the next.」；Solace 2023「A quiet interior. Nothing happens. This is the point.」；Prism 2024「The same subject, refracted six different ways — pick your favourite lie.」；Halcyon 2023「A season we made up so we could describe how the light felt.」；Vessel 2024「The container is always more interesting than what it carries.」；Ember 2023「The part of the fire that still has an opinion about the room.」；Cascade 2024「One thing giving way to the next, gracefully and without ceremony.」
-- 每项的图：`radial-gradient(circle at X% Y%, rgb(255 255 255/.35), rgb(255 255 255/0) 45%), linear-gradient(155deg, A, B 55%, C)`，19 组 (A, B, C, X, Y) 依次：
-  `#2b2d42 #8d99ae #edf2f4 30 25`、`#3d405b #e07a5f #f4f1de 70 30`、`#003049 #d62828 #f77f00 40 70`、`#cdb4db #ffc8dd #bde0fe 60 35`、`#606c38 #dda15e #fefae0 35 40`、`#0b090a #660708 #a4161a 50 30`、`#582f0e #936639 #c2c5aa 25 65`、`#10002b #5a189a #e0aaff 65 45`、`#463f3a #8a817c #e0afa0 45 30`、`#03045e #0077b6 #90e0ef 70 60`、`#f8f9fa #adb5bd #343a40 30 30`、`#5f0f40 #fb8b24 #e36414 55 25`、`#1b263b #415a77 #e0e1dd 40 55`、`#283618 #606c38 #bc6c25 60 40`、`#ff006e #8338ec #3a86ff 35 35`、`#e9edc9 #ccd5ae #d4a373 65 30`、`#2f3e46 #52796f #cad2c5 30 60`、`#370617 #9d0208 #ffba08 50 70`、`#0d1b2a #1b9aaa #dddbcb 45 25`。
+- 12 项内容（标题、年份、说明、图），按 `ITEMS[|(x + y×3) % 12|]` 分配给格子 (x, y)。
+- 图是一个系列：「不可能标本」的博物馆档案照——单件物体居中摆在纯色无缝背景纸上，机顶硬闪光、清晰投影、1990 年代反转片色彩；每件东西违反一条常识（长满羽毛的砖、打成蝴蝶结的银勺、装着小雷雨云的果酱瓶、像布一样垂软的钥匙、剥开是月亮的橙子、种在花盆里长根的楼梯）。背景纸每张换一种低饱和色（鼠尾草绿、芥末黄、灰蓝、陶土橙、淡紫、赭石……），网格整体才有色彩节奏。不要商业产品图的精修感。
+- 标题用标本名（如 Featherbrick 2024、Bow Spoon 2023、Pocket Storm 2024），说明是一两句一本正经的档案口吻，写这件东西的怪习性（如「Molted every spring. Weighs exactly what a brick should, which is the unsettling part.」），长度 50～90 字符。
+- 聚焦卡的图层加 `role="img"`，打开时把当前项的图片描述写进 `aria-label`。
 
 ## 布局与弧面（每帧）
 
