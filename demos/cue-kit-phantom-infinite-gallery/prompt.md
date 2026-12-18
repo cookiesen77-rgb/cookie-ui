@@ -46,7 +46,7 @@
 
 - pointerdown：有惯性就先把 inertia 并入 offset（targetOffset 同步，惯性清零）；捕获指针；记录起点、`velocity = 0`；120ms 后仍按着且没拖动：以视口中心为不动点把格距缩到 140（`offset' = pivot - (pivot - 可见偏移)/旧格距 × 新格距`）。
 - pointermove：按着时 `v = clamp(位移/dt, ±2500)`，`velocity = v×.6 + velocity×.4`；没按着时视差目标 `targetMouseOff = (中心 - 指针)×.1`。按着且离起点 > 4px 进入拖拽（offset = 拖拽起点 offset + 位移，targetOffset 同步）。
-- pointerup / pointercancel：速度 ≥ 80 开启惯性，否则清零；以视口中心为不动点把格距回到 200；视差目标归零；没拖动过的 pointerup 当作点击：聚焦中则关闭，否则用 `elementFromPoint` 找到 `.pg-cell` 打开。pointerleave：视差目标归零。
+- pointerup / pointercancel：速度 ≥ 80 开启惯性，否则清零；以视口中心为不动点把格距回到 200；视差目标归零；没拖动过的 pointerup 当作点击：聚焦中则关闭，否则用 `elementFromPoint` 找到 `.pg-cell` 打开；落在格子间的缝里（弧面缩放露出的）就打开包围盒离点击点最近的格子。pointerleave：视差目标归零。
 
 ## 聚焦卡
 
