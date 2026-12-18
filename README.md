@@ -62,6 +62,7 @@ scripts/install.sh
 - 吸收外部资料只取判据和数值，用自己的话写，在 `sources/` 记来源和许可证；不整段搬运。
 - Demo 只收技法复刻和原创：代码自写、素材换占位、文案改写、注明出处，并通过 one-shot 验证。
 - 提交前 `node scripts/check.mjs` 必须通过（pre-commit 会自动跑）。它检查篇幅、孤儿文件、引用和章节引用、demo 完整性与索引是否最新，以及泄漏门禁（本机路径、私有工作区路径、疑似密钥）。
+- 欢迎提 PR，但不会在网页上合并：维护者把 PR 拉到本地，跑完包含私有词表的泄漏检查后，以变基方式推到 `main`。PR 页面上合并按钮显示不可用属于正常现象。
 - skill 正文用中文；README 和 `demo.json` 中英双语。
 
 ### 第三方来源与致谢
@@ -149,6 +150,7 @@ Full rules: `skills/cookie-ui/references/demo-library.md`.
 - From external material take only criteria and numbers, in your own words, and record the source and its license in `sources/`. Do not copy passages.
 - Demos accept technique reproductions and originals only: your own code, placeholder assets, rewritten copy, credited source, and a passing one-shot check.
 - `node scripts/check.mjs` must pass before every commit (the pre-commit hook runs it). It checks length limits, orphan files, references and section references, demo completeness and index freshness, and a leak gate (local paths, private workspace paths, likely secrets).
+- Pull requests are welcome but are not merged on the web: a maintainer pulls the PR locally, runs the full leak check (including a private word list) and pushes it to `main` as a rebase. A disabled merge button on the PR page is expected.
 
 ### Third-party sources & attribution
 
