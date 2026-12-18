@@ -9,6 +9,7 @@
 - `demos/<slug>/`：demo 库；格式、入库标准、流程只写在 `skills/cookie-ui/references/demo-library.md`。
 - `sources/<name>.md`：吸收过的外部来源：顶部统一的「声明 / Notice」（格式见 `sources/README.md`），再写取用条目、落到哪一节、没采用什么。
 - `inbox.md`：待处理的链接和 demo 候选；每日进化先处理它，落地一条删一条。
+- `.githooks/pre-push`：推送前校验根提交必须是公开首发，防止旧私有历史经 merge / rebase 混进公开仓库。
 - `scripts/check.mjs`：结构门禁，pre-commit 自动跑；`--repo <dir>` 检查别的 skill 仓库（项目层复用它，不复制）。
 - `scripts/build-index.mjs`：从各 `demo.json` 生成 `demos/INDEX.md`、`demos/index.json`、`demos/index.html`。
 - `scripts/install.sh`：把 skill 软链进 `~/.claude/skills`、`~/.agents/skills`、`~/.gemini/skills`；可传目录参数链接别的仓库的 skill。

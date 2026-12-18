@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# 公开历史只有一个根提交（首发 d0a7d52）。早期私有历史含不可公开的内容，
+# 从旧分支 merge / rebase 过来会把它整串带上，所以推送前按根提交拦截。
+set -euo pipefail
+PUBLIC_ROOT=d0a7d5224eedc621a9200e61f8266b61bbc286f0
+# 私有归档仓库（cookie-ui-archive）本来就保存旧历史，不拦
+case "${2:-}" in *cookie-ui-archive*) exit 0 ;; esac
+zero=0000000000000000000000000000000000000000
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  roots=$(git rev-list --max-parents=0 "$local_sha")
+  if [ "$roots" != "$PUBLIC_ROOT" ]; then
+    echo "pre-push：${local_sha} 的根提交不是公开首发 ${PUBLIC_ROOT}，可能带上了私有历史，已拒绝推送。" >&2
+    echo "把改动 cherry-pick 或按文件搬到基于 origin/main 的新分支再推。" >&2
+    exit 1
+  fi
+done
