@@ -7,11 +7,11 @@
 
 ## 字体与颜色
 
-Google Fonts `<link>` 加载 Inter 400 / 500 / 600（`display=swap`，唯一外部依赖），字体栈 `Inter, system-ui, sans-serif`，舞台 `-webkit-font-smoothing: antialiased`。页面 `#f3f3f2`；舞台 `#f4f5f7`；遮罩 `rgb(18 20 26 / .38)`；主文字 `#15171c`；标题 `#1b1e24`；关闭图标 `#7c818a`；重发行 `#a3a8b0`；说明 `#b0b4ba`；主蓝 `#2f86f6`；格子底 `#f7f9fb`、边 `#e7eaee`；聚焦边 `#a1c9fb`、聚焦光晕 `#eaf3fe`；转圈轨道 `#e6f0fe`；光环 `#d5e7fd` / `#eaf3fe`。深色主题只压暗页面（`#0e0e0f`）和舞台（`#17181b`），弹窗保持白底。
+Google Fonts `<link>` 加载 Inter 400 / 500 / 600（`display=swap`，唯一外部依赖），字体栈 `Inter, system-ui, sans-serif`，舞台 `-webkit-font-smoothing: antialiased`。舞台 `#f4f5f7`（同时作页面底色）；遮罩 `rgb(18 20 26 / .38)`；主文字 `#15171c`；标题 `#1b1e24`；关闭图标 `#7c818a`；重发行 `#a3a8b0`；说明 `#b0b4ba`；主蓝 `#2f86f6`；格子底 `#f7f9fb`、边 `#e7eaee`；聚焦边 `#a1c9fb`、聚焦光晕 `#eaf3fe`；转圈轨道 `#e6f0fe`；光环 `#d5e7fd` / `#eaf3fe`。深色主题只压暗舞台（`#17181b`），弹窗保持白底。
 
 ## 结构与数值（桌面 1440）
 
-- `body` 居中、`padding: 24px`。舞台宽 100%、高 600px、`overflow: hidden`、`display: grid; place-items: center`、`position: relative`。
+- `body` 无边距，底色同舞台。舞台铺满视口：宽 100%、`min-height: 100dvh`、`overflow: hidden`、`display: grid; place-items: center`、`position: relative`。不留页边，嵌进任意尺寸的预览框都不露出外圈底色。
 - 按钮：高 48px、`padding: 0 22px`、圆角 24px、主蓝底白字 15px / 500；悬停 `filter: brightness(.94)`，按下 `scale(.98)`，`transition: filter .15s, transform .12s, opacity .12s`。
 - 遮罩：铺满舞台，`opacity` 0↔1 `.3s`。
 - 弹窗：宽 316px（高随内容，约 406px）、`padding: 66px 30px 30px`、圆角 34px、白底、文字居中，在舞台里居中；`role="dialog" aria-modal="true"`。
@@ -38,7 +38,7 @@ Google Fonts `<link>` 加载 Inter 400 / 500 / 600（`display=swap`，唯一外�
 
 ## 响应式、减少动态、调试
 
-- `max-width: 480px`：`body` 改为 `place-items: start center; padding: 12px 10px`，其余尺寸不变。无横向滚动。
+- 窄屏同样铺满，尺寸不变，无横向滚动。
 - `prefers-reduced-motion: reduce`：不用变形层，弹窗直接淡入淡出；内容、面板、圆点不位移不缩放；对勾直接画好；光环和转圈不动。
 - URL 带 `?state=open|wait|ok` 直接定格到对应画面（截图用）。
 
