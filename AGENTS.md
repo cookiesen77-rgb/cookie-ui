@@ -29,11 +29,11 @@
 1. 本机路径：`/Users/<名>`、`/home/<名>/`、盘符 + `\Users\`、`~/<目录>` 等。
 2. 工作区路径变量：`$<名>/` 与 `${<名>}/`（`PWD`、`HOME`、`TMPDIR` 除外）。
 3. 疑似密钥：`sk-`、`ghp_`、`github_pat_`、`AKIA` 开头的长串。
-4. 私有词表：放 `<git-common-dir>/info/leak-denylist` 或由 `SKILL_LEAK_DENYLIST` 指定；`#` 为注释，字面量做 NFKC + 小写并视空白/连字符/下划线等价，`re:` 按正则加 `i`。默认缺词表只跑 1–3 条并提示；`--strict`、`COOKIE_UI_STRICT=1`、`--tree` 及 pre-commit 下缺词表即失败。
+4. 私有词表：放 `<git-common-dir>/info/leak-denylist` 或由 `SKILL_LEAK_DENYLIST` 指定；`#` 为注释，字面量做 NFKC + 小写并视空白/连字符/下划线等价，`re:` 按正则加 `i`。默认缺词表只跑 1–3 条并提示；`--strict`、`COOKIE_UI_STRICT=1`、`--tree` 下缺词表即失败。钩子只对维护者（`git config cookie-ui.maintainer true`）开严格：pre-commit 加 `--strict`，pre-push 对推送的提交跑 `--tree`；外部贡献者不需要词表。
 
 ## 规矩
 
-- 克隆后先 `git config core.hooksPath .githooks`，再跑 `scripts/install.sh`。
+- 克隆后先 `git config core.hooksPath .githooks`，再跑 `scripts/install.sh`；维护者另设 `git config cookie-ui.maintainer true` 并装好私有词表。
 - 本仓库只写跨项目成立的内容；只对某个项目成立的数值、组件名、路径写进那个项目的项目层。拿不准时问：换一个产品还成立吗？
 - 规则写成可执行、可检查的句子，带数值或判据；不写「100%」「极致」「绝不」「旗舰」这类修饰。
 - 同一个数值只在一处定义（动效曲线和时长只在 `motion-and-polish.md`），别处给指针。
