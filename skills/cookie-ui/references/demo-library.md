@@ -38,6 +38,7 @@ demos/<slug>/
   demo.json     元数据，见下表
   preview.png   index.html 的截图，640×400，展示技法的关键状态
   oneshot.png   新 agent 只读 prompt.md 做出来的截图，同尺寸
+  assets/       可选：自己用 AI 生成的原创图（规则见第 4 节「素材」），index.html 用相对路径 assets/<名>.webp 引用
 ```
 
 | 字段 | 说明 |
@@ -49,6 +50,7 @@ demos/<slug>/
 | `source` | 技法复刻写 `{ "name": "…", "url": "https://…" }`；原创写 `null` |
 | `oneshot` | `{ "date": "YYYY-MM-DD", "agent": "<模型或工具名>", "result": "pass" / "partial" / "fail", "notes": "差异说明" }`；还没跑时写 `"pending"`，此时可以先不放 `oneshot.png`，补跑后改成对象 |
 | `added` | 入库日期 `YYYY-MM-DD` |
+| `assets` | 有 `assets/` 目录时必填，没有时不写：`{ "origin": "ai-generated", "tool": "<生成工具与模型>" }`，如 `"Google Flow (Nano Banana 3)"` |
 
 `demos/_template/` 是最小示例；以 `_` 开头的目录不进索引。
 
@@ -57,7 +59,11 @@ demos/<slug>/
 只收「技法复刻」和原创，不收搬运：
 
 - **代码自写**：不复制原站的 HTML、CSS、JS；看懂技法后自己实现。除 Google Fonts `<link>` 外零外部依赖（不引第三方 JS/CSS CDN、外链图片或图标）。
-- **素材换占位**：图片用纯色块、渐变或自绘 SVG；不用原站图片、字体文件、图标。
+- **素材**：不用原站的图片、字体文件、图标。内容位（书封、卡面、照片位、画廊格）可以用纯色块、渐变、自绘 SVG，或自己用 AI 生成的原创图：
+  - 放 `demos/<slug>/assets/`，只收 `.webp`，长边 ≤ 1600px，单张 ≤ 200KB，每个 demo ≤ 12 张；每张都要被 `index.html` 引用，`<img>` 写 `alt`。
+  - `demo.json` 写 `assets` 注明是 AI 生成及所用工具；不拿原站的图做参考图或图生图。
+  - 同一个 demo 的图是一个系列：同一种画法、同一色调家族；`prompt.md` 写清内容位放什么风格的图，不贴图片路径。
+  - 以上由 `scripts/check.mjs` 拦截。
 - **文案改写**：不照抄原站文案和品牌名；改写保持与原件同语言、同长度级别，避免折行和字形变化导致排版对比失真。例外：MIT 等开放许可的来源为了逐像素对照可保留原文案，但品牌名、人名、邮箱、域名仍要替换。
 - **注明出处**：`source` 写原作品链接；`prompt.md` 里写清借鉴的是哪个技法。
 - **一个 demo 一个技法**：能拆就拆，方便检索和复用。

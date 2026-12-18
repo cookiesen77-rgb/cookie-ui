@@ -14,6 +14,13 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const ONESHOT_RESULTS = ['pass', 'partial', 'fail']
 const ONESHOT_PENDING = 'pending'
 const OUTPUTS = ['INDEX.md', 'index.json', 'index.html']
+// 自带素材：只收自己用 AI 生成的原创图，体积和数量设上限，免得仓库被图片撑大
+const ASSETS_DIR = 'assets'
+const ASSET_REF = ASSETS_DIR + '/' // index.html 里的相对引用前缀
+const ASSET_ORIGINS = ['ai-generated']
+const ASSET_MAX_BYTES = 200 * 1024
+const ASSET_MAX_EDGE = 1600
+const ASSET_MAX_COUNT = 12
 
 const isBilingual = (v) => v && typeof v.zh === 'string' && v.zh.trim() && typeof v.en === 'string' && v.en.trim()
 
@@ -41,6 +48,58 @@ function validate(slug, demo) {
   return errs
 }
 
+// 读 WebP 头拿像素尺寸：VP8（有损）、VP8L（无损）、VP8X（扩展）三种块
+function webpSize(buf) {
+  if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WEBP') return null
+  const chunk = buf.toString('ascii', 12, 16)
+  if (chunk === 'VP8 ') return { w: buf.readUInt16LE(26) & 0x3fff, h: buf.readUInt16LE(28) & 0x3fff }
+  if (chunk === 'VP8L') {
+    const b = buf.readUInt32LE(21)
+    return { w: (b & 0x3fff) + 1, h: ((b >> 14) & 0x3fff) + 1 }
+  }
+  if (chunk === 'VP8X') return { w: buf.readUIntLE(24, 3) + 1, h: buf.readUIntLE(27, 3) + 1 }
+  return null
+}
+
+function htmlText(dir) {
+  return fs.readdirSync(dir).filter((f) => /^index(\.[a-z-]+)?\.html$/.test(f)).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n')
+}
+
+// assets/ 存在 ⇔ demo.json 写了 assets 出处；文件须是 webp、在限额内、被页面引用，页面引用的也必须存在
+function validateAssets(slug, dir, demo) {
+  const errs = []
+  const at = `demos/${slug}`
+  const assetsDir = path.join(dir, ASSETS_DIR)
+  const has = fs.existsSync(assetsDir)
+  if (!has) {
+    if (demo.assets !== undefined) errs.push(`${at}/demo.json 写了 assets，但没有 ` + ASSET_REF + ` 目录`)
+    return errs
+  }
+  const a = demo.assets ?? {}
+  if (!ASSET_ORIGINS.includes(a.origin) || !a.tool) errs.push(`${at}/demo.json 需要 assets: { origin: ${ASSET_ORIGINS.map((o) => `"${o}"`).join(' / ')}, tool: "<生成工具与模型>" }`)
+  const files = fs.readdirSync(assetsDir).filter((f) => !f.startsWith('.'))
+  if (files.length > ASSET_MAX_COUNT) errs.push(`${at}/` + ASSETS_DIR + ` 有 ${files.length} 个文件，上限 ${ASSET_MAX_COUNT}`)
+  const html = htmlText(dir)
+  for (const f of files) {
+    const rel = `${at}/` + ASSET_REF + f
+    const full = path.join(assetsDir, f)
+    if (!fs.statSync(full).isFile() || path.extname(f) !== '.webp') {
+      errs.push(`${rel} 只收 .webp 文件`)
+      continue
+    }
+    const buf = fs.readFileSync(full)
+    if (buf.length > ASSET_MAX_BYTES) errs.push(`${rel} ${Math.round(buf.length / 1024)}KB，上限 ${ASSET_MAX_BYTES / 1024}KB`)
+    const size = webpSize(buf)
+    if (!size) errs.push(`${rel} 不是合法的 WebP`)
+    else if (Math.max(size.w, size.h) > ASSET_MAX_EDGE) errs.push(`${rel} ${size.w}×${size.h}，长边上限 ${ASSET_MAX_EDGE}px`)
+    if (!html.includes(ASSET_REF + f)) errs.push(`${rel} 没有被 index.html 引用`)
+  }
+  for (const m of html.matchAll(new RegExp(ASSET_REF + '([\\w.-]+)', 'g'))) {
+    if (!files.includes(m[1])) errs.push(`${at}/index.html 引用了不存在的 ` + ASSET_REF + m[1])
+  }
+  return [...new Set(errs)]
+}
+
 export function loadDemos(demosDir) {
   const errors = []
   const demos = []
@@ -60,7 +119,7 @@ export function loadDemos(demosDir) {
     const missing = required.filter((f) => !fs.existsSync(path.join(dir, f)))
     if (missing.length) errors.push(`demos/${slug} 缺少 ${missing.join('、')}`)
     if (!demo) continue
-    errors.push(...validate(slug, demo))
+    errors.push(...validate(slug, demo), ...validateAssets(slug, dir, demo))
     if (!slug.startsWith('_')) demos.push(demo)
   }
   return { demos, errors }
