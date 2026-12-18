@@ -21,7 +21,7 @@
 | 字段 | 作用 |
 |---|---|
 | `public: true` | 泄漏门禁：查路径与前 8KB 无 NUL 的文本；默认工作树，`--staged` 暂存区，`--tree <rev>` 提交树 |
-| `demos: "demos"` | demo 完整性、`demo.json`、索引、字体加载及 CSS 空声明与残缺 `calc()` |
+| `demos: "demos"` | demo 完整性、`demo.json`、索引、字体加载、CSS 空声明与残缺 `calc()`，以及等宽数字撑开分隔符（非等宽字体开 `tabular-nums` 且文字含「数字:数字」「数字,数字」；目视确认后在规则里写 `/* tnum-checked: 原因 */` 放行）；`index.html` 之外的 `index.<语言>.html` 同样检查 |
 | `workspace: { var, bareCode }` | 私有项目层用：校验 `$<var>` 工作区路径和裸代码路径真实存在 |
 
 泄漏门禁规则（本仓库 `public: true`）：

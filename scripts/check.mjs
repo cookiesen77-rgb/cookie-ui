@@ -382,75 +382,114 @@ function checkDemoFonts(demosDir) {
   const errs = []
   if (!fs.existsSync(demosDir)) return errs
   for (const slug of fs.readdirSync(demosDir).sort()) {
-    const htmlPath = path.join(demosDir, slug, 'index.html')
-    if (!fs.existsSync(htmlPath) || !fs.statSync(path.join(demosDir, slug)).isDirectory()) continue
-    const html = read(htmlPath)
+    if (!fs.statSync(path.join(demosDir, slug)).isDirectory()) continue
+    for (const htmlPath of demoHtmlFiles(path.join(demosDir, slug))) {
+      const html = read(htmlPath)
 
-    // 1. 收集已加载的字体（Google Fonts <link> / @import 与 @font-face）
-    const loaded = new Set()
-    for (const m of html.matchAll(/<link\b[^>]*href=["']([^"']+)["'][^>]*>/gi)) {
-      for (const f of extractGoogleFontFamilies(m[1])) loaded.add(f)
-    }
-
-    const styleBlocks = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1])
-    const rawCss = styleBlocks.join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
-    for (const m of rawCss.matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s]+)["']?\s*\)?/gi)) {
-      for (const f of extractGoogleFontFamilies(m[1])) loaded.add(f)
-    }
-    const cssWithoutFontFace = rawCss.replace(/@font-face\s*\{([\s\S]*?)\}/gi, (_, body) => {
-      for (const m of body.matchAll(/font-family\s*:\s*([^;]+)/gi)) {
-        const name = unquote(m[1]).toLowerCase()
-        if (name) loaded.add(name)
+      // 1. 收集已加载的字体（Google Fonts <link> / @import 与 @font-face）
+      const loaded = new Set()
+      for (const m of html.matchAll(/<link\b[^>]*href=["']([^"']+)["'][^>]*>/gi)) {
+        for (const f of extractGoogleFontFamilies(m[1])) loaded.add(f)
       }
-      return ''
-    })
 
-    // 2. 收集 CSS 自定义属性映射，用于展开 font-family: var(--xxx)
-    const vars = new Map()
-    for (const m of cssWithoutFontFace.matchAll(/(--[a-zA-Z0-9_-]+)\s*:\s*([^;}{]+);/g)) {
-      const prev = vars.get(m[1])
-      vars.set(m[1], prev ? `${prev}, ${m[2].trim()}` : m[2].trim())
-    }
-    const resolveVars = (expr, depth = 0) => {
-      if (depth > 5) return expr
-      return expr.replace(/var\(\s*(--[a-zA-Z0-9_-]+)(?:\s*,\s*([^)]+))?\)/g, (_, name, fallback) => {
-        const val = vars.get(name) ?? fallback ?? ''
-        return resolveVars(val, depth + 1)
-      })
-    }
-
-    // 3. 收集所有 font-family 与 font 简写（含内联 style 属性）
-    const inlineStyles = [...html.matchAll(/\bstyle=["']([^"']+)["']/gi)].map((m) => m[1]).join(';')
-    const allCss = `${cssWithoutFontFace}\n${inlineStyles}`
-    const rawLists = []
-    for (const m of allCss.matchAll(/font-family\s*:\s*([^;}{]+)/gi)) rawLists.push(m[1])
-    for (const m of allCss.matchAll(/(?<![-\w])font\s*:\s*([^;}{]+)/gi)) {
-      const rawVal = m[1].trim()
-      const val = rawVal.replace(/!important\s*$/i, '').trim()
-      if (/^(?:inherit|initial|unset|revert|revert-layer|caption|icon|menu|message-box|small-caption|status-bar)$/i.test(val)) continue
-      const unquotedVal = val.replace(/(['"])(?:\\.|(?!\1).)*\1/g, '')
-      if (/(?<![-\w])(?:inherit|initial|unset|revert|revert-layer)(?![-\w])/i.test(unquotedVal)) {
-        errs.push(`${slug}: 非法 font 简写（关键字只能作为单独值，不能混在简写中）: font: ${rawVal}`)
-        continue
+      const styleBlocks = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1])
+      const rawCss = styleBlocks.join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
+      for (const m of rawCss.matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s]+)["']?\s*\)?/gi)) {
+        for (const f of extractGoogleFontFamilies(m[1])) loaded.add(f)
       }
-      // font 简写中字号（可带 /line-height）之后才是 font-family 列表
-      const sizeMatch = val.match(/(?:^|\s)(?:\d*\.?\d+(?:px|rem|em|vw|vh|%|pt|ch|ex)|clamp\([^)]+\))(?:\s*\/\s*(?:normal|\d*\.?\d+(?:px|rem|em|%)?))?\s+(.+)$/i)
-      if (sizeMatch) rawLists.push(sizeMatch[1])
-    }
-
-    // 4. 拆分字体名并校验非系统/泛型字体均已加载
-    const reported = new Set()
-    for (const list of rawLists) {
-      const expanded = resolveVars(list)
-      for (const token of expanded.split(',')) {
-        const name = unquote(token)
-        if (!name) continue
-        const key = name.toLowerCase()
-        if (SYSTEM_OR_GENERIC_FONTS.has(key)) continue
-        if (!loaded.has(key) && !reported.has(key)) {
-          reported.add(key)
-          errs.push(`${slug}: 字体 ${name} 没有加载`)
+      const cssWithoutFontFace = rawCss.replace(/@font-face\s*\{([\s\S]*?)\}/gi, (_, body) => {
+        for (const m of body.matchAll(/font-family\s*:\s*([^;]+)/gi)) {
+          const name = unquote(m[1]).toLowerCase()
+          if (name) loaded.add(name)
         }
+        return ''
+      })
+
+      // 2. 收集 CSS 自定义属性映射，用于展开 font-family: var(--xxx)
+      const vars = new Map()
+      for (const m of cssWithoutFontFace.matchAll(/(--[a-zA-Z0-9_-]+)\s*:\s*([^;}{]+);/g)) {
+        const prev = vars.get(m[1])
+        vars.set(m[1], prev ? `${prev}, ${m[2].trim()}` : m[2].trim())
+      }
+      const resolveVars = (expr, depth = 0) => {
+        if (depth > 5) return expr
+        return expr.replace(/var\(\s*(--[a-zA-Z0-9_-]+)(?:\s*,\s*([^)]+))?\)/g, (_, name, fallback) => {
+          const val = vars.get(name) ?? fallback ?? ''
+          return resolveVars(val, depth + 1)
+        })
+      }
+
+      // 3. 收集所有 font-family 与 font 简写（含内联 style 属性）
+      const inlineStyles = [...html.matchAll(/\bstyle=["']([^"']+)["']/gi)].map((m) => m[1]).join(';')
+      const allCss = `${cssWithoutFontFace}\n${inlineStyles}`
+      const rawLists = []
+      for (const m of allCss.matchAll(/font-family\s*:\s*([^;}{]+)/gi)) rawLists.push(m[1])
+      for (const m of allCss.matchAll(/(?<![-\w])font\s*:\s*([^;}{]+)/gi)) {
+        const rawVal = m[1].trim()
+        const val = rawVal.replace(/!important\s*$/i, '').trim()
+        if (/^(?:inherit|initial|unset|revert|revert-layer|caption|icon|menu|message-box|small-caption|status-bar)$/i.test(val)) continue
+        const unquotedVal = val.replace(/(['"])(?:\\.|(?!\1).)*\1/g, '')
+        if (/(?<![-\w])(?:inherit|initial|unset|revert|revert-layer)(?![-\w])/i.test(unquotedVal)) {
+          errs.push(`${slug}: 非法 font 简写（关键字只能作为单独值，不能混在简写中）: font: ${rawVal}`)
+          continue
+        }
+        // font 简写中字号（可带 /line-height）之后才是 font-family 列表
+        const sizeMatch = val.match(/(?:^|\s)(?:\d*\.?\d+(?:px|rem|em|vw|vh|%|pt|ch|ex)|clamp\([^)]+\))(?:\s*\/\s*(?:normal|\d*\.?\d+(?:px|rem|em|%)?))?\s+(.+)$/i)
+        if (sizeMatch) rawLists.push(sizeMatch[1])
+      }
+
+      // 4. 拆分字体名并校验非系统/泛型字体均已加载
+      const reported = new Set()
+      for (const list of rawLists) {
+        const expanded = resolveVars(list)
+        for (const token of expanded.split(',')) {
+          const name = unquote(token)
+          if (!name) continue
+          const key = name.toLowerCase()
+          if (SYSTEM_OR_GENERIC_FONTS.has(key)) continue
+          if (!loaded.has(key) && !reported.has(key)) {
+            reported.add(key)
+            errs.push(`${slug}/${path.basename(htmlPath)}: 字体 ${name} 没有加载`)
+          }
+        }
+      }
+    }
+  }
+  return errs
+}
+
+// 等宽数字（tabular-nums / "tnum"）会把部分字体里的冒号、逗号也换成定宽字形，「02:05」被排成「02 : 05」。
+// 只能靠肉眼发现，所以这里拦：非等宽字体的规则开了 tnum，而套用该规则的元素文字里有「数字+冒号/逗号+数字」。
+// 在目标字体里看过确实没问题，就在规则体里写注释 /* tnum-checked: 原因 */ 放行。
+const TNUM_RE = /tabular-nums|["']tnum["']/
+const TNUM_SEPARATOR_RE = /\d\s?[:,]\s?\d/
+
+function demoHtmlFiles(dir) {
+  return fs.readdirSync(dir).filter((f) => /^index(\.[a-z-]+)?\.html$/.test(f)).sort().map((f) => path.join(dir, f))
+}
+
+function checkTabularSeparators(demosDir) {
+  const errs = []
+  if (!fs.existsSync(demosDir)) return errs
+  for (const slug of fs.readdirSync(demosDir).sort()) {
+    const dir = path.join(demosDir, slug)
+    if (!fs.statSync(dir).isDirectory()) continue
+    for (const htmlPath of demoHtmlFiles(dir)) {
+      const html = read(htmlPath)
+      const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n')
+      const classes = new Set()
+      for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!TNUM_RE.test(body) || /tnum-checked/.test(body)) continue
+        if (/font-family\s*:[^;]*mono/i.test(body)) continue
+        for (const [, cls] of selector.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)) classes.add(cls)
+      }
+      if (!classes.size) continue
+      const reported = new Set()
+      for (const [, , classAttr, text] of html.matchAll(/<(\w+)\b[^>]*\bclass=["']([^"']*)["'][^>]*>([^<]*)</g)) {
+        const hit = classAttr.split(/\s+/).find((c) => classes.has(c))
+        if (!hit || reported.has(hit) || text.includes('${') || !TNUM_SEPARATOR_RE.test(text)) continue
+        reported.add(hit)
+        errs.push(`${slug}/${path.basename(htmlPath)}: .${hit} 开了等宽数字且文字含冒号或逗号（「${text.trim().slice(0, 24)}」），在目标字体里确认分隔符没被撑开后，在该规则里加 /* tnum-checked: 原因 */`)
       }
     }
   }
@@ -461,6 +500,7 @@ if (config.demos) {
   const demosDir = path.join(repo, config.demos)
   for (const e of checkDemos(demosDir)) errors.add(e)
   for (const e of checkDemoFonts(demosDir)) errors.add(e)
+  for (const e of checkTabularSeparators(demosDir)) errors.add(e)
   walkDemoCss(demosDir)
 }
 
