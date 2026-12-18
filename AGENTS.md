@@ -11,7 +11,7 @@
 - `inbox.md`：待处理的链接和 demo 候选；每日进化先处理它，落地一条删一条。
 - `.githooks/pre-push`：推送前校验根提交必须是公开首发，防止旧私有历史经 merge / rebase 混进公开仓库。
 - `scripts/check.mjs`：结构门禁，pre-commit 自动跑；`--repo <dir>` 检查别的 skill 仓库（项目层复用它，不复制）。
-- `scripts/build-index.mjs`：从各 `demo.json` 生成 `demos/INDEX.md`、`demos/index.json`、`demos/index.html`。
+- `scripts/build-index.mjs`：从各 `demo.json` 生成 `demos/INDEX.md`、`demos/index.json`、`demos/index.html`；`--dir <目录>` 给别的仓库（如私有层）的 demo 目录生成。
 - `scripts/install.sh`：把 skill 软链进 `~/.claude/skills`、`~/.agents/skills`、`~/.gemini/skills`；可传目录参数链接别的仓库的 skill。
 
 ## 门禁

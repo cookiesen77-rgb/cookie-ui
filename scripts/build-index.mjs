@@ -2,6 +2,7 @@
 // demo 库索引：从 demos/<slug>/demo.json 生成 demos/INDEX.md、demos/index.json 和静态画廊 demos/index.html。
 //   node scripts/build-index.mjs           重新生成
 //   node scripts/build-index.mjs --check   只校验完整性和索引是否最新，不写（check.mjs 也调用这里）
+//   node scripts/build-index.mjs --dir <目录>   对别的仓库的 demo 目录生成索引（如私有层的 templates/）
 // 以 `_` 开头的目录（如 `_template`）照常校验完整性，但不进索引。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -171,7 +172,10 @@ export function checkDemos(demosDir) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const demosDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../demos')
+  const dirArg = process.argv.indexOf('--dir')
+  const demosDir = dirArg === -1
+    ? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../demos')
+    : path.resolve(process.argv[dirArg + 1])
   if (process.argv.includes('--check')) {
     const errors = checkDemos(demosDir)
     for (const e of errors) console.error(`  - ${e}`)
@@ -183,5 +187,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1)
   }
   for (const [f, content] of Object.entries(renderOutputs(demos))) fs.writeFileSync(path.join(demosDir, f), content)
-  console.log(`demos: ${demos.length} 个 demo，已生成 ${OUTPUTS.join('、')}`)
+  console.log(`${path.basename(demosDir)}: ${demos.length} 个 demo，已生成 ${OUTPUTS.join('、')}`)
 }
