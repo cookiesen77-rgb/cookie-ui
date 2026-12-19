@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>弹弓小球 · Slingshot</title>
+<!-- 技法参考 Bencho Block「Slingshot」（https://bencho.dev/blocks/slingshot）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --ink: #17181a;
+  --on-ink: #ffffff;
+  --band: rgb(23 24 26 / 0.1);
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --ink: #f4f4f5;
+    --on-ink: #17181a;
+    --band: rgb(244 244 245 / 0.12);
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  overflow: hidden;
+  background: var(--stage);
+  -webkit-font-smoothing: antialiased;
+  touch-action: none;
+}
+/* 舞台就是整个视口：墙 = 视口四边，地面 = 静止位下方 101px（组件盒 360×260 的底边） */
+.band {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.band path { fill: var(--band); }
+.ball {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 58px;
+  height: 58px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--on-ink);
+  cursor: grab;
+  touch-action: none;
+  will-change: transform;
+  transition: opacity 160ms ease;
+}
+.ball.is-dragging { cursor: grabbing; }
+.ball:focus-visible { outline: 2px solid var(--focus); outline-offset: 12px; }
+.ball svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+  pointer-events: none;
+  transform: rotate(var(--aim, 45deg));
+}
+.ball.is-hidden { opacity: 0; }
+.sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+</style>
+</head>
+<body>
+<svg class="band" aria-hidden="true"><path id="band"></path></svg>
+<button class="ball" id="ball" type="button" aria-label="弹弓小球：拖住往反方向拉再松手；按 Enter 直接发射" aria-describedby="hint">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 12l7-7 7 7"></path><path d="M12 19V5"></path>
+  </svg>
+</button>
+<p class="sr" id="hint" aria-live="polite"></p>
+<script>
+const ball = document.getElementById('ball')
+const bandPath = document.getElementById('band')
+const hint = document.getElementById('hint')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+// 实测数值（原件在 120Hz 下采样拟合）
+const R_BALL = 29        // 球直径 58
+const R_BAND_HOME = 38   // 静止光环半径
+const R_BAND_BALL = 35   // 拉动时皮筋包住球的半径
+const KNEE = 70          // 拉动距离在此之前 1:1 跟手
+const MAX_PULL = 120     // 之后指数逼近的上限
+const LAUNCH = 23        // 发射速度 = 拉动距离 × 23 /s
+const GRAVITY = 700      // px/s²
+const RESTITUTION = 0.38 // 撞墙、撞地反弹系数
+const FLOOR_FRICTION = 0.8
+const FLOOR_OFFSET = 101 // 地面在静止位下方 101px
+const WALL_INSET = 6
+const STRETCH_MAX = 0.22
+const REST_HOLD = 700    // 落地停稳后多久回到原位
+
+let home = { x: 0, y: 0 }
+let pos = { x: 0, y: 0 }
+let vel = { x: 0, y: 0 }
+let stretch = 1
+let angle = -Math.PI / 4
+let state = 'idle' // idle | drag | fly | rest
+let grab = null
+let restTimer = 0
+let lastT = 0
+let frozenPull = null
+
+function layout() {
+  home = { x: innerWidth / 2, y: innerHeight / 2 }
+  if (state === 'idle') pos = { ...home }
+  if (frozenPull) pos = { x: home.x + frozenPull.x, y: home.y + frozenPull.y }
+  render()
+}
+
+function softPull(d) {
+  if (d <= KNEE) return d
+  const room = MAX_PULL - KNEE
+  return KNEE + room * (1 - Math.exp(-(d - KNEE) / room))
+}
+
+const circle = (c, r) => `M${c.x - r},${c.y}a${r},${r} 0 1,0 ${r * 2},0a${r},${r} 0 1,0 ${-r * 2},0Z`
+
+// 两圆外公切线围成的胶囊：皮筋从光环一路包到球的远侧
+function hull(a, ra, b, rb) {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const d = Math.hypot(dx, dy)
+  if (d <= ra - rb + 0.5) return circle(a, ra)
+  const base = Math.atan2(dy, dx)
+  const phi = Math.acos((ra - rb) / d)
+  const p = (c, r, t) => `${(c.x + r * Math.cos(t)).toFixed(2)},${(c.y + r * Math.sin(t)).toFixed(2)}`
+  const a1 = p(a, ra, base + phi), a2 = p(a, ra, base - phi)
+  const b1 = p(b, rb, base + phi), b2 = p(b, rb, base - phi)
+  return `M${a2}L${b2}A${rb},${rb} 0 0,1 ${b1}L${a1}A${ra},${ra} 0 1,1 ${a2}Z`
+}
+
+function render() {
+  const s = stretch, q = 1 - (s - 1) * 0.7
+  const c = Math.cos(angle), n = Math.sin(angle)
+  // R(θ)·diag(s,q)·R(-θ)：沿速度方向拉长、垂直方向压扁
+  const a = s * c * c + q * n * n
+  const b = (s - q) * c * n
+  const d = s * n * n + q * c * c
+  ball.style.transform = `matrix(${a},${b},${b},${d},${pos.x - R_BALL},${pos.y - R_BALL})`
+  bandPath.setAttribute('d', state === 'drag' ? hull(home, R_BAND_HOME, pos, R_BAND_BALL) : circle(home, R_BAND_HOME))
+}
+
+function setAim(dx, dy) {
+  // 图标是朝上的箭头，旋转到运动方向
+  ball.style.setProperty('--aim', `${Math.atan2(dx, -dy)}rad`)
+}
+
+function launch(dirX, dirY, dist) {
+  if (reduced.matches) {
+    // 减少动态：不做抛物飞行，淡出后回到原位
+    ball.classList.add('is-hidden')
+    setTimeout(respawn, 200)
+    state = 'rest'
+    render()
+    return
+  }
+  vel = { x: dirX * dist * LAUNCH, y: dirY * dist * LAUNCH }
+  state = 'fly'
+  lastT = 0
+  requestAnimationFrame(step)
+}
+
+function respawn() {
+  state = 'idle'
+  pos = { ...home }
+  vel = { x: 0, y: 0 }
+  stretch = 1
+  angle = -Math.PI / 4
+  ball.style.setProperty('--aim', '45deg')
+  render()
+  ball.classList.remove('is-hidden')
+  if (!reduced.matches) {
+    ball.animate(
+      [{ scale: 0 }, { scale: 1 }],
+      { duration: 360, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+    )
+  }
+  hint.textContent = '小球回到原位'
+}
+
+function step(t) {
+  if (state !== 'fly') return
+  const dt = lastT ? Math.min((t - lastT) / 1000, 1 / 30) : 1 / 120
+  lastT = t
+  const floor = Math.min(home.y + FLOOR_OFFSET, innerHeight - WALL_INSET - R_BALL)
+  const left = WALL_INSET + R_BALL, right = innerWidth - WALL_INSET - R_BALL, top = WALL_INSET + R_BALL
+  let onFloor = pos.y >= floor - 0.01 && Math.abs(vel.y) < 1
+
+  if (!onFloor) vel.y += GRAVITY * dt
+  pos.x += vel.x * dt
+  pos.y += vel.y * dt
+
+  if (pos.x < left) { pos.x = left; vel.x = -vel.x * RESTITUTION }
+  if (pos.x > right) { pos.x = right; vel.x = -vel.x * RESTITUTION }
+  if (pos.y < top) { pos.y = top; vel.y = -vel.y * RESTITUTION }
+  if (pos.y > floor) {
+    pos.y = floor
+    vel.y = -vel.y * RESTITUTION
+    vel.x *= FLOOR_FRICTION
+    if (Math.abs(vel.y) < 60) { vel.y = 0; onFloor = true }
+  }
+  if (onFloor) {
+    vel.x *= Math.pow(0.9, dt * 60)
+    if (Math.abs(vel.x) < 15) vel.x = 0
+  }
+
+  const speed = Math.hypot(vel.x, vel.y)
+  const target = 1 + Math.min(STRETCH_MAX, speed * 0.0004)
+  stretch += (target - stretch) * Math.min(1, dt * 15)
+  if (speed > 1) {
+    angle = Math.atan2(vel.y, vel.x)
+    setAim(vel.x, vel.y)
+  }
+  render()
+
+  if (speed === 0) {
+    state = 'rest'
+    stretch = 1
+    render()
+    restTimer = setTimeout(() => {
+      ball.classList.add('is-hidden')
+      setTimeout(respawn, 160)
+    }, REST_HOLD)
+    return
+  }
+  requestAnimationFrame(step)
+}
+
+ball.addEventListener('pointerdown', (e) => {
+  // 截图定格态：第一次按下时解除定格，从原位开始拖
+  if (frozenPull) { frozenPull = null; state = 'idle'; pos = { ...home }; render() }
+  if (state !== 'idle') return
+  ball.setPointerCapture(e.pointerId)
+  ball.classList.add('is-dragging')
+  grab = { x: e.clientX, y: e.clientY }
+  state = 'drag'
+})
+
+ball.addEventListener('pointermove', (e) => {
+  if (state !== 'drag') return
+  const dx = e.clientX - grab.x, dy = e.clientY - grab.y
+  const raw = Math.hypot(dx, dy)
+  const d = softPull(raw)
+  const ux = raw ? dx / raw : 0, uy = raw ? dy / raw : 0
+  // 拉到极限时皮筋抖动：超过 100px 后幅度逐渐升到 0.8px
+  const shake = reduced.matches ? 0 : 0.8 * Math.min(1, Math.max(0, (raw - 100) / 80))
+  pos = {
+    x: home.x + ux * d + (Math.random() * 2 - 1) * shake,
+    y: home.y + uy * d + (Math.random() * 2 - 1) * shake,
+  }
+  if (raw > 4) setAim(-ux, -uy)
+  render()
+})
+
+function release() {
+  if (state !== 'drag') return
+  ball.classList.remove('is-dragging')
+  const dx = home.x - pos.x, dy = home.y - pos.y
+  const d = Math.hypot(dx, dy)
+  if (d < 12) {
+    state = 'idle'
+    pos = { ...home }
+    ball.style.setProperty('--aim', '45deg')
+    render()
+    return
+  }
+  launch(dx / d, dy / d, d)
+}
+ball.addEventListener('pointerup', release)
+ball.addEventListener('pointercancel', release)
+
+ball.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && state === 'idle') {
+    e.preventDefault()
+    // 键盘发射：沿箭头方向（右上 45°）满力
+    launch(Math.SQRT1_2, -Math.SQRT1_2, 117)
+    hint.textContent = '已发射'
+  }
+})
+
+addEventListener('resize', layout)
+layout()
+
+// ?pull 定格在「拉满」的状态，供截图
+if (new URLSearchParams(location.search).has('pull')) {
+  state = 'drag'
+  const d = softPull(180)
+  frozenPull = { x: -d * Math.SQRT1_2, y: d * Math.SQRT1_2 }
+  layout()
+}
+</script>
+</body>
+</html>
