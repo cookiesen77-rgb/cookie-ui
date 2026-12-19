@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下拉刷新余额卡 · Pull to refresh</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Pull to refresh」（https://bencho.dev/blocks/pull）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --card: #ffffff;
+  --ink: #17181a;
+  --muted: #b5b5b6;
+  --tab: #868788;
+  --pill: rgb(23 24 26 / 0.06);
+  --drop: rgb(23 24 26 / 0.32);
+  --up-text: #15803d;
+  --up-line: #1f9d55;
+  --down-text: #b8431c;
+  --down-line: #e5484d;
+  --focus: #2563eb;
+  --overshoot: cubic-bezier(0.24, 1.34, 0.38, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --card: #1c1d20;
+    --ink: #f4f4f5;
+    --muted: #6b6c71;
+    --tab: #8b8c91;
+    --pill: rgb(244 244 245 / 0.08);
+    --drop: rgb(244 244 245 / 0.32);
+    --up-text: #4ade80;
+    --up-line: #34c77b;
+    --down-text: #f0875a;
+    --down-line: #f2555a;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--ink);
+  font: 400 16px/24px Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+/* 卡片底边跟着下拉长高（--grow），负 margin 抵消，外部布局不动 */
+.card {
+  --grow: 0px;
+  position: relative;
+  width: 300px;
+  padding-bottom: calc(8px + var(--grow));
+  margin-bottom: calc(-8px - var(--grow));
+  border-radius: 20px;
+  background: var(--card);
+  overflow: hidden;
+  outline: none;
+}
+.card:focus-visible { box-shadow: 0 0 0 2px var(--stage), 0 0 0 4px var(--focus); }
+.spinner {
+  position: absolute;
+  left: 150px;
+  top: 30px;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  scale: 0.82;
+  pointer-events: none;
+}
+.drop {
+  grid-area: 1 / 1;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--drop);
+}
+.sheet {
+  position: relative;
+  z-index: 2;
+  padding: 16px 16px 8px;
+  background: var(--card);
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sum {
+  margin: 0;
+  height: 30px;
+  font: 500 30px/30px Inter, system-ui, sans-serif;
+  letter-spacing: -0.9px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: 余额逐帧滚动，等宽避免整行抖动；Inter 的逗号在等宽模式下不撑宽 */
+  white-space: nowrap;
+}
+.cur { margin-right: 2px; }
+.dec {
+  font-size: 20px;
+  line-height: 20px;
+  letter-spacing: -0.4px;
+  opacity: 0.34;
+}
+.move {
+  display: flex;
+  gap: 8px;
+  margin: 9px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: 涨跌额随悬停逐点变化，等宽防抖；Inter 等宽逗号目视正常 */
+  color: var(--up-text);
+  white-space: nowrap;
+}
+.card[data-down] .move { color: var(--down-text); }
+.when { color: var(--muted); }
+.plot {
+  position: relative;
+  display: block;
+  height: 104px;
+  padding: 6px 0;
+  margin: 22px 0 6px;
+  color: var(--up-line);
+  cursor: crosshair;
+}
+.card[data-down] .plot { color: var(--down-line); }
+.plot svg { display: block; width: 268px; height: 92px; overflow: visible; }
+.plot path { fill: none; stroke: currentColor; stroke-width: 2.1px; stroke-linecap: round; stroke-linejoin: round; }
+.guide {
+  position: absolute;
+  top: 6px;
+  width: 1px;
+  height: 92px;
+  margin-left: -0.5px;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.tip {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: 0 0 0 2px currentColor;
+  transition: scale 160ms var(--overshoot);
+}
+.plot[data-scrub] .guide { opacity: 0.28; }
+.plot[data-scrub] .tip { scale: 1.18; }
+.win { position: relative; display: flex; gap: 4px; height: 32px; margin-top: 16px; }
+.pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 32px;
+  border-radius: 12.4px;
+  background: var(--pill);
+  transition: transform 420ms var(--overshoot);
+}
+.tab {
+  position: relative;
+  flex: 1;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 12.4px;
+  background: none;
+  color: var(--tab);
+  font: 500 12px/18px Inter, system-ui, sans-serif;
+  cursor: pointer;
+  transition: color 220ms ease, scale 220ms var(--overshoot);
+}
+.tab[aria-pressed="true"] { color: var(--ink); }
+.tab:active { scale: 0.96; }
+.tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .guide, .tip, .pill, .tab { transition: none; }
+  .tab:active { scale: 1; }
+}
+</style>
+</head>
+<body>
+<div class="card" id="card" role="group" tabindex="0" aria-label="资产组合，按回车刷新">
+  <div class="spinner" id="spinner" aria-hidden="true"></div>
+  <div class="sheet" id="sheet">
+    <p class="sum" id="sum"></p>
+    <p class="move"><span id="delta"></span><span class="when" id="when"></span></p>
+    <span class="plot" id="plot">
+      <svg viewBox="0 0 268 92" aria-hidden="true"><path id="line"/></svg>
+      <i class="guide" id="guide"></i>
+      <i class="tip" id="tip"></i>
+    </span>
+    <div class="win" role="group" aria-label="时间范围">
+      <span class="pill" id="pill"></span>
+    </div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id)
+const card = $('card')
+const sheet = $('sheet')
+const spinner = $('spinner')
+const plot = $('plot')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+// ---- 实测常量 ----
+const THRESHOLD = 58             // 拉过 58px 松手即刷新，刷新时停在 58
+const RUBBER = 280               // 位移阻尼 y = 280·(1 − e^(−d/280))
+const SNAP = { k: 600, c: 18 }   // 松手弹到 58 / 弹回 0：欠阻尼，先冲过再回
+const BACK = { k: 60, c: 12 }    // 刷新完收回：慢而软，略微过冲
+const LOAD_MS = 1200             // 转圈时长
+const SPIN = 150                 // 转圈 °/s
+const TWEEN_MS = 480             // 数字与曲线变形
+const POINTS = 33
+const W = 268
+const NOW_MIN = 15 * 60 + 20     // 图上「现在」= 15:20
+
+const WINDOWS = [
+  { key: '1H', label: 'last hour', span: 60 },
+  { key: '4H', label: 'last 4 hours', span: 240 },
+  { key: '1D', label: 'today', span: NOW_MIN },
+]
+
+// ---- 数据：可复现的伪随机走势，末点 = 当前余额 ----
+function rng(seed) {
+  return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+}
+function series(end, change, seed) {
+  const r = rng(seed)
+  // 几条低频正弦叠加，再平滑一遍：曲线是起伏的波，不是锯齿
+  // 两层：0.8–2.6 周的大起伏 + 5–9 周的小鼓包
+  const waves = [
+    ...Array.from({ length: 3 }, (_, k) => ({ f: 0.8 + r() * 1.8, p: r() * 6.28, a: 1 / (k + 1) })),
+    ...Array.from({ length: 2 }, () => ({ f: 5 + r() * 4, p: r() * 6.28, a: 0.22 })),
+  ]
+  const raw = Array.from({ length: POINTS }, (_, i) => {
+    const t = i / (POINTS - 1)
+    return waves.reduce((sum, w) => sum + w.a * Math.sin(6.28 * w.f * t + w.p), 0) + (r() - 0.5) * 0.12
+  })
+  const walk = raw.map((_, i) => (raw[Math.max(0, i - 1)] + raw[i] * 4 + raw[Math.min(POINTS - 1, i + 1)]) / 6)
+  // 拉直到「起点 = end − change，终点 = end」
+  const span = Math.abs(change) * 0.5 + 160
+  const w0 = walk[0]
+  const w1 = walk[POINTS - 1]
+  const amp = Math.max(...walk) - Math.min(...walk) || 1
+  return walk.map((w, i) => {
+    const t = i / (POINTS - 1)
+    return end - change + change * t + ((w - w0 - (w1 - w0) * t) / amp) * span
+  })
+}
+let seed = 7
+let balance = 46215.4
+function build() {
+  // 三个范围的涨跌幅随 seed 变：1H ±120–260、4H ±200–500、1D ±400–1300，首屏 1D 为涨
+  const r = rng(seed * 31)
+  const pick = (lo, hi) => (lo + r() * (hi - lo)) * (r() < 0.5 ? -1 : 1)
+  const changes = [pick(120, 260), pick(200, 500), seed === 7 ? 1043.85 : pick(400, 1300)]
+  return WINDOWS.map((w, n) => series(balance, changes[n], seed * 10 + n))
+}
+let data = build()
+let win = 2
+
+// ---- 渲染 ----
+const money = (v) => Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+function renderSum(v) {
+  const [int, dec] = money(v).split('.')
+  $('sum').innerHTML = `<span class="cur">$</span>${int}<span class="dec">.${dec}</span>`
+}
+function renderMove(first, value, when) {
+  const d = value - first
+  $('delta').textContent = `${d < 0 ? '−' : '+'}${money(d)} · ${(Math.abs(d) / first * 100).toFixed(1)}%`
+  $('when').textContent = when
+  card.toggleAttribute('data-down', d < 0)
+}
+function ys(vals) {
+  const lo = Math.min(...vals)
+  const hi = Math.max(...vals)
+  return vals.map((v) => 4 + ((hi - v) / (hi - lo || 1)) * 84)
+}
+// Catmull-Rom 转三次贝塞尔，曲线过每个点
+function pathOf(y) {
+  const x = (i) => (i * W) / (POINTS - 1)
+  let d = `M0 ${y[0].toFixed(2)}`
+  for (let i = 0; i < POINTS - 1; i++) {
+    const p0 = y[Math.max(0, i - 1)]
+    const p3 = y[Math.min(POINTS - 1, i + 2)]
+    const c1x = x(i) + (x(i + 1) - x(Math.max(0, i - 1))) / 6
+    const c2x = x(i + 1) - (x(Math.min(POINTS - 1, i + 2)) - x(i)) / 6
+    d += ` C${c1x.toFixed(2)} ${(y[i] + (y[i + 1] - p0) / 6).toFixed(2)} ${c2x.toFixed(2)} ${(y[i + 1] - (p3 - y[i]) / 6).toFixed(2)} ${x(i + 1).toFixed(2)} ${y[i + 1].toFixed(2)}`
+  }
+  return d
+}
+let shownY = ys(data[win])
+let scrub = -1
+function drawPlot() {
+  $('line').setAttribute('d', pathOf(shownY))
+  const i = scrub < 0 ? POINTS - 1 : scrub
+  const left = (i * W) / (POINTS - 1)
+  $('tip').style.left = `${left}px`
+  $('tip').style.top = `${6 + shownY[i]}px`
+  $('guide').style.left = `${left}px`
+}
+function timeAt(i) {
+  const m = Math.round(NOW_MIN - WINDOWS[win].span * (1 - i / (POINTS - 1)))
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+function renderText(vals = data[win]) {
+  if (scrub < 0) {
+    renderSum(vals[POINTS - 1])
+    renderMove(vals[0], vals[POINTS - 1], WINDOWS[win].label)
+  } else {
+    renderSum(vals[scrub])
+    renderMove(vals[0], vals[scrub], timeAt(scrub))
+  }
+}
+
+// ---- 补间：曲线与数字一起走 easeOutQuart ----
+let tweenRaf = 0
+function tweenTo(fromVals, toVals, duration = TWEEN_MS) {
+  cancelAnimationFrame(tweenRaf)
+  const fromY = shownY.slice()
+  const toY = ys(toVals)
+  if (reduced.matches) { shownY = toY; drawPlot(); renderText(toVals); return }
+  const t0 = performance.now()
+  const ease = (t) => 1 - (1 - t) ** 4
+  const step = (now) => {
+    const k = ease(Math.min(1, (now - t0) / duration))
+    shownY = fromY.map((y, i) => y + (toY[i] - y) * k)
+    drawPlot()
+    renderText(fromVals.map((v, i) => v + (toVals[i] - v) * k))
+    if (k < 1) tweenRaf = requestAnimationFrame(step)
+  }
+  tweenRaf = requestAnimationFrame(step)
+}
+
+// ---- 时间范围切换 ----
+const tabs = WINDOWS.map((w, n) => {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'tab'
+  b.textContent = w.key
+  b.addEventListener('click', () => {
+    if (n === win) return
+    const from = data[win]
+    win = n
+    syncTabs()
+    tweenTo(from, data[win])
+  })
+  document.querySelector('.win').append(b)
+  return b
+})
+function syncTabs() {
+  tabs.forEach((b, n) => b.setAttribute('aria-pressed', String(n === win)))
+  const w = tabs[0].getBoundingClientRect().width
+  $('pill').style.width = `${w}px`
+  $('pill').style.transform = `translateX(${win * (w + 4)}px)`
+}
+
+// ---- 悬停取点 ----
+plot.addEventListener('pointermove', (e) => {
+  if (pull.phase !== 'idle') return
+  const x = e.clientX - plot.getBoundingClientRect().left
+  scrub = Math.max(0, Math.min(POINTS - 1, Math.round((x / W) * (POINTS - 1))))
+  plot.setAttribute('data-scrub', '')
+  drawPlot()
+  renderText()
+})
+plot.addEventListener('pointerleave', () => {
+  scrub = -1
+  plot.removeAttribute('data-scrub')
+  drawPlot()
+  renderText()
+})
+
+// ---- 下拉刷新 ----
+const pull = { phase: 'idle', y: 0, v: 0, target: 0, spring: SNAP, spin: 0, loadUntil: 0, raf: 0, last: 0 }
+const drops = Array.from({ length: 6 }, () => {
+  const d = document.createElement('span')
+  d.className = 'drop'
+  spinner.append(d)
+  return d
+})
+function renderPull() {
+  const y = Math.max(0, pull.y)
+  // 卡片底边比内容少长一些：grow = ±3.3·|y|^0.685（y 为负时卡片略缩，弹回时的余震）
+  const grow = Math.sign(pull.y) * 3.3 * Math.abs(pull.y) ** 0.685
+  sheet.style.transform = `translateY(${y}px)`
+  card.style.setProperty('--grow', `${grow.toFixed(2)}px`)
+  const p = Math.min(1, y / THRESHOLD)
+  spinner.style.opacity = p
+  spinner.style.scale = 0.82 + 0.18 * p
+  const loading = pull.phase === 'loading'
+  spinner.style.rotate = loading ? `${pull.spin}deg` : '0deg'
+  // 拉动时 6 颗点边收拢（半径 15→12）边绕 220°；转圈时固定半径 12，起始角接上拉满时的 220°（≡ 40°）
+  const r = loading ? 12 : 15 - 3 * p
+  const turn = loading ? 40 : 220 * p
+  drops.forEach((d, i) => {
+    const a = ((i * 60 + turn) * Math.PI) / 180
+    d.style.translate = `${(r * Math.sin(a)).toFixed(2)}px ${(-r * Math.cos(a)).toFixed(2)}px`
+  })
+}
+function frame(now) {
+  const dt = Math.min(32, now - pull.last) / 1000
+  pull.last = now
+  if (pull.phase !== 'drag') {
+    const { k, c } = pull.spring
+    pull.v += (k * (pull.target - pull.y) - c * pull.v) * dt
+    pull.y += pull.v * dt
+  }
+  if (pull.phase === 'loading') {
+    pull.spin += SPIN * dt
+    if (now >= pull.loadUntil) finishLoad()
+  }
+  renderPull()
+  const resting = Math.abs(pull.target - pull.y) < 0.05 && Math.abs(pull.v) < 0.5
+  if (pull.phase === 'back' && resting) { pull.phase = 'idle'; pull.y = 0; pull.v = 0; renderPull() }
+  if (pull.phase === 'idle' && resting) { pull.y = 0; pull.v = 0; renderPull(); pull.raf = 0; return }
+  pull.raf = requestAnimationFrame(frame)
+}
+function run() {
+  if (!pull.raf) { pull.last = performance.now(); pull.raf = requestAnimationFrame(frame) }
+}
+function startLoad() {
+  pull.phase = 'loading'
+  pull.target = THRESHOLD
+  pull.spring = SNAP
+  pull.spin = 0
+  pull.loadUntil = performance.now() + LOAD_MS
+  if (reduced.matches) { pull.y = THRESHOLD; pull.v = 0; renderPull(); setTimeout(finishLoad, LOAD_MS); return }
+  run()
+}
+function finishLoad() {
+  if (pull.phase !== 'loading') return
+  // 新数据：余额随机涨跌，三个时间范围一起换，当前范围补间过去
+  const from = data[win]
+  seed += 1
+  balance = Math.round((balance + (rng(seed)() - 0.45) * 900) * 100) / 100
+  data = build()
+  scrub = -1
+  plot.removeAttribute('data-scrub')
+  tweenTo(from, data[win])
+  pull.target = 0
+  pull.spring = BACK
+  if (reduced.matches) { pull.phase = 'idle'; pull.y = 0; pull.v = 0; renderPull(); return }
+  pull.phase = 'back'
+  run()
+}
+
+let press = null
+sheet.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || pull.phase !== 'idle' || e.target.closest('.tab')) return
+  press = { id: e.pointerId, y0: e.clientY, active: false }
+})
+sheet.addEventListener('pointermove', (e) => {
+  if (!press || e.pointerId !== press.id) return
+  const d = e.clientY - press.y0
+  if (!press.active) {
+    if (d < 4) return
+    press.active = true
+    sheet.setPointerCapture(e.pointerId)
+    pull.phase = 'drag'
+    pull.v = 0
+    scrub = -1
+    plot.removeAttribute('data-scrub')
+    drawPlot()
+    renderText()
+  }
+  pull.y = RUBBER * (1 - Math.exp(-Math.max(0, d) / RUBBER))
+  renderPull()
+})
+function release() {
+  if (!press) return
+  const was = press.active
+  press = null
+  if (!was) return
+  if (pull.y >= THRESHOLD) { startLoad(); return }
+  pull.phase = 'idle'
+  pull.target = 0
+  pull.spring = SNAP
+  if (reduced.matches) { pull.y = 0; renderPull(); return }
+  run()
+}
+sheet.addEventListener('pointerup', release)
+sheet.addEventListener('pointercancel', release)
+card.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.target !== card || pull.phase !== 'idle') return
+  e.preventDefault()
+  startLoad()
+})
+
+// ---- 初始 ----
+syncTabs()
+document.fonts.ready.then(syncTabs)
+drawPlot()
+renderText()
+renderPull()
+
+// ?loading：刷新中定格（卡片下拉 58px、6 颗点在顶部转圈），供截图
+if (new URLSearchParams(location.search).has('loading')) {
+  pull.phase = 'loading'
+  pull.y = THRESHOLD
+  pull.spin = 18
+  renderPull()
+}
+</script>
+</body>
+</html>

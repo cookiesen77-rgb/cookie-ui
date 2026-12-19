@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>液态开关 · Liquid toggle</title>
+<!-- 技法参考 Bencho Block「Liquid toggle」（https://bencho.dev/blocks/liq-toggle）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --track-off: #ffffff;
+  --track-on: #17181a;
+  --thumb-off: #d3d3d4;
+  --thumb-on: #ffffff;
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --track-off: #2a2b2f;
+    --track-on: #f4f4f5;
+    --thumb-off: #56575c;
+    --thumb-on: #111113;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+}
+.switch {
+  position: relative;
+  display: block;
+  width: 92px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--track-off);
+  cursor: pointer;
+  touch-action: none;
+  transition: background-color 420ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.switch[aria-checked="true"] { background: var(--track-on); }
+.switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.thumb {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--thumb-off);
+  transform: translateX(5px);
+  transition: background-color 420ms ease;
+  pointer-events: none;
+}
+.switch[aria-checked="true"] .thumb { background: var(--thumb-on); }
+@media (prefers-reduced-motion: reduce) {
+  .switch, .thumb { transition: none; }
+}
+</style>
+</head>
+<body>
+<button class="switch" id="sw" type="button" role="switch" aria-checked="false" aria-label="液态开关">
+  <span class="thumb" id="thumb" aria-hidden="true"></span>
+</button>
+<script>
+const sw = document.getElementById('sw')
+const thumb = document.getElementById('thumb')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+const OFF_X = 5
+const ON_X = 51
+const MID = (OFF_X + ON_X) / 2
+// 实测拟合：位置弹簧 k220 / c28（略欠阻尼，约 0.1px 过冲）；
+// 拉伸 = 速度 × 0.0006（上限 0.15），再经 k400 / c36 的弹簧跟随，所以峰值比速度峰晚约 110ms
+const POS = { k: 220, c: 28 }
+const STRETCH = { k: 400, c: 36, perSpeed: 0.0006, max: 0.15 }
+
+let on = false
+let x = OFF_X
+let v = 0
+let s = 0
+let sv = 0
+let target = OFF_X
+let drag = null
+let raf = 0
+let last = 0
+let dragEndAt = -Infinity
+
+function render() {
+  thumb.style.transform = `translateX(${x}px) scale(${1 + s}, ${1 / (1 + s)})`
+}
+
+function setOn(next) {
+  if (next === on) return
+  on = next
+  sw.setAttribute('aria-checked', String(on))
+}
+
+function step(now) {
+  const dt = Math.min(32, now - last) / 1000
+  last = now
+  if (!drag) {
+    v += (POS.k * (target - x) - POS.c * v) * dt
+    x += v * dt
+  } else if (now - drag.t > 80) {
+    // 手指停住不动时速度要衰减，否则拉伸会一直挂着
+    v *= Math.exp(-dt / 0.06)
+  }
+  const goal = Math.min(Math.abs(v) * STRETCH.perSpeed, STRETCH.max)
+  sv += (STRETCH.k * (goal - s) - STRETCH.c * sv) * dt
+  s += sv * dt
+  render()
+  const settled = !drag && Math.abs(target - x) < 0.01 && Math.abs(v) < 0.5 && Math.abs(s) < 0.0005 && Math.abs(sv) < 0.01
+  if (settled) { x = target; v = 0; s = 0; sv = 0; render(); raf = 0; return }
+  raf = requestAnimationFrame(step)
+}
+
+function kick() {
+  if (reduced.matches) { x = target; v = 0; s = 0; render(); return }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(step) }
+}
+
+function toggle() {
+  setOn(!on)
+  target = on ? ON_X : OFF_X
+  kick()
+}
+
+// 拖动：滑块跟手（按位移差，夹在两端之间），越过中线即切换；松手按当前状态弹回一端
+sw.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return
+  sw.setPointerCapture(e.pointerId)
+  drag = { startX: e.clientX, startThumb: x, moved: false, t: performance.now(), px: x }
+})
+sw.addEventListener('pointermove', (e) => {
+  if (!drag) return
+  const dx = e.clientX - drag.startX
+  if (!drag.moved && Math.abs(dx) < 3) return
+  drag.moved = true
+  const nx = Math.min(ON_X, Math.max(OFF_X, drag.startThumb + dx))
+  const now = performance.now()
+  const dt = Math.max(1, now - drag.t)
+  v = v * 0.5 + ((nx - drag.px) / dt) * 1000 * 0.5
+  drag.t = now
+  drag.px = nx
+  x = nx
+  setOn(x > MID)
+  if (reduced.matches) { s = 0; render() } else kick()
+})
+function endDrag() {
+  if (!drag) return
+  const moved = drag.moved
+  drag = null
+  if (!moved) return
+  dragEndAt = performance.now()
+  target = on ? ON_X : OFF_X
+  kick()
+}
+sw.addEventListener('pointerup', endDrag)
+sw.addEventListener('pointercancel', endDrag)
+sw.addEventListener('click', () => {
+  // 拖动结束时浏览器还会补一个 click，忽略它
+  if (performance.now() - dragEndAt < 100) return
+  toggle()
+})
+
+render()
+
+// ?mid：开启途中定格——底色已到开启色，滑块在 40.5px 处横向拉伸 1.112、纵向 0.9，供截图
+if (new URLSearchParams(location.search).has('mid')) {
+  setOn(true)
+  x = 40.5
+  s = 0.112
+  render()
+}
+</script>
+</body>
+</html>
