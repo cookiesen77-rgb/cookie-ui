@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>热感图形 · Heat shapes</title>
+<!-- 技法参考 Bencho Block「Heat word」（https://bencho.dev/blocks/heat-word）；只看效果实测数值，代码与图形自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --focus: #60a5fa; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+}
+.heat {
+  display: block;
+  width: 300px;
+  height: 170px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+}
+.heat:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.heat canvas { display: block; width: 300px; height: 170px; }
+.sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+</style>
+</head>
+<body>
+<button class="heat" id="heat" type="button" aria-label="热感图形：悬停升温，按下换下一个图形" aria-describedby="shape-name">
+  <canvas id="cv" width="600" height="340"></canvas>
+</button>
+<p class="sr" id="shape-name" aria-live="polite"></p>
+<script>
+const W = 300, H = 170
+const MAX_PRIMS = 24
+const MAX_HEAT = 32
+const btn = document.getElementById('heat')
+const cv = document.getElementById('cv')
+const nameEl = document.getElementById('shape-name')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const dark = matchMedia('(prefers-color-scheme: dark)')
+
+// ---------- 图形：胶囊（两端点 + 半径）与圆环（圆心 + 环半径 + 笔画半径） ----------
+const cap = (x1, y1, x2, y2, r) => ({ t: 0, a: [x1, y1, x2, y2], r })
+const dot = (x, y, r) => cap(x, y, x, y, r)
+const ring = (x, y, R, r) => ({ t: 1, a: [x, y, R, 0], r })
+
+// 7×3 点阵，间距 38px，半径 12–20 交错，让相邻点在边缘处粘连
+const DOT_R = [17, 15, 15, 18, 16, 17, 17, 20, 18, 12, 18, 16, 17, 15, 16, 14, 20, 15, 18, 19, 20]
+const SHAPES = [
+  {
+    name: '圆点阵',
+    prims: DOT_R.map((r, i) => dot(36 + (i % 7) * 38, 47 + Math.floor(i / 7) * 38, r)),
+  },
+  {
+    name: '星号',
+    prims: [0, 1, 2, 3, 4, 5].map((k) => {
+      const a = -Math.PI / 2 + k * Math.PI / 3
+      const len = [66, 60, 63, 66, 60, 63][k]
+      return cap(150, 85, 150 + Math.cos(a) * len, 85 + Math.sin(a) * len, 12)
+    }),
+  },
+  {
+    name: '单词 HOT',
+    prims: [
+      cap(62, 47, 62, 123, 10), cap(100, 47, 100, 123, 10), cap(62, 85, 100, 85, 10),
+      ring(150, 85, 30, 10),
+      cap(198, 47, 246, 47, 10), cap(222, 47, 222, 123, 10),
+    ],
+  },
+]
+
+// ---------- WebGL ----------
+const gl = cv.getContext('webgl', { premultipliedAlpha: true, antialias: false })
+const vs = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`
+const fs = `
+precision highp float;
+uniform vec2 uRes;
+uniform float uScale;
+uniform vec4 uA[${MAX_PRIMS}];
+uniform vec2 uB[${MAX_PRIMS}];   // x = 半径, y = 类型（0 胶囊 / 1 圆环 / -1 空）
+uniform vec3 uHeat[${MAX_HEAT}]; // x, y, 强度
+uniform vec3 uGrey;
+
+float sdCap(vec2 p, vec2 a, vec2 b, float r) {
+  vec2 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+  return length(pa - ba * h) - r;
+}
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+// 热度色带：深蓝 → 蓝 → 浅蓝 → 黄 → 橙 → 红 → 粉
+vec3 ramp(float u) {
+  vec3 c0 = vec3(0.15, 0.20, 0.54);
+  vec3 c1 = vec3(0.18, 0.44, 0.88);
+  vec3 c2 = vec3(0.55, 0.81, 0.96);
+  vec3 c3 = vec3(0.97, 0.83, 0.29);
+  vec3 c4 = vec3(0.95, 0.54, 0.18);
+  vec3 c5 = vec3(0.93, 0.23, 0.29);
+  vec3 c6 = vec3(0.94, 0.38, 0.57);
+  if (u < 0.25) return mix(c0, c1, u / 0.25);
+  if (u < 0.45) return mix(c1, c2, (u - 0.25) / 0.2);
+  if (u < 0.60) return mix(c2, c3, (u - 0.45) / 0.15);
+  if (u < 0.75) return mix(c3, c4, (u - 0.60) / 0.15);
+  if (u < 0.88) return mix(c4, c5, (u - 0.75) / 0.13);
+  return mix(c5, c6, (u - 0.88) / 0.12);
+}
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
+  float heat = 0.0;
+  for (int j = 0; j < ${MAX_HEAT}; j++) {
+    vec2 d = p - uHeat[j].xy;
+    heat += uHeat[j].z * exp(-dot(d, d) / (2.0 * 44.0 * 44.0));
+  }
+  heat = clamp(heat, 0.0, 1.0);
+  float d = 1e5;
+  for (int i = 0; i < ${MAX_PRIMS}; i++) {
+    if (uB[i].y < -0.5) continue;
+    float s = uB[i].y < 0.5
+      ? sdCap(p, uA[i].xy, uA[i].zw, uB[i].x)
+      : abs(length(p - uA[i].xy) - uA[i].z) - uB[i].x;
+    d = smin(d, s, 10.0);
+  }
+  // 热的地方点会胀大、相互融化
+  d -= heat * 5.0;
+  float depth = clamp(-d / 16.0, 0.0, 1.0);
+  float hot = smoothstep(0.02, 0.3, heat);
+  // 热力色带按热度取色（冷=深蓝、热=红），越靠边缘越往暖端偏一点
+  float u = clamp(heat * 0.92 + (1.0 - depth) * 0.22, 0.0, 0.9);
+  vec3 col = mix(uGrey, ramp(u), hot);
+  // 热的图形外缘一圈粉红描边
+  float rim = smoothstep(-5.0, -1.0, d) * hot;
+  col = mix(col, vec3(0.93, 0.30, 0.47), rim * 0.85);
+  float soft = 1.6 + hot * 1.6;
+  float a = 1.0 - smoothstep(-soft, soft, d);
+  gl_FragColor = vec4(col * a, a);
+}`
+function shader(type, src) {
+  const s = gl.createShader(type)
+  gl.shaderSource(s, src)
+  gl.compileShader(s)
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s))
+  return s
+}
+const prog = gl.createProgram()
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, vs))
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, fs))
+gl.linkProgram(prog)
+gl.useProgram(prog)
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+const loc = gl.getAttribLocation(prog, 'p')
+gl.enableVertexAttribArray(loc)
+gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+const U = Object.fromEntries(['uRes', 'uScale', 'uA', 'uB', 'uHeat', 'uGrey'].map((n) => [n, gl.getUniformLocation(prog, n)]))
+
+let dpr = 1
+function resize() {
+  dpr = Math.min(2, devicePixelRatio || 1)
+  cv.width = W * dpr
+  cv.height = H * dpr
+  gl.viewport(0, 0, cv.width, cv.height)
+}
+
+// ---------- 状态 ----------
+let shapeIndex = 0
+// 每个正在显示的图形带一个生长系数：新图形 0→1 弹出，旧图形 1→0 收起
+let layers = [{ shape: SHAPES[0], grow: 1, from: 1, to: 1, start: 0, dur: 1, ease: (t) => t }]
+const heatPts = [] // { x, y, k }
+let pointer = null
+
+const easeOut = (t) => 1 - Math.pow(1 - t, 3)
+const easeBack = (t) => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2) }
+
+function nextShape() {
+  const now = performance.now()
+  shapeIndex = (shapeIndex + 1) % SHAPES.length
+  const quick = reduced.matches
+  layers = layers.filter((l) => l.to > 0).map((l) => ({ ...l, from: l.grow, to: 0, start: now, dur: quick ? 1 : 180, ease: easeOut }))
+  layers.push({ shape: SHAPES[shapeIndex], grow: 0, from: 0, to: 1, start: now, dur: quick ? 1 : 600, ease: easeBack })
+  nameEl.textContent = SHAPES[shapeIndex].name
+  kick()
+}
+
+function packPrims() {
+  const A = new Float32Array(MAX_PRIMS * 4)
+  const B = new Float32Array(MAX_PRIMS * 2)
+  for (let i = 0; i < MAX_PRIMS; i++) B[i * 2 + 1] = -1
+  let n = 0
+  for (const l of layers) {
+    const g = l.grow
+    if (g <= 0.001) continue
+    for (const p of l.shape.prims) {
+      if (n >= MAX_PRIMS) break
+      if (p.t === 0) {
+        // 胶囊向自身中点收缩，半径同比缩放
+        const mx = (p.a[0] + p.a[2]) / 2, my = (p.a[1] + p.a[3]) / 2
+        A.set([mx + (p.a[0] - mx) * g, my + (p.a[1] - my) * g, mx + (p.a[2] - mx) * g, my + (p.a[3] - my) * g], n * 4)
+      } else {
+        A.set([p.a[0], p.a[1], p.a[2] * g, 0], n * 4)
+      }
+      B.set([p.r * g, p.t], n * 2)
+      n++
+    }
+  }
+  return { A, B }
+}
+
+function draw() {
+  const { A, B } = packPrims()
+  const Hh = new Float32Array(MAX_HEAT * 3)
+  heatPts.slice(-MAX_HEAT).forEach((h, i) => Hh.set([h.x, h.y, h.k], i * 3))
+  gl.uniform2f(U.uRes, cv.width, cv.height)
+  gl.uniform1f(U.uScale, dpr)
+  gl.uniform4fv(U.uA, A)
+  gl.uniform2fv(U.uB, B)
+  gl.uniform3fv(U.uHeat, Hh)
+  gl.uniform3fv(U.uGrey, dark.matches ? [0.36, 0.365, 0.39] : [0.584, 0.58, 0.592])
+  gl.clearColor(0, 0, 0, 0)
+  gl.clear(gl.COLOR_BUFFER_BIT)
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+}
+
+let raf = 0
+let prev = 0
+function tick(t) {
+  const dt = prev ? Math.min(t - prev, 50) : 16
+  prev = t
+  let busy = false
+  for (const l of layers) {
+    const k = Math.min(1, (t - l.start) / l.dur)
+    l.grow = l.from + (l.to - l.from) * l.ease(k)
+    if (k < 1) busy = true
+  }
+  layers = layers.filter((l) => l.to > 0 || l.grow > 0.001)
+
+  // 升温：指针停留处每秒 +1.1，最多 1；离开后按 e^(-t/700ms) 冷却
+  if (pointer) {
+    const last = heatPts[heatPts.length - 1]
+    if (last && Math.hypot(last.x - pointer.x, last.y - pointer.y) < 10) {
+      last.k = Math.min(1, last.k + dt / 1000 * (reduced.matches ? 10 : 1.1))
+    } else {
+      heatPts.push({ x: pointer.x, y: pointer.y, k: reduced.matches ? 1 : 0.08 })
+    }
+  }
+  const cool = Math.exp(-dt / 700)
+  for (const h of heatPts) {
+    const isCurrent = pointer && h === heatPts[heatPts.length - 1]
+    if (!isCurrent) h.k *= reduced.matches ? 0 : cool
+  }
+  for (let i = heatPts.length - 1; i >= 0; i--) if (heatPts[i].k < 0.01) heatPts.splice(i, 1)
+  if (heatPts.length > MAX_HEAT) heatPts.splice(0, heatPts.length - MAX_HEAT)
+
+  draw()
+  if (busy || pointer || heatPts.length) raf = requestAnimationFrame(tick)
+  else { raf = 0; prev = 0 }
+}
+const kick = () => { if (!raf) raf = requestAnimationFrame(tick) }
+
+btn.addEventListener('pointermove', (e) => {
+  const r = cv.getBoundingClientRect()
+  pointer = { x: e.clientX - r.left, y: e.clientY - r.top }
+  kick()
+})
+btn.addEventListener('pointerleave', () => { pointer = null; kick() })
+btn.addEventListener('click', nextShape)
+
+dark.addEventListener('change', draw)
+resize()
+nameEl.textContent = SHAPES[0].name
+
+// ?hot 定格：圆点阵中段被捂热的状态，供截图
+if (new URLSearchParams(location.search).has('hot')) {
+  heatPts.push({ x: 120, y: 86, k: 0.75 }, { x: 165, y: 80, k: 0.3 }, { x: 70, y: 70, k: 0.15 })
+}
+draw()
+</script>
+</body>
+</html>

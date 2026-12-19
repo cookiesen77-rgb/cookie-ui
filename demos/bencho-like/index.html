@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>点赞爆花 · Like burst</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500&display=swap">
+<!-- 技法参考 Bencho Block「Like」（https://bencho.dev/blocks/like）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --btn: #ffffff;
+  --ink: #17181a;
+  --heart: #e5484d;
+  --ring-end: #cc8ef5;
+  --focus: #2563eb;
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --btn: #232427;
+    --ink: #f4f4f5;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.like {
+  height: 44px;
+  padding: 0 20px 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--btn);
+  color: var(--ink);
+  font: 500 16px/24px Inter, system-ui, sans-serif;
+  letter-spacing: -0.16px;
+  cursor: pointer;
+  transition: scale 220ms var(--out);
+  -webkit-tap-highlight-color: transparent;
+}
+.like:active { scale: 0.965; }
+.like:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.heart {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.heart svg { position: absolute; inset: 0; width: 20px; height: 20px; }
+.outline { color: var(--ink); }
+.filled { color: var(--heart); scale: 0; }
+.like[aria-pressed="true"] .outline { visibility: hidden; }
+.like[aria-pressed="true"] .filled { scale: 1; }
+/* 爆花层：圆环 + 7 根辐条，每根两颗彩点，全部以心形中心为原点 */
+.burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.ring {
+  position: absolute;
+  left: -17px;
+  top: -17px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0 solid var(--heart);
+  opacity: 0;
+}
+.spoke { position: absolute; left: 0; top: 0; }
+.dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  opacity: 0;
+}
+.dot.a { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; }
+.dot.b { width: 4px; height: 4px; margin: -2px 0 0 -2px; }
+.count {
+  display: inline-flex;
+  height: 20px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.wheel {
+  position: relative;
+  display: inline-block;
+  height: 20px;
+  overflow: hidden;
+}
+.digit { display: block; }
+.digit.leaving { position: absolute; left: 0; top: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .like, .like:active { transition: none; scale: 1; }
+}
+</style>
+</head>
+<body>
+<button class="like" id="like" type="button" aria-pressed="false">
+  <span class="heart" aria-hidden="true">
+    <span class="burst" id="burst"><span class="ring" id="ring"></span></span>
+    <svg class="outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+    <svg class="filled" id="filled" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+  </span>
+  <span class="count" id="count" aria-hidden="true"></span>
+</button>
+<script>
+const btn = document.getElementById('like')
+const countEl = document.getElementById('count')
+const burst = document.getElementById('burst')
+const ring = document.getElementById('ring')
+const filled = document.getElementById('filled')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+const PAIRS = [
+  ['#f48ea7', '#91d2fa'], ['#cc8ef5', '#f5a524'], ['#8ce8c3', '#e5484d'], ['#91d2fa', '#9fc7fa'],
+  ['#f5a524', '#f48ea7'], ['#e5484d', '#cc8ef5'], ['#9fc7fa', '#8ce8c3'],
+]
+const fmt = new Intl.NumberFormat('en-US')
+let count = 1300
+let liked = false
+const wheels = []
+
+// 7 根辐条均分一圈，第一根朝正上
+const dots = PAIRS.map((pair, i) => {
+  const spoke = document.createElement('span')
+  spoke.className = 'spoke'
+  spoke.style.rotate = `${-90 + i * 360 / PAIRS.length}deg`
+  const a = document.createElement('span')
+  const b = document.createElement('span')
+  a.className = 'dot a'
+  b.className = 'dot b'
+  a.style.background = pair[0]
+  b.style.background = pair[1]
+  spoke.append(a, b)
+  burst.append(spoke)
+  return [a, b]
+})
+
+function renderCount(next, dir) {
+  const text = fmt.format(next)
+  // 只重建结构变化的位；同位数时只有变了的那一位转动
+  if (countEl.dataset.text?.length !== text.length) {
+    countEl.textContent = ''
+    wheels.length = 0
+    for (const ch of text) {
+      if (ch === ',') {
+        const c = document.createElement('span')
+        c.textContent = ','
+        countEl.append(c)
+        continue
+      }
+      const w = document.createElement('span')
+      w.className = 'wheel'
+      const d = document.createElement('span')
+      d.className = 'digit'
+      d.textContent = ch
+      w.append(d)
+      countEl.append(w)
+      wheels.push(w)
+    }
+  } else {
+    const digits = text.replace(/,/g, '')
+    wheels.forEach((w, i) => {
+      const cur = w.lastElementChild
+      if (cur.textContent === digits[i]) return
+      w.querySelectorAll('.leaving').forEach((n) => n.remove())
+      const next = document.createElement('span')
+      next.className = 'digit'
+      next.textContent = digits[i]
+      cur.classList.add('leaving')
+      w.append(next)
+      if (reduced.matches) { cur.remove(); return }
+      // 点赞：旧数字往下沉、新数字从下方升起（两者交错淡变）；取消反向
+      const shift = dir > 0 ? 20 : -20
+      const opts = { duration: 380, easing: 'cubic-bezier(0.25, 1, 0.5, 1)', fill: 'forwards' }
+      cur.animate([{ translate: '0 0', opacity: 1 }, { translate: `0 ${shift}px`, opacity: 0 }], opts).finished.then(() => cur.remove())
+      next.animate([{ translate: `0 ${shift}px`, opacity: 0 }, { translate: '0 0', opacity: 1 }], opts)
+    })
+  }
+  countEl.dataset.text = text
+  btn.setAttribute('aria-label', `点赞，${text} 个赞`)
+}
+
+function pop() {
+  if (reduced.matches) return
+  // 圆环：0–200ms 实心圆从 0.15 放大到 1，颜色红→紫；200–400ms 掏空（边框 17→0）并扩到 1.12；400–540ms 淡出
+  ring.animate([
+    { scale: 0.15, borderWidth: '17px', borderColor: '#e5484d', opacity: 1, offset: 0 },
+    { scale: 1, borderWidth: '17px', borderColor: '#cc8ef5', opacity: 1, offset: 0.37, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    { scale: 1.1, borderWidth: '2px', borderColor: '#cc8ef5', opacity: 1, offset: 0.74 },
+    { scale: 1.12, borderWidth: '0px', borderColor: '#cc8ef5', opacity: 0, offset: 1 },
+  ], { duration: 540, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+  // 彩点：200ms 时出现在 12px 半径处，随后 600ms 飞到 25px / 20px 并缩到 0
+  dots.forEach(([a, b]) => {
+    const opts = { duration: 600, delay: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' }
+    a.animate([{ translate: '12px -4px', scale: 1, opacity: 1 }, { translate: '25px -6.4px', scale: 0, opacity: 1 }], opts)
+    b.animate([{ translate: '12px 4px', scale: 1, opacity: 1 }, { translate: '20px 6.4px', scale: 0, opacity: 1 }], opts)
+  })
+  // 实心心形：200ms 后弹出，冲到 1.39 再回落
+  filled.animate([
+    { scale: 0, offset: 0 },
+    { scale: 1.39, offset: 0.24 },
+    { scale: 1.25, offset: 0.47 },
+    { scale: 1.03, offset: 0.59 },
+    { scale: 0.97, offset: 0.71 },
+    { scale: 1, offset: 1 },
+  ], { duration: 570, delay: 200, easing: 'ease-out', fill: 'backwards' })
+}
+
+function toggle() {
+  liked = !liked
+  count += liked ? 1 : -1
+  btn.setAttribute('aria-pressed', String(liked))
+  renderCount(count, liked ? 1 : -1)
+  if (liked) pop()
+}
+
+btn.addEventListener('click', toggle)
+renderCount(count, 1)
+
+// ?burst 定格在爆花中段（约点击后 400ms：圆环快掏空、心形冲到最大），供截图
+if (new URLSearchParams(location.search).has('burst')) {
+  liked = true
+  count += 1
+  btn.setAttribute('aria-pressed', 'true')
+  renderCount(count, 1)
+  ring.style.cssText = 'opacity:1;scale:1.07;border-width:4px;border-color:#cc8ef5'
+  filled.style.scale = '1.34'
+  dots.forEach(([a, b]) => {
+    a.style.cssText += ';opacity:1;translate:19px -5.3px;scale:0.6'
+    b.style.cssText += ';opacity:1;translate:16.3px 5.3px;scale:0.6'
+  })
+}
+</script>
+</body>
+</html>
