@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>缺口浮动标签 · Notched label input</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap">
+<!-- 技法参考 Bencho Block「Label input」（https://bencho.dev/blocks/label-input）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --ink: #17181a;
+  --label: #6f6e68;
+  --stroke: #b5b5b6;
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --ink: #f4f4f5;
+    --label: #9a9993;
+    --stroke: #4a4b50;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+/* 上方 12px 留给浮起后的标签，整体 280×64 */
+.field { position: relative; width: 280px; padding-top: 12px; }
+.box { position: relative; height: 52px; cursor: text; }
+.outline { position: absolute; inset: 0; width: 280px; height: 52px; overflow: visible; pointer-events: none; }
+.outline path {
+  fill: none;
+  stroke: var(--stroke);
+  stroke-width: 1px;
+  transition: stroke 220ms ease, stroke-width 220ms ease;
+}
+.field[data-active] .outline path { stroke: var(--ink); stroke-width: 1.5px; }
+/* 缺口两段：pathLength=1 + dasharray 1 2，偏移 0 = 画满，−1 = 全空 */
+.outline .gap { stroke-dasharray: 1 2; stroke-dashoffset: 0; }
+.field[data-float] .outline .gap { stroke-dashoffset: -1; }
+.label {
+  position: absolute;
+  left: 24px;
+  top: 26px;
+  height: 16px;
+  font: 400 16px/16px Inter, system-ui, sans-serif;
+  letter-spacing: -0.16px;
+  color: var(--label);
+  white-space: nowrap;
+  transform-origin: 0 8px;
+  translate: 0 -8px;
+  transition: translate 420ms var(--out), scale 420ms var(--out), color 220ms ease;
+  pointer-events: none;
+}
+.label span { display: inline-block; }
+.field[data-float] .label { translate: 0 -34px; scale: 0.78; }
+.field[data-active] .label { color: var(--ink); }
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 52px;
+  margin: 0;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--ink);
+  font: 400 16px/24px Inter, system-ui, sans-serif;
+  letter-spacing: -0.16px;
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .label, .outline path { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="field" id="field">
+  <div class="box">
+    <svg class="outline" viewBox="0 0 280 52" aria-hidden="true">
+      <path id="right"/>
+      <path id="left"/>
+      <path class="gap" id="gapL" pathLength="1"/>
+      <path class="gap" id="gapR" pathLength="1"/>
+    </svg>
+    <label class="label" id="label" for="email"></label>
+    <input class="input" id="email" name="email" type="email" autocomplete="off" spellcheck="false">
+  </div>
+</div>
+<script>
+const field = document.getElementById('field')
+const input = document.getElementById('email')
+const label = document.getElementById('label')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const FLOAT_SCALE = 0.78
+const GAP_PAD = 5.15 // 缺口比缩小后的标签两侧各多出的距离
+
+// 标签逐字拆开，浮起时每个字母错拍小跳
+const letters = [...'Email'].map((ch) => {
+  const s = document.createElement('span')
+  s.textContent = ch
+  label.append(s)
+  return s
+})
+
+// 描边按标签实际宽度留缺口：线宽 1.5 时也不被裁，所以整体内缩 0.75、圆角 19.25
+function drawOutline() {
+  const w = label.offsetWidth
+  const c = 24 + (w * FLOAT_SCALE) / 2
+  const half = (w * FLOAT_SCALE) / 2 + GAP_PAD
+  const l = (c - half).toFixed(2)
+  const r = (c + half).toFixed(2)
+  const R = 19.25
+  document.getElementById('right').setAttribute('d', `M${r},0.75 H260 A${R},${R} 0 0 1 279.25,20 V32 A${R},${R} 0 0 1 260,51.25 H140`)
+  document.getElementById('left').setAttribute('d', `M${l},0.75 H20 A${R},${R} 0 0 0 0.75,20 V32 A${R},${R} 0 0 0 20,51.25 H140`)
+  document.getElementById('gapL').setAttribute('d', `M${c.toFixed(2)},0.75 H${l}`)
+  document.getElementById('gapR').setAttribute('d', `M${c.toFixed(2)},0.75 H${r}`)
+}
+
+function hop() {
+  if (reduced.matches) return
+  letters.forEach((s, i) => {
+    s.animate([
+      { translate: '0 0', easing: 'cubic-bezier(0.5, 1, 0.89, 1)' },
+      { translate: '0 -3px', offset: 0.38, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' },
+      { translate: '0 0' },
+    ], { duration: 470, delay: i * 25 })
+  })
+}
+
+function sync() {
+  const active = document.activeElement === input
+  const float = active || input.value !== ''
+  if (float && !field.hasAttribute('data-float')) hop()
+  field.toggleAttribute('data-active', active)
+  field.toggleAttribute('data-float', float)
+}
+
+input.addEventListener('focus', sync)
+input.addEventListener('blur', sync)
+input.addEventListener('input', sync)
+document.fonts.ready.then(drawOutline)
+drawOutline()
+
+// ?focus：已聚焦并填好内容，定格在浮起态，供截图
+if (new URLSearchParams(location.search).has('focus')) {
+  input.value = 'ada@studio.io'
+  field.setAttribute('data-active', '')
+  field.setAttribute('data-float', '')
+  input.focus()
+}
+</script>
+</body>
+</html>

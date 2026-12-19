@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>步进播放条 · Step player</title>
+<!-- 技法参考 Bencho Block「Step player」（https://bencho.dev/blocks/step-player）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --slab: #ffffff;
+  --ink: #17181a;
+  --dot: #dadadb;
+  --icon-hover: #7f8081;
+  --focus: #2563eb;
+  --move: 520ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --slab: #232427;
+    --ink: #f4f4f5;
+    --dot: #3d3e43;
+    --icon-hover: #8e8f94;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+}
+.player { display: flex; gap: 8px; }
+.slab {
+  display: flex;
+  height: 36px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--slab);
+}
+.track { position: relative; width: 100px; height: 8px; }
+.dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dot);
+  cursor: pointer;
+  transition: width var(--move), transform var(--move);
+}
+/* 点只有 8px 高，热区上下各扩 10px、左右各扩 4px */
+.dot::before { content: ""; position: absolute; inset: -10px -4px; }
+.dot:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  pointer-events: none;
+}
+.ink.collapse { transition: width 120ms ease-out; }
+.go {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--slab);
+  color: var(--ink);
+  cursor: pointer;
+  transition: color 160ms ease, scale 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.go:hover { color: var(--icon-hover); }
+.go:active { scale: 0.96; }
+.go:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.go svg { display: block; width: 14px; height: 14px; overflow: visible; }
+@media (prefers-reduced-motion: reduce) {
+  .dot, .ink.collapse, .go { transition: none; }
+  .go:active { scale: 1; }
+}
+</style>
+</head>
+<body>
+<div class="player" id="player" role="group">
+  <div class="slab"><div class="track" id="track"></div></div>
+  <button class="go" id="go" type="button" aria-label="播放">
+    <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path id="pa"/><path id="pb"/></svg>
+  </button>
+</div>
+<script>
+const N = 5
+const DOT = 8
+const LONG = 36
+const PITCH = 16            // 点宽 8 + 间距 8
+const RATE = 5 / 1000       // 实测墨条增长 5px/s，8→36 约 5.6s
+const FADE = 650            // 新一步的墨点淡入
+const GROW_AFTER_STEP = 1625 // 自动进入下一步后，墨条开始增长的等待
+const GROW_AFTER_PLAY = 660  // 从暂停 / 初始按播放后的等待（只等淡入）
+const COLLAPSE_CLEAR = 480   // 回跳时，后面已完成点的墨在宽度过渡结束后清空
+
+const player = document.getElementById('player')
+const track = document.getElementById('track')
+const go = document.getElementById('go')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+const dots = Array.from({ length: N }, (_, i) => {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'dot'
+  b.setAttribute('aria-label', `第 ${i + 1} 步`)
+  const ink = document.createElement('i')
+  ink.className = 'ink'
+  b.append(ink)
+  b.addEventListener('click', () => jump(i))
+  track.append(b)
+  return { b, ink }
+})
+
+let active = 0
+let playing = false
+let finished = false
+let inkW = DOT          // 当前步墨条宽
+let started = false     // 当前步墨点是否已显出
+let growAt = Infinity   // 墨条开始增长的时刻
+let lastNow = 0
+let raf = 0
+const clearTimers = []
+
+function layout() {
+  dots.forEach(({ b }, i) => {
+    const long = i === active
+    b.style.width = `${long ? LONG : DOT}px`
+    b.style.transform = `translateX(${i <= active ? i * PITCH : i * PITCH + LONG - DOT}px)`
+    if (long) b.setAttribute('aria-current', 'step')
+    else b.removeAttribute('aria-current')
+  })
+  player.setAttribute('aria-label', `第 ${active + 1} 步，共 ${N} 步`)
+}
+
+function fadeInk(ink, from, to, duration, delay = 0) {
+  if (reduced.matches) { ink.style.opacity = to; return }
+  const a = ink.animate([{ opacity: from }, { opacity: to }], { duration, delay, easing: 'ease', fill: 'both' })
+  a.onfinish = () => { ink.style.opacity = to; a.cancel() }
+}
+
+// 已完成的点：墨铺满点宽；未到的点：墨清空
+function settleInks() {
+  clearTimers.splice(0).forEach(clearTimeout)
+  dots.forEach(({ ink }, i) => {
+    if (i < active || (finished && i === active)) {
+      ink.getAnimations().forEach((a) => a.cancel())
+      ink.classList.remove('collapse')
+      ink.style.width = '100%'
+      ink.style.opacity = 1
+    } else if (i > active) {
+      if (ink.style.width === '' || ink.style.width === '0px') return
+      ink.classList.add('collapse')
+      ink.style.width = `${DOT}px`
+      clearTimers.push(setTimeout(() => { ink.classList.remove('collapse'); ink.style.width = '0px' }, reduced.matches ? 0 : COLLAPSE_CLEAR))
+    }
+  })
+}
+
+function morphIcon(toPause, instant = false) {
+  const PLAY = [[6.5, 4, 13.25, 8, 13.25, 16, 6.5, 20], [13.25, 8, 20, 12, 20, 12, 13.25, 16]]
+  const PAUSE = [[6, 4, 10, 4, 10, 20, 6, 20], [14, 4, 18, 4, 18, 20, 14, 20]]
+  const from = toPause ? PLAY : PAUSE
+  const to = toPause ? PAUSE : PLAY
+  const draw = (k) => ['pa', 'pb'].forEach((id, j) => {
+    const p = from[j].map((v, n) => v + (to[j][n] - v) * k)
+    document.getElementById(id).setAttribute('d', `M${p[0]} ${p[1]}L${p[2]} ${p[3]}L${p[4]} ${p[5]}L${p[6]} ${p[7]}Z`)
+  })
+  go.setAttribute('aria-label', toPause ? '暂停' : '播放')
+  if (instant || reduced.matches) { draw(1); return }
+  const svg = go.querySelector('svg')
+  svg.animate([{ transform: 'none' }, { transform: 'matrix(0.86, -0.135, 0.172, 1.096, 0, 0)' }, { transform: 'none' }], { duration: 300, easing: 'ease-in-out' })
+  const t0 = performance.now()
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+  const step = (now) => { const t = Math.min(1, (now - t0) / 300); draw(ease(t)); if (t < 1) requestAnimationFrame(step) }
+  requestAnimationFrame(step)
+}
+
+function setInk() {
+  const { ink } = dots[active]
+  if (!finished) ink.style.width = `${inkW}px`
+}
+
+function tick(now) {
+  raf = 0
+  if (!playing) return
+  lastNow = now
+  if (now >= growAt) {
+    inkW = Math.min(LONG, DOT + (now - growAt) * RATE)
+    setInk()
+    if (inkW >= LONG) { advance(now); if (!playing) return }
+  }
+  raf = requestAnimationFrame(tick)
+}
+
+function startStep(now, growDelay) {
+  inkW = DOT
+  started = true
+  const { ink } = dots[active]
+  ink.getAnimations().forEach((a) => a.cancel())
+  ink.classList.remove('collapse')
+  ink.style.width = `${DOT}px`
+  ink.style.opacity = 0
+  fadeInk(ink, 0, 1, FADE)
+  growAt = now + growDelay
+}
+
+function advance(now) {
+  if (active === N - 1) {
+    finished = true
+    playing = false
+    settleInks()
+    morphIcon(false)
+    return
+  }
+  active += 1
+  layout()
+  settleInks()
+  startStep(now, GROW_AFTER_STEP)
+}
+
+function play() {
+  const now = performance.now()
+  if (finished) {
+    // 播完后重播：回到第 1 步，墨点直接显出，等宽度过渡结束再增长
+    finished = false
+    active = 0
+    layout()
+    settleInks()
+    inkW = DOT
+    started = true
+    dots[0].ink.style.width = `${DOT}px`
+    dots[0].ink.style.opacity = 1
+    growAt = now + GROW_AFTER_PLAY
+  } else if (!started) {
+    startStep(now, GROW_AFTER_PLAY)
+  } else {
+    // 暂停后继续：从当前宽度接着长
+    growAt = inkW > DOT ? now - (inkW - DOT) / RATE : Math.max(growAt, now)
+  }
+  playing = true
+  morphIcon(true)
+  if (!raf) raf = requestAnimationFrame(tick)
+}
+
+function pause() {
+  playing = false
+  if (growAt <= performance.now()) growAt = performance.now()
+  morphIcon(false)
+}
+
+function jump(i) {
+  if (i === active && !finished) return
+  const wasDone = finished || i < active
+  finished = false
+  active = i
+  layout()
+  settleInks()
+  const { ink } = dots[i]
+  ink.style.width = `${DOT}px`
+  inkW = DOT
+  // 跳到已完成的点：先把它的墨淡掉，再按是否在播放重新开始这一步
+  if (wasDone) fadeInk(ink, 1, 0, 260, 220)
+  else ink.style.opacity = 0
+  started = false
+  growAt = Infinity
+  if (playing) setTimeout(() => { if (playing && active === i && !started) startStep(performance.now(), GROW_AFTER_PLAY) }, wasDone ? 480 : 0)
+}
+
+go.addEventListener('click', () => (playing ? pause() : play()))
+
+layout()
+morphIcon(false, true)
+
+// ?mid：第 3 步播放中途定格（前两步已完成，墨条 22px），供截图
+if (new URLSearchParams(location.search).has('mid')) {
+  active = 2
+  layout()
+  settleInks()
+  dots[2].ink.style.width = '22px'
+  dots[2].ink.style.opacity = 1
+  started = true
+  inkW = 22
+  morphIcon(true, true)
+}
+</script>
+</body>
+</html>
