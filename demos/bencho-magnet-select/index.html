@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>磁力选择 · Magnet select</title>
+<!-- 技法参考 Bencho Block「Magnet select」（https://bencho.dev/blocks/magnet-select）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --chip: #ffffff;
+  --focus: #2563eb;
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --chip: #2a2b2f; --focus: #60a5fa; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+}
+/* 组件原尺寸 186×174，展示时整体放大 1.4 倍（与参考站舞台一致） */
+.mag {
+  position: relative;
+  width: 186px;
+  height: 174px;
+  scale: 1.4;
+}
+.chip {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transform-origin: 22px 22px;
+  -webkit-tap-highlight-color: transparent;
+}
+.chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.skin {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  transition: translate 220ms var(--out), background-color 220ms ease;
+}
+.mark {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.chip[aria-checked="true"] .mark { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .skin { transition: background-color 220ms ease; }
+}
+</style>
+</head>
+<body>
+<div class="mag" id="mag" role="radiogroup" aria-label="选择一种颜色"></div>
+<script>
+const mag = document.getElementById('mag')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+// 中心一颗 + 六角形一圈，圆心间距 45
+const SLOTS = [[71, 65], [116, 65], [93.5, 26], [48.5, 26], [26, 65], [48.5, 104], [93.5, 104]]
+const NAMES = ['洋红', '天蓝', '青绿', '紫罗兰', '珊瑚', '薄荷', '靛蓝']
+const GRADIENTS = [
+  ['214,60,240', '227,81,200', '240,127,150', '251,180,110'],
+  ['60,93,240', '79,124,240', '95,176,242', '127,224,240'],
+  ['18,181,160', '47,195,154', '123,216,138', '200,236,122'],
+  ['139,60,240', '162,79,230', '208,113,200', '246,160,184'],
+  ['255,79,110', '255,106,120', '255,154,138', '255,207,158'],
+  ['16,185,129', '38,195,154', '95,214,198', '158,234,240'],
+  ['36,67,214', '77,93,226', '139,138,232', '201,184,244'],
+]
+const SELECTED_SCALE = 1.281
+const PUSH = 14.132      // 其余点被推开的距离
+const SHRINK = 0.0895    // 紧邻点缩到 0.9105
+const TILT = 2.75        // 紧邻点朝外歪 2.75°
+const LEAN = 4           // 皮肤最多朝指针偏 4px
+// 弹簧：每个属性独立积分；横纵缩放刚度不同，切换时会有果冻般的错拍
+const SPRING = { t: [666, 33], sx: [666, 33], sy: [560, 30], r: [520, 28] }
+
+let selected = 0
+const chips = SLOTS.map(([left, top], i) => {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'chip'
+  b.setAttribute('role', 'radio')
+  b.setAttribute('aria-label', NAMES[i])
+  b.style.left = `${left}px`
+  b.style.top = `${top}px`
+  const skin = document.createElement('span')
+  skin.className = 'skin'
+  const mark = document.createElement('span')
+  mark.className = 'mark'
+  const g = GRADIENTS[i]
+  mark.style.background = `radial-gradient(circle closest-side, rgb(${g[0]}) 0%, rgb(${g[1]}) 34%, rgb(${g[2]}) 68%, rgb(${g[3]}) 100%)`
+  skin.append(mark)
+  b.append(skin)
+  mag.append(b)
+  const s = { tx: 0, ty: 0, sx: 1, sy: 1, r: 0 }
+  return { el: b, skin, cx: left + 22, cy: top + 22, cur: { ...s }, vel: { ...s, sx: 0, sy: 0 }, goal: { ...s } }
+})
+
+function layoutGoals() {
+  const c0 = chips[selected]
+  chips.forEach((c, i) => {
+    if (i === selected) { c.goal = { tx: 0, ty: 0, sx: SELECTED_SCALE, sy: SELECTED_SCALE, r: 0 }; return }
+    const dx = c.cx - c0.cx, dy = c.cy - c0.cy
+    const d = Math.hypot(dx, dy)
+    // 距离越远影响越弱：f = √(45/d)，紧邻为 1、隔一圈约 0.7
+    const f = Math.sqrt(45 / d)
+    const s = 1 - SHRINK * f
+    c.goal = { tx: dx / d * PUSH, ty: dy / d * PUSH, sx: s, sy: s, r: TILT * f * dx / d }
+  })
+}
+
+function paint(c) {
+  const { tx, ty, sx, sy, r } = c.cur
+  c.el.style.transform = `translate(${tx.toFixed(3)}px, ${ty.toFixed(3)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)}) rotate(${r.toFixed(3)}deg)`
+}
+
+let raf = 0
+let prev = 0
+function tick(t) {
+  const dt = Math.min((prev ? t - prev : 16) / 1000, 1 / 30)
+  prev = t
+  let moving = false
+  for (const c of chips) {
+    for (const [key, spring] of [['tx', SPRING.t], ['ty', SPRING.t], ['sx', SPRING.sx], ['sy', SPRING.sy], ['r', SPRING.r]]) {
+      const [k, damp] = spring
+      // 半隐式欧拉，分两步积分保持稳定
+      for (let n = 0; n < 2; n++) {
+        const h = dt / 2
+        const a = -k * (c.cur[key] - c.goal[key]) - damp * c.vel[key]
+        c.vel[key] += a * h
+        c.cur[key] += c.vel[key] * h
+      }
+      if (Math.abs(c.cur[key] - c.goal[key]) > 1e-4 || Math.abs(c.vel[key]) > 1e-3) moving = true
+    }
+    paint(c)
+  }
+  raf = moving ? requestAnimationFrame(tick) : 0
+  if (!raf) prev = 0
+}
+
+function select(i, focus) {
+  selected = i
+  chips.forEach((c, j) => {
+    c.el.setAttribute('aria-checked', String(j === i))
+    c.el.tabIndex = j === i ? 0 : -1
+  })
+  if (focus) chips[i].el.focus()
+  layoutGoals()
+  if (reduced.matches) {
+    chips.forEach((c) => { c.cur = { ...c.goal }; paint(c) })
+    return
+  }
+  if (!raf) raf = requestAnimationFrame(tick)
+}
+
+chips.forEach((c, i) => {
+  c.el.addEventListener('click', () => select(i))
+  c.el.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    select((selected + step + chips.length) % chips.length, true)
+  })
+})
+
+// 指针靠近时每颗的皮肤朝指针偏一点（以整组中心为参照）
+function lean(e) {
+  if (reduced.matches) return
+  const r = mag.getBoundingClientRect()
+  const scale = r.width / 186
+  const dx = (e.clientX - (r.left + r.width / 2)) / scale
+  const dy = (e.clientY - (r.top + r.height / 2)) / scale
+  const d = Math.hypot(dx, dy) || 1
+  const m = LEAN * Math.min(1, d / 55)
+  for (const c of chips) c.skin.style.translate = `${(dx / d * m).toFixed(2)}px ${(dy / d * m).toFixed(2)}px`
+}
+addEventListener('pointermove', lean)
+document.documentElement.addEventListener('pointerleave', () => { for (const c of chips) c.skin.style.translate = '0 0' })
+
+// 初始：直接落在选中第一颗的状态，不播放动画
+const params = new URLSearchParams(location.search)
+select(Number(params.get('pick') ?? 0))
+chips.forEach((c) => { c.cur = { ...c.goal }; c.vel = { tx: 0, ty: 0, sx: 0, sy: 0, r: 0 }; paint(c) })
+</script>
+</body>
+</html>
