@@ -2,13 +2,13 @@
 
 ## 声明 / Notice
 
-- 原作者与链接 / Author & link：Emil Kowalski，[skill 仓库](https://github.com/emilkowalski/skills)（`emil-design-eng`、`gestures`、`break-ui`）；文章 https://emilkowal.ski/ui/7-practical-animation-tips 、`/you-dont-need-animations`、`/building-a-drawer-component`、`/building-a-toast-component`、`/the-magic-of-clip-path`、`/developing-taste`
+- 原作者与链接 / Author & link：Emil Kowalski，[skill 仓库](https://github.com/emilkowalski/skills)（`emil-design-eng`、`gestures`、`break-ui`、`apple-design`、`animate`）；文章 https://emilkowal.ski/ui/7-practical-animation-tips 、`/you-dont-need-animations`、`/building-a-drawer-component`、`/building-a-toast-component`、`/the-magic-of-clip-path`、`/developing-taste`
 - 对方许可 / Upstream license：skill 仓库 MIT（Copyright (c) 2026 Emil Kowalski），可改写；个人网站文章未声明许可证，按保留所有权利处理。<br>The skill repository is MIT (Copyright (c) 2026 Emil Kowalski) and may be adapted; the website articles declare no license and are treated as all rights reserved.
 - 本仓库只用自己的话提炼判据和数值，不含原文段落、图片、示例代码、提示词或付费内容。<br>This repository restates criteria and values in its own words. It contains no original passages, images, demo code, prompts or paid content.
 - 文中出现的条目编号和标题只用于溯源，方便核对出处。<br>Entry numbers and titles are cited only so that each item can be traced back to its source.
 - 权利人希望删除或修改相关内容，请在本仓库提 Issue，我们会删除。<br>If you hold rights to this material and want it removed or changed, open an issue in this repository and we will remove it.
 
-读取：2026-12-18（`emil-design-eng`；同日第二轮读 `gestures`、`break-ui` 的 SKILL.md 与 CATALOG.md）。
+读取：2026-12-18（`emil-design-eng`；同日第二轮读 `gestures`、`break-ui` 的 SKILL.md 与 CATALOG.md）；2026-12-19 第三轮读 `apple-design` 的 SKILL.md、`animate` 的 SKILL.md 与 RECIPES.md。
 
 ## 取用
 
@@ -28,9 +28,16 @@
 | `gestures`：悬浮小抽屉不用 500ms 贴边 sheet 时长；减少动态下保留跟手、去掉惯性与回弹 | `motion-and-polish.md` §1、§6 |
 | `break-ui`：边界值须真实可能或取 schema 上限、从数据入口注入、按真实容器宽 / 320px / 最宽各看；可选字段缺失、头像失败、恰好 1 条 | `principles.md` §6 |
 | `break-ui`：认对象的名称换行不省略；固定尺寸件 `flex-shrink: 0`、可折行的行顶对齐 | `motion-and-polish.md` §8 |
+| `apple-design`：松手速度交给弹簧做初速，相对速度 = 速度 / 剩余距离 | `motion-and-polish.md` §5 |
+| `apple-design`：从第一次移动起并行识别手势、意图明确后取消其余的（与本仓库实践中的长按起抓、抓住后拦滚动合写） | `motion-and-polish.md` §5 |
+| `animate`：用户在读或操作的数据不为装饰而动，跟随指针类效果只放营销区；入视口揭示只播一次 | `motion-and-polish.md` §1 |
 
 ## 没采用
 
 - blur 上限 20px：通用层保持更严的 8px。
+- `apple-design` 的动量投影公式、按下即反馈、橡皮筋公式、X / Y 分轴弹簧、多感官反馈同帧、低频摆动与减少透明：通用层已有同义条目，不重复。
+- `apple-design`「入场出场时让模糊半径和缩放一起动」：与本仓库「`backdrop-filter` 不做动画」冲突，不采用。
+- `apple-design` 的弹簧阻尼比 / 响应时间表：与现有 `bounce` + 时长写法等价；排版条目已由 `principles.md` §3 与 `motion-and-polish.md` §7 覆盖；八项设计原则是方法论，不是可检查的判据。
+- `animate` 的工具选择、手风琴直接动 `height`、具体组件库推荐：与现有 `grid-template-rows` 做法和「不进选型」的规矩不符。
 - `gestures` 里推荐具体抽屉组件库、Motion 拖拽属性写法：属于选型与 API，不进通用判据。
 - `break-ui` 的「Demo / Worst case」切换条与报告格式：是该 skill 的工作流，通用层只取判据；示例人名、邮箱不搬。

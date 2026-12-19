@@ -140,7 +140,8 @@
 - **读写分离**：同一帧内先批量读布局（`getBoundingClientRect`、`offsetHeight`、`scrollTop`）再批量写；渲染函数里不读布局；需要「布局动画」时用 FLIP：测量一次，用 `transform` 播放。
 - **不用 scroll 事件驱动动画**：可见性用 `IntersectionObserver`，滚动联动用 `animation-timeline: view()` 并包在 `@supports` 里；每个 `requestAnimationFrame` 循环都有停止条件。
 - **CSS 变量作用域**：拖拽、跟手这类高频变化直接写在移动元素的 `transform` 上，不改父容器上被大量子元素继承的变量。
-- **图层**：`will-change` 只在动画开始前加、结束后移除，不常驻；`backdrop-filter` 不做动画，同一视口内叠加的毛玻璃层 ≤2 层。
+- **图层**：`will-change` 只在动画开始前加、结束后移除，不常驻；`backdrop-filter` 不做动画，同一视口内叠加的毛玻璃层 ≤2 层；逐帧重绘的层（WebGL / canvas、播放中的视频）上方的提示和浮层不用 `backdrop-filter`，改高不透明实底，否则每帧都要重算模糊。
+- **WebGL 装饰**：建上下文时就编译每个着色器程序并空画一次预热，不留到第一次交互（部分驱动首次 draw 才编译，会卡一帧）；不支持或编译失败时退回静帧并 `console.error`，不静默。
 - **JS 动画库**：Motion 14.2 起 `x` / `y` / `scale` / `rotate` 简写在 HTML 元素上走硬件加速，更早的版本仍在主线程；任何版本下 layout 动画（`layout` / `layoutId`）、`onUpdate`、拖拽惯性、`useTransform` 驱动的值都在主线程，页面加载时会掉帧。需要稳帧时改用 CSS 或 WAAPI（CSS 的 `transform` / `opacity` 动画在合成线程，加载时也不掉帧）。
 - **图片**：所有 `<img>` 带 `width` / `height` 或容器 `aspect-ratio`；首屏关键图 `fetchpriority="high"`，其余 `loading="lazy" decoding="async"`；按显示尺寸给 1x / 2x（`srcset`），格式 WebP / AVIF。
 - **生成结果**：网格、历史、节点里只加载缩略图变体，原图仅在灯箱或下载时请求；对象存储签名链接带尺寸参数，不让浏览器下载原图再缩放。
