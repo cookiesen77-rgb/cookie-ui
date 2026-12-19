@@ -1,6 +1,6 @@
 # Prompt
 
-> 技法借鉴：Cue Kit · MotionFlow Feature Grid Showcase（动态特性展板网格）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800（0.5 缩放输出 640×400）下以 `?settled` 截 `oneshot.png` 与 `preview.png` 对比。
+> 技法借鉴：Cue Kit · MotionFlow Feature Grid Showcase（动态特性展板网格）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800下以 `?settled` 截 `oneshot.png` 与 `preview.png` 对比。
 
 构建一个**除 Google Fonts 外零依赖的单文件 HTML**（原生 HTML / CSS / Vanilla JS，无外链图片与库）的 3 列产品特性展板区块：上方两栏头部的两行大标题采用倾斜遮罩滑入动画，下方 3 张 440px 高圆角灰卡错峰上浮入场，每张卡内置一套实时动态 UI 微缩界面（悬垂进度条 + 同步计数、工具胶囊 + 4 柱统计卡、左右错位堆叠事件胶囊）。
 

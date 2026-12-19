@@ -1,6 +1,6 @@
 # Prompt
 
-> 技法借鉴：Cue Kit · Sticker Collage Peel Footer（贴纸拼贴卷帘页脚）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800（0.5 缩放输出 640×400）下以 `?reveal=1` 截 `oneshot.png` 与 `preview.png` 对比。
+> 技法借鉴：Cue Kit · Sticker Collage Peel Footer（贴纸拼贴卷帘页脚）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800下以 `?reveal=1` 截 `oneshot.png` 与 `preview.png` 对比。
 
 构建一个**除 Google Fonts 外零依赖的单文件 HTML**（原生 HTML / CSS / Vanilla JS，无外链图片与库）的卷帘揭示创意页脚：首屏白色主内容区（`z-index: 10`）覆盖在固定定位的鲜蓝圆角页脚（`z-index: 1`）之上；随着页面向下滚动，主内容区像纸页一样向上掀开，露出底部 3 栏联系信息、6 枚纯 CSS/SVG 手绘风贴纸以及通过 `IntersectionObserver` 逐字弹簧弹入的巨型手写体字标。
 

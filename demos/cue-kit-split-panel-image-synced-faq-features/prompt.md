@@ -1,6 +1,6 @@
 # Prompt
 
-> 技法借鉴：Cue Kit · Split Panel Image-Synced FAQ/Features（分屏图文联动手风琴）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800（0.5 缩放输出 640×400）下截 `oneshot.png` 与 `preview.png` 对比。
+> 技法借鉴：Cue Kit · Split Panel Image-Synced FAQ/Features（分屏图文联动手风琴）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800下截 `oneshot.png` 与 `preview.png` 对比。
 
 构建一个**除 Google Fonts 外零依赖的单文件 HTML**（原生 HTML / CSS / Vanilla JS，无外部图片与库）的 50/50 全屏暗色分屏手风琴：左侧是顶部等宽眉标 + 5 条单开手风琴问答（纯 CSS `grid-template-rows: 0fr → 1fr` 展开 + `+ ↔ −` 旋转图标），右侧是与当前激活项同步交叉淡入、缩放去模糊的柔和光晕海报面板。
 

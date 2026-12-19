@@ -36,8 +36,8 @@ demos/<slug>/
   index.html    单文件真源：除 Google Fonts 外零依赖、零构建，双击能打开；深浅主题、减少动态降级都要有
   prompt.md     能让一个新 agent 从零做出同样效果的完整描述（意图、结构、字体与间距数值、交互、边界）
   demo.json     元数据，见下表
-  preview.png   index.html 的截图，640×400，展示技法的关键状态
-  oneshot.png   新 agent 只读 prompt.md 做出来的截图，同尺寸
+  preview.png   index.html 的截图，1280×800，展示技法的关键状态
+  oneshot.png   新 agent 只读 prompt.md 做出来的截图，同视口、同参数
   assets/       可选：自己用 AI 生成的原创图（规则见第 4 节「素材」），index.html 用相对路径 assets/<名>.webp 引用
 ```
 
@@ -50,6 +50,7 @@ demos/<slug>/
 | `source` | 技法复刻写 `{ "name": "…", "url": "https://…" }`；原创写 `null` |
 | `oneshot` | `{ "date": "YYYY-MM-DD", "agent": "<模型或工具名>", "result": "pass" / "partial" / "fail", "notes": "差异说明" }`；还没跑时写 `"pending"`，此时可以先不放 `oneshot.png`，补跑后改成对象 |
 | `added` | 入库日期 `YYYY-MM-DD` |
+| `capture` | 截 `preview.png` 的方式，两个字段都可选：`query` 是 URL 参数（如 `"?settled"`）；`viewport` 是 16:10 视口（默认 `[1280, 800]`，单个组件写 `[640, 400]` 让它撑满画面）。都用默认就不写 |
 | `assets` | 有 `assets/` 目录时必填，没有时不写：`{ "origin": "ai-generated", "tool": "<生成工具与模型>" }`，如 `"Google Flow (Nano Banana 3)"` |
 
 `demos/_template/` 是最小示例；以 `_` 开头的目录不进索引。
@@ -83,14 +84,14 @@ demos/<slug>/
 ## 5. 入库流程
 
 1. 复制 `demos/_template/` 为 `demos/<slug>/`，改写 `index.html`、`prompt.md`、`demo.json`。
-2. 截 `preview.png`（输出 `640×400`）：
-   - 桌面布局 demo 用 `1280×800` 视口配合 `0.5` 缩放（`--window-size=1280,800 --force-device-scale-factor=0.5` 或 CDP `Emulation.setDeviceMetricsOverride({ width: 1280, height: 800, deviceScaleFactor: 0.5 })`）导出 `640×400`，避免落入手机断点：
+2. 截 `preview.png`：输出 `1280×800`。页面、多栏布局用 `1280×800` 视口按缩放 `1` 截；单个组件用 `640×400` 视口按缩放 `2` 截，让组件撑满画面。浅色系统主题，等字体 `document.fonts.ready` 和入场动效结束后截屏。仓库可在 `skill-check.json` 写 `"preview": [宽, 高]` 改输出尺寸（如整页模板 `[2560, 1600]`，即 `1280×800` 视口缩放 `2`），`scripts/check.mjs` 按它校验：
 
    ```bash
-   chrome --headless=new --hide-scrollbars --force-device-scale-factor=0.5 --window-size=1280,800 \
-     --screenshot="$PWD/demos/<slug>/preview.png" "file://$PWD/demos/<slug>/index.html"
+   # 组件：--window-size=640,400 --force-device-scale-factor=2
+   chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 --window-size=1280,800 --virtual-time-budget=4000 \
+     --screenshot="$PWD/demos/<slug>/preview.png" "file://$PWD/demos/<slug>/index.html<capture.query>"
    ```
-   需要展示交互后的状态时，让 `index.html` 支持 URL 参数（如 `?open`、`?settled`、`?reveal=1`）直接进入该状态并等待字体 `document.fonts.ready` 后截屏。
-3. **one-shot 验证**：开一个没有本次上下文的新 agent，只给它 `prompt.md`，让它产出单文件 HTML；同尺寸截图存 `oneshot.png`；对比两张图，把结果和差异写进 `oneshot`。`fail` 时先改 `prompt.md` 再重跑，`partial` 要在 `notes` 写清差在哪。
+   需要展示交互后的状态时，让 `index.html` 支持 URL 参数（如 `?open`、`?settled`、`?reveal=1`）直接进入该状态。参数和视口写进 `demo.json` 的 `capture`，以后改了 demo 按它原样重截。
+3. **one-shot 验证**：开一个没有本次上下文的新 agent，只给它 `prompt.md`，让它产出单文件 HTML；用同一 `capture` 参数、同尺寸截图存 `oneshot.png`；对比两张图，把结果和差异写进 `oneshot`。`fail` 时先改 `prompt.md` 再重跑，`partial` 要在 `notes` 写清差在哪。
 4. 跑 `node scripts/build-index.mjs` 更新三份索引，再跑 `node scripts/check.mjs`（含字体加载门禁）。
 5. 一个 demo 一个提交：`feat(demos): 新增 <slug>`。

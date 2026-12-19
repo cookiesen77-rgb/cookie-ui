@@ -1,6 +1,6 @@
 # Prompt
 
-> 技法借鉴：Cue Kit · Scrollspy Line Navigation（滚动监听线性目录）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800（0.5 缩放输出 640×400）下以 `?chapter=2&tip=1` 截 `oneshot.png` 与 `preview.png` 对比。
+> 技法借鉴：Cue Kit · Scrollspy Line Navigation（滚动监听线性目录）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800下以 `?chapter=2&tip=1` 截 `oneshot.png` 与 `preview.png` 对比。
 
 构建一个**除 Google Fonts 外零依赖的单文件 HTML**（原生 HTML / CSS / Vanilla JS，禁止外链图片与第三方库）的极简长文阅读页，核心技法是「左侧固定线性滚动监听目录 + 40×24px 大热区包裹 2px 细线 + 自定义四次方缓动平滑滚动」。
 

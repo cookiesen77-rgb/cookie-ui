@@ -1,6 +1,6 @@
 # Prompt
 
-> 技法借鉴：Cue Kit · Stacked Deck Scroll Reveal（堆叠卡组滚动揭示）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800（0.5 缩放输出 640×400）下以 `?p=0.45` 截 `oneshot.png` 与 `preview.png` 对比。
+> 技法借鉴：Cue Kit · Stacked Deck Scroll Reveal（堆叠卡组滚动揭示）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800下以 `?p=0.45` 截 `oneshot.png` 与 `preview.png` 对比。
 
 构建一个**除 Google Fonts 外零依赖的单文件 HTML**（原生 HTML / CSS / Vanilla JS，无需外部 GSAP/Lenis 或外链图片；卡片配图是同目录下自己生成的 5 张原创拼贴）的吸顶滚动堆叠卡组页面：首尾两段纯白引导区包裹一段固定 `5 × 100vh` 滚动行程的暗黑舞台，5 张彩底双栏编辑风卡片先从视口下方错峰升起堆叠，再逐张向左上角旋转飞出、后方卡片同步前移补位。
 

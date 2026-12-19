@@ -21,6 +21,12 @@ const ASSET_ORIGINS = ['ai-generated']
 const ASSET_MAX_BYTES = 200 * 1024
 const ASSET_MAX_EDGE = 1600
 const ASSET_MAX_COUNT = 12
+// preview.png 的默认像素尺寸，也是默认截图视口。仓库可在 skill-check.json 的 preview 覆盖（check.mjs 校验）
+export const PREVIEW_SIZE = { w: 1280, h: 800 }
+// capture：截 preview.png 用的 URL 参数与视口，写下来才能原样重截。
+// 单个组件用 640×400 视口让它撑满画面，再按 preview 尺寸放大设备像素比；视口必须是 16:10
+const CAPTURE_QUERY_RE = /^\?\S+$/
+const isCaptureViewport = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger) && v[0] * 10 === v[1] * 16
 
 const isBilingual = (v) => v && typeof v.zh === 'string' && v.zh.trim() && typeof v.en === 'string' && v.en.trim()
 
@@ -38,6 +44,12 @@ function validate(slug, demo) {
     const s = demo.source ?? {}
     if (!s.name || !/^https:\/\//.test(s.url ?? '')) errs.push(`${at} source 需要 name 和 https url，原创写 null`)
   }
+  if (demo.capture !== undefined) {
+    const { query, viewport, ...rest } = demo.capture ?? {}
+    if (Object.keys(rest).length || (query === undefined && viewport === undefined)) errs.push(`${at} capture 只有 query、viewport 两个可选字段，都不需要就不写 capture`)
+    if (query !== undefined && !CAPTURE_QUERY_RE.test(query)) errs.push(`${at} capture.query 需要以 ? 开头的 URL 参数，如 "?settled"`)
+    if (viewport !== undefined && !isCaptureViewport(viewport)) errs.push(`${at} capture.viewport 需要 16:10 的 [宽, 高] 整数，如 [640, 400]`)
+  }
   // "pending" = 已过自检、one-shot 待补跑；此时不要求 oneshot.png
   if (demo.oneshot !== ONESHOT_PENDING) {
     const o = demo.oneshot ?? {}
@@ -46,6 +58,11 @@ function validate(slug, demo) {
     }
   }
   return errs
+}
+
+export function pngSize(buf) {
+  if (buf.readUInt32BE(0) !== 0x89504e47 || buf.toString('ascii', 12, 16) !== 'IHDR') return null
+  return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) }
 }
 
 // 读 WebP 头拿像素尺寸：VP8（有损）、VP8L（无损）、VP8X（扩展）三种块
@@ -152,7 +169,7 @@ function renderIndexJson(demos) {
 function renderGallery(demos) {
   const cards = demos.map((d) => `      <li class="card" data-tags="${esc(d.tags.join(' '))}">
         <a href="./${esc(d.slug)}/index.html">
-          <img src="./${esc(d.slug)}/preview.png" alt="" width="640" height="400" loading="lazy" decoding="async">
+          <img src="./${esc(d.slug)}/preview.png" alt="" width="${PREVIEW_SIZE.w}" height="${PREVIEW_SIZE.h}" loading="lazy" decoding="async">
           <span class="t"><span lang="zh">${esc(d.title.zh)}</span><span lang="en">${esc(d.title.en)}</span></span>
           <span class="s"><span lang="zh">${esc(d.summary.zh)}</span><span lang="en">${esc(d.summary.en)}</span></span>
           <span class="tags">${d.tags.map((t) => `<span>${esc(t)}</span>`).join('')}</span>

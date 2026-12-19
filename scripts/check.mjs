@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { checkDemos } from './build-index.mjs'
+import { checkDemos, pngSize, PREVIEW_SIZE } from './build-index.mjs'
 
 const SKILL_MAX_LINES = 120
 const REFERENCE_MAX_LINES = 400
@@ -496,9 +496,23 @@ function checkTabularSeparators(demosDir) {
   return errs
 }
 
+// 截图尺寸写死在门禁里，免得新旧规格混着入库
+function checkPreviewSizes(demosDir, [w, h]) {
+  const errs = []
+  for (const slug of fs.readdirSync(demosDir).sort()) {
+    const file = path.join(demosDir, slug, 'preview.png')
+    if (!fs.existsSync(file)) continue
+    const size = pngSize(fs.readFileSync(file))
+    if (!size) errs.push(`${slug}/preview.png 不是合法的 PNG`)
+    else if (size.w !== w || size.h !== h) errs.push(`${slug}/preview.png 是 ${size.w}×${size.h}，应为 ${w}×${h}（截法见 demo-library.md §5）`)
+  }
+  return errs
+}
+
 if (config.demos) {
   const demosDir = path.join(repo, config.demos)
   for (const e of checkDemos(demosDir)) errors.add(e)
+  for (const e of checkPreviewSizes(demosDir, config.preview ?? [PREVIEW_SIZE.w, PREVIEW_SIZE.h])) errors.add(e)
   for (const e of checkDemoFonts(demosDir)) errors.add(e)
   for (const e of checkTabularSeparators(demosDir)) errors.add(e)
   walkDemoCss(demosDir)

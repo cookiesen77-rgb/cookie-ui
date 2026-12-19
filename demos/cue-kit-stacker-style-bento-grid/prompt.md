@@ -1,6 +1,6 @@
 # Prompt
 
-> 技法借鉴：Cue Kit · Stacker Style Bento Grid（3/2/2/3 便当盒特性网格）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800（0.5 缩放输出 640×400）下以 `?settled` 截 `oneshot.png` 与 `preview.png` 对比。
+> 技法借鉴：Cue Kit · Stacker Style Bento Grid（3/2/2/3 便当盒特性网格）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800下以 `?settled` 截 `oneshot.png` 与 `preview.png` 对比。
 
 构建一个**除 Google Fonts 外零依赖的单文件 HTML**（原生 HTML / CSS / Vanilla JS，无 Tailwind CDN、无 GSAP CDN、无外链图片）的 SaaS 功能特性展示区块：全宽水平发丝边包裹 1100px 竖向边框栏，顶部是浅紫胶囊与两行倾斜遮罩滑入标题，下方是 **5 列 3 / 2 / 2 / 3** 便当盒网格，4 张卡片各自内嵌一套极简产品界面微缩图（流程图、悬浮资料卡、协作批注卡、放射分发网络）。
 

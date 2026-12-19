@@ -1,6 +1,6 @@
 # Prompt
 
-> 技法借鉴：Cue Kit · Sticky Cascade Services & Timeline（吸顶阶梯文件夹卡与滚动时间轴）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800（0.5 缩放输出 640×400）下以 `?state=stack` 截 `oneshot.png` 与 `preview.png` 对比。
+> 技法借鉴：Cue Kit · Sticky Cascade Services & Timeline（吸顶阶梯文件夹卡与滚动时间轴）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800下以 `?state=stack` 截 `oneshot.png` 与 `preview.png` 对比。
 
 构建一个**除 Google Fonts 外零依赖的单文件 HTML**（原生 HTML / CSS / Vanilla JS，不用 Framer Motion / Tailwind / 外链图片）的两段式产品介绍与历程页：上半段是 4 张带文件袋斜切标签的递增 `top` 吸顶层叠卡片，下半段是逐词去模糊浮现文案 + 随滚动竖向绘制进度线的时间轴。
 

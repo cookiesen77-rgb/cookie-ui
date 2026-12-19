@@ -1,6 +1,6 @@
 # Prompt
 
-> 技法借鉴：Cue Kit · Dot-Matrix Cascade Typography（点阵级联动态字效）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800（输出 640×400）下以 `?frame=18` 截 `oneshot.png` 与 `preview.png` 对比。
+> 技法借鉴：Cue Kit · Dot-Matrix Cascade Typography（点阵级联动态字效）。入库前由无上下文的新 agent 仅读本文件产出单文件 HTML，在 1280×800下以 `?frame=18` 截 `oneshot.png` 与 `preview.png` 对比。
 
 构建一个**零依赖单文件 HTML**（原生 HTML / CSS / Vanilla JS + Canvas 2D）的数学点阵级联字效画布：离屏 Canvas 将输入文字按 10 条扫描行采样成水平圆头短线段数组，主 Canvas 以精确 10 FPS 将线段按三区空间延迟律与 25 帧波形曲线向中轴收缩与舒展（宽度 `< 0.5px` 时绘制圆点），并叠加双波余弦色相漂移与悬停加速交互。
 
