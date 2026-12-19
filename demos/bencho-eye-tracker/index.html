@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>追光小方块 · Eye tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap">
+<!-- 技法参考 Bencho Block「Eye tracker」（https://bencho.dev/blocks/eye-tracker）；只看效果实测数值，代码自写，台词自拟，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --body: #ffffff;
+  --eye: #17181a;
+  --focus: #2563eb;
+  --spring: cubic-bezier(0.24, 1.34, 0.38, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --body: #2a2b2f;
+    --eye: #f4f4f5;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.buddy {
+  position: relative;
+  width: 200px;
+  height: 200px;
+}
+.poke {
+  position: absolute;
+  left: 50px;
+  top: 50px;
+  width: 100px;
+  height: 100px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 28px;
+  cursor: pointer;
+  transition: scale 420ms var(--spring);
+  -webkit-tap-highlight-color: transparent;
+}
+.poke:active { scale: 0.96; transition-duration: 150ms; }
+.poke:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.poke svg { display: block; width: 100%; height: 100%; }
+.cube { fill: var(--body); }
+.eye { fill: var(--eye); }
+.say {
+  position: absolute;
+  left: 136px;
+  top: 130px;
+  height: 34px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 19.5px;
+  color: #ffffff;
+  background: var(--tint, #3b5bff);
+  /* 左上角小圆角指向方块，像从它嘴里冒出来的 */
+  border-radius: 6px 14px 14px;
+  box-shadow: inset 0 -1.5px 0 rgb(0 0 0 / 0.1);
+  transform-origin: 0 0;
+  opacity: 0;
+  scale: 0.85;
+  pointer-events: none;
+  transition: opacity 160ms ease, scale 220ms var(--spring), background-color 220ms ease;
+}
+.say.is-on { opacity: 1; scale: 1; }
+.caret {
+  width: 1.3px;
+  height: 11px;
+  border-radius: 1px;
+  background: currentColor;
+  animation: blink 1s steps(1) infinite;
+}
+.say.is-done .caret { display: none; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .poke, .poke:active { transition: none; scale: 1; }
+  .say { transition: opacity 160ms ease; scale: 1; }
+  .caret { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="buddy">
+  <button class="poke" id="poke" type="button" aria-label="戳一下小方块">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <clipPath id="cube-clip"><path d="M30 6H70A24 24 0 0 1 94 30V70A24 24 0 0 1 70 94H30A24 24 0 0 1 6 70V30A24 24 0 0 1 30 6Z"/></clipPath>
+      </defs>
+      <path class="cube" d="M30 6H70A24 24 0 0 1 94 30V70A24 24 0 0 1 70 94H30A24 24 0 0 1 6 70V30A24 24 0 0 1 30 6Z"/>
+      <g clip-path="url(#cube-clip)">
+        <g id="eye0"><rect class="eye" x="-4.43" y="-7.42" width="8.86" height="14.85" rx="4.43"/></g>
+        <g id="eye1"><rect class="eye" x="-4.43" y="-7.42" width="8.86" height="14.85" rx="4.43"/></g>
+      </g>
+    </svg>
+  </button>
+  <span class="say" id="say" aria-live="polite"><span id="say-text"></span><span class="caret" aria-hidden="true"></span></span>
+</div>
+<script>
+const poke = document.getElementById('poke')
+const say = document.getElementById('say')
+const sayText = document.getElementById('say-text')
+const eyes = [document.getElementById('eye0'), document.getElementById('eye1')]
+const rects = eyes.map((g) => g.querySelector('rect'))
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+// 眼睛贴在一个半径 56（viewBox 单位）的球面上，两眼各偏 ±9.77°，正视时间距 19
+const R = 56
+const PHI = 9.77 * Math.PI / 180
+const EYE_W = 8.86
+const EYE_H = 14.85
+const MAX_TURN = 46 * Math.PI / 180 // 转到 46° 封顶
+const TURN_DIST = 280               // 指针离中心 280px 时转 45°
+const LINES = ['Hey you.', 'Oh, hello!', 'Quit it.', 'Still here.', 'One more?', 'I see you.', 'Ha, gotcha.']
+const TINTS = ['#3b5bff', '#179c52', '#e0307f']
+
+let target = { yaw: 0, pitch: 0 }
+let cur = { yaw: 0, pitch: 0 }
+let squint = 1
+let raf = 0
+let lastLine = -1
+
+function project(yaw, pitch, phi) {
+  // 先绕 y 轴转 yaw，再绕 x 轴转 pitch；z 是朝向观察者的深度
+  const x = R * Math.sin(phi + yaw)
+  const z0 = R * Math.cos(phi + yaw)
+  const y = -z0 * Math.sin(pitch)
+  const z = z0 * Math.cos(pitch)
+  return { x: 50 + x, y: 50 + y, depth: z / R }
+}
+
+function draw() {
+  const p = [project(cur.yaw, cur.pitch, -PHI), project(cur.yaw, cur.pitch, PHI)]
+  // 斜看时每只眼反向歪一点（实测：两眼连线上翘 3.1° 时眼睛顺时针转 3.4°；本实现连线角偏小，系数取 1.36 对齐），像在歪头
+  const tilt = -Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x) * 180 / Math.PI * 1.36
+  p.forEach((e, i) => {
+    // 越靠近边缘越扁：宽按深度缩，高缩得慢一些（深度^0.65）
+    const w = EYE_W * Math.max(0, e.depth)
+    const h = EYE_H * Math.pow(Math.max(0, e.depth), 0.65) * squint
+    eyes[i].setAttribute('transform', `translate(${e.x.toFixed(2)} ${e.y.toFixed(2)}) rotate(${tilt.toFixed(2)})`)
+    const r = rects[i]
+    r.setAttribute('x', (-w / 2).toFixed(2))
+    r.setAttribute('y', (-h / 2).toFixed(2))
+    r.setAttribute('width', w.toFixed(2))
+    r.setAttribute('height', h.toFixed(2))
+    r.setAttribute('rx', (Math.min(w, h) / 2).toFixed(2))
+  })
+}
+
+let prevT = 0
+function tick(t) {
+  const dt = prevT ? Math.min(t - prevT, 50) : 16
+  prevT = t
+  // 指数跟随，约 120ms 时间常数
+  const k = reduced.matches ? 1 : 1 - Math.exp(-dt / 120)
+  cur.yaw += (target.yaw - cur.yaw) * k
+  cur.pitch += (target.pitch - cur.pitch) * k
+  draw()
+  if (Math.abs(target.yaw - cur.yaw) + Math.abs(target.pitch - cur.pitch) > 0.0005) raf = requestAnimationFrame(tick)
+  else { raf = 0; prevT = 0 }
+}
+const kick = () => { if (!raf) raf = requestAnimationFrame(tick) }
+
+function look(clientX, clientY) {
+  const r = poke.getBoundingClientRect()
+  const dx = clientX - (r.left + r.width / 2)
+  const dy = clientY - (r.top + r.height / 2)
+  const d = Math.hypot(dx, dy)
+  const turn = Math.min(MAX_TURN, Math.atan(d / TURN_DIST))
+  target = d ? { yaw: turn * dx / d, pitch: -turn * dy / d } : { yaw: 0, pitch: 0 }
+  kick()
+}
+
+addEventListener('pointermove', (e) => look(e.clientX, e.clientY))
+document.documentElement.addEventListener('pointerleave', () => { target = { yaw: 0, pitch: 0 }; kick() })
+
+let typing = 0
+let hideTimer = 0
+function speak() {
+  clearInterval(typing)
+  clearTimeout(hideTimer)
+  let i
+  do { i = Math.floor(Math.random() * LINES.length) } while (i === lastLine)
+  lastLine = i
+  const line = LINES[i]
+  say.style.setProperty('--tint', TINTS[i % TINTS.length])
+  say.classList.remove('is-done')
+  say.classList.add('is-on')
+  sayText.textContent = ''
+  let n = 0
+  const type = () => {
+    n++
+    sayText.textContent = line.slice(0, n)
+    if (n >= line.length) {
+      clearInterval(typing)
+      say.classList.add('is-done')
+      hideTimer = setTimeout(() => say.classList.remove('is-on'), 1600)
+    }
+  }
+  if (reduced.matches) { n = line.length - 1; type(); return }
+  typing = setInterval(type, 55)
+}
+
+function blink() {
+  if (reduced.matches) return
+  squint = 0.31
+  draw()
+  setTimeout(() => { squint = 1; draw() }, 260)
+}
+
+poke.addEventListener('click', () => { blink(); speak() })
+
+draw()
+
+// ?say 定格：看向右下方、气泡已说完一句，供截图
+if (new URLSearchParams(location.search).has('say')) {
+  cur = target = { yaw: 0.2, pitch: -0.17 }
+  draw()
+  say.style.setProperty('--tint', '#3b5bff')
+  sayText.textContent = 'Oh, hello!'
+  say.classList.add('is-on', 'is-done')
+}
+</script>
+</body>
+</html>

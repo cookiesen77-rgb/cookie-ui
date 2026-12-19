@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>尾迹滑杆 · Wake slider</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500&display=swap">
+<!-- 技法参考 Bencho Block「Wake slider」（https://bencho.dev/blocks/wake-slider）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --bar-on: #17181a;
+  --bar-off: #b5b5b6;
+  --value: #58595a;
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --bar-on: #f4f4f5;
+    --bar-off: #45464a;
+    --value: #a1a1aa;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.wake {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+.track {
+  width: 248px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.track:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+.bar {
+  flex: none;
+  width: 3px;
+  height: 20px;
+  border-radius: 3px;
+  background: var(--bar-off);
+  transition: background-color 160ms ease;
+}
+.bar[data-on] { background: var(--bar-on); }
+.value {
+  min-width: 27px;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+  letter-spacing: -0.14px;
+  color: var(--value);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="wake">
+  <div class="track" id="track" role="slider" tabindex="0" aria-label="音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
+  <span class="value" id="value" aria-hidden="true">50</span>
+</div>
+<script>
+const track = document.getElementById('track')
+const valueEl = document.getElementById('value')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+const COUNT = 36
+const PITCH = 7          // 3px 条 + 4px 间距
+const BASE = 20          // 静止高度
+const LIFT_MAX = 20      // 尾迹最多再升 20px（到 40px）
+const LIFT_PER_SPEED = 24 // 每 1px/ms 扫过速度升 24px（速度先做过一次平滑）
+const DECAY_MS = 180     // 指数回落的时间常数
+
+const bars = Array.from({ length: COUNT }, () => {
+  const b = document.createElement('span')
+  b.className = 'bar'
+  track.append(b)
+  return b
+})
+const lift = new Float32Array(COUNT)
+let value = 50
+let dragging = false
+let lastX = 0
+let lastT = 0
+let speed = 0
+let raf = 0
+
+function setValue(v) {
+  value = Math.max(0, Math.min(100, Math.round(v)))
+  const edge = Math.round(value / 100 * (COUNT - 1))
+  bars.forEach((b, i) => b.toggleAttribute('data-on', i <= edge))
+  valueEl.textContent = value
+  track.setAttribute('aria-valuenow', value)
+}
+
+const indexAt = (x) => Math.max(0, Math.min(COUNT - 1, Math.floor(x / PITCH)))
+
+function wake(fromX, toX, v) {
+  if (reduced.matches) return
+  const h = Math.min(LIFT_MAX, v * LIFT_PER_SPEED)
+  const a = indexAt(Math.min(fromX, toX)), b = indexAt(Math.max(fromX, toX))
+  // 一次 pointermove 可能跨过好几根条，途经的都要升起
+  for (let i = a; i <= b; i++) lift[i] = Math.max(lift[i], h)
+  if (!raf) { prev = 0; raf = requestAnimationFrame(tick) }
+}
+
+let prev = 0
+function tick(t) {
+  const dt = prev ? t - prev : 16
+  prev = t
+  const k = Math.exp(-dt / DECAY_MS)
+  let alive = false
+  for (let i = 0; i < COUNT; i++) {
+    lift[i] *= k
+    if (lift[i] < 0.3) lift[i] = 0
+    else alive = true
+    bars[i].style.height = `${BASE + lift[i]}px`
+  }
+  raf = alive ? requestAnimationFrame(tick) : 0
+}
+
+function localX(e) {
+  const r = track.getBoundingClientRect()
+  return { x: e.clientX - r.left, w: r.width }
+}
+
+track.addEventListener('pointerdown', (e) => {
+  dragging = true
+  track.setPointerCapture(e.pointerId)
+  const { x, w } = localX(e)
+  lastX = x
+  lastT = e.timeStamp
+  speed = 0
+  setValue(x / w * 100)
+})
+track.addEventListener('pointermove', (e) => {
+  if (!dragging) return
+  const { x, w } = localX(e)
+  const dt = Math.max(1, e.timeStamp - lastT)
+  // 速度做一次平滑，避免单个事件抖动把条拉满
+  speed = speed * 0.5 + (Math.abs(x - lastX) / dt) * 0.5
+  wake(lastX, x, speed)
+  lastX = x
+  lastT = e.timeStamp
+  setValue(x / w * 100)
+})
+const end = () => { dragging = false }
+track.addEventListener('pointerup', end)
+track.addEventListener('pointercancel', end)
+
+track.addEventListener('keydown', (e) => {
+  const step = e.shiftKey ? 10 : 1
+  const map = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step, PageUp: 10, PageDown: -10 }
+  if (e.key in map) setValue(value + map[e.key])
+  else if (e.key === 'Home') setValue(0)
+  else if (e.key === 'End') setValue(100)
+  else return
+  e.preventDefault()
+})
+
+setValue(50)
+
+// ?wake 定格一道从左往右扫过、正在回落的尾迹，供截图
+if (new URLSearchParams(location.search).has('wake')) {
+  setValue(78)
+  const profile = [0, 0, 0, 0, 0, 0, 0, 6, 6, 6, 8, 8, 8, 11, 11, 11, 14, 14, 14, 14, 16, 16, 16, 19, 19, 19, 19, 19]
+  profile.forEach((h, i) => { bars[i].style.height = `${BASE + h}px` })
+}
+</script>
+</body>
+</html>
