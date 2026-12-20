@@ -7,16 +7,16 @@
 ## 结构与尺寸
 - 背景浅色 `#f3f3f4`、深色 `#111113`；`body` grid 居中。
 - 容器 `<section role="region" aria-label="通知" aria-live="polite" tabindex="-1">`：`300×212`、`position: relative`。
-- 每条 `.toast`：绝对定位在 `(0, 0)`，`300×64`、`border-radius: 20px`，`display: flex; align-items: center; gap: 12px; padding: 0 12px 0 16px`，`transform-origin: 150px 0`（顶边中点），`transition: background-color 220ms, box-shadow 220ms`。底色浅色白 / 深色 `#0e0f11`，**没有阴影**。
+- 每条 `.toast`：绝对定位在 `(0, 0)`，`300×64`、`border-radius: 20px`，`display: flex; align-items: center; gap: 12px; padding: 0 12px 0 16px`，`transform-origin: 150px 0`（顶边中点），`transition: background-color 220ms, box-shadow 220ms`。底色浅色白 / 深色 `#1c1d20`，**没有阴影**。
   - 图标 `18×18`（自绘 24 栅格、2px 描边、圆头）：错误 `#e5484d`、成功 `#1f9d55`、警告 `#e09a12`、提示用次要灰。
   - 文字列 `flex: 1; min-width: 0; flex-direction: column; gap: 2px`：标题 `500 14px/18px`、`letter-spacing: -0.14px`；说明 `400 13px/17px`，次要灰（浅色 `#868788`、深色 `#8b8c8d`）；都单行省略。
-  - 可选动作钮（只有失败消息有「Retry」）：`height: 28px; padding: 0 12px`、全圆角、底色浅色 `#f1f1f1` / 深色 `#1c1d1f`、`500 13px/19.5px`，`transition: scale 160ms cubic-bezier(0.22, 1, 0.36, 1)`。
+  - 可选动作钮（只有失败消息有「Retry」）：`height: 28px; padding: 0 12px`、全圆角、底色浅色 `#f1f1f1` / 深色 `#2c2d31`、`500 13px/19.5px`，`transition: scale 160ms cubic-bezier(0.22, 1, 0.36, 1)`。
   - 关闭钮 `28×28` 全圆角，透明底、次要灰，里面 `16px` 的 ×；悬停换成动作钮的底色、字色变墨色，`160ms` 过渡。
 - 三条的 `z-index`：最前（最新）最高。
 
 ## 收起 / 展开
 - 槽位 `i = 0` 是最前一条。
-  - 收起：`translateY(88 − 14i) scale(1 − 0.05i)`——后面两条每层往上露出 14px、缩 5%；后面几条换底色（浅色 `#f1f1f1` / 深色 `#1c1d1f`）并加 `0 0 0 1px` 描边（浅色 `rgb(23 24 26 / .06)` / 深色 `rgb(255 255 255 / .06)`），图标、文字、按钮 `opacity: 0`（`220ms` 过渡）。
+  - 收起：`translateY(88 − 14i) scale(1 − 0.05i)`——后面两条每层往上露出 14px、缩 5%；后面几条换底色（浅色 `#f1f1f1` / 深色 `#26272b`）并加 `0 0 0 1px` 描边（浅色 `rgb(23 24 26 / .06)` / 深色 `rgb(255 255 255 / .06)`），图标、文字、按钮 `opacity: 0`（`220ms` 过渡）。
   - 展开：`translateY(148 − 74i) scale(1)`，自下而上 148 / 74 / 0，间隔 10px；全部白底、内容显示。
 - `y` 与 `scale` 各用一个 rAF 弹簧追目标：`a = 380·(目标 − x) − 34·v`（实测拟合：约 90ms 走一半、290ms 到位、过冲 < 0.5px）。
 - 触发：鼠标进入容器展开、离开收起；键盘焦点进入展开，焦点离开且指针不在上面才收起；鼠标点过按钮后离开照样收起（只看 `:focus-visible`）。触屏点一下展开、点外面收起。Esc 收起并移走焦点。
