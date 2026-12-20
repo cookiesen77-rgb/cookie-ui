@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>签名板 · Signature pad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Signature pad」（https://bencho.dev/blocks/signature）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --pad: #ffffff;
+  --ink: #17181a;
+  --ink-done: #b9babb;
+  --soft: rgb(23 24 26 / 0.07);
+  --soft-hover: rgb(23 24 26 / 0.12);
+  --ok: #1f9d55;
+  --focus: #2563eb;
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --pad: #1c1d20;
+    --ink: #ffffff;
+    --ink-done: #5d5e62;
+    --soft: rgb(255 255 255 / 0.08);
+    --soft-hover: rgb(255 255 255 / 0.14);
+    --ok: #3ccf7c;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--ink);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+/* 外框固定 300×180，签完后里面的板收成药丸，仍然居中 */
+.frame { display: grid; place-items: center; width: 300px; height: 180px; }
+.pad {
+  position: relative;
+  width: 300px;
+  height: 180px;
+  border-radius: 20px;
+  background: var(--pad);
+  overflow: hidden;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+  transition: width 0.6s var(--out), height 0.6s var(--out);
+}
+.pad:focus-visible { box-shadow: 0 0 0 3px var(--stage), 0 0 0 5px var(--focus); }
+.pad.signed { cursor: default; }
+.face {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 300px;
+  height: 180px;
+  margin: -90px 0 0 -150px;
+  transition: scale 0.6s var(--out), opacity 0.42s 0.22s;
+}
+.signed .face { scale: 0.35; opacity: 0; transition: scale 0.6s var(--out), opacity 0.42s 0.16s; }
+.line {
+  position: absolute;
+  left: 28px;
+  top: 128px;
+  width: 244px;
+  height: 1px;
+  background: var(--ink);
+  opacity: 0.16;
+  transition: opacity 0.42s;
+}
+.signed .line { opacity: 0.08; }
+.hint {
+  position: absolute;
+  left: 0;
+  top: 140px;
+  width: 100%;
+  font: 400 12px/18px Inter, system-ui, sans-serif;
+  text-align: center;
+  opacity: 0.38;
+  transition: opacity 0.22s;
+  user-select: none;
+}
+.inked .hint { opacity: 0; transition-duration: 0.16s; }
+.ink {
+  position: absolute;
+  inset: 0;
+  color: var(--ink);
+  transition: color 0.26s;
+}
+.settled .ink { color: var(--ink-done); }
+/* 擦除钮：只在落笔到停笔后 220ms 之间出现 */
+.erase {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--soft);
+  color: inherit;
+  font: 500 12px/18px Inter, system-ui, sans-serif;
+  cursor: pointer;
+  opacity: 0;
+  scale: 0.9;
+  pointer-events: none;
+  transition: opacity 0.16s, scale 0.22s cubic-bezier(0.24, 1.34, 0.38, 1), background-color 0.16s;
+}
+.live .erase { opacity: 1; scale: 1; pointer-events: auto; }
+.erase:hover { background: var(--soft-hover); }
+.erase:active { scale: 0.94; }
+/* 签好后的药丸 */
+.done {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 13px/19.5px Inter, system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  border-radius: 20px;
+  outline: none;
+  animation: pill-in 0.32s 0.43s cubic-bezier(0.25, 0.8, 0.4, 1) forwards;
+}
+.done:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.done svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ok);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  animation: tick-in 0.43s 0.47s linear forwards;
+}
+@keyframes pill-in { to { opacity: 1; } }
+@keyframes tick-in {
+  0% { opacity: 0; scale: 0.3; animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1); }
+  28% { opacity: 1; }
+  44% { scale: 1.077; animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1); }
+  100% { opacity: 1; scale: 1; }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .pad, .face, .signed .face, .line, .hint, .ink, .erase { transition: none; }
+  .done, .done svg { animation-duration: 0.01s; animation-delay: 0s; }
+}
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="pad" id="pad" tabindex="0" role="application" aria-label="签名板：按住拖动签名；按回车自动签一个示例签名" aria-describedby="said">
+    <div class="face">
+      <span class="line"></span>
+      <span class="hint">Draw here</span>
+      <svg class="ink" id="ink" viewBox="0 0 300 180" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+    </div>
+    <button class="erase" id="erase" type="button" tabindex="-1">Erase</button>
+  </div>
+</div>
+<p class="sr" id="said" aria-live="polite"></p>
+<script>
+const pad = document.getElementById('pad')
+const ink = document.getElementById('ink')
+const erase = document.getElementById('erase')
+const said = document.getElementById('said')
+const NS = 'http://www.w3.org/2000/svg'
+const SMOOTH = 0.625 // 每个采样点向指针靠近 62.5%（Smoothing = 50）
+const W_MAX = 4.2 // 笔宽：越快越细，w = 4.2 − 1.6 × 速度(px/ms)，再按 0.33 平滑（Pen = 40）
+const W_MIN = 1.4
+const W_START = 2.6
+const SETTLE = 220 // 停笔 220ms 后收起擦除钮、墨迹转灰
+const SIGN = 1500 // 停笔 1.5s 后收成药丸
+const REWIND = 300 // 擦除：300ms 内从最后一段往前倒着抹掉
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+
+let stroke = null
+let timers = []
+let signed = false
+
+const clearTimers = () => { timers.forEach(clearTimeout); timers = [] }
+const local = (e) => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * 300 / r.width, (e.clientY - r.top) * 180 / r.height] }
+const f1 = (n) => n.toFixed(1)
+
+function segment(a, c, b, w) {
+  const p = document.createElementNS(NS, 'path')
+  p.setAttribute('d', `M${f1(a[0])} ${f1(a[1])}Q${f1(c[0])} ${f1(c[1])} ${f1(b[0])} ${f1(b[1])}`)
+  p.setAttribute('stroke-width', w.toFixed(2))
+  ink.appendChild(p)
+}
+
+// 落笔：先记一个点；之后每个指针点做一次平滑，用相邻两个平滑点的中点连二次曲线
+function begin([x, y], t) {
+  clearTimers()
+  stroke = { s: [x, y], mid: [x, y], w: W_START, t, raw: [x, y], moved: false }
+  pad.classList.remove('settled')
+  pad.classList.add('inked', 'live')
+}
+function extend([x, y], t) {
+  const st = stroke
+  const s = [st.s[0] + (x - st.s[0]) * SMOOTH, st.s[1] + (y - st.s[1]) * SMOOTH]
+  const v = Math.hypot(s[0] - st.s[0], s[1] - st.s[1]) / Math.max(1, t - st.t)
+  const target = Math.max(W_MIN, Math.min(W_MAX, W_MAX - 1.6 * v))
+  st.w += (target - st.w) * 0.33
+  const mid = [(st.s[0] + s[0]) / 2, (st.s[1] + s[1]) / 2]
+  segment(st.mid, st.s, mid, st.w)
+  st.s = s; st.mid = mid; st.t = t; st.raw = [x, y]; st.moved = true
+}
+function finish() {
+  const st = stroke
+  stroke = null
+  if (!st.moved) {
+    // 只点一下：画一个直径 2.9 的墨点
+    const c = document.createElementNS(NS, 'circle')
+    c.setAttribute('cx', f1(st.raw[0])); c.setAttribute('cy', f1(st.raw[1])); c.setAttribute('r', '1.45'); c.setAttribute('fill', 'currentColor'); c.setAttribute('stroke', 'none')
+    ink.appendChild(c)
+  } else {
+    segment(st.mid, st.s, st.raw, st.w)
+  }
+  // 停笔 220ms：擦除钮收起，墨迹转灰
+  timers.push(setTimeout(() => { pad.classList.remove('live'); pad.classList.add('settled') }, SETTLE))
+  timers.push(setTimeout(sign, SIGN))
+}
+
+function sign() {
+  signed = true
+  const pill = document.createElement('button')
+  pill.type = 'button'
+  pill.className = 'done'
+  pill.setAttribute('aria-label', '已签名，重新签')
+  pill.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.6 9.6 17 19 7.4"/></svg>Signed'
+  pill.addEventListener('click', (e) => { e.stopPropagation(); resign() })
+  pad.appendChild(pill)
+  // 药丸宽度 = 内容宽 + 左右各 22px；先让它按内容收缩量一次
+  pill.style.inset = 'auto'
+  const w = Math.ceil(pill.offsetWidth + 44)
+  pill.style.inset = ''
+  pad.classList.add('signed')
+  pad.style.width = `${w}px`
+  pad.style.height = '40px'
+  said.textContent = '已签名'
+  if (document.activeElement === pad) pill.focus()
+}
+
+function resign() {
+  signed = false
+  pad.querySelector('.done')?.remove()
+  ink.replaceChildren()
+  pad.classList.remove('signed', 'inked', 'live', 'settled')
+  pad.style.width = ''
+  pad.style.height = ''
+  said.textContent = ''
+  pad.focus()
+}
+
+// 擦除：按段数倒着抹，节奏是 ease-in-out
+function rewind() {
+  clearTimers()
+  pad.classList.remove('live')
+  const parts = [...ink.children]
+  const total = parts.length
+  if (reduce.matches || !total) { ink.replaceChildren(); pad.classList.remove('inked', 'settled'); return }
+  let start = -1
+  const step = (now) => {
+    if (start < 0) start = now
+    const x = Math.min(1, (now - start) / REWIND)
+    const e = x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x)
+    const keep = Math.round(total * (1 - e))
+    while (ink.children.length > keep) ink.lastChild.remove()
+    if (x < 1) requestAnimationFrame(step)
+    else pad.classList.remove('inked', 'settled')
+  }
+  requestAnimationFrame(step)
+}
+
+pad.addEventListener('pointerdown', (e) => {
+  if (signed || e.button !== 0 || e.target.closest('.erase')) return
+  pad.setPointerCapture(e.pointerId)
+  begin(local(e), e.timeStamp)
+})
+pad.addEventListener('pointermove', (e) => {
+  if (!stroke) return
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]
+  for (const ev of evs.length ? evs : [e]) extend(local(ev), ev.timeStamp)
+})
+const up = () => { if (stroke) finish() }
+pad.addEventListener('pointerup', up)
+pad.addEventListener('pointercancel', up)
+erase.addEventListener('click', (e) => { e.stopPropagation(); rewind() })
+
+// 示例签名：几组手写关键点用 Catmull-Rom 插值成密点，再按同一套平滑与笔宽算法逐点喂进去
+const KEYS = [
+  [[48, 114], [58, 76], [68, 110], [80, 74], [90, 112], [100, 96], [104, 110], [112, 108], [116, 92], [127, 93], [140, 97], [131, 94], [126, 106], [137, 110], [146, 99], [147, 110], [160, 106], [178, 92], [214, 78], [246, 84], [222, 104], [176, 116], [150, 118]],
+  [[178, 128], [212, 124], [252, 126]],
+]
+function sample() {
+  return KEYS.map((k) => {
+    const pts = []
+    for (let i = 0; i < k.length - 1; i++) {
+      const p0 = k[Math.max(0, i - 1)], p1 = k[i], p2 = k[i + 1], p3 = k[Math.min(k.length - 1, i + 2)]
+      const n = Math.max(3, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 5))
+      for (let j = 0; j < n; j++) {
+        const t = j / n, t2 = t * t, t3 = t2 * t
+        pts.push([0, 1].map((d) => 0.5 * (2 * p1[d] + (-p0[d] + p2[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * t3)))
+      }
+    }
+    pts.push(k[k.length - 1])
+    return pts
+  })
+}
+function autograph() {
+  ink.replaceChildren()
+  let t = 0
+  for (const pts of sample()) {
+    begin(pts[0], t)
+    for (const p of pts.slice(1)) { t += 16; extend(p, t) }
+    finish()
+    t += 120
+  }
+}
+pad.addEventListener('keydown', (e) => {
+  if (e.target !== pad || signed) return
+  if (e.key === 'Enter') { e.preventDefault(); autograph() }
+  if ((e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Escape') && ink.children.length) { e.preventDefault(); rewind() }
+})
+
+// 截图参数：?sign 用同一套算法签一个示例签名，停在擦除钮还在的那一刻（不进入收起）；?signed 直接收成药丸
+const q = new URLSearchParams(location.search)
+if (q.has('sign') || q.has('signed')) {
+  autograph()
+  clearTimers()
+  if (q.has('signed')) { pad.classList.remove('live'); pad.classList.add('settled'); sign() } else pad.classList.add('live')
+}
+</script>
+</body>
+</html>
