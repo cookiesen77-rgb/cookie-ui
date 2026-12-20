@@ -6,7 +6,6 @@
 
 ## 外部来源
 
-- [ ] https://github.com/jakubkrehel/skills （`better-typography`、`better-colors`、`better-layout`、`interface-review`）与 https://github.com/jakubkrehel/make-interfaces-feel-better — 排版、配色、布局的可检查规则 — `principles.md`（2026-12-18）
 - [ ] https://github.com/ibelick/ui-skills （`baseline-ui`、`fixing-accessibility`、`fixing-motion-performance`、`improve-ui`）— 可访问性和动效性能修复清单 — `principles.md` §7–§8（2026-12-18）
 - [ ] https://github.com/raphaelsalaja/userinterface-wiki — 界面术语百科 — `vocabulary.md`（2026-12-18）
 - [ ] https://github.com/vercel-labs/agent-skills （`react-view-transitions`）— 路由过渡 — `motion-and-polish.md` §5（2026-12-18）
@@ -34,4 +33,5 @@
 - [ ] 生图等待点阵 + 揭示（参考主题：vibedesign.tips）（2026-12-18）
 - [ ] Tab 换色的 clip-path 技法、按住删除（Emil Kowalski《The magic of clip-path》）（2026-12-18）
 - [ ] 堆叠 Toast + 甩动关闭（Emil Kowalski《Building a toast component》）（2026-12-18）
+- [ ] 主视觉卡片悬停分层内光：由宽到窄、由慢到快的多层内发光叠加 + 外圈点阵，深色加光、浅色改着色，只给少数主视觉卡（参考主题：vibedesign.tips）（2026-12-20）
 - [ ] 媒体区与文字区的分界：画面下缘羽化 + 同图大半径模糊取色底渗进文字区；或主体抠图越过画框下缘压到文字区、跟指针反向视差（原创，实践中已验证）（2026-12-19）

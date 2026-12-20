@@ -78,6 +78,7 @@ scripts/install.sh
 | [frontend-design skill](https://github.com/anthropics/skills/tree/main/skills/frontend-design) | Anthropic | Apache-2.0 |
 | [impeccable](https://github.com/pbakaus/impeccable) | pbakaus | Apache-2.0 |
 | [skills](https://github.com/emilkowalski/skills)、[文章](https://emilkowal.ski/ui) | Emil Kowalski | skill MIT；文章未声明 |
+| [skills](https://github.com/jakubkrehel/skills)、[make-interfaces-feel-better](https://github.com/jakubkrehel/make-interfaces-feel-better) | Jakub Krehel | MIT |
 
 - 本仓库只用自己的话提炼判据和数值，不含原文段落、图片、示例代码、提示词或付费内容；条目编号和标题只用于溯源。
 - 权利人希望删除或修改相关内容，请在本仓库提 Issue，我们会删除。
@@ -165,6 +166,7 @@ Some criteria and values in this repository are distilled from the public materi
 | [frontend-design skill](https://github.com/anthropics/skills/tree/main/skills/frontend-design) | Anthropic | Apache-2.0 |
 | [impeccable](https://github.com/pbakaus/impeccable) | pbakaus | Apache-2.0 |
 | [skills](https://github.com/emilkowalski/skills), [articles](https://emilkowal.ski/ui) | Emil Kowalski | skill MIT; articles none declared |
+| [skills](https://github.com/jakubkrehel/skills), [make-interfaces-feel-better](https://github.com/jakubkrehel/make-interfaces-feel-better) | Jakub Krehel | MIT |
 
 - This repository restates criteria and values in its own words and contains no original passages, images, demo code, prompts or paid content; entry numbers and titles are cited only for traceability.
 - If you hold rights to any of this material and want it removed or changed, open an issue in this repository and we will remove it.

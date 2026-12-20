@@ -18,6 +18,8 @@
 | https://lumno.kubai.design | 扩展 GPL-3.0；介绍页保留所有权利 | 仅作命令栏交互参考，未新增独立条目 |
 | https://dribbble.com/Kubai087 | 作品版权归作者 | 仅归纳应用图标构图判据，图片不入库 |
 
+读取进度：vibedesign.tips 已读到 2026-12-20 站点发布的全部条目（逐条编号进度只记在维护者的私有归档里）。
+
 ## 方法主题与落点
 
 | 方法主题 | 落点 |
@@ -27,6 +29,7 @@
 | 拖拽排序邻居外让与滚动驱动边界 | `motion-and-polish.md` §5 |
 | 触屏悬停门控、同心与连续圆角、文字溢出截断、双主题细节与自绘滚动条 | `motion-and-polish.md` §6–§10 |
 | 加载状态阈值、排版断行与布局稳定 | `principles.md` §1、§3、§5 |
+| 信息密集界面的分隔强弱、位置表意、短字段成块、居中与基线对齐 | `principles.md` §3、§5、§9，`component-recipes.md` §13，`motion-and-polish.md` §7 |
 | 浮层与选择控件选型、空态分级与 Toast 形态 | `component-recipes.md` §3、§5、§11、§13 |
 | 对话气泡反模板判据 | `anti-slop-checklist.md` §1 |
 | 界面图标网格、线宽与字重匹配、变体混色、状态角标与应用图标构图 | `icon-design.md` §1–§4、§6 |
