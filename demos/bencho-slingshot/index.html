@@ -40,6 +40,7 @@ body {
   pointer-events: none;
 }
 .band path { fill: var(--band); }
+.band line { stroke: var(--ink); stroke-linecap: round; }
 .ball {
   position: fixed;
   left: 0;
@@ -76,7 +77,7 @@ body {
 </style>
 </head>
 <body>
-<svg class="band" aria-hidden="true"><path id="band"></path></svg>
+<svg class="band" aria-hidden="true"><path id="band"></path><g id="dust"></g></svg>
 <button class="ball" id="ball" type="button" aria-label="弹弓小球：拖住往反方向拉再松手；按 Enter 直接发射" aria-describedby="hint">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M5 12l7-7 7 7"></path><path d="M12 19V5"></path>
@@ -102,7 +103,16 @@ const FLOOR_FRICTION = 0.8
 const FLOOR_OFFSET = 101 // 地面在静止位下方 101px
 const WALL_INSET = 6
 const STRETCH_MAX = 0.22
-const REST_HOLD = 700    // 落地停稳后多久回到原位
+const REST_HOLD = 420    // 落地停稳后多久淡出
+const RESPAWN_GAP = 215  // 淡出后多久在原位长出
+// 松手后皮筋尾端是独立的欠阻尼弹簧：约 63ms 回到中心、106ms 冲过头 40px（拉 114px 时），周期约 210ms，每半周期剩 0.35
+const BAND_K = 1000
+const BAND_C = 20.2
+// 小球冲过中心时，从光环在发射方向的边缘喷出一撮灰尘短线
+const DUST_POOL = 36
+const DUST_SPREAD = 50 * Math.PI / 180 // 发射方向两侧各 50°
+const DUST_DRAG = 4.5                  // 速度按 e^(−4.5t) 衰减
+const DUST_TRAIL = 0.03                // 线长 = 速度 × 30ms
 
 let home = { x: 0, y: 0 }
 let pos = { x: 0, y: 0 }
@@ -114,6 +124,19 @@ let grab = null
 let restTimer = 0
 let lastT = 0
 let frozenPull = null
+let tail = { x: 0, y: 0 }      // 皮筋尾端相对光环中心的偏移
+let tailVel = { x: 0, y: 0 }
+let bandT = 0
+let launchDir = null           // 本次发射方向，小球冲过中心时喷尘后清空
+let launchPower = 0
+const dustLayer = document.getElementById('dust')
+const dusts = Array.from({ length: DUST_POOL }, () => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'line')
+  el.setAttribute('opacity', '0')
+  dustLayer.append(el)
+  return { el, life: 0, age: 0 }
+})
+let dustT = 0
 
 function layout() {
   home = { x: innerWidth / 2, y: innerHeight / 2 }
@@ -151,7 +174,73 @@ function render() {
   const b = (s - q) * c * n
   const d = s * n * n + q * c * c
   ball.style.transform = `matrix(${a},${b},${b},${d},${pos.x - R_BALL},${pos.y - R_BALL})`
-  bandPath.setAttribute('d', state === 'drag' ? hull(home, R_BAND_HOME, pos, R_BAND_BALL) : circle(home, R_BAND_HOME))
+  const end = state === 'drag' ? pos : { x: home.x + tail.x, y: home.y + tail.y }
+  bandPath.setAttribute('d', hull(home, R_BAND_HOME, end, R_BAND_BALL))
+}
+
+// 皮筋回弹：从松手位置静止起步，弹簧拉回中心并来回衰减；和小球的飞行各跑各的
+function bandStep(t) {
+  const dt = bandT ? Math.min((t - bandT) / 1000, 1 / 30) : 1 / 120
+  bandT = t
+  for (let i = 0; i < 4; i++) {
+    const h = dt / 4
+    tailVel.x += (-BAND_K * tail.x - BAND_C * tailVel.x) * h
+    tailVel.y += (-BAND_K * tail.y - BAND_C * tailVel.y) * h
+    tail.x += tailVel.x * h
+    tail.y += tailVel.y * h
+  }
+  if (Math.hypot(tail.x, tail.y) < 0.3 && Math.hypot(tailVel.x, tailVel.y) < 3) {
+    tail = { x: 0, y: 0 }
+    tailVel = { x: 0, y: 0 }
+  }
+  if (state !== 'drag') render()
+  if (tail.x || tail.y) requestAnimationFrame(bandStep)
+}
+
+function spawnDust() {
+  const base = Math.atan2(launchDir.y, launchDir.x)
+  const edge = { x: home.x + launchDir.x * R_BAND_HOME, y: home.y + launchDir.y * R_BAND_HOME }
+  const count = Math.min(DUST_POOL, Math.round(12 + launchPower * 0.09))
+  const strength = 0.85 + 0.15 * Math.min(1, launchPower / 114)
+  for (let i = 0; i < count; i++) {
+    const d = dusts[i]
+    const a = base + (Math.random() * 2 - 1) * DUST_SPREAD
+    const v = (150 + Math.random() * 240) * strength
+    d.x = edge.x + (Math.random() * 2 - 1) * 4
+    d.y = edge.y + (Math.random() * 2 - 1) * 4
+    d.vx = Math.cos(a) * v
+    d.vy = Math.sin(a) * v
+    d.age = 0
+    d.life = 0.34 + Math.random() * 0.34
+    d.el.setAttribute('stroke-width', (1.1 + Math.random() * 0.9).toFixed(2))
+  }
+  dustT = 0
+  requestAnimationFrame(dustStep)
+}
+
+function dustStep(t) {
+  const dt = dustT ? Math.min((t - dustT) / 1000, 1 / 30) : 1 / 120
+  dustT = t
+  let alive = false
+  for (const d of dusts) {
+    if (d.age >= d.life) continue
+    d.age += dt
+    const k = Math.exp(-DUST_DRAG * dt)
+    d.vx *= k
+    d.vy *= k
+    d.x += d.vx * dt
+    d.y += d.vy * dt
+    const sp = Math.hypot(d.vx, d.vy)
+    const len = Math.max(1.5, sp * DUST_TRAIL)
+    const done = d.age >= d.life
+    d.el.setAttribute('x1', d.x.toFixed(2))
+    d.el.setAttribute('y1', d.y.toFixed(2))
+    d.el.setAttribute('x2', (d.x - d.vx / (sp || 1) * len).toFixed(2))
+    d.el.setAttribute('y2', (d.y - d.vy / (sp || 1) * len).toFixed(2))
+    d.el.setAttribute('opacity', done ? '0' : (0.6 * (1 - d.age / d.life)).toFixed(3))
+    alive ||= !done
+  }
+  if (alive) requestAnimationFrame(dustStep)
 }
 
 function setAim(dx, dy) {
@@ -169,6 +258,12 @@ function launch(dirX, dirY, dist) {
     return
   }
   vel = { x: dirX * dist * LAUNCH, y: dirY * dist * LAUNCH }
+  tail = { x: pos.x - home.x, y: pos.y - home.y }
+  tailVel = { x: 0, y: 0 }
+  bandT = 0
+  requestAnimationFrame(bandStep)
+  launchDir = { x: dirX, y: dirY }
+  launchPower = dist
   state = 'fly'
   lastT = 0
   requestAnimationFrame(step)
@@ -183,12 +278,8 @@ function respawn() {
   ball.style.setProperty('--aim', '45deg')
   render()
   ball.classList.remove('is-hidden')
-  if (!reduced.matches) {
-    ball.animate(
-      [{ scale: 0 }, { scale: 1 }],
-      { duration: 360, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
-    )
-  }
+  // 原件实测：在原位从 0 线性长回 1，用时 200ms，同时 160ms 淡入
+  if (!reduced.matches) ball.animate([{ scale: 0 }, { scale: 1 }], { duration: 200 })
   hint.textContent = '小球回到原位'
 }
 
@@ -203,6 +294,10 @@ function step(t) {
   if (!onFloor) vel.y += GRAVITY * dt
   pos.x += vel.x * dt
   pos.y += vel.y * dt
+  if (launchDir && (pos.x - home.x) * launchDir.x + (pos.y - home.y) * launchDir.y >= 0) {
+    spawnDust()
+    launchDir = null
+  }
 
   if (pos.x < left) { pos.x = left; vel.x = -vel.x * RESTITUTION }
   if (pos.x > right) { pos.x = right; vel.x = -vel.x * RESTITUTION }
@@ -233,7 +328,7 @@ function step(t) {
     render()
     restTimer = setTimeout(() => {
       ball.classList.add('is-hidden')
-      setTimeout(respawn, 160)
+      setTimeout(respawn, RESPAWN_GAP)
     }, REST_HOLD)
     return
   }
