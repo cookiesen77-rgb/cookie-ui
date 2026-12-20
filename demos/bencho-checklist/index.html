@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>勾选清单 · Animated checklist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap">
+<!-- 技法参考 Bencho Block「Checklist」（https://bencho.dev/blocks/checklist）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --card: #ffffff;
+  --ink: #17181a;
+  --on-ink: #ffffff;
+  --box-ring: rgb(23 24 26 / 0.28);
+  --ghost-ring: rgb(23 24 26 / 0.16);
+  --focus-ring: rgb(23 24 26 / 0.4);
+  --placeholder: #b5b5b6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --card: #1c1d20;
+    --ink: #ffffff;
+    --on-ink: #17181a;
+    --box-ring: rgb(255 255 255 / 0.28);
+    --ghost-ring: rgb(255 255 255 / 0.16);
+    --focus-ring: rgb(255 255 255 / 0.45);
+    --placeholder: #6b6c70;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--ink);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.list {
+  position: relative;
+  width: 300px;
+  padding: 3px 14px;
+  border-radius: 20px;
+  background: var(--card);
+  overflow: hidden;
+  transition: height 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.row, .add {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 40px;
+}
+.row {
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.row:focus-visible { box-shadow: 0 0 0 2px var(--focus-ring); }
+/* 方框 18px、圆角 = 0.32 × 边长；填充从中心按弹簧值缩放，超过 1 由 overflow 裁掉 */
+.box {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5.76px;
+  box-shadow: inset 0 0 0 1.5px var(--box-ring);
+  overflow: hidden;
+}
+.fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 5.76px;
+  background: var(--ink);
+  transform: scale(0);
+}
+.tick {
+  position: relative;
+  width: 12.24px;
+  height: 12.24px;
+  fill: none;
+  stroke: var(--on-ink);
+  stroke-width: 2.6px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.say {
+  position: relative;
+  font: 400 14px/16.8px Inter, system-ui, sans-serif;
+  letter-spacing: -0.14px;
+  white-space: nowrap;
+}
+/* 删除线：贴着文字中线，从左往右按弹簧值伸长 */
+.rule {
+  position: absolute;
+  left: 0;
+  top: 7.73px;
+  width: 100%;
+  height: 1.5px;
+  border-radius: 2px;
+  background: var(--ink);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+.add[hidden] { display: none; }
+.add { font: 400 14px/21px Inter, system-ui, sans-serif; letter-spacing: -0.14px; }
+.ghost {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5.76px;
+  box-shadow: inset 0 0 0 1.5px var(--ghost-ring);
+}
+.new {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  opacity: 0.34;
+  transition: opacity 0.16s;
+  border-radius: 4px;
+  outline: none;
+}
+.new:hover { opacity: 0.62; }
+.new:focus-visible { opacity: 0.62; box-shadow: 0 0 0 2px var(--focus-ring); }
+.field {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  caret-color: currentColor;
+  outline: none;
+}
+.field::placeholder { color: var(--placeholder); opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .list, .new { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="list" id="list">
+  <div class="add" id="add"><span class="ghost" aria-hidden="true"></span><button class="new" id="newBtn" type="button">Add new item</button></div>
+</div>
+<script>
+const list = document.getElementById('list')
+const add = document.getElementById('add')
+const MAX = 5 // 最多 5 行，满了就收起「新增」那一行
+const ROW = 40
+const K = 530 // 弹簧：按实测位移曲线拟合（约 22% 过冲）
+const C = 20
+const CUT = 370 // 原件在 370ms 处直接落到终值，不等尾巴
+const STEP = 1 / 240
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+
+const items = []
+
+function makeRow(text) {
+  const row = document.createElement('button')
+  row.type = 'button'
+  row.className = 'row'
+  row.setAttribute('role', 'checkbox')
+  row.setAttribute('aria-checked', 'false')
+  row.innerHTML = '<span class="box" aria-hidden="true"><span class="fill"></span><svg class="tick" viewBox="0 0 24 24"><path d="M6.2 12.6 10.2 16.5 17.8 7.8" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></svg></span><span class="say"><span class="word"></span><span class="rule" aria-hidden="true"></span></span>'
+  row.querySelector('.word').textContent = text
+  const it = { row, on: false, x: 0, v: 0, t0: 0, raf: 0, el: {
+    fill: row.querySelector('.fill'), path: row.querySelector('path'), rule: row.querySelector('.rule'), word: row.querySelector('.word'),
+  } }
+  row.addEventListener('click', () => toggle(it))
+  items.push(it)
+  list.insertBefore(row, add)
+  return it
+}
+
+const clamp = (x) => Math.max(0, Math.min(1, x))
+// 一根弹簧值 s 同时驱动四件事：填充缩放、对勾描线、删除线（s 在 0.12–0.84 之间伸满）、文字淡到 0.42
+function paint(it) {
+  const s = it.x
+  it.el.fill.style.transform = `scale(${s.toFixed(4)})`
+  it.el.path.setAttribute('stroke-dashoffset', (1 - clamp(s)).toFixed(4))
+  it.el.rule.style.transform = `scaleX(${clamp((s - 0.12) / 0.72).toFixed(4)})`
+  it.el.word.style.opacity = (1 - 0.58 * clamp(s)).toFixed(4)
+}
+
+function advance(it, ms) {
+  const goal = it.on ? 1 : 0
+  for (let t = 0; t < ms / 1000; t += STEP) {
+    it.v += (K * (goal - it.x) - C * it.v) * STEP
+    it.x += it.v * STEP
+  }
+}
+
+function toggle(it) {
+  it.on = !it.on
+  it.row.setAttribute('aria-checked', String(it.on))
+  if (reduce.matches) { it.x = it.on ? 1 : 0; it.v = 0; paint(it); return }
+  // 从当前值和速度接着走，重新计时
+  // 只用 rAF 时间戳计时（与动画降速工具一致）
+  let start = -1
+  let last = 0
+  cancelAnimationFrame(it.raf)
+  const tick = (now) => {
+    if (start < 0) { start = now; last = now }
+    if (now - start >= CUT) { it.x = it.on ? 1 : 0; it.v = 0; paint(it); return }
+    advance(it, Math.min(50, now - last))
+    last = now
+    paint(it)
+    it.raf = requestAnimationFrame(tick)
+  }
+  it.raf = requestAnimationFrame(tick)
+}
+
+function fit() {
+  const rows = items.length + (items.length < MAX ? 1 : 0)
+  list.style.height = `${rows * ROW + 6}px`
+  add.hidden = items.length >= MAX
+}
+
+// 新增：按钮换成输入框，回车写入一行，Esc 或失焦放弃
+function openField() {
+  const btn = document.getElementById('newBtn')
+  const field = document.createElement('input')
+  field.className = 'field'
+  field.placeholder = 'New item'
+  field.maxLength = 40
+  field.setAttribute('aria-label', '新事项')
+  btn.replaceWith(field)
+  field.focus()
+  let done = false
+  const close = (refocus) => {
+    if (done) return
+    done = true
+    const b = document.createElement('button')
+    b.className = 'new'
+    b.id = 'newBtn'
+    b.type = 'button'
+    b.textContent = 'Add new item'
+    b.addEventListener('click', openField)
+    field.replaceWith(b)
+    fit()
+    if (refocus && !add.hidden) b.focus()
+  }
+  field.addEventListener('keydown', (e) => {
+    if (e.isComposing) return
+    if (e.key === 'Enter') {
+      // 阻止默认，免得焦点回到按钮后同一次回车又把它点开
+      e.preventDefault()
+      const text = field.value.trim()
+      if (text) makeRow(text)
+      close(true)
+    }
+    if (e.key === 'Escape') close(true)
+  })
+  field.addEventListener('blur', () => close(false))
+}
+document.getElementById('newBtn').addEventListener('click', openField)
+
+;['Renew the lease', 'Order the prints', 'Draft the agenda'].forEach(makeRow)
+list.style.transition = 'none'
+fit()
+list.getBoundingClientRect()
+list.style.transition = ''
+
+// 截图参数：?done=0,2 把这些行直接打勾到位；&mid=1&t=ms 再把第 1 行打勾，用同一根弹簧推进 ms 毫秒（缺省 120）
+const q = new URLSearchParams(location.search)
+for (const i of (q.get('done') || '').split(',').filter(Boolean).map(Number)) {
+  const it = items[i]
+  it.on = true; it.x = 1; it.row.setAttribute('aria-checked', 'true'); paint(it)
+}
+if (q.has('mid')) {
+  const it = items[Number(q.get('mid') || 1)]
+  it.on = true
+  it.row.setAttribute('aria-checked', 'true')
+  advance(it, Number(q.get('t') || 120))
+  paint(it)
+}
+</script>
+</body>
+</html>
