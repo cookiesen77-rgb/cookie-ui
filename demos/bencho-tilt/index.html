@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>倾斜卡片 · Tilt card</title>
+<!-- 技法参考 Bencho Block「Tilt card」（https://bencho.dev/blocks/tilt）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --card: #f1f1f0;
+  /* 阴影色与静止时的不透明度；按下沉深度插值，见脚本 */
+  --shadow-rgb: 15 23 42;
+  --shadow-k: 1;
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --card: #1c1d20;
+    --shadow-rgb: 0 0 0;
+    --shadow-k: 2.2;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+}
+.tilt {
+  position: relative;
+  width: 260px;
+  height: 320px;
+  perspective: 800px;
+}
+.card {
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--card);
+  outline: none;
+  touch-action: none;
+}
+.card:focus-visible { box-shadow: 0 0 0 3px var(--stage), 0 0 0 5px var(--focus) !important; }
+.art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* 两团椭圆光：暗的在指针处，亮的在中心对称点，透明度随下沉深度一起变 */
+.sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+<div class="tilt" id="tilt">
+  <div class="card" id="card" tabindex="0" role="img" aria-label="倾斜卡片：一幅抽象花卉插画。聚焦后用方向键改变倾斜方向">
+    <svg class="art" viewBox="0 0 260 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <radialGradient id="sky" cx="50%" cy="40%" r="80%"><stop offset="0" stop-color="#3f6db0"/><stop offset="1" stop-color="#1d3566"/></radialGradient>
+        <radialGradient id="petal" cx="50%" cy="55%" r="60%"><stop offset="0" stop-color="#fff6ec"/><stop offset=".55" stop-color="#f7b9a4"/><stop offset="1" stop-color="#e2557a"/></radialGradient>
+        <radialGradient id="leaf" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#e9f08a"/><stop offset="1" stop-color="#4f9a4c"/></radialGradient>
+        <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+        <filter id="fur" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9 .06" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="14"/></filter>
+        <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .22 0"/></filter>
+      </defs>
+      <rect width="260" height="320" fill="url(#sky)"/>
+      <g filter="url(#fur)">
+        <g filter="url(#soft)">
+          <ellipse cx="72" cy="120" rx="64" ry="44" fill="url(#leaf)" transform="rotate(-28 72 120)"/>
+          <ellipse cx="188" cy="120" rx="64" ry="44" fill="url(#leaf)" transform="rotate(28 188 120)"/>
+          <ellipse cx="86" cy="214" rx="52" ry="70" fill="url(#petal)" transform="rotate(24 86 214)"/>
+          <ellipse cx="174" cy="214" rx="52" ry="70" fill="url(#petal)" transform="rotate(-24 174 214)"/>
+          <ellipse cx="130" cy="96" rx="40" ry="60" fill="url(#petal)"/>
+          <circle cx="130" cy="170" r="30" fill="#fff8f0"/>
+          <circle cx="130" cy="170" r="12" fill="#f2c04c"/>
+        </g>
+      </g>
+      <rect width="260" height="320" filter="url(#grain)"/>
+    </svg>
+    <span class="sheen" id="sheen"></span>
+  </div>
+</div>
+<script>
+const card = document.getElementById('card')
+const sheen = document.getElementById('sheen')
+const TILT = 10 // 指针在卡片边缘时转 10°（实测 Tilt = 10）
+const SINK = 14 // 悬停时往里沉 14px
+const DARK = 0.33 // 暗光斑峰值透明度（Shade = 60）
+const LIGHT = 0.204 // 亮光斑峰值透明度
+const K = 520 // 弹簧刚度与阻尼：按实测位移曲线拟合，约 22% 过冲、140ms 到峰
+const C = 20
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+
+// 三个量各自一根弹簧：u、v 是指针在卡片内的归一化坐标（-1…1），p 是悬停深度（0…1）
+const s = { u: [0, 0], v: [0, 0], p: [0, 0] }
+const target = { u: 0, v: 0, p: 0 }
+
+function render() {
+  const u = s.u[0], v = s.v[0], p = s.p[0]
+  const k = getComputedStyle(document.documentElement).getPropertyValue('--shadow-k') || 1
+  // 减少动态：不转不沉，只留跟手的光斑
+  const m = reduce.matches ? 0 : 1
+  card.style.transform = `translateZ(${(-SINK * p * m).toFixed(3)}px) rotateX(${(-TILT * v * m).toFixed(3)}deg) rotateY(${(TILT * u * m).toFixed(3)}deg)`
+  // 阴影随下沉收紧：不透明度 0.22 → 0.15、下移 20 → 9、模糊 44 → 24
+  const a = Math.max(0, Math.min(1, (0.22 - 0.07 * p) * k))
+  card.style.boxShadow = `rgb(var(--shadow-rgb) / ${a.toFixed(3)}) 0 ${(20 - 11 * p).toFixed(2)}px ${(44 - 20 * p).toFixed(2)}px -8px`
+  const x = 50 + 50 * u, y = 50 + 50 * v
+  const d = Math.max(0, DARK * p), l = Math.max(0, LIGHT * p)
+  sheen.style.backgroundImage =
+    `radial-gradient(42% 34% at ${x.toFixed(2)}% ${y.toFixed(2)}%, rgb(9 14 28 / ${d.toFixed(3)}) 0%, rgb(9 14 28 / 0) 100%),` +
+    `radial-gradient(52% 42% at ${(100 - x).toFixed(2)}% ${(100 - y).toFixed(2)}%, rgb(255 255 255 / ${l.toFixed(3)}) 0%, rgb(255 255 255 / 0) 100%)`
+}
+
+// 固定 1/240s 步长积分，帧率不同结果一致
+const STEP = 1 / 240
+function advance(sec) {
+  for (let t = 0; t < sec; t += STEP) {
+    for (const key of ['u', 'v', 'p']) {
+      const st = s[key]
+      st[1] += (K * (target[key] - st[0]) - C * st[1]) * STEP
+      st[0] += st[1] * STEP
+    }
+  }
+}
+const resting = () => ['u', 'v', 'p'].every((k) => Math.abs(s[k][0] - target[k]) < 1e-4 && Math.abs(s[k][1]) < 1e-3)
+
+let last = 0
+let raf = 0
+function tick(now) {
+  advance(Math.min(0.05, (now - last) / 1000))
+  last = now
+  render()
+  raf = resting() ? 0 : requestAnimationFrame(tick)
+}
+function kick() {
+  if (reduce.matches) {
+    for (const k of ['u', 'v', 'p']) s[k] = [target[k], 0]
+    render()
+    return
+  }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick) }
+}
+
+// 按未变换的外框算指针位置，避免卡片转动后坐标自激
+const wrap = document.getElementById('tilt')
+function aim(clientX, clientY) {
+  const r = wrap.getBoundingClientRect()
+  target.u = Math.max(-1, Math.min(1, ((clientX - r.left) / r.width) * 2 - 1))
+  target.v = Math.max(-1, Math.min(1, ((clientY - r.top) / r.height) * 2 - 1))
+  target.p = 1
+  kick()
+}
+function rest() {
+  target.u = target.v = target.p = 0
+  kick()
+}
+card.addEventListener('pointermove', (e) => aim(e.clientX, e.clientY))
+card.addEventListener('pointerleave', rest)
+
+// 键盘：聚焦即悬停，方向键每次挪 0.25 格
+card.addEventListener('focus', () => { target.p = 1; kick() })
+card.addEventListener('blur', rest)
+card.addEventListener('keydown', (e) => {
+  const step = { ArrowLeft: [-0.25, 0], ArrowRight: [0.25, 0], ArrowUp: [0, -0.25], ArrowDown: [0, 0.25] }[e.key]
+  if (!step) return
+  e.preventDefault()
+  target.u = Math.max(-1, Math.min(1, target.u + step[0]))
+  target.v = Math.max(-1, Math.min(1, target.v + step[1]))
+  target.p = 1
+  kick()
+})
+
+render()
+
+// 截图参数：?tilt=u,v 让指针停在归一化坐标 (u, v)（缺省 0.62,-0.7），用同一根弹簧推进 &t=ms 毫秒（缺省 1200，即停稳）
+const q = new URLSearchParams(location.search)
+if (q.has('tilt')) {
+  const [u, v] = (q.get('tilt') || '0.62,-0.7').split(',').map(Number)
+  target.u = u; target.v = v; target.p = 1
+  advance(Number(q.get('t') || 1200) / 1000)
+  render()
+}
+</script>
+</body>
+</html>
