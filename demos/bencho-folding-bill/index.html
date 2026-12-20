@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>可折叠的纸钞 · Folding bill</title>
+<!-- 技法参考 Bencho Block「Folding bill」（https://bencho.dev/blocks/folding-bill）；只看效果实测数值，代码自写（原生 WebGL2 + Verlet 布料），MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --focus: #60a5fa; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  overflow: hidden;
+}
+/* 组件占 340×240，画布是它的两倍大、居中溢出，折起来的角可以伸出盒子 */
+.bill { position: relative; width: 340px; height: 240px; }
+canvas {
+  position: absolute;
+  left: -50%;
+  top: -50%;
+  width: 200%;
+  height: 200%;
+  outline: none;
+  touch-action: none;
+}
+canvas[data-hover] { cursor: grab; }
+canvas[data-drag] { cursor: grabbing; }
+.ring {
+  position: absolute;
+  inset: 40px 0;
+  border-radius: 16px;
+  pointer-events: none;
+}
+canvas:focus-visible + .ring { box-shadow: 0 0 0 2px var(--focus); }
+</style>
+</head>
+<body>
+<div class="bill">
+  <canvas id="gl" tabindex="0" role="img" aria-label="一张银色纸钞，可以拖动折起，松手后弹回；按回车演示一次折叠"></canvas>
+  <span class="ring" aria-hidden="true"></span>
+</div>
+<script>
+const canvas = document.getElementById('gl')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const CSS_W = 680
+const CSS_H = 480
+
+// ---------- 相机：按原件静止轮廓的四个角拟合 ----------
+// 纸钞 322×162，先绕 Z 滚 −6.6°，再绕 X 俯仰 −37.9°（上沿远离），再绕 Y 偏航 7.3°，放在相机前 1000；焦距 1018px，画面中心偏 (−6.1, −0.8)
+const BILL_W = 322
+const BILL_H = 162
+const CORNER_R = 9
+const FOCAL = 1018
+const DIST = 1000
+const OFF_X = -6.1
+const OFF_Y = -0.8
+const R = (() => {
+  const ro = -6.64 * Math.PI / 180, pi = -37.88 * Math.PI / 180, ya = 7.30 * Math.PI / 180
+  const rz = [Math.cos(ro), -Math.sin(ro), 0, Math.sin(ro), Math.cos(ro), 0, 0, 0, 1]
+  const rx = [1, 0, 0, 0, Math.cos(pi), -Math.sin(pi), 0, Math.sin(pi), Math.cos(pi)]
+  const ry = [Math.cos(ya), 0, Math.sin(ya), 0, 1, 0, -Math.sin(ya), 0, Math.cos(ya)]
+  const mul = (a, b) => Array.from({ length: 9 }, (_, i) => { const r = Math.floor(i / 3), c = i % 3; return a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c] })
+  return mul(ry, mul(rx, rz)) // 行主序：view = R · local
+})()
+const toView = (x, y, z) => [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z - DIST]
+const toLocal = (vx, vy, vz) => { const z = vz + DIST; return [R[0] * vx + R[3] * vy + R[6] * z, R[1] * vx + R[4] * vy + R[7] * z, R[2] * vx + R[5] * vy + R[8] * z] }
+const toScreen = (v) => { const w = -v[2]; return [OFF_X + FOCAL * v[0] / w, OFF_Y - FOCAL * v[1] / w, w] } // 相对画布中心的 CSS 像素
+const unproject = (sx, sy, w) => [(sx - OFF_X) * w / FOCAL, -(sy - OFF_Y) * w / FOCAL, -w]
+
+// ---------- 布料 ----------
+const NX = 45
+const NY = 23
+const N = NX * NY
+const rest = new Float32Array(N * 3)
+const pos = new Float32Array(N * 3)
+const prev = new Float32Array(N * 3)
+const uv = new Float32Array(N * 2)
+// 静止形状不是绝对平的：几组不同方向的细起伏、靠边 22px 内更皱、右侧轻微下卷，让反光分界被打散成原件那种皱纹
+for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+  const k = j * NX + i
+  const x = (i / (NX - 1) - 0.5) * BILL_W
+  const y = (0.5 - j / (NY - 1)) * BILL_H
+  const edge = Math.max(0, 1 - Math.min(BILL_W / 2 - Math.abs(x), BILL_H / 2 - Math.abs(y)) / 22)
+  const z = 0.25 * Math.sin(x * 0.13 + 0.6 * Math.sin(y * 0.05)) + 0.3 * Math.sin(x * 0.07 + 1.3) + 0.18 * Math.sin(y * 0.09 + x * 0.04) +
+    0.15 * Math.sin(x * 0.05 - y * 0.12 + 2) + edge * 0.9 * Math.sin(x * 0.12 + y * 0.1) - 0.0004 * Math.max(0, x - 50) ** 2
+  rest.set([x, y, z], k * 3)
+  uv.set([x, y], k * 2)
+}
+pos.set(rest)
+prev.set(rest)
+
+// 约束：结构（横竖）、剪切（对角）、弯曲（隔一格）；静止长度都取自静止形状
+const cons = []
+const link = (a, b, stiff) => { const dx = rest[a * 3] - rest[b * 3], dy = rest[a * 3 + 1] - rest[b * 3 + 1], dz = rest[a * 3 + 2] - rest[b * 3 + 2]; cons.push([a, b, Math.hypot(dx, dy, dz), stiff]) }
+for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+  const k = j * NX + i
+  if (i + 1 < NX) link(k, k + 1, 1)
+  if (j + 1 < NY) link(k, k + NX, 1)
+  if (i + 1 < NX && j + 1 < NY) { link(k, k + NX + 1, 0.6); link(k + 1, k + NX, 0.6) }
+  if (i + 2 < NX) link(k, k + 2, 0.12)
+  if (j + 2 < NY) link(k, k + 2 * NX, 0.12)
+}
+
+// 纸钞平躺在一张看不见的桌面上：重力压向桌面、贴桌的点有摩擦，所以只有被捏起的那一角会折过来；
+// 松手后靠弯曲约束的「记忆」自己展开，再由一股弱的回位弹力把位置拉回原处
+const GRAVITY = 900 // px/s²，沿局部 −z
+const ANCHOR = 8 // 回位弹力（1/s²）
+const BEND = 0.4 // 隔一格的弯曲约束强度：越大展开越快
+const DAMP = 0.985 // 每个子步保留的速度
+const FRICTION = 0.6 // 贴着桌面时，水平速度每个子步只保留这么多
+const SUB = 3
+const ITER = 12
+const THICK = 1.5 // 折到上面的部分垫高这么多，避免和下层打架
+for (const c of cons) if (c[3] === 0.12) c[3] = BEND
+let pinned = null // { ids: [...], offs: [...], target: [x,y,z] }
+
+function step(dt) {
+  const h = dt / SUB
+  for (let s = 0; s < SUB; s++) {
+    for (let k = 0; k < N; k++) {
+      const o = k * 3
+      const onTable = pos[o + 2] <= rest[o + 2] + 0.5
+      for (let c = 0; c < 3; c++) {
+        const p = pos[o + c]
+        let v = (p - prev[o + c]) * DAMP
+        if (onTable && c < 2) v *= FRICTION
+        prev[o + c] = p
+        pos[o + c] = p + v + (ANCHOR * (rest[o + c] - p) - (c === 2 ? GRAVITY : 0)) * h * h
+      }
+    }
+    for (let it = 0; it < ITER; it++) {
+      for (const [a, b, len, st] of cons) {
+        const ia = a * 3, ib = b * 3
+        const dx = pos[ib] - pos[ia], dy = pos[ib + 1] - pos[ia + 1], dz = pos[ib + 2] - pos[ia + 2]
+        const d = Math.hypot(dx, dy, dz) || 1e-6
+        const f = (d - len) / d * 0.5 * st
+        pos[ia] += dx * f; pos[ia + 1] += dy * f; pos[ia + 2] += dz * f
+        pos[ib] -= dx * f; pos[ib + 1] -= dy * f; pos[ib + 2] -= dz * f
+      }
+      if (pinned) pinned.ids.forEach((id, n) => { for (let c = 0; c < 3; c++) pos[id * 3 + c] = pinned.target[c] + pinned.offs[n][c] })
+      // 桌面：不能低于自己的静止高度；已经离开原位超过一格（折到上面去了）的点再垫高一层纸厚
+      for (let k = 0; k < N; k++) {
+        const o = k * 3
+        const away = Math.hypot(pos[o] - rest[o], pos[o + 1] - rest[o + 1]) > 8
+        const floor = rest[o + 2] + (away ? THICK : 0)
+        if (pos[o + 2] < floor) pos[o + 2] = floor
+      }
+    }
+  }
+}
+
+function energy() {
+  let e = 0
+  for (let k = 0; k < N * 3; k++) e += Math.abs(pos[k] - prev[k]) + Math.abs(pos[k] - rest[k]) * 0.02
+  return e / N
+}
+
+// ---------- 渲染（WebGL2） ----------
+const gl = canvas.getContext('webgl2', { antialias: true, premultipliedAlpha: true, alpha: true })
+const VS = `#version 300 es
+in vec3 aPos; in vec3 aNor; in vec2 aUv;
+uniform mat3 uR; uniform vec4 uCam; // dist, focal, offX, offY
+out vec3 vN; out vec3 vV; out vec2 vUv;
+void main() {
+  vec3 v = uR * aPos; v.z -= uCam.x;
+  float w = -v.z;
+  vN = uR * aNor; vV = v; vUv = aUv;
+  gl_Position = vec4((uCam.z * w + uCam.y * v.x) / ${CSS_W / 2}.0, (-uCam.w * w + uCam.y * v.y) / ${CSS_H / 2}.0, (w - uCam.x) / 600.0 * w, w);
+}`
+const FS = `#version 300 es
+precision highp float;
+in vec3 vN; in vec3 vV; in vec2 vUv;
+uniform vec3 uHalf; // 半宽、半高、圆角
+uniform vec3 uLight; // 点光源（视空间）
+out vec4 o;
+void main() {
+  vec2 q = abs(vUv) - (uHalf.xy - uHalf.z);
+  float d = length(max(q, 0.0)) - uHalf.z;
+  float a = clamp(0.5 - d / fwidth(d), 0.0, 1.0);
+  if (a <= 0.0) discard;
+  vec3 V = normalize(-vV);
+  vec3 n = normalize(vN);
+  float back = 0.0;
+  if (dot(n, V) < 0.0) { n = -n; back = 1.0; }
+  // 反光主要来自一块「左侧亮窗」的假环境：反射方向的 x 越过 0.16–0.27 就从亮转暗，
+  // 透视让反射方向从左到右逐渐偏移，起伏的法线又把这条分界打散成竖纹，得到原件左亮右暗的样子
+  vec3 r = reflect(-V, n);
+  float win = 1.0 - smoothstep(0.16, 0.27, r.x);
+  float low = 1.0 - 0.45 * smoothstep(0.18, 0.32, r.z);
+  float sky = smoothstep(-0.25, 0.55, r.y);
+  vec3 L = normalize(uLight - vV);
+  float dif = max(dot(n, L), 0.0);
+  float spec = pow(max(dot(n, normalize(L + V)), 0.0), 40.0);
+  float bands = exp(-pow((r.x + 0.45) * 4.0, 2.0)) * 0.35 + exp(-pow((r.y - 0.2) * 5.0, 2.0)) * 0.25;
+  float t = clamp(win * low * sky * 0.9 + bands + 0.14 * dif - 0.1 * back, 0.0, 1.0);
+  vec3 dark = vec3(0.600, 0.627, 0.651);
+  vec3 lite = vec3(0.910, 0.922, 0.929);
+  vec3 col = mix(dark, lite, t) + spec * 0.12;
+  o = vec4(min(col, 1.0) * a, a);
+}`
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s }
+const prog = gl.createProgram()
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS))
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS))
+gl.linkProgram(prog)
+gl.useProgram(prog)
+const nor = new Float32Array(N * 3)
+const buf = (data, name, size, usage) => {
+  const b = gl.createBuffer()
+  gl.bindBuffer(gl.ARRAY_BUFFER, b)
+  gl.bufferData(gl.ARRAY_BUFFER, data, usage)
+  const loc = gl.getAttribLocation(prog, name)
+  gl.enableVertexAttribArray(loc)
+  gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0)
+  return b
+}
+const vao = gl.createVertexArray()
+gl.bindVertexArray(vao)
+const posBuf = buf(pos, 'aPos', 3, gl.DYNAMIC_DRAW)
+const norBuf = buf(nor, 'aNor', 3, gl.DYNAMIC_DRAW)
+buf(uv, 'aUv', 2, gl.STATIC_DRAW)
+const idx = []
+for (let j = 0; j < NY - 1; j++) for (let i = 0; i < NX - 1; i++) { const k = j * NX + i; idx.push(k, k + NX, k + 1, k + 1, k + NX, k + NX + 1) }
+const ib = gl.createBuffer()
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib)
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW)
+gl.uniformMatrix3fv(gl.getUniformLocation(prog, 'uR'), true, new Float32Array(R))
+gl.uniform4f(gl.getUniformLocation(prog, 'uCam'), DIST, FOCAL, OFF_X, OFF_Y)
+gl.uniform3f(gl.getUniformLocation(prog, 'uHalf'), BILL_W / 2, BILL_H / 2, CORNER_R)
+// 光源放在纸钞左前上方（局部坐标），越往右越远、越暗
+gl.uniform3f(gl.getUniformLocation(prog, 'uLight'), ...toView(-240, 40, 200))
+gl.enable(gl.DEPTH_TEST)
+gl.enable(gl.BLEND)
+gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+
+function normals() {
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+    const k = j * NX + i
+    const l = j * NX + Math.max(0, i - 1), r = j * NX + Math.min(NX - 1, i + 1)
+    const u = Math.max(0, j - 1) * NX + i, d = Math.min(NY - 1, j + 1) * NX + i
+    const ax = pos[r * 3] - pos[l * 3], ay = pos[r * 3 + 1] - pos[l * 3 + 1], az = pos[r * 3 + 2] - pos[l * 3 + 2]
+    const bx = pos[u * 3] - pos[d * 3], by = pos[u * 3 + 1] - pos[d * 3 + 1], bz = pos[u * 3 + 2] - pos[d * 3 + 2]
+    nor[k * 3] = ay * bz - az * by
+    nor[k * 3 + 1] = az * bx - ax * bz
+    nor[k * 3 + 2] = ax * by - ay * bx
+  }
+}
+function resize() {
+  const dpr = Math.min(2, devicePixelRatio || 1)
+  canvas.width = Math.round(CSS_W * dpr)
+  canvas.height = Math.round(CSS_H * dpr)
+  gl.viewport(0, 0, canvas.width, canvas.height)
+}
+function draw() {
+  normals()
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf)
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos)
+  gl.bindBuffer(gl.ARRAY_BUFFER, norBuf)
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, nor)
+  gl.clearColor(0, 0, 0, 0)
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+  gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0)
+}
+
+// ---------- 循环 ----------
+let raf = 0
+let last = 0
+function frame(now) {
+  const dt = Math.min(0.032, (now - last) / 1000)
+  last = now
+  step(dt)
+  draw()
+  raf = pinned || energy() > 0.004 ? requestAnimationFrame(frame) : (settle(), 0)
+}
+function settle() { pos.set(rest); prev.set(rest); draw() }
+function wake() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame) } }
+
+// ---------- 交互 ----------
+const screenOf = (k) => toScreen(toView(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]))
+function hit(sx, sy) {
+  let best = -1, bd = 14 * 14
+  for (let k = 0; k < N; k++) { const s = screenOf(k); const d = (s[0] - sx) ** 2 + (s[1] - sy) ** 2; if (d < bd) { bd = d; best = k } }
+  return best
+}
+const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2] }
+
+// 抓住的点连同周围一小片（半径 1.5 格）一起跟手，免得折出尖角
+function grab(k) {
+  const i0 = k % NX, j0 = Math.floor(k / NX)
+  const ids = [], offs = []
+  for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) {
+    if (i < 0 || j < 0 || i >= NX || j >= NY || Math.hypot(i - i0, j - j0) > 1.5) continue
+    const id = j * NX + i
+    ids.push(id)
+    offs.push([0, 1, 2].map((c) => pos[id * 3 + c] - pos[k * 3 + c]))
+  }
+  const s = screenOf(k)
+  pinned = { k, ids, offs, target: [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], start: [s[0], s[1]], w: s[2] }
+}
+// 抓点在屏幕上只跟到指针位移的 65%（纸有分量、被桌面摩擦拖着），同时朝镜头抬起一点（距离的 0.2 倍、最多 30），
+// 于是这一角翻过来、压在纸面上方
+function moveTo(sx, sy) {
+  const dx = (sx - pinned.start[0]) * 0.65, dy = (sy - pinned.start[1]) * 0.65
+  const w = pinned.w - Math.min(30, Math.hypot(dx, dy) * 0.2)
+  pinned.target = toLocal(...unproject(pinned.start[0] + dx, pinned.start[1] + dy, w))
+}
+function release() {
+  pinned = null
+  if (reduced.matches) { settle(); return }
+  wake()
+}
+
+let downAt = null
+canvas.addEventListener('pointermove', (e) => {
+  const [sx, sy] = local(e)
+  if (pinned && e.pointerId === downAt?.id) {
+    if (Math.hypot(sx - downAt.x, sy - downAt.y) > 3) downAt.moved = true
+    moveTo(sx, sy)
+    if (reduced.matches) { for (let n = 0; n < 12; n++) step(1 / 60); draw() } else wake()
+    return
+  }
+  canvas.toggleAttribute('data-hover', hit(sx, sy) >= 0)
+})
+canvas.addEventListener('pointerdown', (e) => {
+  const [sx, sy] = local(e)
+  const k = hit(sx, sy)
+  if (k < 0) return
+  canvas.setPointerCapture(e.pointerId)
+  canvas.toggleAttribute('data-drag', true)
+  downAt = { id: e.pointerId, x: sx, y: sy, k, moved: false }
+  grab(k)
+  wake()
+})
+function up(e) {
+  if (!downAt || e.pointerId !== downAt.id) return
+  canvas.removeAttribute('data-drag')
+  const tap = !downAt.moved
+  const k = downAt.k
+  downAt = null
+  release()
+  if (tap) poke(k)
+}
+canvas.addEventListener('pointerup', up)
+canvas.addEventListener('pointercancel', up)
+
+// 轻点：以落点为中心沿法线往里按一下，周围按高斯衰减，布料自己荡回去
+function poke(k) {
+  if (reduced.matches) return
+  const cx = rest[k * 3], cy = rest[k * 3 + 1]
+  for (let n = 0; n < N; n++) {
+    const d2 = (rest[n * 3] - cx) ** 2 + (rest[n * 3 + 1] - cy) ** 2
+    prev[n * 3 + 2] += 9 * Math.exp(-d2 / (2 * 26 * 26))
+  }
+  wake()
+}
+
+// 键盘：回车 / 空格演示一次「捏起右下角往左上折，再松手」
+function scriptedFold(onFrame) {
+  const k = NX * NY - 1 - 2 * NX - 2
+  grab(k)
+  const [x0, y0] = pinned.start
+  const path = (t) => [x0 + (-230) * t, y0 + (-120) * t]
+  return { k, path }
+}
+let demo = 0
+canvas.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  e.preventDefault()
+  if (pinned) return
+  const { path } = scriptedFold()
+  const t0 = performance.now()
+  cancelAnimationFrame(demo)
+  const tick = (now) => {
+    const t = Math.min(1, (now - t0) / 500)
+    moveTo(...path(1 - (1 - t) ** 3))
+    if (reduced.matches) { for (let n = 0; n < 4; n++) step(1 / 60); draw() } else wake()
+    if (now - t0 < 900) demo = requestAnimationFrame(tick)
+    else release()
+  }
+  demo = requestAnimationFrame(tick)
+})
+
+resize()
+draw()
+
+// 截图参数：?fold=ms 用键盘演示同一套折叠，按 1/60s 固定步长推进 ms 毫秒后定格（缺省 700：捏着折起的状态）
+const q = new URLSearchParams(location.search)
+if (q.has('fold')) {
+  const ms = Number(q.get('fold') || 700)
+  const { path } = scriptedFold()
+  for (let t = 0; t < ms; t += 1000 / 60) {
+    if (t < 900) moveTo(...path(1 - (1 - Math.min(1, t / 500)) ** 3))
+    else if (pinned) pinned = null
+    step(1 / 60)
+  }
+  draw()
+}
+</script>
+</body>
+</html>
