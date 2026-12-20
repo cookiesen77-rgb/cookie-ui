@@ -38,3 +38,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-emoji-reactions` | [Emoji reactions](https://bencho.dev/blocks/emoji-reactions) | 气泡宽度用 k1700 / c66 弹簧收窄成表情条（圆角 20 → 24）、文字 90ms 模糊淡出、表情 17ms 错峰从 0.5 倍弹起；选中后小表情抬高 46px 转 −14° 划弧 600ms 飞进 chip，落地播专属动画、计数竖条滚动，增删 chip 时加号钮 FLIP 补位 |
 | `bencho-folding-bill` | [Folding bill](https://bencho.dev/blocks/folding-bill) | 按静止轮廓四角拟合透视相机；平躺在隐形桌面上的 Verlet 布料（重力、贴桌摩擦、弯曲记忆、弱回位），捏起一角翻折、松手约 1s 摊平；「左侧亮窗」假环境反射打出左亮右暗的缎面金属感（原件用 three.js，本 demo 原生 WebGL2） |
 | `bencho-image-compare` | [Image compare](https://bencho.dev/blocks/image-compare) | 分割线是中点过把手、控制点取 2g − e 的二次贝塞尔，两端以约 30ms 时间常数追把手，快拖时被拖弯；点按 / 方向键用 k354 / c52 过阻尼弹簧送把手，靠近标签 12px 时 120ms 淡出，把手悬停 1.08、按下 0.9 |
+| `bencho-rolling-counter` | [Rolling counter](https://bencho.dev/blocks/rolling-counter) | 每位一条 0–9–0 滚轮用 k500 / c20.5 弹簧滚到位、模糊 = 0.88 × 速度（px/ms）、进位从低位起每列晚 45ms、新位与逗号 320ms 回弹展开；按住 300ms 后每 100ms 重复且逐级加速，竖向拖每 12px 一格 |

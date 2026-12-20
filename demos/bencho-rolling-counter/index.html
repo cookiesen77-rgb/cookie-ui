@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>滚轮计数器 · Rolling counter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500&display=swap">
+<!-- 技法参考 Bencho Block「Rolling counter」（https://bencho.dev/blocks/rolling-counter）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --card: #ffffff;
+  --btn: #f1f1f1;
+  --btn-hover: #e8e8e9;
+  --ink: #17181a;
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --card: #0e0f11;
+    --btn: #1c1d1f;
+    --btn-hover: #262729;
+    --ink: #ffffff;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--ink);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.counter {
+  display: flex;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--card);
+}
+.btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: var(--btn);
+  color: var(--ink);
+  cursor: pointer;
+  transition: scale 200ms cubic-bezier(0.3, 0.9, 0.4, 1), background-color 160ms;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.btn svg { width: 16px; height: 16px; }
+.btn:hover { background: var(--btn-hover); }
+.btn:active, .btn[data-hold] { scale: 0.9; }
+.btn:disabled { opacity: 0.4; cursor: default; scale: 1; }
+.num {
+  display: flex;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font: 500 30px/46px Inter, system-ui, sans-serif;
+  letter-spacing: -0.6px;
+  font-variant-numeric: tabular-nums;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+}
+.num:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* 列与分隔符：出现 / 消失时宽度 320ms 带回弹，透明度 220ms */
+.col, .sep {
+  height: 46px;
+  overflow: hidden;
+  transition: width 320ms cubic-bezier(0.3, 1.2, 0.4, 1), opacity 220ms;
+}
+.col[data-off], .sep[data-off] { width: 0 !important; opacity: 0; }
+.strip { display: flex; flex-direction: column; will-change: transform; }
+.strip span { height: 46px; }
+@media (prefers-reduced-motion: reduce) {
+  .btn, .col, .sep { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="counter">
+  <button type="button" class="btn" id="less" aria-label="减一">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+  </button>
+  <div class="num" id="num" role="spinbutton" tabindex="0" aria-label="数量，上下拖动可调" aria-valuemin="0" aria-valuemax="99999"></div>
+  <button type="button" class="btn" id="more" aria-label="加一">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+  </button>
+</div>
+<script>
+const num = document.getElementById('num')
+const less = document.getElementById('less')
+const more = document.getElementById('more')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const MAX = 99999
+const LINE = 46
+const DIGITS = 5
+const STAGGER = 45 // 进位时从个位往高位每列晚 45ms
+const K = 500 // 每列滚轮的弹簧（实测拟合，约 19% 过冲）
+const C = 20.5
+const PX_PER_STEP = 12 // 拖动每 12px 加减 1
+
+// 列从高位到低位排；千位后面跟一个逗号
+const cols = []
+let sep
+for (let i = DIGITS - 1; i >= 0; i--) {
+  const col = document.createElement('span')
+  col.className = 'col'
+  col.setAttribute('aria-hidden', 'true')
+  const strip = document.createElement('span')
+  strip.className = 'strip'
+  // 0–9 之后再放一个 0：9 → 0 时继续往同一方向滚，到底再无缝跳回顶部
+  for (let n = 0; n <= 10; n++) { const s = document.createElement('span'); s.textContent = n % 10; strip.append(s) }
+  col.append(strip)
+  num.append(col)
+  cols[i] = { col, strip, p: 0, v: 0, target: 0, start: 0, blur: 0 }
+  if (i === 3) {
+    sep = document.createElement('span')
+    sep.className = 'sep'
+    sep.setAttribute('aria-hidden', 'true')
+    sep.textContent = ','
+    num.append(sep)
+  }
+}
+
+// 列宽按真实字形量：一个等宽数字、一个逗号
+function measure() {
+  const probe = document.createElement('span')
+  probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre'
+  num.append(probe)
+  probe.textContent = '0'
+  const dw = probe.getBoundingClientRect().width
+  probe.textContent = ','
+  const sw = probe.getBoundingClientRect().width
+  probe.remove()
+  cols.forEach((c) => { c.col.style.width = `${dw}px` })
+  sep.style.width = `${sw}px`
+}
+
+let value = 95
+function digitsOf(v, i) { return Math.floor(v / 10 ** i) }
+
+function paintCol(c) {
+  const shown = ((c.p % 10) + 10) % 10
+  c.strip.style.transform = `translateY(${(-shown * LINE).toFixed(3)}px)`
+  c.strip.style.filter = c.blur > 0 ? `blur(${c.blur.toFixed(2)}px)` : ''
+}
+function layout() {
+  const len = String(value).length
+  cols.forEach((c, i) => c.col.toggleAttribute('data-off', i >= len))
+  sep.toggleAttribute('data-off', len < 4)
+  num.setAttribute('aria-valuenow', String(value))
+  num.setAttribute('aria-valuetext', value.toLocaleString('en-US'))
+  less.disabled = value <= 0
+  more.disabled = value >= MAX
+}
+
+let clock = 0 // 动画时钟（ms），rAF 和截图定格共用
+function set(next) {
+  next = Math.max(0, Math.min(MAX, next))
+  if (next === value) return
+  const prev = value
+  value = next
+  // 每列转的格数 = 这一位以上的数字整体变化量，最多两圈；变化的列按从低到高的顺序错峰启动
+  let rank = 0
+  for (let i = 0; i < DIGITS; i++) {
+    let steps = digitsOf(next, i) - digitsOf(prev, i)
+    if (!steps) continue
+    steps = Math.sign(steps) * Math.min(Math.abs(steps), 19)
+    const c = cols[i]
+    c.target += steps
+    c.start = Math.max(c.start, clock + rank * STAGGER)
+    rank++
+    if (reduced.matches) { c.p = c.target = ((c.target % 10) + 10) % 10; c.v = 0; paintCol(c) }
+  }
+  layout()
+  wake()
+}
+
+function step(dt) {
+  clock += dt * 1000
+  let moving = false
+  for (const c of cols) {
+    if (clock < c.start) { if (c.target !== c.p) moving = true; continue }
+    c.v += (K * (c.target - c.p) - C * c.v) * dt
+    c.p += c.v * dt
+    // 动态模糊：速度（px/ms）× 0.88，12ms 平滑，低于 0.15px 直接去掉
+    const want = Math.abs(c.v) * LINE / 1000 * 0.88
+    c.blur += (want - c.blur) * (1 - Math.exp(-dt * 1000 / 12))
+    if (c.blur < 0.15 && want < 0.15) c.blur = 0
+    if (Math.abs(c.target - c.p) < 0.002 && Math.abs(c.v) < 0.02) {
+      // 停稳后把位置折回 0–9，下一次从这里继续
+      const n = ((Math.round(c.target) % 10) + 10) % 10
+      c.p = c.target = n
+      c.v = 0
+      c.blur = 0
+    } else moving = true
+    paintCol(c)
+  }
+  return moving
+}
+let raf = 0
+let last = 0
+function frame(now) {
+  const dt = Math.min(0.032, (now - last) / 1000)
+  last = now
+  raf = step(dt) ? requestAnimationFrame(frame) : 0
+}
+function wake() { if (!raf && !reduced.matches) { last = performance.now(); raf = requestAnimationFrame(frame) } }
+
+// 按住加减：先 +1；300ms 后每 100ms 重复，按住越久每次越多（0.9s 前 1、1.4s 前 2、之后 20）
+function holdable(btn, dir) {
+  let timer = 0
+  let t0 = 0
+  const stop = () => { clearTimeout(timer); timer = 0; btn.removeAttribute('data-hold') }
+  const tick = () => {
+    const held = performance.now() - t0
+    set(value + dir * (held < 900 ? 1 : held < 1400 ? 2 : 20))
+    if (btn.disabled) return stop()
+    timer = setTimeout(tick, 100)
+  }
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || btn.disabled) return
+    btn.setPointerCapture(e.pointerId)
+    btn.toggleAttribute('data-hold', true)
+    t0 = performance.now()
+    set(value + dir)
+    timer = setTimeout(tick, 300)
+  })
+  btn.addEventListener('pointerup', stop)
+  btn.addEventListener('pointercancel', stop)
+  btn.addEventListener('lostpointercapture', stop)
+  // 键盘触发的 click（detail 为 0）单独处理；指针点击已在 pointerdown 里加过
+  btn.addEventListener('click', (e) => { if (e.detail === 0) set(value + dir) })
+}
+holdable(less, -1)
+holdable(more, 1)
+
+// 在数字上竖向拖：往上加、往下减，每 12px 一格
+let drag = null
+num.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return
+  num.setPointerCapture(e.pointerId)
+  drag = { id: e.pointerId, y: e.clientY, from: value }
+})
+num.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return
+  set(drag.from + Math.trunc((drag.y - e.clientY) / PX_PER_STEP))
+})
+const endDrag = (e) => { if (drag && e.pointerId === drag.id) drag = null }
+num.addEventListener('pointerup', endDrag)
+num.addEventListener('pointercancel', endDrag)
+num.addEventListener('keydown', (e) => {
+  const map = { ArrowUp: value + 1, ArrowDown: value - 1, PageUp: value + 10, PageDown: value - 10, Home: 0, End: MAX }
+  if (!(e.key in map)) return
+  e.preventDefault()
+  set(map[e.key])
+})
+
+function init(v) {
+  value = v
+  cols.forEach((c, i) => { c.p = c.target = digitsOf(v, i) % 10; paintCol(c) })
+  layout()
+}
+measure()
+init(95)
+document.fonts.ready.then(measure)
+
+// 截图参数：?roll=ms 从 999 点一次「加一」，用 1/120s 固定步长推进 ms 毫秒（缺省 110）：三列错峰滚动带模糊，新的一列和逗号正在展开
+const q = new URLSearchParams(location.search)
+if (q.has('roll')) {
+  const ms = Number(q.get('roll') || 110)
+  init(999)
+  num.getBoundingClientRect()
+  set(1000)
+  cancelAnimationFrame(raf)
+  raf = 0
+  for (let t = 0; t < ms; t += 1000 / 120) step(1 / 120)
+  document.getAnimations().forEach((a) => { a.pause(); a.currentTime = ms })
+}
+</script>
+</body>
+</html>
