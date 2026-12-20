@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>玻璃水泡 · Glass bubble</title>
+<!-- 技法参考 Bencho Block「Glass bubble」（https://bencho.dev/blocks/glass-bubble）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+}
+.glass { position: relative; width: 620px; height: 620px; }
+canvas {
+  display: block;
+  width: 620px;
+  height: 620px;
+  outline: none;
+  touch-action: none;
+}
+canvas[data-over] { cursor: grab; }
+canvas[data-drag] { cursor: grabbing; }
+/* 焦点环画在照片外缘，不画在整块画布上 */
+.ring {
+  position: absolute;
+  left: 87px;
+  top: 87px;
+  width: 446px;
+  height: 446px;
+  border-radius: 23px;
+  box-shadow: 0 0 0 2px var(--focus);
+  opacity: 0;
+  pointer-events: none;
+}
+canvas:focus-visible + .ring { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="glass">
+  <canvas id="cv" width="1240" height="1240" tabindex="0" role="img" aria-label="一张海边插画上浮着一颗玻璃水泡。拖动水泡，或聚焦后用方向键移动"></canvas>
+  <span class="ring" aria-hidden="true"></span>
+</div>
+<script>
+const cv = document.getElementById('cv')
+const SIZE = 620 // 画布 CSS 尺寸；照片 440×440 居中，四周留 90px，水泡可以拖进留白
+const PHOTO = { x: 90, y: 90, w: 440, h: 440, r: 20 }
+const R = 90 // 水泡半径（Size = 180px）
+const BEND = 0.6 // 折射强度（Bend = 60）
+const FRINGE = 0.3 // 色散（Fringe = 30）
+const K = 900 // 位置弹簧：按逐帧位移拟合，约 28% 过冲，匀速拖动时落后 c/k × 速度
+const C = 22.5
+const STRETCH = 0.18 // 速度拉伸：每个轴 1 + 0.18·tanh(|v| / 0.81)，v 单位 px/ms；另一轴收 0.6 倍
+const STRETCH_V = 0.81
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const dark = matchMedia('(prefers-color-scheme: dark)')
+const DPR = 2
+
+// —— 照片：自绘海边插画，画到离屏 2D 画布再当纹理 ——
+function paintPhoto(g) {
+  const { x, y, w, h } = PHOTO
+  const sky = g.createLinearGradient(0, y, 0, y + h * 0.55)
+  sky.addColorStop(0, '#7fb6d9')
+  sky.addColorStop(1, '#f2d9b8')
+  g.fillStyle = sky
+  g.fillRect(x, y, w, h)
+  // 太阳与海
+  g.fillStyle = '#fff3d6'
+  g.beginPath(); g.arc(x + 330, y + 150, 34, 0, Math.PI * 2); g.fill()
+  const sea = g.createLinearGradient(0, y + 200, 0, y + 300)
+  sea.addColorStop(0, '#2d6f9a')
+  sea.addColorStop(1, '#4f9bb8')
+  g.fillStyle = sea
+  g.fillRect(x, y + 200, w, 110)
+  // 海面细浪：一排排短横线，折射时最容易看出弯曲
+  g.strokeStyle = 'rgba(255,255,255,0.55)'
+  g.lineWidth = 1.2
+  for (let row = 0; row < 14; row++) {
+    const yy = y + 206 + row * 7.5
+    for (let i = 0; i < 26; i++) {
+      const xx = x + ((i * 37 + row * 23) % w)
+      g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx + 8 + (row % 3) * 3, yy); g.stroke()
+    }
+  }
+  // 沙滩
+  const sand = g.createLinearGradient(0, y + 300, 0, y + h)
+  sand.addColorStop(0, '#e8c99a')
+  sand.addColorStop(1, '#c99b6a')
+  g.fillStyle = sand
+  g.beginPath(); g.moveTo(x, y + 312); g.quadraticCurveTo(x + w * 0.5, y + 290, x + w, y + 318); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.fill()
+  // 帆船
+  const boat = (bx, by, s, c) => {
+    g.fillStyle = '#1d2a3a'
+    g.beginPath(); g.moveTo(bx - 14 * s, by); g.lineTo(bx + 14 * s, by); g.lineTo(bx + 9 * s, by + 5 * s); g.lineTo(bx - 9 * s, by + 5 * s); g.fill()
+    g.fillStyle = c
+    g.beginPath(); g.moveTo(bx, by - 30 * s); g.lineTo(bx, by - 2 * s); g.lineTo(bx + 15 * s, by - 2 * s); g.fill()
+    g.fillStyle = '#fbfaf7'
+    g.beginPath(); g.moveTo(bx - 1.5 * s, by - 26 * s); g.lineTo(bx - 1.5 * s, by - 2 * s); g.lineTo(bx - 12 * s, by - 2 * s); g.fill()
+  }
+  boat(x + 120, y + 232, 1, '#e2553f')
+  boat(x + 250, y + 252, 0.7, '#f0b43c')
+  boat(x + 360, y + 222, 0.5, '#e2553f')
+  // 条纹遮阳伞
+  const umbrella = (ux, uy, s) => {
+    g.strokeStyle = '#3a2a1e'; g.lineWidth = 3 * s
+    g.beginPath(); g.moveTo(ux, uy); g.lineTo(ux + 4 * s, uy + 78 * s); g.stroke()
+    // 伞面：从伞尖到一圈浅椭圆下沿的 8 片三角，蓝白相间
+    const rim = (t) => [ux + 48 * s * Math.cos(Math.PI * (1 - t)), uy + 24 * s - 7 * s * Math.sin(Math.PI * (1 - t))]
+    for (let i = 0; i < 8; i++) {
+      const [x0, y0] = rim(i / 8), [x1, y1] = rim((i + 1) / 8)
+      g.fillStyle = i % 2 ? '#fbfaf7' : '#2f7fb5'
+      g.beginPath(); g.moveTo(ux, uy - 4 * s); g.lineTo(x0, y0); g.lineTo(x1, y1); g.fill()
+    }
+  }
+  umbrella(x + 80, y + 330, 1.1)
+  umbrella(x + 300, y + 360, 0.9)
+  // 胶片颗粒
+  const img = g.getImageData(x * DPR, y * DPR, w * DPR, h * DPR)
+  let seed = 7
+  for (let i = 0; i < img.data.length; i += 4) {
+    seed = (seed * 16807) % 2147483647
+    const n = ((seed / 2147483647) - 0.5) * 22
+    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n
+  }
+  g.putImageData(img, x * DPR, y * DPR)
+}
+
+function buildTexture() {
+  const off = document.createElement('canvas')
+  off.width = off.height = SIZE * DPR
+  const g = off.getContext('2d')
+  g.scale(DPR, DPR)
+  g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--stage').trim()
+  g.fillRect(0, 0, SIZE, SIZE)
+  g.save()
+  g.beginPath()
+  g.roundRect(PHOTO.x, PHOTO.y, PHOTO.w, PHOTO.h, PHOTO.r)
+  g.clip()
+  paintPhoto(g)
+  g.restore()
+  return off
+}
+
+// —— WebGL：整幅画面一次绘制，水泡内部按形状距离向外取样并分通道色散 ——
+const gl = cv.getContext('webgl', { antialias: false, premultipliedAlpha: false })
+const vs = `attribute vec2 a; varying vec2 uv; void main(){ uv = a * 0.5 + 0.5; gl_Position = vec4(a, 0.0, 1.0); }`
+const fs = `precision highp float;
+varying vec2 uv;
+uniform sampler2D tex;
+uniform vec2 center;   // CSS 像素，左上为原点
+uniform vec2 box;      // 圆角矩形半宽、半高：静止都是 radius（正圆），按两个轴的速度各自拉长
+uniform float corner;  // 圆角半径：静止 = 半宽（正圆），越快越小，拉出平直的边
+uniform float stretch; // 当前拉伸量 a，拖得越快折射越强
+uniform float radius;
+uniform float bend;
+uniform float fringe;
+uniform float size;
+// 与轴对齐的圆角矩形距离场，换算成 ρ：中心 0、边缘 1（正圆时就是 r / radius）
+float shape(vec2 p){
+  vec2 q = abs(p) - box + corner;
+  float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+  return 1.0 + sd / min(box.x, box.y);
+}
+vec3 pick(vec2 px){ return texture2D(tex, px / size).rgb; }
+void main(){
+  vec2 px = vec2(uv.x, 1.0 - uv.y) * size;
+  vec2 d = px - center;
+  float rho = shape(d);
+  vec3 base = pick(px);
+  float aa = 1.0 / radius;
+  float inside = 1.0 - smoothstep(1.0 - aa, 1.0, rho);
+  // 向外取样：中心几乎不动，越靠边取得越远（边缘一圈被压缩），三个通道各偏一点形成彩边
+  // 拖得越快折射越强：强度乘 1 + 5a
+  float k = bend * 0.25 * pow(max(rho, 0.0), 6.0) * (1.0 + 5.0 * stretch);
+  vec3 col;
+  col.r = pick(center + d * (1.0 + k * (1.0 + fringe))).r;
+  col.g = pick(center + d * (1.0 + k)).g;
+  col.b = pick(center + d * (1.0 + k * (1.0 - fringe))).b;
+  // 整颗水泡蒙一层 4% 的白，外缘 1.6px 偏暖白边
+  col = mix(col, vec3(1.0), 0.04);
+  float rimW = 1.6 / radius;
+  float rim = smoothstep(1.0 - rimW - aa, 1.0 - rimW, rho) * (1.0 - smoothstep(1.0 - aa, 1.0, rho));
+  col = mix(col, vec3(0.95, 1.0, 0.86), rim * 0.85);
+  gl_FragColor = vec4(mix(base, col, inside), 1.0);
+}`
+function compile(type, src) {
+  const s = gl.createShader(type)
+  gl.shaderSource(s, src)
+  gl.compileShader(s)
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s))
+  return s
+}
+const prog = gl.createProgram()
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs))
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs))
+gl.linkProgram(prog)
+gl.useProgram(prog)
+const buf = gl.createBuffer()
+gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+const loc = gl.getAttribLocation(prog, 'a')
+gl.enableVertexAttribArray(loc)
+gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+const U = {}
+for (const n of ['tex', 'center', 'box', 'corner', 'stretch', 'radius', 'bend', 'fringe', 'size']) U[n] = gl.getUniformLocation(prog, n)
+const texture = gl.createTexture()
+function upload() {
+  gl.bindTexture(gl.TEXTURE_2D, texture)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, buildTexture())
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+}
+upload()
+gl.uniform1i(U.tex, 0)
+gl.uniform1f(U.radius, R)
+gl.uniform1f(U.bend, BEND)
+gl.uniform1f(U.fringe, FRINGE)
+gl.uniform1f(U.size, SIZE)
+
+// —— 状态：水泡中心追指针目标的弹簧；形状由水泡自身速度决定 ——
+const pos = { x: 372, y: 260, vx: 0, vy: 0 }
+const goal = { x: 372, y: 260 }
+
+function draw() {
+  // 每个轴按自己的速度分量拉长，另一个轴收 0.6 倍；圆角随总拉伸量变小
+  const s = (v) => (reduce.matches ? 0 : STRETCH * Math.tanh(Math.abs(v) / 1000 / STRETCH_V))
+  const ax = s(pos.vx), ay = s(pos.vy)
+  const a = s(Math.hypot(pos.vx, pos.vy))
+  const hx = R * (1 + ax - 0.6 * ay), hy = R * (1 + ay - 0.6 * ax)
+  gl.viewport(0, 0, cv.width, cv.height)
+  gl.uniform2f(U.center, pos.x, pos.y)
+  gl.uniform2f(U.box, hx, hy)
+  gl.uniform1f(U.corner, Math.min(hx, hy) * (1 - 0.5 * a))
+  gl.uniform1f(U.stretch, a)
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+}
+
+const STEP = 1 / 240
+function advance(sec) {
+  for (let t = 0; t < sec; t += STEP) {
+    pos.vx += (K * (goal.x - pos.x) - C * pos.vx) * STEP
+    pos.vy += (K * (goal.y - pos.y) - C * pos.vy) * STEP
+    pos.x += pos.vx * STEP
+    pos.y += pos.vy * STEP
+  }
+}
+const resting = () => Math.hypot(goal.x - pos.x, goal.y - pos.y) < 0.01 && Math.hypot(pos.vx, pos.vy) < 0.5
+let raf = 0
+let last = 0
+function tick(now) {
+  advance(Math.min(0.05, (now - last) / 1000))
+  last = now
+  draw()
+  if (resting()) { pos.x = goal.x; pos.y = goal.y; pos.vx = pos.vy = 0; draw(); raf = 0; return }
+  raf = requestAnimationFrame(tick)
+}
+function kick() {
+  if (reduce.matches) { pos.x = goal.x; pos.y = goal.y; pos.vx = pos.vy = 0; draw(); return }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick) }
+}
+// 中心夹在画布范围内，可以拖进照片外的留白
+const clampGoal = () => { goal.x = Math.max(0, Math.min(SIZE, goal.x)); goal.y = Math.max(0, Math.min(SIZE, goal.y)) }
+
+// —— 指针：只能按住水泡本身拖，抓哪儿就保持那个偏移 ——
+const local = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * SIZE / r.width, (e.clientY - r.top) * SIZE / r.height] }
+const onBubble = ([x, y]) => Math.hypot(x - pos.x, y - pos.y) <= R
+let drag = null
+cv.addEventListener('pointerdown', (e) => {
+  const p = local(e)
+  if (e.button !== 0 || !onBubble(p)) return
+  cv.setPointerCapture(e.pointerId)
+  drag = { id: e.pointerId, dx: goal.x - p[0], dy: goal.y - p[1] }
+  cv.dataset.drag = ''
+})
+cv.addEventListener('pointermove', (e) => {
+  const p = local(e)
+  cv.toggleAttribute('data-over', onBubble(p))
+  if (!drag || e.pointerId !== drag.id) return
+  goal.x = p[0] + drag.dx
+  goal.y = p[1] + drag.dy
+  clampGoal()
+  kick()
+})
+const end = (e) => { if (drag && e.pointerId === drag.id) { drag = null; delete cv.dataset.drag } }
+cv.addEventListener('pointerup', end)
+cv.addEventListener('pointercancel', end)
+cv.addEventListener('keydown', (e) => {
+  const s = e.shiftKey ? 40 : 10
+  const m = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key]
+  if (!m) return
+  e.preventDefault()
+  goal.x += m[0]; goal.y += m[1]
+  clampGoal()
+  kick()
+})
+dark.addEventListener('change', () => { upload(); draw() })
+
+draw()
+
+// 截图参数：?drag=dx,dy,ms 用同一套弹簧模拟按住水泡、以匀速 0.5px/ms 朝 (dx, dy) 方向拖 ms 毫秒（缺省 0,1,200），停在拖动中途
+const q = new URLSearchParams(location.search)
+if (q.has('drag')) {
+  const [dx, dy, ms] = (q.get('drag') || '0,1,200').split(',').map(Number)
+  const n = Math.hypot(dx, dy) || 1
+  for (let t = 0; t < ms; t += 1000 / 120) {
+    goal.x += (dx / n) * 0.5 * (1000 / 120)
+    goal.y += (dy / n) * 0.5 * (1000 / 120)
+    clampGoal()
+    advance(1 / 120)
+  }
+  draw()
+}
+</script>
+</body>
+</html>
