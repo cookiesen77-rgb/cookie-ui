@@ -149,7 +149,7 @@ const dots = PAIRS.map((pair, i) => {
   return [a, b]
 })
 
-function renderCount(next, dir) {
+function renderCount(next) {
   const text = fmt.format(next)
   // 只重建结构变化的位；同位数时只有变了的那一位转动
   if (countEl.dataset.text?.length !== text.length) {
@@ -183,66 +183,74 @@ function renderCount(next, dir) {
       cur.classList.add('leaving')
       w.append(next)
       if (reduced.matches) { cur.remove(); return }
-      // 点赞：旧数字往下沉、新数字从下方升起（两者交错淡变）；取消反向
-      const shift = dir > 0 ? 20 : -20
-      const opts = { duration: 380, easing: 'cubic-bezier(0.25, 1, 0.5, 1)', fill: 'forwards' }
-      cur.animate([{ translate: '0 0', opacity: 1 }, { translate: `0 ${shift}px`, opacity: 0 }], opts).finished.then(() => cur.remove())
-      next.animate([{ translate: `0 ${shift}px`, opacity: 0 }, { translate: '0 0', opacity: 1 }], opts)
+      // 像滚轮一样只朝一个方向转：旧数字向上滚出、新数字从下方滚入，点赞和取消都一样（原件实测）
+      const opts = { duration: 420, easing: 'cubic-bezier(0.25, 1, 0.5, 1)', fill: 'forwards' }
+      cur.animate([{ translate: '0 0', opacity: 1 }, { translate: '0 -20px', opacity: 0 }], opts).finished.then(() => cur.remove())
+      next.animate([{ translate: '0 20px', opacity: 0 }, { translate: '0 0', opacity: 1 }], opts)
     })
   }
   countEl.dataset.text = text
   btn.setAttribute('aria-label', `点赞，${text} 个赞`)
 }
 
-function pop() {
-  if (reduced.matches) return
-  // 圆环：0–200ms 实心圆从 0.15 放大到 1，颜色红→紫；200–400ms 掏空（边框 17→0）并扩到 1.12；400–540ms 淡出
-  ring.animate([
-    { scale: 0.15, borderWidth: '17px', borderColor: '#e5484d', opacity: 1, offset: 0 },
-    { scale: 1, borderWidth: '17px', borderColor: '#cc8ef5', opacity: 1, offset: 0.37, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-    { scale: 1.1, borderWidth: '2px', borderColor: '#cc8ef5', opacity: 1, offset: 0.74 },
-    { scale: 1.12, borderWidth: '0px', borderColor: '#cc8ef5', opacity: 0, offset: 1 },
-  ], { duration: 540, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
-  // 彩点：200ms 时出现在 12px 半径处，随后 600ms 飞到 25px / 20px 并缩到 0
+// 时间轴实测：圆环 0–220ms 放大变色、220–360ms 掏空、430–580ms 淡出；彩点 200ms 起 60ms 淡入后飞散；心形 210ms 起弹出
+// 各属性分开做动画，整体 linear、缓动写在分段上，避免整体缓动把关键帧时间点扭到前面
+const OUT = 'cubic-bezier(0.25, 1, 0.5, 1)'
+function pop(at) {
+  if (reduced.matches && at === undefined) return
+  const anims = [
+    ring.animate([{ scale: 0.15, easing: OUT }, { scale: 1, offset: 0.38, easing: 'ease-out' }, { scale: 1.12 }], { duration: 580 }),
+    ring.animate([{ borderColor: '#e5484d', easing: OUT }, { borderColor: '#cc8ef5', offset: 0.38 }, { borderColor: '#cc8ef5' }], { duration: 580 }),
+    ring.animate([
+      { borderWidth: '17px', offset: 0 },
+      { borderWidth: '17px', offset: 0.38, easing: 'cubic-bezier(0.5, 1, 0.89, 1)' },
+      { borderWidth: '2px', offset: 0.62 },
+      { borderWidth: '2px', offset: 0.74, easing: 'ease-out' },
+      { borderWidth: '0px', offset: 1 },
+    ], { duration: 580 }),
+    ring.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.74, easing: 'cubic-bezier(0.2, 0.8, 0.4, 1)' }, { opacity: 0, offset: 0.9 }, { opacity: 0 }], { duration: 580 }),
+    filled.animate([
+      { scale: 0, easing: 'ease-out' },
+      { scale: 1.385, offset: 0.214, easing: 'ease-in-out' },
+      { scale: 1.25, offset: 0.446, easing: 'ease' },
+      { scale: 0.972, offset: 0.696, easing: 'ease-in-out' },
+      { scale: 1 },
+    ], { duration: 560, delay: 210, fill: 'backwards' }),
+  ]
+  // 彩点：200ms 时在 12px 半径处淡入，随后 600ms 飞到 25px / 20px 并缩到 0
   dots.forEach(([a, b]) => {
-    const opts = { duration: 600, delay: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' }
-    a.animate([{ translate: '12px -4px', scale: 1, opacity: 1 }, { translate: '25px -6.4px', scale: 0, opacity: 1 }], opts)
-    b.animate([{ translate: '12px 4px', scale: 1, opacity: 1 }, { translate: '20px 6.4px', scale: 0, opacity: 1 }], opts)
+    const fly = { duration: 600, delay: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    const fade = { duration: 60, delay: 200, fill: 'forwards' }
+    anims.push(
+      a.animate([{ translate: '12px -4px', scale: 1 }, { translate: '25px -6.4px', scale: 0 }], fly),
+      b.animate([{ translate: '12px 4px', scale: 1 }, { translate: '20px 6.4px', scale: 0 }], fly),
+      a.animate([{ opacity: 0 }, { opacity: 1 }], fade),
+      b.animate([{ opacity: 0 }, { opacity: 1 }], fade),
+    )
   })
-  // 实心心形：200ms 后弹出，冲到 1.39 再回落
-  filled.animate([
-    { scale: 0, offset: 0 },
-    { scale: 1.39, offset: 0.24 },
-    { scale: 1.25, offset: 0.47 },
-    { scale: 1.03, offset: 0.59 },
-    { scale: 0.97, offset: 0.71 },
-    { scale: 1, offset: 1 },
-  ], { duration: 570, delay: 200, easing: 'ease-out', fill: 'backwards' })
+  // 截图用：把整组动画定格在 at 毫秒
+  if (at !== undefined) anims.forEach((x) => { x.pause(); x.currentTime = at })
 }
 
 function toggle() {
   liked = !liked
   count += liked ? 1 : -1
   btn.setAttribute('aria-pressed', String(liked))
-  renderCount(count, liked ? 1 : -1)
+  renderCount(count)
   if (liked) pop()
 }
 
 btn.addEventListener('click', toggle)
-renderCount(count, 1)
+renderCount(count)
 
-// ?burst 定格在爆花中段（约点击后 400ms：圆环快掏空、心形冲到最大），供截图
+// ?burst 定格在点击后 320ms：圆环快掏空、心形冲到最大、彩点飞到一半；用真实动画定格，不手摆
 if (new URLSearchParams(location.search).has('burst')) {
   liked = true
   count += 1
   btn.setAttribute('aria-pressed', 'true')
-  renderCount(count, 1)
-  ring.style.cssText = 'opacity:1;scale:1.07;border-width:4px;border-color:#cc8ef5'
-  filled.style.scale = '1.34'
-  dots.forEach(([a, b]) => {
-    a.style.cssText += ';opacity:1;translate:19px -5.3px;scale:0.6'
-    b.style.cssText += ';opacity:1;translate:16.3px 5.3px;scale:0.6'
-  })
+  renderCount(count)
+  countEl.getAnimations({ subtree: true }).forEach((x) => x.finish())
+  pop(320)
 }
 </script>
 </body>
