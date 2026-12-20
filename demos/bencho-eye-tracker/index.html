@@ -54,7 +54,8 @@ body {
   transition: scale 420ms var(--spring);
   -webkit-tap-highlight-color: transparent;
 }
-.poke:active { scale: 0.96; transition-duration: 150ms; }
+/* 按下 150ms 缓出压到 0.96 并一直保持，松手后弹簧回到 1 */
+.poke.is-pressed { scale: 0.96; transition: scale 150ms cubic-bezier(0.5, 1, 0.89, 1); }
 .poke:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .poke svg { display: block; width: 100%; height: 100%; }
 .cube { fill: var(--body); }
@@ -84,16 +85,15 @@ body {
 }
 .say.is-on { opacity: 1; scale: 1; }
 .caret {
-  width: 1.3px;
-  height: 11px;
+  width: 1.5px;
+  height: 13px;
   border-radius: 1px;
   background: currentColor;
   animation: blink 1s steps(1) infinite;
 }
-.say.is-done .caret { display: none; }
 @keyframes blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .poke, .poke:active { transition: none; scale: 1; }
+  .poke, .poke.is-pressed { transition: none; scale: 1; }
   .say { transition: opacity 160ms ease; scale: 1; }
   .caret { animation: none; }
 }
@@ -123,18 +123,24 @@ const eyes = [document.getElementById('eye0'), document.getElementById('eye1')]
 const rects = eyes.map((g) => g.querySelector('rect'))
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
-// 眼睛贴在一个半径 56（viewBox 单位）的球面上，两眼各偏 ±9.77°，正视时间距 19
-const R = 56
-const PHI = 9.77 * Math.PI / 180
+// 眼睛贴在一个半径 50（viewBox 单位）的球面上，两眼各偏 ±10.95°，正视时间距 19（由原件各转角下的眼位反解）
+const R = 50
+const PHI = 10.95 * Math.PI / 180
 const EYE_W = 8.86
 const EYE_H = 14.85
-const MAX_TURN = 46 * Math.PI / 180 // 转到 46° 封顶
-const TURN_DIST = 280               // 指针离中心 280px 时转 45°
-const LINES = ['Hey you.', 'Oh, hello!', 'Quit it.', 'Still here.', 'One more?', 'I see you.', 'Ha, gotcha.']
+// 眼睛看向屏幕前方 240px 处的指针：yaw = atan2(dx, √(dy²+240²))，pitch = atan2(−dy, √(dx²+240²))（由原件各指针位置下的眼位反解）
+const LOOK_DEPTH = 240
+// 斜看时两眼一起歪头：歪角 = −63.8°·sin(yaw)·sin(pitch)
+const TILT = 63.8
+// 转向是欠阻尼弹簧：约 260ms 冲过头 12% 再回落（ζ≈0.55）
+const SPRING_K = 210
+const SPRING_C = 16
+const LINES = ['Hey, over here.', 'Oh, hi there!', 'That tickles.', 'Still watching.', 'Do it again?', 'Peekaboo, hi!', 'Okay, you win.']
 const TINTS = ['#3b5bff', '#179c52', '#e0307f']
 
 let target = { yaw: 0, pitch: 0 }
 let cur = { yaw: 0, pitch: 0 }
+let vel = { yaw: 0, pitch: 0 }
 let squint = 1
 let raf = 0
 let lastLine = -1
@@ -150,12 +156,12 @@ function project(yaw, pitch, phi) {
 
 function draw() {
   const p = [project(cur.yaw, cur.pitch, -PHI), project(cur.yaw, cur.pitch, PHI)]
-  // 斜看时每只眼反向歪一点（实测：两眼连线上翘 3.1° 时眼睛顺时针转 3.4°；本实现连线角偏小，系数取 1.36 对齐），像在歪头
-  const tilt = -Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x) * 180 / Math.PI * 1.36
+  const tilt = -TILT * Math.sin(cur.yaw) * Math.sin(cur.pitch)
   p.forEach((e, i) => {
-    // 越靠近边缘越扁：宽按深度缩，高缩得慢一些（深度^0.65）
-    const w = EYE_W * Math.max(0, e.depth)
-    const h = EYE_H * Math.pow(Math.max(0, e.depth), 0.65) * squint
+    // 越靠近边缘越扁：深度以正视时为 1，宽按深度^0.78 缩，高缩得慢一些（深度^0.51）
+    const depth = Math.max(0, e.depth / Math.cos(PHI))
+    const w = EYE_W * Math.pow(depth, 0.78)
+    const h = EYE_H * Math.pow(depth, 0.51) * squint
     eyes[i].setAttribute('transform', `translate(${e.x.toFixed(2)} ${e.y.toFixed(2)}) rotate(${tilt.toFixed(2)})`)
     const r = rects[i]
     r.setAttribute('x', (-w / 2).toFixed(2))
@@ -168,14 +174,20 @@ function draw() {
 
 let prevT = 0
 function tick(t) {
-  const dt = prevT ? Math.min(t - prevT, 50) : 16
+  const dt = (prevT ? Math.min(t - prevT, 50) : 16) / 1000
   prevT = t
-  // 指数跟随，约 120ms 时间常数
-  const k = reduced.matches ? 1 : 1 - Math.exp(-dt / 120)
-  cur.yaw += (target.yaw - cur.yaw) * k
-  cur.pitch += (target.pitch - cur.pitch) * k
+  if (reduced.matches) {
+    cur = { ...target }
+    vel = { yaw: 0, pitch: 0 }
+  } else {
+    for (const a of ['yaw', 'pitch']) {
+      vel[a] += (SPRING_K * (target[a] - cur[a]) - SPRING_C * vel[a]) * dt
+      cur[a] += vel[a] * dt
+    }
+  }
   draw()
-  if (Math.abs(target.yaw - cur.yaw) + Math.abs(target.pitch - cur.pitch) > 0.0005) raf = requestAnimationFrame(tick)
+  const moving = Math.abs(target.yaw - cur.yaw) + Math.abs(target.pitch - cur.pitch) + (Math.abs(vel.yaw) + Math.abs(vel.pitch)) * 0.05
+  if (moving > 0.0005) raf = requestAnimationFrame(tick)
   else { raf = 0; prevT = 0 }
 }
 const kick = () => { if (!raf) raf = requestAnimationFrame(tick) }
@@ -184,9 +196,10 @@ function look(clientX, clientY) {
   const r = poke.getBoundingClientRect()
   const dx = clientX - (r.left + r.width / 2)
   const dy = clientY - (r.top + r.height / 2)
-  const d = Math.hypot(dx, dy)
-  const turn = Math.min(MAX_TURN, Math.atan(d / TURN_DIST))
-  target = d ? { yaw: turn * dx / d, pitch: -turn * dy / d } : { yaw: 0, pitch: 0 }
+  target = {
+    yaw: Math.atan2(dx, Math.hypot(dy, LOOK_DEPTH)),
+    pitch: Math.atan2(-dy, Math.hypot(dx, LOOK_DEPTH)),
+  }
   kick()
 }
 
@@ -203,7 +216,6 @@ function speak() {
   lastLine = i
   const line = LINES[i]
   say.style.setProperty('--tint', TINTS[i % TINTS.length])
-  say.classList.remove('is-done')
   say.classList.add('is-on')
   sayText.textContent = ''
   let n = 0
@@ -212,32 +224,52 @@ function speak() {
     sayText.textContent = line.slice(0, n)
     if (n >= line.length) {
       clearInterval(typing)
-      say.classList.add('is-done')
-      hideTimer = setTimeout(() => say.classList.remove('is-on'), 1600)
+      hideTimer = setTimeout(() => say.classList.remove('is-on'), 1500)
     }
   }
   if (reduced.matches) { n = line.length - 1; type(); return }
   typing = setInterval(type, 55)
 }
 
+// 空闲时每 2.8–4.5s 眨一次眼：82ms 缓出闭到 0.1，再 84ms 加速睁开（原件实测；戳它不会眨眼）
+const BLINK_CLOSE = 82
+const BLINK_OPEN = 84
+const BLINK_MIN = 0.102
 function blink() {
-  if (reduced.matches) return
-  squint = 0.31
-  draw()
-  setTimeout(() => { squint = 1; draw() }, 260)
+  const t0 = performance.now()
+  const step = (t) => {
+    const e = t - t0
+    if (e < BLINK_CLOSE) squint = 1 - (1 - BLINK_MIN) * (1 - (1 - e / BLINK_CLOSE) ** 2)
+    else if (e < BLINK_CLOSE + BLINK_OPEN) squint = BLINK_MIN + (1 - BLINK_MIN) * ((e - BLINK_CLOSE) / BLINK_OPEN) ** 1.6
+    else squint = 1
+    draw()
+    if (squint < 1) requestAnimationFrame(step)
+    else scheduleBlink()
+  }
+  requestAnimationFrame(step)
+}
+function scheduleBlink() {
+  if (!reduced.matches) setTimeout(blink, 2800 + Math.random() * 1700)
 }
 
-poke.addEventListener('click', () => { blink(); speak() })
+poke.addEventListener('pointerdown', () => poke.classList.add('is-pressed'))
+for (const type of ['pointerup', 'pointercancel', 'pointerleave']) poke.addEventListener(type, () => poke.classList.remove('is-pressed'))
+poke.addEventListener('click', speak)
 
 draw()
 
-// ?say 定格：看向右下方、气泡已说完一句，供截图
-if (new URLSearchParams(location.search).has('say')) {
-  cur = target = { yaw: 0.2, pitch: -0.17 }
+// ?say 定格：指针在右下方（离中心 60px、40px）、气泡说完一句、光标停在亮的一帧，供截图；不排眨眼，免得截到闭眼
+const params = new URLSearchParams(location.search)
+if (params.has('say')) {
+  target = { yaw: Math.atan2(60, Math.hypot(40, LOOK_DEPTH)), pitch: Math.atan2(-40, Math.hypot(60, LOOK_DEPTH)) }
+  cur = { ...target }
   draw()
-  say.style.setProperty('--tint', '#3b5bff')
-  sayText.textContent = 'Oh, hello!'
-  say.classList.add('is-on', 'is-done')
+  say.style.setProperty('--tint', TINTS[1])
+  sayText.textContent = LINES[1]
+  say.classList.add('is-on')
+  say.querySelector('.caret').style.animation = 'none'
+} else {
+  scheduleBlink()
 }
 </script>
 </body>
