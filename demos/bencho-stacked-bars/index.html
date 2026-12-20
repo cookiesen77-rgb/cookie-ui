@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>堆叠柱状图 · Stacked bars</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Stacked bars」（https://bencho.dev/blocks/stacked-bars）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  /* 卡片里的中性色由「墨色 on」按比例混进「表面 slab」得到，深浅两套只换这两个值 */
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+  --c0: #3d7bff;
+  --c1: #d77bf2;
+  --c2: #ff7a1a;
+  --c3: #ffbe1a;
+  --neg: #e5484d;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --on: #ffffff;
+    --slab: #1c1d20;
+    --focus: #8f98ff;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 300px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--slab);
+  color: var(--on);
+  font: 400 13px/1.5 Inter, system-ui, sans-serif;
+  user-select: none;
+}
+.head { display: flex; align-items: center; gap: 12px; }
+.title { flex: 1; min-width: 0; font-weight: 500; font-size: 16px; line-height: 22px; letter-spacing: -0.16px; }
+/* 分段切换：两格等宽，白色滑块 0.22s 横移 */
+.switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--on) 6%, transparent);
+}
+.thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+  height: 30px;
+  border-radius: 999px;
+  background: var(--slab);
+  transition: transform 0.22s var(--ease);
+}
+.switch[data-mode="week"] .thumb { transform: translateX(100%); }
+.tab {
+  position: relative;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: color-mix(in srgb, var(--on) 52%, var(--slab));
+  font: 500 13px/1.5 Inter, system-ui, sans-serif;
+  cursor: pointer;
+  transition: color 0.16s, scale 0.16s var(--ease);
+}
+.tab:hover { color: color-mix(in srgb, var(--on) 72%, var(--slab)); }
+.tab[aria-selected="true"] { color: var(--on); }
+.tab:active { scale: 0.96; }
+.tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.figure { display: flex; align-items: baseline; gap: 8px; margin-bottom: -4px; }
+.num { font-weight: 500; font-size: 30px; line-height: 32px; }
+.num > span { display: inline-block; }
+.unit { color: color-mix(in srgb, var(--on) 52%, var(--slab)); }
+/* 绘图区 268×127：柱段从离底 25px 起往上叠、段间 2px；负向柱从离底 20px 往下挂；基线在离底 22px */
+.plot { position: relative; height: 127px; cursor: crosshair; touch-action: pan-y; }
+.plot:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: 6px; }
+.base { position: absolute; left: 0; right: 0; bottom: 22px; height: 1px; background: color-mix(in srgb, var(--on) 12%, transparent); }
+.col { position: absolute; top: 0; bottom: 0; }
+.bar {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-radius: 2.5px;
+  background: var(--c);
+  transition: height 0.6s var(--ease) var(--d), bottom 0.6s var(--ease) var(--d), background-color 0.16s;
+}
+/* 悬停一列时其余各列的颜色混 38% 进表面 */
+.plot[data-active] .col:not([data-on]) .bar { background: color-mix(in srgb, var(--c) 38%, var(--slab)); }
+.ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 1.5px solid color-mix(in srgb, var(--on) 52%, var(--slab));
+  border-radius: 5.5px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s;
+}
+.tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: max-content;
+  min-width: 132px; /* 原件定宽 132，跨月标签会溢出边框；这里改成至少 132、放不下就撑宽 */
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--on) 10%, var(--slab));
+  border-radius: 10px;
+  background: var(--slab);
+  font-size: 12px;
+  line-height: 16px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s;
+}
+.plot[data-active] .ring, .plot[data-active] .tip { opacity: 1; }
+.tip-head, .tip-row { display: flex; align-items: center; gap: 6px; }
+.tip-head { justify-content: space-between; margin-bottom: 2px; white-space: nowrap; color: color-mix(in srgb, var(--on) 52%, var(--slab)); }
+.tip-row > span { flex: 1; white-space: nowrap; color: color-mix(in srgb, var(--on) 72%, var(--slab)); }
+.tip b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--on); }
+.tip i { width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+.axis { display: flex; justify-content: space-between; margin-top: -8px; font-size: 11px; line-height: 14px; color: color-mix(in srgb, var(--on) 32%, var(--slab)); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .thumb, .tab, .bar, .ring, .tip { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <div class="title">Orders</div>
+    <div class="switch" id="switch" role="tablist" aria-label="时间粒度" data-mode="week">
+      <span class="thumb"></span>
+      <button class="tab" type="button" role="tab" data-mode="day" aria-selected="false" tabindex="-1">Day</button>
+      <button class="tab" type="button" role="tab" data-mode="week" aria-selected="true">Week</button>
+    </div>
+  </div>
+  <div class="figure">
+    <span class="num" id="num" aria-hidden="true"></span>
+    <span class="unit">orders</span>
+    <span class="sr" id="said" aria-live="polite"></span>
+  </div>
+  <div class="plot" id="plot" tabindex="0" role="group" aria-label="订单堆叠柱状图，左右方向键逐列查看">
+    <span class="base"></span>
+    <span class="ring" id="ring"></span>
+    <div class="tip" id="tip"></div>
+  </div>
+  <div class="axis"><span id="from"></span><span id="to"></span></div>
+</div>
+<script>
+const COUNT = 20
+const GAP = 6
+const STACK_FLOOR = 25 // 柱段起点离底
+const STACK_ROOM = 100 // 最高一列（含段间距）占的高度
+const NEG_TOP = 20 // 负向柱顶离底
+const NEG_ROOM = 18 // 负向柱最高
+const SEG_GAP = 2
+const COL_DELAY = 14 // 每列晚 14ms 重长
+const RING_PAD = 3
+const TIP_GAP = 8
+const SPRING = { k: 360, c: 32.5 } // 环和提示框滑动的弹簧（ζ≈0.86，几乎不过冲）
+const STAGGER = 70
+const EASE_FADE = 'cubic-bezier(0.03, 0.21, 0.64, 1)'
+const EASE_DROP = 'linear(0, 0.193 5%, 0.364 10%, 0.519 15%, 0.651 20%, 0.766 25%, 0.852 30%, 0.929 35%, 0.979 40%, 1.019 45%, 1.045 50%, 1.06 55%, 1.066 60%, 1.064 65%, 1.057 70%, 1.046 75%, 1.034 80%, 1.021 85%, 1.011 90%, 1.003 95%, 1)'
+const KINDS = [
+  { label: 'Web', color: 'var(--c0)' },
+  { label: 'App', color: 'var(--c1)' },
+  { label: 'Store', color: 'var(--c2)' },
+  { label: 'Partner', color: 'var(--c3)' },
+]
+const NEG = { label: 'Refunds', color: 'var(--neg)' }
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+
+// —— 数据：固定种子的伪随机，刷新后不变 ——
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const day = (d) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
+const shift = (d, n) => new Date(d.getTime() + n * 864e5)
+function series(seed, start, stepDays, ranges, negRange) {
+  const r = rng(seed)
+  const pick = ([lo, hi]) => Math.round(lo + r() * (hi - lo))
+  return Array.from({ length: COUNT }, (_, i) => {
+    const from = shift(start, i * stepDays)
+    const to = shift(from, stepDays - 1)
+    const label = stepDays === 1 ? day(from)
+      : from.getUTCMonth() === to.getUTCMonth() ? `${day(from)} – ${to.getUTCDate()}` : `${day(from)} – ${day(to)}`
+    return { label, short: day(from), parts: ranges.map(pick), neg: pick(negRange) }
+  })
+}
+const DATA = {
+  week: series(7, new Date(Date.UTC(2026, 2, 9)), 7, [[2150, 3500], [1600, 2600], [880, 1450], [1050, 1820]], [30, 74]),
+  day: series(11, new Date(Date.UTC(2026, 5, 24)), 1, [[180, 380], [150, 300], [70, 150], [80, 180]], [3, 9]),
+}
+
+// —— 结构 ——
+const plot = document.getElementById('plot')
+const ring = document.getElementById('ring')
+const tip = document.getElementById('tip')
+const num = document.getElementById('num')
+const said = document.getElementById('said')
+const sw = document.getElementById('switch')
+const tabs = [...sw.querySelectorAll('.tab')]
+const W = 268
+const H = 127
+const colW = (W - GAP * (COUNT - 1)) / COUNT
+const step = colW + GAP
+const cols = Array.from({ length: COUNT }, (_, i) => {
+  const col = document.createElement('div')
+  col.className = 'col'
+  col.style.left = `${i * step}px`
+  col.style.width = `${colW}px`
+  col.style.setProperty('--d', `${i * COL_DELAY}ms`)
+  const bars = [...KINDS, NEG].map((k) => {
+    const b = document.createElement('span')
+    b.className = 'bar'
+    b.style.setProperty('--c', k.color)
+    col.appendChild(b)
+    return b
+  })
+  plot.insertBefore(col, ring)
+  return { col, bars }
+})
+
+let mode = 'week'
+let active = null
+let geo = [] // 每列的柱顶、负向柱底（离绘图区顶部的距离）
+
+function layout(rows) {
+  const unit = (STACK_ROOM - SEG_GAP * (KINDS.length - 1)) / Math.max(...rows.map((r) => r.parts.reduce((a, b) => a + b, 0)))
+  const negUnit = NEG_ROOM / Math.max(...rows.map((r) => r.neg))
+  geo = rows.map((row, i) => {
+    let y = STACK_FLOOR
+    row.parts.forEach((v, k) => {
+      const h = v * unit
+      Object.assign(cols[i].bars[k].style, { bottom: `${y}px`, height: `${h}px` })
+      y += h + SEG_GAP
+    })
+    const nh = row.neg * negUnit
+    Object.assign(cols[i].bars[KINDS.length].style, { bottom: `${NEG_TOP - nh}px`, height: `${nh}px` })
+    return { top: H - (y - SEG_GAP), bottom: H - (NEG_TOP - nh) }
+  })
+}
+function flatten() {
+  for (const { bars } of cols) {
+    bars.forEach((b, k) => Object.assign(b.style, { bottom: `${k < KINDS.length ? STACK_FLOOR : NEG_TOP}px`, height: '0px' }))
+  }
+}
+
+// —— 读数：整串换新，每个字从下方 5.4px 带模糊回弹落位，按位置每格晚 70ms ——
+const fmt = (v) => v.toLocaleString('en-US')
+const total = (rows) => rows.reduce((s, r) => s + r.parts.reduce((a, b) => a + b, 0), 0)
+function setNumber(v, animate) {
+  num.replaceChildren(...[...fmt(v)].map((ch, i) => {
+    const s = document.createElement('span')
+    s.textContent = ch
+    if (animate && !reduce.matches) {
+      const delay = i * STAGGER
+      s.animate([{ transform: 'translateY(5.4px)' }, { transform: 'none' }], { duration: 500, delay, easing: EASE_DROP, fill: 'backwards' })
+      s.animate([{ opacity: 0, filter: 'blur(2px)' }, { opacity: 1, filter: 'blur(0px)' }], { duration: 210, delay, easing: EASE_FADE, fill: 'backwards' })
+    }
+    return s
+  }))
+  said.textContent = `${fmt(v)} orders`
+}
+
+// —— 环与提示框：弹簧追目标；从隐藏状态出现时直接落位 ——
+const motion = { rx: 0, ry: 0, rh: 0, tx: 0 }
+const speed = { rx: 0, ry: 0, rh: 0, tx: 0 }
+let target = { ...motion }
+let raf = 0
+function targetsFor(i) {
+  const x = i * step
+  const g = geo[i]
+  const tw = tip.offsetWidth
+  const right = x + colW + TIP_GAP
+  const left = x - TIP_GAP - tw
+  const tx = right + tw <= W ? right : left >= 0 ? left : Math.min(Math.max(right, 0), W - tw)
+  return { rx: x - RING_PAD, ry: g.top - RING_PAD, rh: g.bottom - g.top + RING_PAD * 2, tx }
+}
+function paint() {
+  ring.style.transform = `translate(${motion.rx}px, ${motion.ry}px)`
+  ring.style.width = `${colW + RING_PAD * 2}px`
+  ring.style.height = `${motion.rh}px`
+  tip.style.transform = `translateX(${motion.tx}px)`
+}
+function tick(now, last) {
+  // 固定 1/240s 子步长积分，帧率变化不影响手感
+  const dt = Math.min(0.05, (now - last) / 1000)
+  for (let t = 0; t < dt; t += 1 / 240) {
+    const h = Math.min(1 / 240, dt - t)
+    for (const key in motion) {
+      speed[key] += (SPRING.k * (target[key] - motion[key]) - SPRING.c * speed[key]) * h
+      motion[key] += speed[key] * h
+    }
+  }
+  paint()
+  const moving = Object.keys(motion).some((key) => Math.abs(target[key] - motion[key]) > 0.01 || Math.abs(speed[key]) > 0.01)
+  if (moving) raf = requestAnimationFrame((t) => tick(t, now))
+  else { Object.assign(motion, target); paint(); raf = 0 }
+}
+function moveTo(snap) {
+  if (snap || reduce.matches) {
+    cancelAnimationFrame(raf)
+    raf = 0
+    Object.assign(motion, target)
+    for (const key in speed) speed[key] = 0
+    paint()
+  } else if (!raf) {
+    const t0 = performance.now()
+    raf = requestAnimationFrame((t) => tick(t, t0))
+  }
+}
+
+function fillTip(i) {
+  const row = DATA[mode][i]
+  const sum = row.parts.reduce((a, b) => a + b, 0)
+  // 只列最大的两类，再加负向一行
+  const top = row.parts.map((v, k) => ({ v, k })).sort((a, b) => b.v - a.v).slice(0, 2)
+  const line = (label, color, v) => `<div class="tip-row"><i style="--c:${color}"></i><span>${label}</span><b>${fmt(v)}</b></div>`
+  tip.innerHTML = `<div class="tip-head"><span>${row.label}</span><b>${fmt(sum)}</b></div>`
+    + top.map(({ v, k }) => line(KINDS[k].label, KINDS[k].color, v)).join('')
+    + line(NEG.label, NEG.color, row.neg)
+  return `${row.label}，合计 ${fmt(sum)}，${top.map(({ v, k }) => `${KINDS[k].label} ${fmt(v)}`).join('，')}，${NEG.label} ${row.neg}`
+}
+function setActive(i, { announce = false } = {}) {
+  if (i === active) return
+  const wasHidden = active === null
+  active = i
+  cols.forEach((c, k) => c.col.toggleAttribute('data-on', k === i))
+  plot.toggleAttribute('data-active', i !== null)
+  if (i === null) return
+  const text = fillTip(i)
+  if (announce) said.textContent = text
+  target = targetsFor(i)
+  moveTo(wasHidden)
+}
+
+plot.addEventListener('pointermove', (e) => {
+  const x = e.clientX - plot.getBoundingClientRect().left
+  setActive(Math.min(COUNT - 1, Math.max(0, Math.floor(x / step))))
+})
+plot.addEventListener('pointerleave', () => setActive(null))
+plot.addEventListener('keydown', (e) => {
+  const from = active ?? 0
+  const next = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: COUNT - 1 }[e.key]
+  if (e.key === 'Escape') { setActive(null); return }
+  if (next === undefined) return
+  e.preventDefault()
+  setActive(Math.min(COUNT - 1, Math.max(0, next)), { announce: true })
+})
+plot.addEventListener('focus', () => { if (plot.matches(':focus-visible')) setActive(active ?? 0, { announce: true }) })
+plot.addEventListener('blur', () => setActive(null))
+
+// —— Day / Week ——
+let audio = null
+function click() {
+  audio ??= new AudioContext()
+  audio.resume()
+  const t = audio.currentTime
+  const o = audio.createOscillator()
+  const lp = audio.createBiquadFilter()
+  const g = audio.createGain()
+  o.type = 'triangle'
+  o.frequency.value = 380
+  lp.type = 'lowpass'
+  lp.frequency.value = 1700
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(0.047, t + 0.005)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.02)
+  o.connect(lp).connect(g).connect(audio.destination)
+  o.start(t)
+  o.stop(t + 0.04)
+}
+function setMode(next, { trusted = false } = {}) {
+  if (next === mode) return
+  mode = next
+  sw.dataset.mode = next
+  tabs.forEach((t) => {
+    const on = t.dataset.mode === next
+    t.setAttribute('aria-selected', on)
+    t.tabIndex = on ? 0 : -1
+  })
+  const rows = DATA[next]
+  layout(rows)
+  setNumber(total(rows), true)
+  document.getElementById('from').textContent = rows[0].short
+  document.getElementById('to').textContent = rows[COUNT - 1].short
+  if (active !== null) {
+    fillTip(active)
+    target = targetsFor(active)
+    moveTo(false)
+  }
+  if (trusted) click() // 只响应真实操作：截图参数里的程序切换不出声
+}
+tabs.forEach((t) => t.addEventListener('click', (e) => setMode(t.dataset.mode, { trusted: e.isTrusted })))
+sw.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+  e.preventDefault()
+  const t = tabs[e.key === 'ArrowLeft' ? 0 : 1]
+  t.focus()
+  setMode(t.dataset.mode, { trusted: true })
+})
+
+// —— 首屏：柱子从 0 按列错峰长出 ——
+const q = new URLSearchParams(location.search)
+setNumber(total(DATA.week), false)
+document.getElementById('from').textContent = DATA.week[0].short
+document.getElementById('to').textContent = DATA.week[COUNT - 1].short
+if (q.has('switch')) {
+  // ?switch=ms：直接落在 Week 终态，再真的切一次 Day，把柱子过渡和读数动画暂停在 ms 毫秒（缺省 300）
+  layout(DATA.week)
+  plot.getBoundingClientRect()
+  setMode('day')
+  plot.getBoundingClientRect()
+  const at = Number(q.get('switch') || 300)
+  document.getAnimations().forEach((a) => { a.pause(); a.currentTime = at })
+} else {
+  flatten()
+  plot.getBoundingClientRect()
+  layout(DATA.week)
+}
+// ?hover=i：用同一个函数让第 i 列处于悬停状态（缺省 8）
+if (q.has('hover')) setActive(Number(q.get('hover') || 8))
+</script>
+</body>
+</html>
