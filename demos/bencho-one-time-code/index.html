@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>粘连验证码 · One-time code</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「One-time code」（https://bencho.dev/blocks/one-time-code）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --cell: #ffffff;
+  --ink: #17181a;
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --cell: #0e0f11; --ink: #ffffff; --focus: #60a5fa; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--ink);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.otp { position: relative; width: 165px; height: 44px; }
+/* 胶质层：格子先模糊 3px，再把 alpha 拉陡（×24 − 12），靠近的格子就会粘成一块 */
+.goo { position: absolute; inset: 0; filter: url(#goo-filter); }
+.cell {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 36px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--cell);
+}
+.pill { width: 0; border-radius: 22px; }
+.slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 44px;
+  pointer-events: none;
+}
+.digit {
+  font: 500 20px/20px Inter, system-ui, sans-serif;
+  letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums;
+}
+.caret {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2px;
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms;
+}
+.otp[data-focus][data-phase="type"] .caret { opacity: 1; animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: 0.25; } }
+.ok {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 400 14px/21px Inter, system-ui, sans-serif;
+  letter-spacing: -0.14px;
+  opacity: 0;
+  scale: 0.92;
+  pointer-events: none;
+}
+.ok svg { width: 14px; height: 14px; }
+.field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+.otp[data-phase="ok"] .field { cursor: pointer; }
+.ring { position: absolute; inset: -4px; border-radius: 16px; pointer-events: none; }
+.field:focus-visible ~ .ring { box-shadow: 0 0 0 2px var(--focus); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .otp[data-focus][data-phase="type"] .caret { animation: none; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="goo-filter" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="b"/>
+    <feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -12"/>
+  </filter>
+</svg>
+<div class="otp" id="otp" data-phase="type">
+  <div class="goo" id="goo" aria-hidden="true"></div>
+  <i class="caret" id="caret" aria-hidden="true"></i>
+  <span class="ok" id="ok" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 6.5 9.2 16.8 4.5 12.1"/></svg>
+    Verified
+  </span>
+  <input class="field" id="field" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]*" spellcheck="false" aria-label="4 位验证码" aria-describedby="status">
+  <span class="ring" aria-hidden="true"></span>
+  <span class="sr" id="status" aria-live="polite"></span>
+</div>
+<script>
+const otp = document.getElementById('otp')
+const goo = document.getElementById('goo')
+const caret = document.getElementById('caret')
+const ok = document.getElementById('ok')
+const field = document.getElementById('field')
+const status = document.getElementById('status')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const motion = () => !reduced.matches
+const LEN = 4
+const STEP = 43 // 36 宽 + 7 间隔
+const CENTER = (165 - 36) / 2 // 64.5：所有格子收拢到这里
+const PILL_W = 128
+const OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
+
+const cells = []
+const slots = []
+for (let i = 0; i < LEN; i++) {
+  const c = document.createElement('span')
+  c.className = 'cell'
+  goo.append(c)
+  const s = document.createElement('span')
+  s.className = 'slot'
+  otp.insertBefore(s, caret)
+  cells.push({ el: c, x: i * STEP })
+  slots.push(s)
+}
+const pill = document.createElement('span')
+pill.className = 'cell pill'
+goo.append(pill)
+
+function placeCells() {
+  cells.forEach((c, i) => {
+    c.el.style.transform = `translateX(${c.x.toFixed(2)}px)`
+    slots[i].style.transform = `translateX(${c.x.toFixed(2)}px)`
+  })
+}
+
+// ---------- 时间线：弹簧、补间和延时事件都挂在同一个时钟上，截图时可以按固定步长推进 ----------
+let clock = 0
+const events = [] // { t, fn }
+const tweens = [] // { t0, dur, ease, update }
+const at = (ms, fn) => { if (!motion()) return fn(); events.push({ t: clock + ms, fn }) }
+const tween = (dur, ease, update) => { if (!motion()) return update(1); tweens.push({ t0: clock, dur, ease, update }); wake() }
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+const easeOutBack = (t) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2 // 轻微过冲的缓出
+
+// 光标：弹簧滑到下一个空格的中线，越快横向拉得越长（最多 6 倍）
+const CARET_K = 630
+const CARET_C = 28.5
+const caretState = { x: 17, v: 0, target: 17 }
+// 收拢阶段的「药丸」：宽度弹簧从 0 弹到 128（带 1750px/s 初速度），竖向随宽度反向挤压
+const pillState = { on: false, w: 0, v: 0, target: 0 }
+const PILL_K = 320
+const PILL_C = 20.5
+let raf = 0
+let last = 0
+function step(dt) {
+  clock += dt * 1000
+  let moving = events.length > 0 || tweens.length > 0
+  while (events.length) {
+    events.sort((x, y) => x.t - y.t)
+    if (events[0].t > clock) break
+    events.shift().fn()
+  }
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i]
+    const t = Math.min(1, (clock - tw.t0) / tw.dur)
+    tw.update(tw.ease(t))
+    if (t >= 1) tweens.splice(i, 1)
+  }
+  const c = caretState
+  c.v += (CARET_K * (c.target - c.x) - CARET_C * c.v) * dt
+  c.x += c.v * dt
+  const stretch = Math.min(6, 1 + 15 * Math.abs(c.v) / 1000)
+  caret.style.transform = `translateX(${c.x.toFixed(2)}px) scaleX(${stretch.toFixed(3)})`
+  if (Math.abs(c.target - c.x) > 0.02 || Math.abs(c.v) > 1) moving = true
+  else { c.x = c.target; c.v = 0 }
+  const p = pillState
+  if (p.on) {
+    p.v += (PILL_K * (p.target - p.w) - PILL_C * p.v) * dt
+    p.w = Math.max(0, p.w + p.v * dt)
+    const sy = p.target ? Math.min(1.066, Math.max(0.85, 1 - 0.6 * (p.w - PILL_W) / PILL_W)) : 1.066
+    pill.style.width = `${p.w.toFixed(2)}px`
+    pill.style.transform = `translateX(${(82.5 - p.w / 2).toFixed(2)}px) scaleY(${sy.toFixed(4)})`
+    if (Math.abs(p.target - p.w) > 0.05 || Math.abs(p.v) > 1) moving = true
+    else if (!p.target) { p.on = false; pill.style.width = '0px' }
+  }
+  return moving
+}
+function frame(now) {
+  const dt = Math.min(0.032, (now - last) / 1000)
+  last = now
+  raf = step(dt) ? requestAnimationFrame(frame) : 0
+}
+let frozen = false // 截图定格后不再起 rAF
+function wake() { if (!raf && !frozen && motion()) { last = performance.now(); raf = requestAnimationFrame(frame) } }
+function caretTo(i, instant) {
+  caretState.target = Math.min(i, LEN - 1) * STEP + 17
+  if (instant || !motion()) { caretState.x = caretState.target; caretState.v = 0; step(0) } else wake()
+}
+
+// ---------- 输入 ----------
+let code = ''
+function render(prev) {
+  for (let i = 0; i < LEN; i++) {
+    const had = prev[i]
+    const has = code[i]
+    if (had === has) continue
+    const s = slots[i]
+    s.textContent = ''
+    if (has) {
+      const d = document.createElement('span')
+      d.className = 'digit'
+      d.textContent = has
+      s.append(d)
+      if (motion()) {
+        // 数字从 0.86 倍、下方 9px、模糊 3px 淡入，300ms 缓出
+        d.animate([{ opacity: 0, filter: 'blur(3px)', transform: 'translateY(9px) scale(0.86)' }, { opacity: 1, filter: 'blur(0px)', transform: 'none' }], { duration: 300, easing: OUT })
+        // 填进去的格子轻轻鼓一下：1 → 1.04 → 1，270ms
+        cells[i].el.animate([{ scale: 1 }, { scale: 1.04 }, { scale: 1 }], { duration: 270, easing: 'ease-in-out' })
+      }
+    }
+  }
+  caretTo(code.length)
+}
+field.addEventListener('input', () => {
+  if (otp.dataset.phase !== 'type') { field.value = code; return }
+  const prev = code
+  code = field.value.replace(/\D/g, '').slice(0, LEN)
+  field.value = code
+  render(prev)
+  if (code.length === LEN) verify()
+})
+
+// ---------- 验证：430ms 后格子收拢到中间、粘成一颗药丸，再显示 Verified ----------
+const setOk = (v) => { ok.style.opacity = String(v); ok.style.scale = String(0.92 + 0.08 * v) }
+function verify() {
+  otp.dataset.phase = 'verify'
+  status.textContent = '验证中'
+  at(430, () => {
+    const from = cells.map((c) => c.x)
+    tween(150, easeInOutCubic, (e) => {
+      cells.forEach((c, i) => { c.x = from[i] + (CENTER - from[i]) * e; c.el.style.borderRadius = `${12 + 10 * Math.min(1, e / 0.6)}px` })
+      placeCells()
+    })
+    tween(60, (t) => t * t, (e) => slots.forEach((s) => { s.style.opacity = String(1 - e) }))
+  })
+  at(476, () => {
+    Object.assign(pillState, { on: true, w: motion() ? 0 : PILL_W, v: motion() ? 1750 : 0, target: PILL_W })
+    step(0)
+  })
+  at(525, () => {
+    otp.dataset.phase = 'ok'
+    status.textContent = '已验证，按回车可重新输入'
+    field.setAttribute('aria-label', '已验证，按回车或点击重新输入')
+    tween(50, (t) => 1 - (1 - t) ** 2, setOk)
+  })
+}
+
+// ---------- 重新输入：药丸收回、格子带一点回弹散回原位 ----------
+function reset() {
+  events.length = 0
+  tweens.length = 0
+  otp.dataset.phase = 'type'
+  status.textContent = ''
+  field.setAttribute('aria-label', '4 位验证码')
+  code = ''
+  field.value = ''
+  setOk(0)
+  slots.forEach((s) => { s.textContent = ''; s.style.opacity = '1' })
+  pillState.target = 0
+  pillState.v = 0
+  const from = cells.map((c) => c.x)
+  tween(200, (t) => 1 - (1 - t) ** 3, (e) => cells.forEach((c) => { c.el.style.borderRadius = `${22 - 10 * e}px` }))
+  tween(420, easeOutBack, (e) => { cells.forEach((c, i) => { c.x = from[i] + (i * STEP - from[i]) * e }); placeCells() })
+  if (!motion()) { Object.assign(pillState, { on: false, w: 0 }); pill.style.width = '0px'; caretTo(0, true); return }
+  caretState.x = 119
+  caretTo(0)
+}
+field.addEventListener('pointerdown', (e) => { if (otp.dataset.phase === 'ok') { e.preventDefault(); reset(); field.focus() } })
+field.addEventListener('keydown', (e) => {
+  if (otp.dataset.phase === 'ok' && (e.key === 'Enter' || e.key === 'Backspace' || e.key === ' ')) { e.preventDefault(); reset() }
+})
+field.addEventListener('focus', () => { otp.toggleAttribute('data-focus', true); field.setSelectionRange(field.value.length, field.value.length) })
+field.addEventListener('blur', () => otp.removeAttribute('data-focus'))
+// 光标永远在末尾，方向键不改位置
+field.addEventListener('select', () => field.setSelectionRange(field.value.length, field.value.length))
+
+placeCells()
+caretTo(0, true)
+
+// 截图参数（都走真实输入，再按 1/120s 固定步长推进时间线）：
+// ?typed=n     输入 n 位（缺省 3）后推进 600ms：数字落定，光标停在下一格
+// ?merge=ms    输入 4 位后推进 ms 毫秒（缺省 520）：格子正在粘成药丸
+const q = new URLSearchParams(location.search)
+function simulate(str, ms) {
+  otp.toggleAttribute('data-focus', true)
+  for (const ch of str) { field.value += ch; field.dispatchEvent(new Event('input')) }
+  frozen = true
+  cancelAnimationFrame(raf)
+  raf = 0
+  for (let t = 0; t < ms; t += 1000 / 120) step(1 / 120)
+  document.getAnimations().forEach((a) => { a.pause(); a.currentTime = Math.min(ms, a.effect.getComputedTiming().endTime) })
+}
+if (q.has('typed')) simulate('4719'.slice(0, Number(q.get('typed') || 3)), 600)
+else if (q.has('merge')) simulate('4719', Number(q.get('merge') || 520))
+</script>
+</body>
+</html>
