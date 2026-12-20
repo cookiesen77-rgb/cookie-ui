@@ -6,7 +6,7 @@
 
 ## 结构与尺寸
 - 背景浅色 `#f3f3f4`、深色 `#111113`；`body` grid 居中。容器 `165×44`、`position: relative`。
-- 胶质层：绝对铺满，`filter: url(#goo-filter)`；滤镜 = `feGaussianBlur stdDeviation 3` → `feColorMatrix` alpha 行 `0 0 0 24 −12`（`color-interpolation-filters: sRGB`，区域放大到 200%）。里面 4 个格子 `36×44`、`border-radius: 12px`、底色浅色白 / 深色 `#0e0f11`，用 `translateX(i × 43)` 摆开（间隔 7）；另有一个宽 0、圆角 22 的「药丸」格。
+- 胶质层：绝对铺满，`filter: url(#goo-filter)`；滤镜 = `feGaussianBlur stdDeviation 3` → `feColorMatrix` alpha 行 `0 0 0 24 −12`（`color-interpolation-filters: sRGB`，区域放大到 200%）。里面 4 个格子 `36×44`、`border-radius: 12px`、底色浅色白 / 深色 `#1c1d20`，用 `translateX(i × 43)` 摆开（间隔 7）；另有一个宽 0、圆角 22 的「药丸」格。
 - 数字层：4 个与格子同位置的 `36×44` 槽，数字 `500 20px/20px Inter`、`letter-spacing: -0.4px`、`tabular-nums`。
 - 光标：`2×18`、圆角 2、墨色，垂直居中，`translateX(槽位 × 43 + 17)`；聚焦且在输入阶段时显示，`1.2s ease-in-out` 在 1 与 0.25 之间呼吸。
 - 「Verified」：铺满居中，`gap: 8px`，14px 对勾 + `400 14px/21px`、`letter-spacing: -0.14px`，默认 `opacity: 0; scale: 0.92`。
