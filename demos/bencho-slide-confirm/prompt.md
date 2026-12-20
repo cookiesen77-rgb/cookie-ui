@@ -6,7 +6,7 @@
 
 ## 结构与尺寸
 - 背景浅色 `#f3f3f4`、深色 `#111113`；`body` grid 居中。
-- 轨道：`280×56`、`border-radius: 28px`，浅色白 / 深色 `#0e0f11`，禁止选中文字。
+- 轨道：`280×56`、`border-radius: 28px`，浅色白 / 深色 `#1c1d20`，禁止选中文字。
 - 墨迹 `.wash`：绝对定位 `(4, 4)`，高 48、圆角 24、与把手同色，宽 = `48 + x`（x 是把手位移），层级在文字之上、把手之下。
 - 提示文字：铺满居中，`500 14px/21px`、`letter-spacing: -0.14px`、次要灰（浅色 `#868788` / 深色 `#8b8c8d`），文案如「Slide to approve」；`opacity = max(0, 1 − x/123)`，拖到约 55% 时淡尽。
 - 把手 `<button>`：绝对定位 `(4, 4)`，`48×48`、圆角 24，浅色 `#17181a` 底白字 / 深色白底墨字；`transform-origin: 0 24px`；20px 右箭头（2px 圆头）居中；悬停 `scale: 1.03`，拖动时 1；`cursor: grab / grabbing`，`touch-action: none`。把手里另有一层「✓ Approved」（16px 对勾 + `500 14px`，`gap: 8px`），默认 `opacity: 0; scale(0.7)`。
