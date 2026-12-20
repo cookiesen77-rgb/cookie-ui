@@ -7,9 +7,9 @@
 ## 结构与尺寸
 - 背景浅色 `#f3f3f4`、深色 `#111113`；`body` grid 居中。
 - 外盒 `360×350`、`position: relative`；卡片舞台 `.deck` 绝对定位在 `(30, 80)`，`196×246`，`perspective: 1000px`（原点默认居中），`tabindex="0"`、`role="button"`、`touch-action: none`。
-- 4 张 `.card` 都 `position: absolute; inset: 0`：`padding: 3px`、`border-radius: 20px`，底色浅色白 / 深色 `#0e0f11`，`box-shadow: 0 0 0 1px` 描边（浅色 `rgb(23 24 26 / .12)`，深色 `rgb(255 255 255 / .12)`），禁止选中文字。
+- 4 张 `.card` 都 `position: absolute; inset: 0`：`padding: 3px`、`border-radius: 20px`，底色浅色白 / 深色 `#1c1d20`，`box-shadow: 0 0 0 1px` 描边（浅色 `rgb(23 24 26 / .12)`，深色 `rgb(255 255 255 / .12)`），禁止选中文字。
 - 照片位 `190×240`、`border-radius: 17px`、`overflow: hidden`，里面放自绘 SVG（抽象山丘、点阵、斜纹、渐变天空这类偏胶片感的画面），上面盖一层 `feTurbulence` 颗粒，`mix-blend-mode: soft-light`。
-- 标签：绝对定位 `left: 14px; bottom: 14px`，`padding: 6px 12px`、全圆角，`500 13px/19.5px Inter`；浅色白底 `#17181a` 字，深色 `#0e0f11` 底白字。文案用短英文单词（如 Canyon / Petal / Coral / Feather）。
+- 标签：绝对定位 `left: 14px; bottom: 14px`，`padding: 6px 12px`、全圆角，`500 13px/19.5px Inter`；浅色白底 `#17181a` 字，深色 `#1c1d20` 底白字。文案用短英文单词（如 Canyon / Petal / Coral / Feather）。
 
 ## 叠放
 - 槽位 `n = 0…3`（0 在最前）：`transform: translate3d(34n px, −26n px, −70n px) skewY(6deg)`，`z-index: 4 − n`。最前一张在左下，后面三张往右上退、透视缩小。
