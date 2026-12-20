@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>前后对比滑块 · Image compare</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500&display=swap">
+<!-- 技法参考 Bencho Block「Image compare」（https://bencho.dev/blocks/image-compare）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --focus: #2563eb;
+  --pop: cubic-bezier(0.24, 1.34, 0.38, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --focus: #60a5fa; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.cmp {
+  position: relative;
+  width: 270px;
+  height: 360px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #17181a; /* theme: fixed，图片未出来时的底 */
+  cursor: pointer;
+  outline: none;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cmp:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+.img { position: absolute; inset: 0; width: 270px; height: 360px; display: block; }
+.before { position: absolute; inset: 0; }
+/* 「处理前」用同一张画降饱和、压暗，演示调色前后 */
+.before .img { filter: saturate(0.18) brightness(0.92) contrast(0.88); }
+.tag {
+  position: absolute;
+  top: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgb(23 24 26 / 0.36); /* theme: fixed */
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fff; /* theme: fixed */
+  font: 500 12px/18px Inter, system-ui, sans-serif;
+  transition: opacity 120ms;
+  pointer-events: none;
+}
+.tag.l { left: 12px; }
+.tag.r { right: 12px; }
+.tag[data-hidden] { opacity: 0; }
+.line { position: absolute; inset: 0; width: 270px; height: 360px; pointer-events: none; filter: drop-shadow(0 0 6px rgb(255 255 255 / 0.5)); }
+.line path { fill: none; stroke: #fff; stroke-width: 2; } /* theme: fixed */
+.grip { position: absolute; top: 0; width: 0; height: 360px; pointer-events: none; }
+.knob {
+  position: absolute;
+  top: 180px;
+  left: 0;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #fff; /* theme: fixed */
+  color: #17181a; /* theme: fixed */
+  box-shadow: 0 2px 12px rgb(23 24 26 / 0.25);
+  transition: scale 220ms var(--pop);
+}
+.knob svg { width: 16px; height: 10px; }
+.cmp:hover .knob { scale: 1.08; }
+.cmp[data-press] .knob { scale: 0.9; }
+@media (prefers-reduced-motion: reduce) {
+  .knob, .tag { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="cmp" id="cmp" role="slider" tabindex="0" aria-label="调色前后对比" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="露出 50% 处理前">
+  <svg class="img" id="art" viewBox="0 0 270 360" aria-hidden="true">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6b26b"/><stop offset="0.45" stop-color="#f27d72"/><stop offset="1" stop-color="#6c5a9e"/></linearGradient>
+      <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a6fb0"/><stop offset="1" stop-color="#22305e"/></linearGradient>
+      <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff6d8"/><stop offset="0.5" stop-color="#ffd27a"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+    </defs>
+    <rect width="270" height="360" fill="url(#sky)"/>
+    <circle cx="176" cy="150" r="54" fill="url(#sun)"/>
+    <path d="M0 196 L46 150 L74 170 L118 118 L160 168 L196 140 L270 196 L270 236 L0 236Z" fill="#7a4f86"/>
+    <path d="M0 214 L60 180 L104 204 L150 172 L206 206 L270 186 L270 240 L0 240Z" fill="#4e3a72"/>
+    <rect y="236" width="270" height="124" fill="url(#lake)"/>
+    <path d="M150 246 h52 M138 262 h76 M160 278 h34 M146 296 h58" stroke="#ffd9a0" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+    <path d="M0 300 Q40 286 84 304 T170 300 T270 296 L270 360 L0 360Z" fill="#1b2140"/>
+    <path d="M22 300 l8 -46 l8 46Z M44 304 l6 -34 l6 34Z M232 298 l9 -52 l9 52Z" fill="#141a33"/>
+  </svg>
+  <div class="before" id="before"></div>
+  <span class="tag l" id="tagL">Raw</span>
+  <span class="tag r" id="tagR">Edited</span>
+  <svg class="line" viewBox="0 0 270 360" aria-hidden="true"><path id="line"/></svg>
+  <span class="grip" id="grip">
+    <span class="knob" aria-hidden="true">
+      <svg viewBox="0 0 16 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 1.2 1.4 5l3.8 3.8M10.8 1.2 14.6 5l-3.8 3.8"/></svg>
+    </span>
+  </span>
+</div>
+<script>
+const cmp = document.getElementById('cmp')
+const before = document.getElementById('before')
+const line = document.getElementById('line')
+const grip = document.getElementById('grip')
+const tagL = document.getElementById('tagL')
+const tagR = document.getElementById('tagR')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const W = 270
+const H = 360
+
+// 处理前那一层直接复用同一张画
+const art = document.getElementById('art')
+before.append(art.cloneNode(true))
+before.firstChild.removeAttribute('id')
+
+// 分割线是一条二次贝塞尔：中点永远过把手（x = g），上下两端 e 落后于把手，控制点取 2g − e，于是快速拖动时线会被「拖弯」
+let g = W / 2 // 把手位置
+let gv = 0
+let target = g
+let e = g // 线的上下两端
+let direct = false // 拖动中把手直接跟手；点按 / 键盘时把手用弹簧过去
+const GRIP_K = 354 // 把手弹簧（过阻尼，约 600ms 到位）
+const GRIP_C = 52
+const LAG = 33 // 两端追把手的速率（1/s，时间常数约 30ms）
+const TAG_GAP = 12 // 把手离标签不到 12px 时标签淡出
+
+function paint() {
+  const q = 2 * g - e
+  const curve = `${e.toFixed(2)} 0 Q ${q.toFixed(2)} 180 ${e.toFixed(2)} 360`
+  before.style.clipPath = `path("M 0 0 L ${curve} L 0 360 Z")`
+  line.setAttribute('d', `M ${curve}`)
+  grip.style.left = `${g.toFixed(2)}px`
+  const l = tagL.offsetLeft + tagL.offsetWidth + TAG_GAP
+  const r = tagR.offsetLeft - TAG_GAP
+  tagL.toggleAttribute('data-hidden', g < l)
+  tagR.toggleAttribute('data-hidden', g > r)
+  const pct = Math.round((g / W) * 100)
+  cmp.setAttribute('aria-valuenow', String(pct))
+  cmp.setAttribute('aria-valuetext', `露出 ${pct}% 处理前`)
+}
+
+function step(dt) {
+  if (!direct) {
+    gv += (GRIP_K * (target - g) - GRIP_C * gv) * dt
+    g += gv * dt
+  }
+  e += (g - e) * (1 - Math.exp(-LAG * dt))
+  const done = (direct || (Math.abs(target - g) < 0.15 && Math.abs(gv) < 1)) && Math.abs(g - e) < 0.01
+  if (done && !direct) { g = target; gv = 0 }
+  if (done) e = g
+  paint()
+  return !done
+}
+let raf = 0
+let last = 0
+function frame(now) {
+  const dt = Math.min(0.032, (now - last) / 1000)
+  last = now
+  raf = step(dt) ? requestAnimationFrame(frame) : 0
+}
+function wake() {
+  if (reduced.matches) { g = e = target; gv = 0; paint(); return }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame) }
+}
+const clamp = (x) => Math.min(W, Math.max(0, x))
+function goTo(x) { direct = false; target = clamp(x); wake() }
+
+let drag = null
+cmp.addEventListener('pointerdown', (ev) => {
+  if (ev.button !== 0) return
+  cmp.setPointerCapture(ev.pointerId)
+  cmp.toggleAttribute('data-press', true)
+  const x = ev.clientX - cmp.getBoundingClientRect().left
+  drag = { id: ev.pointerId, x0: ev.clientX, moved: false }
+  goTo(x) // 按下的位置先用弹簧把把手拉过去
+})
+cmp.addEventListener('pointermove', (ev) => {
+  if (!drag || ev.pointerId !== drag.id) return
+  if (!drag.moved && Math.abs(ev.clientX - drag.x0) < 2) return
+  drag.moved = true
+  direct = true
+  gv = 0
+  g = target = clamp(ev.clientX - cmp.getBoundingClientRect().left)
+  if (reduced.matches) e = g
+  wake()
+  if (reduced.matches) paint()
+})
+function up(ev) {
+  if (!drag || ev.pointerId !== drag.id) return
+  drag = null
+  direct = false
+  cmp.removeAttribute('data-press')
+  wake()
+}
+cmp.addEventListener('pointerup', up)
+cmp.addEventListener('pointercancel', up)
+cmp.addEventListener('keydown', (ev) => {
+  const step10 = W * 0.1
+  const map = { ArrowLeft: target - step10, ArrowDown: target - step10, ArrowRight: target + step10, ArrowUp: target + step10, Home: 0, End: W }
+  if (!(ev.key in map)) return
+  ev.preventDefault()
+  goTo(map[ev.key])
+})
+
+paint()
+
+// 截图参数：?drag 用同一套更新逻辑模拟「从中间以 320px/s 往左拖 150ms」，定格在拖动途中：线被拖弯约 10px
+const q = new URLSearchParams(location.search)
+if (q.has('drag')) {
+  direct = true
+  for (let t = 0; t < 150; t += 1000 / 60) {
+    g = target = clamp(W / 2 - 0.32 * t)
+    step(1 / 60)
+  }
+}
+</script>
+</body>
+</html>

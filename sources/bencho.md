@@ -37,3 +37,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-toast-stack` | [Toast stack](https://bencho.dev/blocks/toast-stack) | 收起时每层上移 14px、缩 5% 并藏内容，悬停 / 聚焦用 k380 / c34 弹簧展开成 10px 间隔列表；关闭 210ms ease-in 右滑淡出后补位，新消息从下方 24px 随弹簧淡入 |
 | `bencho-emoji-reactions` | [Emoji reactions](https://bencho.dev/blocks/emoji-reactions) | 气泡宽度用 k1700 / c66 弹簧收窄成表情条（圆角 20 → 24）、文字 90ms 模糊淡出、表情 17ms 错峰从 0.5 倍弹起；选中后小表情抬高 46px 转 −14° 划弧 600ms 飞进 chip，落地播专属动画、计数竖条滚动，增删 chip 时加号钮 FLIP 补位 |
 | `bencho-folding-bill` | [Folding bill](https://bencho.dev/blocks/folding-bill) | 按静止轮廓四角拟合透视相机；平躺在隐形桌面上的 Verlet 布料（重力、贴桌摩擦、弯曲记忆、弱回位），捏起一角翻折、松手约 1s 摊平；「左侧亮窗」假环境反射打出左亮右暗的缎面金属感（原件用 three.js，本 demo 原生 WebGL2） |
+| `bencho-image-compare` | [Image compare](https://bencho.dev/blocks/image-compare) | 分割线是中点过把手、控制点取 2g − e 的二次贝塞尔，两端以约 30ms 时间常数追把手，快拖时被拖弯；点按 / 方向键用 k354 / c52 过阻尼弹簧送把手，靠近标签 12px 时 120ms 淡出，把手悬停 1.08、按下 0.9 |
