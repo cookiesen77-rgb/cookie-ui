@@ -33,3 +33,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-step-player` | [Step player](https://bencho.dev/blocks/step-player) | 当前步伸展成 36px 墨条、墨点 300ms 淡入后以 12px/s 填满（每步约 3s）、播放与暂停图标 300ms 变形，展示放大 1.3 倍 |
 | `bencho-liq-toggle` | [Liquid toggle](https://bencho.dev/blocks/liq-toggle) | 弹簧推动滑块（k220 / c28），拉伸量随速度变化，最大 1.112×0.90 |
 | `bencho-pull` | [Pull](https://bencho.dev/blocks/pull) | 280·(1−e^(−d/280)) 下拉阻尼、卡片底边按 3.3·y^0.685 伸长、过 58px 松手刷新、新数据 480ms 补间 |
+| `bencho-card-swap` | [Card swap](https://bencho.dev/blocks/card-swap) | skewY(6°) 卡片按 (34, −26, −70) 纵深叠放、最前一张立刻沉底再沿 600ms 曲线换位、拖动 160·tanh(d/160) 逐轴阻尼并按横移 0.05°/px 倾斜、拖过 70px 或甩速 > 0.8px/ms 送到最后 |
