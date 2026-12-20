@@ -2,7 +2,7 @@
 
 - 链接：https://bencho.dev（组件详情 `/blocks/<slug>`）
 - 许可证：付费商业组件库（Pro 订阅解锁全部组件和源码），免费档只开放部分组件的在线预览；网站未给出开源许可证，按「保留所有权利」处理。本仓库不转载它的代码、提示词、素材和文案，只取免费在线预览里**看得见、量得到**的技法与数值，代码全部自写。
-- 读取：2026-12-19，免费在线预览（未登录）。
+- 读取：2026-12-19，免费在线预览（未登录）；2026-12-20 复测并修正。
 
 ## 声明 / Notice
 
@@ -13,7 +13,8 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 ## 方法
 
 - 只挑免费、能直接操作的组件；Pro 组件在未登录时只给静态图，不做。
-- 测量：ego 浏览器读计算样式与几何，逐帧记录时序；弹簧参数按记录的位移曲线拟合。
+- 测量：ego 浏览器读计算样式与几何，逐帧记录时序；弹簧参数按记录的位移曲线拟合。慢放录帧时只能用一种降速手段：CDP `Animation.setPlaybackRate` 也会拉慢 rAF 时间戳，再改写 rAF 时间就会被降速两次。canvas 组件读不到 DOM，就逐帧截图、统计图形像素覆盖率来量时序。
+- 截图状态：`?xxx` 定格参数尽量驱动真实逻辑（暂停动画到某个时刻、用同一套算法模拟交互），不手摆样式，免得预览和真实效果对不上。
 - 对照：同倍率、同状态截图并排比较。原站预览带设备倍率 2，比较前先核对两边图片尺寸一致；有的组件在原站预览里放大了 1.3 倍，demo 按组件本身的 CSS 尺寸做。
 
 ## 取用对照表
@@ -22,13 +23,13 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 
 | demo | Bencho 组件 | 取用的技法 |
 |---|---|---|
-| `bencho-slingshot` | [Slingshot](https://bencho.dev/blocks/slingshot) | 皮筋包住小球的拉伸外形、拉满颤动、松手后重力飞行与墙面反弹、静止后淡出复位 |
-| `bencho-wake-slider` | [Wake slider](https://bencho.dev/blocks/wake-slider) | 36 根竖条扫过时最多弹高 20px、180ms 衰减的拖拽尾迹 |
-| `bencho-eye-tracker` | [Eye tracker](https://bencho.dev/blocks/eye-tracker) | 眼睛跟随指针、按压眯眼与逐字打出的气泡 |
-| `bencho-like` | [Like](https://bencho.dev/blocks/like) | 540ms 圆环与 7 根彩点辐条爆开、心形冲到 1.39 倍、计数纵向滚动 |
-| `bencho-heat-word` | [Heat word](https://bencho.dev/blocks/heat-word) | WebGL 元球热场，悬停加热变色，点击融化成下一个图形 |
-| `bencho-magnet-select` | [Magnet select](https://bencho.dev/blocks/magnet-select) | 选中项弹簧放大到 1.281 倍并推开邻项，指针靠近时整组微倾 |
+| `bencho-slingshot` | [Slingshot](https://bencho.dev/blocks/slingshot) | 皮筋包住小球的拉伸外形、拉满颤动、松手后皮筋尾端独立弹簧回弹（k1000 / c20.2）、冲过中心时喷出灰尘短线、重力飞行与墙面反弹、静止后淡出并在原位线性长出 |
+| `bencho-wake-slider` | [Wake slider](https://bencho.dev/blocks/wake-slider) | 36 根竖条按每帧扫过距离饱和抬升（最多 20px）、scaleY 拉伸、150ms 衰减的拖拽尾迹 |
+| `bencho-eye-tracker` | [Eye tracker](https://bencho.dev/blocks/eye-tracker) | 眼睛看向屏幕前 240px 处的指针（弹簧追随、球面透视与歪头）、空闲眨眼、按压回弹与逐字打出的气泡 |
+| `bencho-like` | [Like](https://bencho.dev/blocks/like) | 580ms 圆环放大变色再掏空、7 根彩点辐条 200ms 后淡入飞散、心形冲到 1.385 倍、计数单向滚轮 |
+| `bencho-heat-word` | [Heat word](https://bencho.dev/blocks/heat-word) | WebGL 元球热场：快速升温冷却、热像仪配色与红粉描边、热度平方胀大；点击后旧图形消失、250ms 后新图形长出，每轮随机 |
+| `bencho-magnet-select` | [Magnet select](https://bencho.dev/blocks/magnet-select) | 选中项弹簧放大到 1.281 倍并推开邻项，皮肤朝指针偏移且随距离先升后降 |
 | `bencho-label-input` | [Label input](https://bencho.dev/blocks/label-input) | 标签 420ms 上浮缩到 0.78、字母 25ms 错峰跳动、描边缺口瞬开与 220ms 加深加粗 |
-| `bencho-step-player` | [Step player](https://bencho.dev/blocks/step-player) | 当前步 520ms 伸展成 36px 墨条、墨量淡入后匀速填满、播放与暂停图标 300ms 变形 |
+| `bencho-step-player` | [Step player](https://bencho.dev/blocks/step-player) | 当前步伸展成 36px 墨条、墨点 300ms 淡入后以 12px/s 填满（每步约 3s）、播放与暂停图标 300ms 变形，展示放大 1.3 倍 |
 | `bencho-liq-toggle` | [Liquid toggle](https://bencho.dev/blocks/liq-toggle) | 弹簧推动滑块（k220 / c28），拉伸量随速度变化，最大 1.112×0.90 |
 | `bencho-pull` | [Pull](https://bencho.dev/blocks/pull) | 280·(1−e^(−d/280)) 下拉阻尼、卡片底边按 3.3·y^0.685 伸长、过 58px 松手刷新、新数据 480ms 补间 |
