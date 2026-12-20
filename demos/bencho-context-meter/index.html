@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>上下文用量条 · Context meter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Context meter」（https://bencho.dev/blocks/context-meter）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  /* 卡片里的中性色都由「墨色 on」按比例混进「表面 slab」得到，深浅两套只换这两个值 */
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+  --c0: #3d7bff;
+  --c1: #d77bf2;
+  --c2: #ff7a1a;
+  --c3: #ffbe1a;
+  --c4: #34c759;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --on: #ffffff;
+    --slab: #1c1d20;
+    --focus: #8f98ff;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.meter {
+  width: 309px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--slab);
+  color: var(--on);
+  font: 400 16px/1.5 Inter, system-ui, sans-serif;
+  user-select: none;
+}
+.head { display: flex; align-items: center; justify-content: space-between; }
+.title { font-weight: 500; font-size: 16px; line-height: 20px; letter-spacing: -0.16px; }
+.act {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--on) 10%, var(--slab));
+  color: var(--on);
+  font: 500 13px/1.5 Inter, system-ui, sans-serif;
+  cursor: pointer;
+  transition: scale 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.22s, color 0.22s;
+}
+.act[data-quiet] { background: color-mix(in srgb, var(--on) 5%, var(--slab)); color: color-mix(in srgb, var(--on) 64%, var(--slab)); }
+@media (prefers-color-scheme: dark) {
+  /* 深色时主按钮反白，压低后只换底色、字保持墨色 */
+  .act:not([data-quiet]) { background: var(--on); color: var(--slab); }
+  .act[data-quiet] { background: color-mix(in srgb, var(--on) 8%, var(--slab)); color: var(--on); }
+}
+@media (hover: hover) { .act:hover { scale: 0.98; } }
+.act:active { scale: 0.96; }
+.act:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.figure { display: flex; align-items: baseline; gap: 6px; margin: 12px 0 16px; }
+.num { display: flex; font-weight: 500; font-size: 30px; line-height: 1; }
+/* 每位数字一个滚轮：高 1.15em、裁掉溢出，新字带模糊从上方或下方 5.4px 落位，旧字原地模糊淡出 */
+.wheel { position: relative; display: inline-block; height: 1.15em; overflow: hidden; }
+.digit { display: block; line-height: 1.15em; }
+.digit.leaving { position: absolute; left: 0; top: 0; }
+.sym { line-height: 1.15em; }
+.of { font-size: 13px; color: color-mix(in srgb, var(--on) 52%, var(--slab)); }
+.bar { display: flex; gap: 3px; height: 40px; }
+.seg {
+  display: block;
+  flex: var(--grow) 1 0px;
+  min-width: 3px;
+  border-radius: 2px;
+  background: var(--c);
+  transition: flex-grow 0.82s cubic-bezier(0.65, 0, 0.2, 1), opacity 0.22s;
+}
+.seg:first-child { border-radius: 6px 2px 2px 6px; }
+.seg.room { border-radius: 2px 6px 6px 2px; background: color-mix(in srgb, var(--on) 8%, var(--slab)); }
+.seg[data-dim] { opacity: 0.22; }
+/* 压缩 / 撤销时各段依次「被挤一下」：竖向压扁到 --give，再回弹过 1.03；a / b 交替换名才能重播 */
+.bar[data-wave="a"] .seg:not(.room) { animation: give-a 0.76s cubic-bezier(0.33, 0, 0.2, 1) var(--wave) both; }
+.bar[data-wave="b"] .seg:not(.room) { animation: give-b 0.76s cubic-bezier(0.33, 0, 0.2, 1) var(--wave) both; }
+@keyframes give-a { 0%, 100% { scale: 1; } 38% { scale: 1 var(--give); } 72% { scale: 1 1.03; } }
+@keyframes give-b { 0%, 100% { scale: 1; } 38% { scale: 1 var(--give); } 72% { scale: 1 1.03; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--on) 6%, var(--slab));
+  color: var(--on);
+  font: 400 13px/1.5 Inter, system-ui, sans-serif;
+  cursor: default;
+  transition: background-color 0.16s, scale 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.chip[data-on] { background: color-mix(in srgb, var(--on) 12%, var(--slab)); scale: 0.975; }
+.chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.swatch { display: block; width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .act, .chip { transition: none; }
+  .seg { transition-duration: 1ms; }
+  .bar[data-wave] .seg { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="meter">
+  <div class="head">
+    <span class="title">Tokens</span>
+    <button class="act" id="act" type="button">Condense</button>
+  </div>
+  <div class="figure">
+    <span class="sr" id="said" aria-live="polite"></span>
+    <span class="num" id="num" aria-hidden="true"></span>
+    <span class="of" id="of">of 200K</span>
+  </div>
+  <div class="bar" id="bar" aria-hidden="true"></div>
+  <div class="chips" id="chips"></div>
+</div>
+<script>
+const LIMIT = 200 // 窗口上限 200K
+// 各类占用（K）；Condense 把对话压到 28%（原件实测 108.6 → 30.4）
+const PARTS = [
+  { key: 'thread', label: 'Thread', value: 92.4, color: 'var(--c0)' },
+  { key: 'docs', label: 'Docs', value: 51.7, color: 'var(--c1)' },
+  { key: 'tools', label: 'Tools', value: 14.6, color: 'var(--c2)' },
+  { key: 'prompt', label: 'Prompt', value: 5.1, color: 'var(--c3)' },
+  { key: 'notes', label: 'Notes', value: 3.2, color: 'var(--c4)' },
+]
+const SQUEEZED = 'thread'
+const KEEP = 0.28
+const WAVE = 55 // 各段「被挤」的错峰
+const STAGGER = 70 // 读数按字符位置每格晚 70ms
+const SHIFT = 5.4 // 新字落下的距离 = 0.18em
+const EASE_FADE = 'cubic-bezier(0.03, 0.21, 0.64, 1)'
+// 新字位移的回弹曲线：按原件逐帧位移采样（500ms 内约 6.6% 过冲，210ms 首次到位）
+const EASE_DROP = 'linear(0, 0.193 5%, 0.364 10%, 0.519 15%, 0.651 20%, 0.766 25%, 0.852 30%, 0.929 35%, 0.979 40%, 1.019 45%, 1.045 50%, 1.06 55%, 1.066 60%, 1.064 65%, 1.057 70%, 1.046 75%, 1.034 80%, 1.021 85%, 1.011 90%, 1.003 95%, 1)'
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+
+const bar = document.getElementById('bar')
+const chips = document.getElementById('chips')
+const num = document.getElementById('num')
+const of = document.getElementById('of')
+const act = document.getElementById('act')
+const said = document.getElementById('said')
+
+let condensed = false
+let focusKey = null
+const valueOf = (p) => (p.key === SQUEEZED && condensed ? +(p.value * KEEP).toFixed(1) : p.value)
+const used = () => +PARTS.reduce((s, p) => s + valueOf(p), 0).toFixed(1)
+
+const segs = PARTS.map((p, i) => {
+  const el = document.createElement('i')
+  el.className = 'seg'
+  el.style.setProperty('--c', p.color)
+  el.style.setProperty('--wave', `${i * WAVE}ms`)
+  el.style.setProperty('--give', p.key === SQUEEZED ? 0.78 : 0.93) // 被压缩的那段挤得更狠
+  bar.appendChild(el)
+  return el
+})
+const room = bar.appendChild(Object.assign(document.createElement('i'), { className: 'seg room' }))
+
+PARTS.forEach((p) => {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'chip'
+  b.innerHTML = `<i class="swatch" style="--c:${p.color}"></i>${p.label}`
+  b.dataset.key = p.key
+  b.addEventListener('pointerenter', () => setFocus(p.key))
+  b.addEventListener('pointerleave', () => setFocus(null))
+  b.addEventListener('focus', () => setFocus(p.key))
+  b.addEventListener('blur', () => setFocus(null))
+  chips.appendChild(b)
+})
+
+// —— 读数 ——
+// 整数位从右往左对齐（个位对个位）；变少的高位直接移除，变多的高位直接出现，只有换了数字的位才动画
+const intWheels = []
+const point = Object.assign(document.createElement('span'), { className: 'sym', textContent: '.' })
+const fracWheel = makeWheel()
+const unit = Object.assign(document.createElement('span'), { className: 'sym', textContent: 'K' })
+num.append(point, fracWheel, unit)
+let shown = null
+
+function makeWheel() {
+  return Object.assign(document.createElement('span'), { className: 'wheel' })
+}
+function setNumber(v) {
+  const [intText, fracText] = v.toFixed(1).split('.')
+  const from = shown
+  shown = v
+  while (intWheels.length > intText.length) intWheels.shift().remove()
+  while (intWheels.length < intText.length) {
+    const w = makeWheel()
+    num.insertBefore(w, intWheels[0] ?? point)
+    intWheels.unshift(w)
+  }
+  const dir = from !== null && v < from ? -1 : 1 // 变小：新字从上方落下；变大：从下方升起
+  ;[...intText].forEach((ch, i) => swap(intWheels[i], ch, i, dir))
+  swap(fracWheel, fracText, intText.length + 1, dir)
+}
+function swap(wheel, ch, index, dir) {
+  const cur = wheel.querySelector('.digit:not(.leaving)')
+  if (cur && cur.textContent === ch) return
+  const el = Object.assign(document.createElement('span'), { className: 'digit', textContent: ch })
+  wheel.appendChild(el)
+  if (!cur) return
+  leave(cur)
+  if (reduce.matches) return
+  const delay = index * STAGGER
+  el.animate([{ transform: `translateY(${dir * SHIFT}px)` }, { transform: 'none' }], { duration: 500, delay, easing: EASE_DROP, fill: 'backwards' })
+  el.animate([{ opacity: 0, filter: 'blur(2px)' }, { opacity: 1, filter: 'blur(0px)' }], { duration: 210, delay, easing: EASE_FADE, fill: 'backwards' })
+}
+function leave(el) {
+  el.getAnimations().forEach((a) => a.cancel())
+  el.classList.add('leaving')
+  if (reduce.matches) { el.remove(); return }
+  el.animate([{ opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(2px)' }], { duration: 155, easing: EASE_FADE, fill: 'forwards' })
+    .finished.then(() => el.remove())
+}
+
+function render() {
+  PARTS.forEach((p, i) => {
+    segs[i].style.setProperty('--grow', valueOf(p))
+    segs[i].toggleAttribute('data-dim', focusKey !== null && focusKey !== p.key)
+  })
+  room.style.setProperty('--grow', +(LIMIT - used()).toFixed(1))
+  room.toggleAttribute('data-dim', focusKey !== null)
+  for (const c of chips.children) c.toggleAttribute('data-on', c.dataset.key === focusKey)
+  const part = PARTS.find((p) => p.key === focusKey)
+  const v = part ? valueOf(part) : used()
+  setNumber(v)
+  of.textContent = part ? part.label : `of ${LIMIT}K`
+  said.textContent = part ? `${part.label} ${v.toFixed(1)}K` : `${v.toFixed(1)}K of ${LIMIT}K`
+}
+function setFocus(key) {
+  if (key === focusKey) return
+  focusKey = key
+  render()
+}
+
+// —— 音效：Web Audio 现场合成，压缩是「下坠的嘶声 + 低音落地 + 一声高叮」，撤销是反向上扬 ——
+let audio = null
+let noise = null
+function tone(at, { type, f0, f1, glide, peak, attack, end, cutoff }) {
+  const o = audio.createOscillator()
+  const lp = audio.createBiquadFilter()
+  const g = audio.createGain()
+  o.type = type
+  lp.type = 'lowpass'
+  lp.frequency.value = cutoff
+  o.frequency.setValueAtTime(f0, at)
+  if (f1) o.frequency.exponentialRampToValueAtTime(f1, at + (glide ?? end))
+  g.gain.setValueAtTime(0.0001, at)
+  g.gain.exponentialRampToValueAtTime(peak, at + attack)
+  g.gain.exponentialRampToValueAtTime(0.0001, at + end)
+  o.connect(lp).connect(g).connect(audio.destination)
+  o.start(at)
+  o.stop(at + end + 0.02)
+}
+function hiss(at, { f0, f1, peak, attack, end }) {
+  const src = audio.createBufferSource()
+  const lp = audio.createBiquadFilter()
+  const g = audio.createGain()
+  src.buffer = noise
+  src.loop = true
+  lp.type = 'lowpass'
+  lp.Q.value = -3
+  lp.frequency.setValueAtTime(f0, at)
+  lp.frequency.exponentialRampToValueAtTime(f1, at + end)
+  g.gain.setValueAtTime(0.0001, at)
+  g.gain.linearRampToValueAtTime(peak, at + attack)
+  g.gain.exponentialRampToValueAtTime(0.0001, at + end)
+  src.connect(lp).connect(g).connect(audio.destination)
+  src.start(at)
+  src.stop(at + end + 0.02)
+}
+function playSound(squeeze) {
+  if (!audio) {
+    audio = new AudioContext()
+    noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate)
+    const d = noise.getChannelData(0)
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+  }
+  audio.resume()
+  const t = audio.currentTime
+  if (squeeze) {
+    hiss(t, { f0: 2200, f1: 380, peak: 0.02, attack: 0.03, end: 0.28 })
+    tone(t, { type: 'sine', f0: 440, f1: 220, peak: 0.034, attack: 0.024, end: 0.27, cutoff: 1100 })
+    tone(t + 0.28, { type: 'triangle', f0: 196, f1: 150, glide: 0.018, peak: 0.06, attack: 0.002, end: 0.11, cutoff: 900 })
+    tone(t + 0.3, { type: 'sine', f0: 988, peak: 0.018, attack: 0.005, end: 0.38, cutoff: 2800 })
+  } else {
+    hiss(t, { f0: 420, f1: 1800, peak: 0.016, attack: 0.04, end: 0.26 })
+    tone(t, { type: 'sine', f0: 220, f1: 392, peak: 0.03, attack: 0.03, end: 0.25, cutoff: 1100 })
+    tone(t + 0.27, { type: 'triangle', f0: 262, peak: 0.04, attack: 0.003, end: 0.09, cutoff: 1100 })
+  }
+}
+act.addEventListener('click', (e) => {
+  condensed = !condensed
+  act.textContent = condensed ? 'Undo' : 'Condense'
+  act.toggleAttribute('data-quiet', condensed)
+  if (!reduce.matches) bar.dataset.wave = bar.dataset.wave === 'a' ? 'b' : 'a'
+  render()
+  if (e.isTrusted) playSound(condensed) // 只响应真实点击：截图参数里的程序点击不出声
+})
+
+render()
+
+// 截图参数：?condense=ms 真的点一次 Condense，把用量条的过渡、挤压动画和读数动画都暂停在 ms 毫秒（缺省 300）；?focus=docs 悬停某一类
+const q = new URLSearchParams(location.search)
+if (q.has('condense')) {
+  bar.getBoundingClientRect()
+  act.click()
+  getComputedStyle(bar.firstChild).animationName // 让挤压动画和 flex-grow 过渡先建起来
+  const at = Number(q.get('condense') || 300)
+  document.getAnimations().forEach((a) => { a.pause(); a.currentTime = at })
+}
+if (q.has('focus')) setFocus(q.get('focus') || 'docs')
+</script>
+</body>
+</html>
