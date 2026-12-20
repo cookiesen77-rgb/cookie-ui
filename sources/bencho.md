@@ -35,3 +35,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-pull` | [Pull](https://bencho.dev/blocks/pull) | 280·(1−e^(−d/280)) 下拉阻尼、卡片底边按 3.3·y^0.685 伸长、过 58px 松手刷新、新数据 480ms 补间 |
 | `bencho-card-swap` | [Card swap](https://bencho.dev/blocks/card-swap) | skewY(6°) 卡片按 (34, −26, −70) 纵深叠放、最前一张立刻沉底再沿 600ms 曲线换位、拖动 160·tanh(d/160) 逐轴阻尼并按横移 0.05°/px 倾斜、拖过 70px 或甩速 > 0.8px/ms 送到最后 |
 | `bencho-toast-stack` | [Toast stack](https://bencho.dev/blocks/toast-stack) | 收起时每层上移 14px、缩 5% 并藏内容，悬停 / 聚焦用 k380 / c34 弹簧展开成 10px 间隔列表；关闭 210ms ease-in 右滑淡出后补位，新消息从下方 24px 随弹簧淡入 |
+| `bencho-emoji-reactions` | [Emoji reactions](https://bencho.dev/blocks/emoji-reactions) | 气泡宽度用 k1700 / c66 弹簧收窄成表情条（圆角 20 → 24）、文字 90ms 模糊淡出、表情 17ms 错峰从 0.5 倍弹起；选中后小表情抬高 46px 转 −14° 划弧 600ms 飞进 chip，落地播专属动画、计数竖条滚动，增删 chip 时加号钮 FLIP 补位 |
