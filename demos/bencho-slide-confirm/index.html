@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>滑动确认 · Slide to confirm</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500&display=swap">
+<!-- 技法参考 Bencho Block「Slide to confirm」（https://bencho.dev/blocks/slide-confirm）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --track: #ffffff;
+  --grip: #17181a;
+  --on-grip: #ffffff;
+  --muted: #868788;
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --track: #0e0f11; --grip: #ffffff; --on-grip: #17181a; --muted: #8b8c8d; --focus: #60a5fa; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.track {
+  position: relative;
+  width: 280px;
+  height: 56px;
+  border-radius: 28px;
+  background: var(--track);
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* 拖过的地方留下一道同色的「墨迹」，宽度 = 48 + 位移 */
+.wash {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  z-index: 1;
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: var(--grip);
+}
+.say {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font: 500 14px/21px Inter, system-ui, sans-serif;
+  letter-spacing: -0.14px;
+  pointer-events: none;
+}
+.grip {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  z-index: 2;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--grip);
+  color: var(--on-grip);
+  cursor: grab;
+  touch-action: none;
+  transform-origin: 0 24px;
+  -webkit-tap-highlight-color: transparent;
+}
+.grip:hover:not([data-done]) { scale: 1.03; }
+.grip[data-drag] { cursor: grabbing; scale: 1; }
+.grip[data-done] { cursor: default; }
+.grip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.arrow, .done {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 500 14px/21px Inter, system-ui, sans-serif;
+  letter-spacing: -0.14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.arrow svg { width: 20px; height: 20px; }
+.done svg { width: 16px; height: 16px; }
+.done { opacity: 0; transform: scale(0.7); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="track" id="track">
+  <i class="wash" id="wash" aria-hidden="true"></i>
+  <span class="say" id="say" aria-hidden="true">Slide to approve</span>
+  <button type="button" class="grip" id="grip" aria-label="滑到最右确认，或按回车确认">
+    <span class="arrow" id="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h14.5M13 6l6 6-6 6"/></svg></span>
+    <span class="done" id="done" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 6.5 9.2 16.8 4.5 12.1"/></svg>Approved</span>
+  </button>
+  <span class="sr" id="status" aria-live="polite"></span>
+</div>
+<script>
+const track = document.getElementById('track')
+const wash = document.getElementById('wash')
+const say = document.getElementById('say')
+const grip = document.getElementById('grip')
+const arrow = document.getElementById('arrow')
+const done = document.getElementById('done')
+const status = document.getElementById('status')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const motion = () => !reduced.matches
+const MAX = 224 // 280 − 2×4 − 48
+const FULL = 272
+const FADE_AT = 123 // 文字在拖到约 55% 时完全淡出
+const RESET_AFTER = 1600
+
+// ---------- 时间线：弹簧、补间、延时事件共用一个时钟，截图时按固定步长推进 ----------
+let clock = 0
+const events = []
+const tweens = []
+// 延时事件在减少动态下也照常计时（比如 1.6s 后复位），只有补间和弹簧直接到终点
+const at = (ms, fn) => { events.push({ t: clock + ms, fn }); wake() }
+const tween = (dur, ease, update, delay = 0) => { if (!motion()) { update(1); paint(); return } tweens.push({ t0: clock + delay, dur, ease, update }); wake() }
+const easeOut = (t) => 1 - (1 - t) ** 3
+const bez = (x1, y1, x2, y2) => (x) => {
+  let lo = 0, hi = 1, t = x
+  for (let i = 0; i < 20; i++) { t = (lo + hi) / 2; const bx = 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t * t * x2 + t ** 3; if (bx < x) lo = t; else hi = t }
+  return 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t * t * y2 + t ** 3
+}
+
+// 状态：x 是把手左缘的位移，w 是把手宽度；确认时把手向左铺满（右缘不动），复位时再缩回
+const s = { x: 0, w: 48, v: 0, wv: 0, mode: 'idle', target: 0, wTarget: 48 }
+const K = 620 // 确认 / 复位用的弹簧（接近临界阻尼）
+const C = 49
+let squash = 1
+
+function paint() {
+  grip.style.width = `${s.w.toFixed(2)}px`
+  grip.style.transform = `translateX(${s.x.toFixed(2)}px) scale(${squash.toFixed(4)}, ${(1 / squash).toFixed(4)})`
+  wash.style.width = `${(48 + s.x).toFixed(2)}px`
+  say.style.opacity = String(Math.max(0, 1 - s.x / FADE_AT).toFixed(3))
+}
+
+let raf = 0
+let last = 0
+let frozen = false
+// 时钟按真实经过的时间走（后台标签页掉帧时延时事件也不会被拖慢），物理步长另外封顶
+function step(dt, elapsed = dt * 1000) {
+  clock += elapsed
+  let moving = events.length > 0 || tweens.length > 0
+  events.sort((a, b) => a.t - b.t)
+  while (events.length && events[0].t <= clock) events.shift().fn()
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i]
+    if (clock < tw.t0) continue
+    const t = Math.min(1, (clock - tw.t0) / tw.dur)
+    tw.update(tw.ease(t))
+    if (t >= 1) tweens.splice(i, 1)
+  }
+  if (s.mode === 'spring' && !motion()) { s.x = s.target; s.w = s.wTarget; s.v = s.wv = 0; s.mode = 'idle' }
+  if (s.mode === 'spring') {
+    s.v += (K * (s.target - s.x) - C * s.v) * dt
+    s.x += s.v * dt
+    s.wv += (K * (s.wTarget - s.w) - C * s.wv) * dt
+    s.w += s.wv * dt
+    if (Math.abs(s.target - s.x) < 0.05 && Math.abs(s.v) < 1 && Math.abs(s.wTarget - s.w) < 0.05 && Math.abs(s.wv) < 1) {
+      s.x = s.target; s.w = s.wTarget; s.v = s.wv = 0; s.mode = 'idle'
+    } else moving = true
+  }
+  paint()
+  return moving
+}
+function frame(now) {
+  const elapsed = now - last
+  last = now
+  raf = step(Math.min(0.032, elapsed / 1000), elapsed) ? requestAnimationFrame(frame) : 0
+}
+function wake() { if (!raf && !frozen) { last = performance.now(); raf = requestAnimationFrame(frame) } }
+
+// ---------- 没拉到底：约 110ms 几乎匀速地滑回起点，撞上时横向压扁到 0.92、再小弹 0.8px ----------
+function snapBack() {
+  const from = s.x
+  const dur = Math.max(40, from) // 约 1px/ms
+  s.mode = 'tween'
+  tween(dur, bez(0.3, 0, 0.85, 0.9), (e) => { s.x = from * (1 - e) })
+  at(dur, () => {
+    s.mode = 'idle'
+    // 压扁：35ms 到 0.92 × 1.087，再用 115ms 回正（以左缘为原点）
+    tween(150, (t) => t, (e) => { const k = e < 0.23 ? easeOut(e / 0.23) : 1 - easeOut((e - 0.23) / 0.77); squash = 1 - 0.08 * k })
+    tween(140, (t) => t, (e) => { s.x = 0.8 * Math.sin(Math.PI * e) }, 160)
+  })
+}
+
+// ---------- 拉到底松手：把手向左铺满整条轨道，箭头淡出、「Approved」放大浮现，轨道轻轻一沉；1.6s 后复位 ----------
+function confirm() {
+  s.mode = 'spring'
+  s.target = 0
+  s.wTarget = FULL
+  s.v = s.wv = 0
+  // 右缘固定：宽度弹簧与位移弹簧同步，宽度 = 272 − x 的那一刻起步
+  s.w = FULL - s.x
+  grip.toggleAttribute('data-done', true)
+  status.textContent = '已确认'
+  tween(150, easeOut, (e) => { arrow.style.opacity = String(1 - e) })
+  tween(150, easeOut, (e) => { done.style.opacity = String(e); done.style.transform = `scale(${0.7 + 0.3 * e})` })
+  tween(240, easeOut, (e) => { track.style.transform = `scale(${1 - 0.026 * e})` }, 100)
+  tween(180, easeOut, (e) => { track.style.transform = `scale(${0.974 + 0.026 * e})` }, 340)
+  at(RESET_AFTER, reset)
+  wake()
+}
+function reset() {
+  s.mode = 'spring'
+  s.target = 0
+  s.wTarget = 48
+  tween(100, easeOut, (e) => { done.style.opacity = String(1 - e); done.style.transform = `scale(${1 - 0.3 * e})` })
+  tween(200, easeOut, (e) => { arrow.style.opacity = String(e) }, 100)
+  at(300, () => { grip.removeAttribute('data-done'); status.textContent = '' })
+  wake()
+}
+
+// ---------- 拖动 ----------
+let drag = null
+grip.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || grip.hasAttribute('data-done') || s.mode !== 'idle') return
+  grip.setPointerCapture(e.pointerId)
+  grip.toggleAttribute('data-drag', true)
+  drag = { id: e.pointerId, x0: e.clientX - s.x }
+})
+function dragTo(x) {
+  s.x = Math.min(MAX, Math.max(0, x))
+  paint()
+}
+grip.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return
+  dragTo(e.clientX - drag.x0)
+})
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return
+  drag = null
+  grip.removeAttribute('data-drag')
+  if (s.x >= MAX - 1) confirm()
+  else if (s.x > 0) snapBack()
+}
+grip.addEventListener('pointerup', release)
+grip.addEventListener('pointercancel', release)
+// 键盘：回车 / 空格先把把手 260ms 滑到底，再走同一套确认
+grip.addEventListener('click', (e) => {
+  if (e.detail !== 0 || grip.hasAttribute('data-done') || s.mode !== 'idle') return
+  s.mode = 'tween'
+  tween(260, bez(0.5, 0, 0.2, 1), (k) => { s.x = MAX * k })
+  at(260, confirm)
+})
+
+paint()
+
+// 截图参数：
+// ?drag=x      用拖动同一个函数把把手拖到 x（缺省 110）：墨迹跟在后面、文字淡到一半
+// ?confirm=ms  把手放到最右并松手，按 1/120s 推进 ms 毫秒（缺省 70：把手正向左铺开、Approved 浮现）
+const q = new URLSearchParams(location.search)
+if (q.has('drag')) {
+  grip.toggleAttribute('data-drag', true)
+  dragTo(Number(q.get('drag') || 110))
+} else if (q.has('confirm')) {
+  const ms = Number(q.get('confirm') || 70)
+  frozen = true
+  s.x = MAX
+  paint()
+  confirm()
+  cancelAnimationFrame(raf)
+  raf = 0
+  for (let t = 0; t < ms; t += 1000 / 120) step(1 / 120)
+}
+</script>
+</body>
+</html>
