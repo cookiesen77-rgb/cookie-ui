@@ -6,7 +6,7 @@
 
 ## 结构与尺寸
 - 背景浅色 `#f3f3f4`、深色 `#111113`；`body` grid 居中。外盒 `300×100`、`padding-top: 8px`、`position: relative`。
-- 气泡 `.bubble`：`display: flex; align-items: center; width: max-content; height: 48px; border-radius: 20px`，底色浅色白 / 深色 `#0e0f11`。文字 `padding: 0 20px`、`400 16px/22px`、`letter-spacing: -0.16px`、不换行（例：Merged the new billing screens）。
+- 气泡 `.bubble`：`display: flex; align-items: center; width: max-content; height: 48px; border-radius: 20px`，底色浅色白 / 深色 `#1c1d20`。文字 `padding: 0 20px`、`400 16px/22px`、`letter-spacing: -0.16px`、不换行（例：Merged the new billing screens）。
 - 回应行：`display: flex; gap: 8px; margin-top: 8px; height: 36px`。
   - chip：`height: 36px; padding: 0 16px 0 12px; gap: 8px`、全圆角、底色同气泡；表情 `20px/20px`、`letter-spacing: -0.4px`；计数 `500 14px/19.6px`、`letter-spacing: -0.14px`。每一位数字是一个 `19.6px` 高、`overflow: hidden` 的窗口，里面竖排 0–9，用 `translateY(−n × 19.6px)` 显示。
   - 自己回应过的 chip（`aria-pressed="true"`）：字色主色（浅色 `#2231dd`，深色 `rgb(140 155 255)`）+ `inset 0 0 0 1px` 描边（浅色 `rgb(34 49 221 / .35)`，深色 `rgb(140 155 255 / .4)`），`160ms` 过渡。
