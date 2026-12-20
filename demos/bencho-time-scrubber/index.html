@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>时间刻度尺 · Time scrubber</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Time scrubber」（https://bencho.dev/blocks/time-scrubber）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --card: #ffffff;
+  --ink: #17181a;
+  --muted: #868788;
+  --mark: #e5484d;
+  --focus: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --card: #1c1d20;
+    --ink: #ffffff;
+    --muted: #8e8f94;
+    --mark: #f2555a;
+    --focus: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--ink);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.scrubber {
+  width: 300px;
+  padding: 20px 20px 16px;
+  border-radius: 20px;
+  background: var(--card);
+}
+/* 读数：时、分每一位是一条 0–9 竖向数字条，换数时带过冲滚到位 */
+.read {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 8px;
+}
+.time {
+  display: flex;
+  font: 500 30px/30px Inter, system-ui, sans-serif;
+  letter-spacing: -0.9px;
+  font-variant-numeric: tabular-nums;
+}
+.col { height: 45px; margin: -7.5px 0; overflow: hidden; }
+.strip {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.22s cubic-bezier(0.24, 1.34, 0.38, 1);
+}
+.strip span { height: 45px; line-height: 45px; }
+.colon { padding: 0 0.6px; }
+.mer {
+  font: 500 14px/21px Inter, system-ui, sans-serif;
+  letter-spacing: -0.14px;
+  color: var(--muted);
+}
+.ruler {
+  position: relative;
+  height: 58px;
+  margin-top: 16px;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+  border-radius: 8px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+}
+.ruler:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); -webkit-mask-image: none; mask-image: none; }
+.ruler.dragging { cursor: grabbing; }
+.track { position: absolute; left: 50%; top: 0; height: 58px; }
+.tick {
+  position: absolute;
+  left: -1px;
+  top: 8px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ink);
+  transform-origin: 50% 0;
+}
+.tick[data-kind="hour"] { height: 25px; }
+.tick[data-kind="quarter"] { height: 17px; }
+.tick[data-kind="five"] { height: 10px; }
+.hour {
+  position: absolute;
+  left: 0;
+  top: 38px;
+  font: 400 11px/16.5px Inter, system-ui, sans-serif;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mark {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 3px;
+  height: 32px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--mark);
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .strip { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="scrubber">
+  <div class="read" aria-hidden="true">
+    <span class="time" id="time"></span>
+    <span class="mer" id="mer"></span>
+  </div>
+  <div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="时间" aria-valuemin="0" aria-valuemax="1439">
+    <div class="track" id="track"></div>
+    <span class="mark" aria-hidden="true"></span>
+  </div>
+  <p class="sr" id="said" aria-live="polite"></p>
+</div>
+<script>
+const ruler = document.getElementById('ruler')
+const track = document.getElementById('track')
+const timeEl = document.getElementById('time')
+const merEl = document.getElementById('mer')
+const said = document.getElementById('said')
+const PX = 2 // 每分钟 2px，刻度每 5 分钟一根（10px）
+const STEP = 15 // 松手吸附到 15 分钟
+const REACH = 155 // 中心两侧各画 155px 的刻度
+const THROW = 0.35 // 惯性：松手后按「当前速度 × 0.35s」往前投，再吸附（Momentum = 50）
+const K = 80 // 吸附弹簧：按逐帧位置拟合，接近临界阻尼
+const C = 16
+const MAX = 1439
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+
+// 刻度高度和透明度随离中心的距离 d(px) 二次衰减，到边缘封底
+const scaleAt = (d) => Math.max(0.55, 1 - 0.45 * (d / 132) ** 2)
+const alphaAt = (d) => Math.max(0.18, 1 - (d / 145.8) ** 2)
+
+const ticks = Array.from({ length: 33 }, () => track.appendChild(Object.assign(document.createElement('span'), { className: 'tick' })))
+const hours = Array.from({ length: 3 }, () => track.appendChild(Object.assign(document.createElement('span'), { className: 'hour' })))
+
+const label12 = (m) => {
+  const h = Math.floor(m / 60) % 24
+  return { h: ((h + 11) % 12) + 1, mm: m % 60, mer: h < 12 ? 'AM' : 'PM' }
+}
+
+function renderRuler(pos) {
+  const first = Math.ceil((pos - REACH / PX) / 5) * 5
+  ticks.forEach((t, i) => {
+    const m = first + i * 5
+    const off = (m - pos) * PX
+    if (m < 0 || m > MAX || Math.abs(off) > REACH) { t.style.display = 'none'; return }
+    t.style.display = ''
+    t.dataset.kind = m % 60 === 0 ? 'hour' : m % 15 === 0 ? 'quarter' : 'five'
+    const d = Math.abs(off)
+    t.style.transform = `translateX(${off.toFixed(2)}px) scaleY(${scaleAt(d).toFixed(3)})`
+    t.style.opacity = alphaAt(d).toFixed(3)
+  })
+  const h0 = Math.ceil((pos - REACH / PX) / 60) * 60
+  hours.forEach((el, i) => {
+    const m = h0 + i * 60
+    const off = (m - pos) * PX
+    if (m < 0 || m > MAX || Math.abs(off) > REACH) { el.style.display = 'none'; return }
+    el.style.display = ''
+    const l = label12(m)
+    const text = `${l.h} ${l.mer}`
+    if (el.textContent !== text) el.textContent = text
+    el.style.transform = `translateX(${(off - el.offsetWidth / 2).toFixed(2)}px)`
+    el.style.opacity = alphaAt(Math.abs(off)).toFixed(3)
+  })
+}
+
+// 读数：每一位一个窗口，窗口里是 0–9 的竖条
+const cols = []
+function makeCol() {
+  const col = document.createElement('span')
+  col.className = 'col'
+  const strip = document.createElement('span')
+  strip.className = 'strip'
+  for (let d = 0; d < 10; d++) strip.appendChild(Object.assign(document.createElement('span'), { textContent: String(d) }))
+  col.appendChild(strip)
+  return col
+}
+let shown = -1
+function renderRead(value) {
+  if (value === shown) return
+  shown = value
+  const l = label12(value)
+  const digits = [...String(l.h), ':', ...String(l.mm).padStart(2, '0')]
+  if (cols.length !== digits.length) {
+    timeEl.replaceChildren()
+    cols.length = 0
+    digits.forEach((d) => {
+      const el = d === ':' ? Object.assign(document.createElement('span'), { className: 'colon', textContent: ':' }) : makeCol()
+      timeEl.appendChild(el)
+      cols.push(el)
+    })
+  }
+  digits.forEach((d, i) => {
+    if (d !== ':') cols[i].firstChild.style.transform = `translateY(${-1.5 * Number(d)}em)`
+  })
+  merEl.textContent = l.mer
+  const text = `${l.h}:${String(l.mm).padStart(2, '0')} ${l.mer}`
+  ruler.setAttribute('aria-valuenow', String(value))
+  ruler.setAttribute('aria-valuetext', text)
+}
+
+// —— 状态：pos 是连续的分钟数 ——
+const s = { pos: 570, vel: 0, goal: 570 } // vel 单位 分钟/秒
+let mode = 'rest' // rest | drag | glide
+const clampPos = (m) => Math.max(0, Math.min(MAX, m))
+const snap = (m) => Math.max(0, Math.min(Math.floor(MAX / STEP) * STEP, Math.round(m / STEP) * STEP))
+
+function paint() {
+  renderRuler(s.pos)
+  renderRead(Math.round(s.pos))
+}
+
+const DT = 1 / 240
+function advance(sec) {
+  for (let t = 0; t < sec; t += DT) {
+    s.vel += (K * (s.goal - s.pos) - C * s.vel) * DT
+    s.pos += s.vel * DT
+  }
+}
+let raf = 0
+let last = 0
+function tick(now) {
+  advance(Math.min(0.05, (now - last) / 1000))
+  last = now
+  paint()
+  if (Math.abs(s.goal - s.pos) < 0.005 && Math.abs(s.vel) < 0.05) {
+    s.pos = s.goal; s.vel = 0; mode = 'rest'; paint(); raf = 0
+    said.textContent = ruler.getAttribute('aria-valuetext')
+    return
+  }
+  raf = requestAnimationFrame(tick)
+}
+function glideTo(goal) {
+  s.goal = goal
+  mode = 'glide'
+  if (reduce.matches) { s.pos = goal; s.vel = 0; mode = 'rest'; paint(); said.textContent = ruler.getAttribute('aria-valuetext'); return }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick) }
+}
+// 松手：按松手前的速度往前投，再吸附到 15 分钟，弹簧带着这个初速度过去
+function release(velPerSec) {
+  s.vel = velPerSec
+  glideTo(snap(s.pos + velPerSec * THROW))
+}
+
+let drag = null
+ruler.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return
+  ruler.setPointerCapture(e.pointerId)
+  cancelAnimationFrame(raf); raf = 0
+  mode = 'drag'
+  s.vel = 0
+  drag = { id: e.pointerId, x: e.clientX, pos: s.pos, samples: [[e.timeStamp, s.pos]] }
+  ruler.classList.add('dragging')
+})
+ruler.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return
+  // 往左拖时间变晚
+  s.pos = clampPos(drag.pos + (drag.x - e.clientX) / PX)
+  drag.samples.push([e.timeStamp, s.pos])
+  while (drag.samples.length > 2 && e.timeStamp - drag.samples[0][0] > 100) drag.samples.shift()
+  paint()
+})
+function end(e) {
+  if (!drag || e.pointerId !== drag.id) return
+  const [t0, p0] = drag.samples[0]
+  const dt = e.timeStamp - t0
+  drag = null
+  ruler.classList.remove('dragging')
+  release(dt > 0 && dt < 160 ? ((s.pos - p0) / dt) * 1000 : 0)
+}
+ruler.addEventListener('pointerup', end)
+ruler.addEventListener('pointercancel', end)
+ruler.addEventListener('keydown', (e) => {
+  const base = mode === 'glide' ? s.goal : snap(s.pos)
+  const map = { ArrowRight: STEP, ArrowLeft: -STEP, ArrowUp: 60, ArrowDown: -60 }
+  let goal = null
+  if (e.key in map) goal = snap(base + map[e.key])
+  if (e.key === 'Home') goal = 0
+  if (e.key === 'End') goal = snap(MAX)
+  if (goal === null) return
+  e.preventDefault()
+  glideTo(goal)
+})
+
+paint()
+
+// 截图参数：?fling=ms 用同一套物理模拟：从 9:30 往左拖 48px、以 0.32px/ms 松手，再滑行 ms 毫秒（缺省 140），停在惯性途中
+const q = new URLSearchParams(location.search)
+if (q.has('fling')) {
+  s.pos = 570 + 48 / PX
+  release((0.32 / PX) * 1000)
+  cancelAnimationFrame(raf); raf = 0
+  advance(Number(q.get('fling') || 140) / 1000)
+  mode = 'rest'
+  paint()
+  document.getAnimations().forEach((a) => a.finish())
+}
+</script>
+</body>
+</html>
