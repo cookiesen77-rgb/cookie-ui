@@ -8,14 +8,14 @@
 - 背景浅色 `#f3f3f4`、深色 `#111113`；`body` 用 grid 居中。
 - 外层 `display: flex; align-items: center; gap: 16px; padding: 16px`。
 - 轨道 `role="slider"`、`tabindex="0"`、`aria-valuemin/max/now`：`248×52px`，`display: flex; align-items: center; gap: 4px; border-radius: 6px; cursor: pointer; touch-action: none`。
-- 36 根竖条：每根 `3×20px`、`border-radius: 3px`，竖直居中（所以升高时上下对称伸长）。
+- 36 根竖条：每根 `3×20px`、`border-radius: 3px`，竖直居中；升高只改 `transform: scaleY(…)`（`transform-origin: 50% 50%`），所以上下对称伸长、不触发布局。
   - 激活：第 `i` 根在 `i ≤ round(value/100 × 35)` 时为激活色（浅色 `#17181a`、深色 `#f4f4f5`），否则为未激活色（浅色 `#b5b5b6`、深色 `#45464a`）；颜色切换 `background-color 160ms ease`。
 - 数值：`14px / 21px`、字重 500、`letter-spacing: -0.14px`、`tabular-nums`、`min-width: 27px`（放得下 100），颜色浅色 `#58595a`、深色 `#a1a1aa`。
 
 ## 交互
 - `pointerdown` 直接跳到按下位置的值（`round(x / 宽 × 100)`，夹在 0–100），并 `setPointerCapture`；拖动时持续更新。
-- 尾迹：每次 `pointermove` 算速度 `|Δx| / Δt`（px/ms），与上次速度 1:1 平均做平滑；把上次 x 到本次 x 之间**途经的每根竖条**的抬升量设为 `max(当前抬升, min(20, 速度 × 24))`。
-- rAF 每帧让所有抬升量乘 `e^(−dt/180ms)`，小于 0.3 归零，竖条高度 = `20 + 抬升`；全部归零后停 rAF。实测扫过约 0.9px/ms 时竖条从 20px 弹到 38–40px，约 1s 回平。
+- 尾迹：浏览器把 `pointermove` 合并到每帧一次，按「每 16ms 走了多少 px」算速度 `v = |Δx| / 16`（不用事件时间戳，抖动不影响高度），再 `speed = speed × 0.15 + v × 0.85` 轻平滑；把上次 x 到本次 x 之间**途经的每根竖条**（取离指针最近的竖条，中心在 `7i + 1.5`）的抬升量设为 `max(当前抬升, 20 × (1 − e^(−speed / 0.8)))`。实测每帧走 5px 时抬约 6px，走 21px 时抬约 16px 后趋于饱和。
+- rAF 每帧让所有抬升量乘 `e^(−dt/150ms)`，小于 0.3 归零，竖条 `scaleY = (20 + 抬升) / 20`；全部归零后停 rAF，约 0.8s 回平。
 - 点按（不拖动）没有尾迹；悬停不改任何东西。
 - 键盘：←↓ −1、→↑ +1，按住 Shift 为 ±10，PageUp/PageDown ±10，Home/End 到 0/100；`:focus-visible` 时轨道外加 `0 0 0 2px` 主色环。
 
@@ -23,4 +23,4 @@
 - `prefers-reduced-motion: reduce`：不产生尾迹，竖条颜色切换无过渡，值照常更新。
 
 ## 截图参数
-- `?wake`：值设为 78，前 28 根竖条按 `0×7, 6×3, 8×3, 11×3, 14×4, 16×3, 19×5` 的抬升定格，呈现一道从左往右越来越高的尾迹。
+- `?wake`：用上面同一套尾迹逻辑模拟一次快速扫动——从 x=20 起 8 次移动、每次 21.75px，每次之间按 16ms 衰减，停在最后一次移动的下一帧；值设为 78。不手摆竖条高度。

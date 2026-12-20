@@ -60,6 +60,8 @@ body {
   height: 20px;
   border-radius: 3px;
   background: var(--bar-off);
+  /* 只动 transform：以竖条中心为原点纵向拉伸，上下对称伸长 */
+  transform-origin: 50% 50%;
   transition: background-color 160ms ease;
 }
 .bar[data-on] { background: var(--bar-on); }
@@ -91,8 +93,8 @@ const COUNT = 36
 const PITCH = 7          // 3px 条 + 4px 间距
 const BASE = 20          // 静止高度
 const LIFT_MAX = 20      // 尾迹最多再升 20px（到 40px）
-const LIFT_PER_SPEED = 24 // 每 1px/ms 扫过速度升 24px（速度先做过一次平滑）
-const DECAY_MS = 180     // 指数回落的时间常数
+const LIFT_SPEED = 0.8   // 抬升 = 20·(1 − e^(−速度/0.8))：0.33px/ms 约 6px，1.3px/ms 约 16px 后趋于饱和
+const DECAY_MS = 150     // 指数回落的时间常数
 
 const bars = Array.from({ length: COUNT }, () => {
   const b = document.createElement('span')
@@ -104,7 +106,6 @@ const lift = new Float32Array(COUNT)
 let value = 50
 let dragging = false
 let lastX = 0
-let lastT = 0
 let speed = 0
 let raf = 0
 
@@ -116,11 +117,12 @@ function setValue(v) {
   track.setAttribute('aria-valuenow', value)
 }
 
-const indexAt = (x) => Math.max(0, Math.min(COUNT - 1, Math.floor(x / PITCH)))
+// 取离指针最近的竖条（竖条中心在 7i + 1.5）
+const indexAt = (x) => Math.max(0, Math.min(COUNT - 1, Math.round((x - 1.5) / PITCH)))
 
 function wake(fromX, toX, v) {
   if (reduced.matches) return
-  const h = Math.min(LIFT_MAX, v * LIFT_PER_SPEED)
+  const h = LIFT_MAX * (1 - Math.exp(-v / LIFT_SPEED))
   const a = indexAt(Math.min(fromX, toX)), b = indexAt(Math.max(fromX, toX))
   // 一次 pointermove 可能跨过好几根条，途经的都要升起
   for (let i = a; i <= b; i++) lift[i] = Math.max(lift[i], h)
@@ -128,18 +130,22 @@ function wake(fromX, toX, v) {
 }
 
 let prev = 0
-function tick(t) {
-  const dt = prev ? t - prev : 16
-  prev = t
+function decay(dt) {
   const k = Math.exp(-dt / DECAY_MS)
   let alive = false
   for (let i = 0; i < COUNT; i++) {
     lift[i] *= k
     if (lift[i] < 0.3) lift[i] = 0
     else alive = true
-    bars[i].style.height = `${BASE + lift[i]}px`
+    bars[i].style.transform = `scaleY(${((BASE + lift[i]) / BASE).toFixed(4)})`
   }
-  raf = alive ? requestAnimationFrame(tick) : 0
+  return alive
+}
+
+function tick(t) {
+  const dt = prev ? t - prev : 16
+  prev = t
+  raf = decay(dt) ? requestAnimationFrame(tick) : 0
 }
 
 function localX(e) {
@@ -152,19 +158,17 @@ track.addEventListener('pointerdown', (e) => {
   track.setPointerCapture(e.pointerId)
   const { x, w } = localX(e)
   lastX = x
-  lastT = e.timeStamp
   speed = 0
   setValue(x / w * 100)
 })
 track.addEventListener('pointermove', (e) => {
   if (!dragging) return
   const { x, w } = localX(e)
-  const dt = Math.max(1, e.timeStamp - lastT)
-  // 速度做一次平滑，避免单个事件抖动把条拉满
-  speed = speed * 0.5 + (Math.abs(x - lastX) / dt) * 0.5
+  // 浏览器把 pointermove 合并到每帧一次，按「每 16ms 走了多少 px」算速度：事件时间戳的抖动不影响尾迹高度
+  // 再做一次轻平滑，避免单个事件把条拉满
+  speed = speed * 0.15 + (Math.abs(x - lastX) / 16) * 0.85
   wake(lastX, x, speed)
   lastX = x
-  lastT = e.timeStamp
   setValue(x / w * 100)
 })
 const end = () => { dragging = false }
@@ -183,11 +187,17 @@ track.addEventListener('keydown', (e) => {
 
 setValue(50)
 
-// ?wake 定格一道从左往右扫过、正在回落的尾迹，供截图
+// ?wake 用真实的尾迹逻辑模拟一次从左往右的快速扫动（8 次 pointermove，每次 21.75px），定格在最后一次移动的下一帧，供截图
 if (new URLSearchParams(location.search).has('wake')) {
-  setValue(78)
-  const profile = [0, 0, 0, 0, 0, 0, 0, 6, 6, 6, 8, 8, 8, 11, 11, 11, 14, 14, 14, 14, 16, 16, 16, 19, 19, 19, 19, 19]
-  profile.forEach((h, i) => { bars[i].style.height = `${BASE + h}px` })
+  const STEP = 21.75
+  for (let x = 20; x < 194; x += STEP) {
+    speed = speed * 0.15 + (STEP / 16) * 0.85
+    wake(x, x + STEP, speed)
+    decay(16)
+  }
+  cancelAnimationFrame(raf)
+  raf = 0
+  setValue(194 / 248 * 100)
 }
 </script>
 </body>
