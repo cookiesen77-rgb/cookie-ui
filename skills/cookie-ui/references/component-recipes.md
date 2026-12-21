@@ -29,7 +29,7 @@
 | Hover | 指针移上去有什么变化 | 底色 `--surface-hover` 或文字提亮，120–150ms；写在 `@media (hover: hover) and (pointer: fine)` 里 |
 | Active | 按下的当帧反馈 | `scale(.97)` 或 `--surface-active`，`pointerdown` 触发 |
 | Focus-visible | 键盘焦点在哪 | `outline: 2px solid var(--focus-ring); outline-offset: 2px`（贴边容器内用 `-2px`） |
-| Disabled | 为什么不能点 | 降对比的哑光平面 + `cursor: not-allowed`；原因写在旁注或 Tooltip；需要被读出时用 `aria-disabled` |
+| Disabled | 为什么不能点 | 降对比的哑光平面 + `cursor: not-allowed`，并去掉悬停与按压反馈（不只靠颜色）；原因写在旁注或 Tooltip；需要被读出时用 `aria-disabled` |
 | Loading | 等待时尺寸是否稳定 | 锁宽度，内容换成 spinner 或骨架，尺寸不跳 |
 | 另一主题 | 换主题后哪里会坏 | 两套都截图，对照 `motion-and-polish.md` §9 |
 
@@ -64,6 +64,7 @@
 - 打开：先关掉所有 Popover；锁背景滚动；焦点进弹窗（本体 `tabIndex={-1}` 或第一个可聚焦项）；背景 `inert`。
 - 关闭：Esc（走 Esc 栈，见 `micro-interactions.md` §4）、关闭钮、点遮罩（拖拽防误关）；关闭后焦点回到触发钮。
 - 提交中：提交钮 Loading，Esc 和遮罩暂不关闭，避免丢状态。
+- 不用原生对话框：`window.confirm` / `prompt` / `alert` 不跟主题、写不了标题和危险态、不进 Esc 栈和焦点管理，还会阻塞主线程。确认和输入一律走项目的弹窗原语，用 `await` 拿结果（确认得到布尔值，输入得到字符串、取消得到空值）；按钮和标题文案见 `principles.md` §9。项目里用源码守护测试扫生产代码中的 `confirm(` / `prompt(` 调用。
 - 长内容：弹窗最高到视口高度减去上下 16px 边距；只有正文区滚动，标题行和操作行不动；正文一旦滚离顶部，标题行底边出现 1px 分隔线。正文通常很长时换成抽屉，移动端换成全宽 sheet。
 
 ## 4. Drawer

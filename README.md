@@ -74,7 +74,8 @@ scripts/install.sh
 | [topinspo 设计词汇表](https://www.topinspo.design/vocabulary) | Ian | 未声明，按保留所有权利处理 |
 | [vibedesign.tips](https://vibedesign.tips)、[kubaiicons.com](https://kubaiicons.com) | 枯白 Kubai | 网站未声明开放许可，按保留所有权利处理；图标 MIT |
 | [oil-ux](https://ui.oiloil.org/ux/) | oil-oil | MIT |
-| [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) | Vercel Labs | MIT |
+| [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)、[react-view-transitions](https://github.com/vercel-labs/agent-skills/tree/main/skills/react-view-transitions) | Vercel Labs | MIT |
+| [ui-skills](https://github.com/ibelick/ui-skills)、[skills](https://github.com/ibelick/skills) | ibelick | MIT |
 | [frontend-design skill](https://github.com/anthropics/skills/tree/main/skills/frontend-design) | Anthropic | Apache-2.0 |
 | [impeccable](https://github.com/pbakaus/impeccable) | pbakaus | Apache-2.0 |
 | [skills](https://github.com/emilkowalski/skills)、[文章](https://emilkowal.ski/ui) | Emil Kowalski | skill MIT；文章未声明 |
@@ -162,7 +163,8 @@ Some criteria and values in this repository are distilled from the public materi
 | [topinspo design vocabulary](https://www.topinspo.design/vocabulary) | Ian | none declared, treated as all rights reserved |
 | [vibedesign.tips](https://vibedesign.tips), [kubaiicons.com](https://kubaiicons.com) | Kubai | websites declare no open license, treated as all rights reserved; icons MIT |
 | [oil-ux](https://ui.oiloil.org/ux/) | oil-oil | MIT |
-| [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) | Vercel Labs | MIT |
+| [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines), [react-view-transitions](https://github.com/vercel-labs/agent-skills/tree/main/skills/react-view-transitions) | Vercel Labs | MIT |
+| [ui-skills](https://github.com/ibelick/ui-skills), [skills](https://github.com/ibelick/skills) | ibelick | MIT |
 | [frontend-design skill](https://github.com/anthropics/skills/tree/main/skills/frontend-design) | Anthropic | Apache-2.0 |
 | [impeccable](https://github.com/pbakaus/impeccable) | pbakaus | Apache-2.0 |
 | [skills](https://github.com/emilkowalski/skills), [articles](https://emilkowal.ski/ui) | Emil Kowalski | skill MIT; articles none declared |
