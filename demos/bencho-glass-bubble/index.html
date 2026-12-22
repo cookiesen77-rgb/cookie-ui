@@ -19,6 +19,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+html { transition: background-color 1ms; } /* 嵌进别的页面被换了底色时，借这个过渡收到通知 */
 body {
   min-height: 100dvh;
   display: grid;
@@ -78,12 +79,18 @@ function paintPhoto(g) {
   if (photo.complete) g.drawImage(photo, PHOTO.x, PHOTO.y, PHOTO.w, PHOTO.h)
 }
 
+// 留白处要和页面底色一模一样，否则画布会显出一块方形。底色可能在 body 上，也可能被外层页面改到 html 上
+function pageColor() {
+  const [body, html] = [document.body, document.documentElement].map((n) => getComputedStyle(n).backgroundColor)
+  return body === 'rgba(0, 0, 0, 0)' ? html : body
+}
+
 function buildTexture() {
   const off = document.createElement('canvas')
   off.width = off.height = SIZE * DPR
   const g = off.getContext('2d')
   g.scale(DPR, DPR)
-  g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--stage').trim()
+  g.fillStyle = pageColor()
   g.fillRect(0, 0, SIZE, SIZE)
   g.save()
   g.beginPath()
@@ -249,6 +256,7 @@ cv.addEventListener('keydown', (e) => {
   kick()
 })
 dark.addEventListener('change', () => { upload(); draw() })
+document.documentElement.addEventListener('transitionend', (e) => { if (e.target === document.documentElement) { upload(); draw() } })
 // 内联的图也是异步解码的：先画没有照片的底，解码完重传一次纹理
 photo.decode().then(() => { upload(); draw() })
 
