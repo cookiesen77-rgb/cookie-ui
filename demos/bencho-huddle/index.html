@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>语音房 · Huddle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Huddle」（https://bencho.dev/blocks/huddle）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.hdl { width: 300px; padding: 16px; border-radius: 20px; background: var(--slab); }
+.head { display: flex; align-items: center; justify-content: space-between; height: 22px; }
+.title { margin: 0; font: 500 16px/22px Inter, system-ui, sans-serif; letter-spacing: -0.16px; }
+.time { /* tnum-checked: Inter 13px：开 tnum 后冒号由 3.75px 变 3.5px，未撑开 */ font: 400 13px/22px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--on) 60%, var(--slab)); opacity: 0; transition: opacity 0.22s; }
+.hdl[data-in] .time { opacity: 1; }
+/* 人物绝对定位：横向位置全由弹簧给，有人进出时其余人滑开，不靠布局跳 */
+.room { position: relative; height: 76px; margin: 16px 0; }
+.person { position: absolute; left: 50%; top: 0; display: grid; justify-items: center; gap: 8px; width: 52px; margin-left: -26px; }
+.orb { position: relative; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; }
+.orb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.you .orb { background: radial-gradient(circle at 34% 28%, #ffd9a8, #ff8f6b 38%, #c14bd8 72%, #4d3fd6); }
+.wave { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2.5px; border-radius: 50%; background: rgb(0 0 0 / 0.32); opacity: 0; transform: scale(0.6); transition: opacity 0.2s, transform 0.26s cubic-bezier(0.24, 1.34, 0.38, 1); }
+.wave i { width: 2.5px; height: 7px; border-radius: 999px; background: #fff; }
+.wave i:nth-child(2), .wave i:nth-child(3) { height: 12px; }
+.person[data-talk] .wave { opacity: 1; transform: none; }
+.person[data-talk] .wave i { animation: wave 0.42s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
+.person[data-talk] .wave i:nth-child(2) { animation-delay: -0.18s; }
+.person[data-talk] .wave i:nth-child(3) { animation-delay: -0.31s; }
+.person[data-talk] .wave i:nth-child(4) { animation-delay: -0.09s; }
+@keyframes wave { from { transform: scaleY(0.45); } }
+.name { display: flex; align-items: center; gap: 3px; font: 400 12px/16px Inter, system-ui, sans-serif; color: color-mix(in srgb, var(--on) 60%, var(--slab)); white-space: nowrap; transition: color 0.16s; }
+.person[data-talk] .name { color: var(--on); }
+.off { width: 11px; height: 11px; color: #d9363e; }
+.off[hidden] { display: none; }
+/* 举手：小徽标探出头像右上角，放在 .orb 外面才不会被裁 */
+.hand { position: absolute; right: -5px; top: -5px; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--slab); border-radius: 50%; background: #ffc93d; color: #2b1d00; scale: 0; transition: scale 0.26s cubic-bezier(0.24, 1.34, 0.38, 1); }
+.hdl[data-hand] .hand { scale: 1; }
+.ops { position: relative; height: 40px; }
+.op { position: absolute; top: 0; left: 0; display: grid; place-items: center; height: 40px; padding: 0; border: 0; border-radius: 999px; font: 500 14px/21px Inter, system-ui, sans-serif; letter-spacing: -0.14px; cursor: pointer; transition: background-color 0.22s, color 0.22s, scale 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+.op:active { scale: 0.96; }
+.op:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.op > * { grid-area: 1 / 1; }
+.go { right: 0; background: var(--on); color: var(--slab); }
+.hdl[data-in] .go { background: #d9363e; color: #fff; }
+.go span { transition: opacity 0.22s, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.hdl[data-in] .join, .hdl:not([data-in]) .leave { opacity: 0; transform: translateY(3px); }
+.side { width: 40px; background: color-mix(in srgb, var(--on) 6%, var(--slab)); color: var(--on); }
+.side:hover { background: color-mix(in srgb, var(--on) 11%, var(--slab)); }
+.side[aria-pressed="true"] { background: var(--on); color: var(--slab); }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.slash { stroke-dasharray: 26; stroke-dashoffset: 26; transition: stroke-dashoffset 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+#mute[aria-pressed="true"] .slash { stroke-dashoffset: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .hdl *, .person[data-talk] .wave i { transition: none; animation: none; } }
+</style>
+</head>
+<body>
+<section class="hdl" id="hdl" aria-label="语音房 Standup">
+  <div class="head"><h3 class="title">Standup</h3><span class="time" id="time">0:00</span></div>
+  <div class="room" id="room">
+    <div class="person"><span class="orb"><img src="assets/heron.webp" alt="" draggable="false"><span class="wave"><i></i><i></i><i></i><i></i></span></span><span class="name">Noor</span></div>
+    <div class="person"><span class="orb"><img src="assets/fishbowl.webp" alt="" draggable="false"><span class="wave"><i></i><i></i><i></i><i></i></span></span><span class="name">Theo</span></div>
+    <div class="person you"><span class="orb"><span class="wave"><i></i><i></i><i></i><i></i></span></span><span class="hand"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12V6a1.8 1.8 0 0 1 3.6 0v5M10.6 10.5V4a1.8 1.8 0 0 1 3.6 0v6.5M14.2 11V5.500a1.8 1.8 0 0 1 3.6 0V14a7 7 0 0 1-7 7c-3 0-4.6-1.5-6-4l-1.500-2.8a1.7 1.7 0 0 1 2.9-1.7L7 14"/></svg></span><span class="name"><svg class="off" id="off" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM5 11a7 7 0 0 0 14 0M12 18v3M4 3l16 18"/></svg>You</span></div>
+  </div>
+  <div class="ops">
+    <button class="op side" id="mute" type="button" aria-label="静音" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="m4 3 16 18"/></svg></button>
+    <button class="op side" id="raise" type="button" aria-label="举手" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12V6a1.8 1.8 0 0 1 3.6 0v5M10.6 10.5V4a1.8 1.8 0 0 1 3.6 0v6.5M14.2 11V5.500a1.8 1.8 0 0 1 3.6 0V14a7 7 0 0 1-7 7c-3 0-4.6-1.5-6-4l-1.500-2.8a1.7 1.7 0 0 1 2.9-1.7L7 14"/></svg></button>
+    <button class="op go" id="go" type="button"><span class="join">Join huddle</span><span class="leave">Leave</span></button>
+  </div>
+  <span class="sr" id="said" aria-live="polite"></span>
+</section>
+<script>
+const GAP = 68 // 相邻两人的圆心距：52 头像 + 16
+const SLIDE = { k: 480, c: 34 } // 其余人让位、按钮让位
+const POP = { k: 520, c: 20.5 } // 你进场：过冲约 20%，像冒出来
+const TURN = [1700, 2600] // 每个人说话的时长范围（毫秒）
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const $ = (id) => document.getElementById(id)
+const [hdl, room, go, mute, raise, off, time, said] = ['hdl', 'room', 'go', 'mute', 'raise', 'off', 'time', 'said'].map($)
+const people = [...room.children]
+
+const spring = (x, p) => ({ x, v: 0, to: x, p })
+const others = [spring(-GAP / 2, SLIDE), spring(GAP / 2, SLIDE)]
+const you = spring(0, POP) // 你固定在队尾的位置上冒出来、缩回去，不参与滑动
+const bar = spring(0, SLIDE)
+const springs = [...others, you, bar]
+let inside = false
+let muted = false
+
+function advance(dt) {
+  let busy = false
+  for (const s of springs) {
+    for (let t = 0; t < dt - 1e-9; t += 1 / 240) {
+      s.v += (s.p.k * (s.to - s.x) - s.p.c * s.v) / 240
+      s.x += s.v / 240
+    }
+    if (Math.abs(s.to - s.x) < 2e-3 && Math.abs(s.v) < 2e-2) { s.x = s.to; s.v = 0 } else busy = true
+  }
+  return busy
+}
+function paint() {
+  others.forEach((s, i) => { people[i].style.transform = `translateX(${s.x.toFixed(2)}px)` })
+  people[2].style.transform = `translateX(${GAP}px) scale(${Math.max(0, 0.4 + 0.6 * you.x).toFixed(4)})`
+  people[2].style.opacity = String(Math.max(0, Math.min(1, you.x * 1.6)))
+  people[2].style.visibility = inside || you.x > 0.01 ? 'visible' : 'hidden'
+  go.style.left = `${96 * bar.x}px`
+  ;[mute, raise].forEach((b, i) => {
+    b.style.transform = `translateX(${48 * i * bar.x}px) scale(${0.6 + 0.4 * bar.x})`
+    b.style.opacity = String(Math.max(0, Math.min(1, bar.x * 1.4 - 0.4)))
+    b.style.visibility = inside || bar.x > 0.01 ? 'visible' : 'hidden'
+  })
+}
+let raf = 0
+let last = null
+// 首帧没有上一帧可比，按 1/60s 走：rAF 时间戳可能早于触发时刻，相减得 0 或负数会被误判成已静止
+function tick(now) {
+  const busy = advance(last === null ? 1 / 60 : Math.min(0.05, (now - last) / 1000))
+  last = now
+  paint()
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+function run() {
+  if (reduce.matches) { for (const s of springs) { s.x = s.to; s.v = 0 } paint() }
+  else if (!raf) { last = null; raf = requestAnimationFrame(tick) }
+}
+
+// —— 轮流说话：只在房间里才有定时器；静音的你不会被轮到 ——
+let turn = 0
+let clock = 0
+let since = 0
+let talker = -1
+function talk(i) {
+  talker = i
+  people.forEach((p, k) => p.toggleAttribute('data-talk', k === i))
+}
+function next() {
+  const pool = [0, 1, 2].filter((i) => i !== talker && !(i === 2 && muted))
+  talk(pool[Math.floor(Math.random() * pool.length)])
+  turn = setTimeout(next, TURN[0] + Math.random() * (TURN[1] - TURN[0]))
+}
+function paintTime() {
+  const t = Math.floor((performance.now() - since) / 1000)
+  time.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
+}
+function setIn(on) {
+  inside = on
+  hdl.toggleAttribute('data-in', on)
+  others.forEach((s, i) => { s.to = on ? (i - 1) * GAP : (i - 0.5) * GAP })
+  you.to = bar.to = on ? 1 : 0
+  mute.inert = raise.inert = !on
+  go.setAttribute('aria-label', on ? '离开语音房' : '加入语音房')
+  said.textContent = on ? '已加入 Standup，房间里共 3 人' : '已离开 Standup'
+  clearTimeout(turn)
+  clearInterval(clock)
+  talk(-1)
+  if (on) {
+    since = performance.now()
+    paintTime()
+    clock = setInterval(paintTime, 1000)
+    turn = setTimeout(next, 420)
+  } else {
+    setMuted(false)
+    setHand(false)
+  }
+  run()
+}
+function setMuted(on) {
+  muted = on
+  mute.setAttribute('aria-pressed', String(on))
+  off.toggleAttribute('hidden', !on)
+  if (on && talker === 2) { clearTimeout(turn); next() }
+}
+function setHand(on) {
+  hdl.toggleAttribute('data-hand', on)
+  raise.setAttribute('aria-pressed', String(on))
+}
+go.addEventListener('click', () => setIn(!inside))
+mute.addEventListener('click', () => setMuted(!muted))
+raise.addEventListener('click', () => setHand(raise.getAttribute('aria-pressed') !== 'true'))
+mute.inert = raise.inert = true
+go.setAttribute('aria-label', '加入语音房')
+paint()
+
+// 截图参数：?in 进房后的终态（固定 Noor 在说话）；?in=120 停在加入后第 120ms。走真实弹簧，只是同步推进
+const q = new URLSearchParams(location.search)
+if (q.has('in')) {
+  const ms = q.get('in') ? +q.get('in') : 2000
+  setIn(true)
+  cancelAnimationFrame(raf)
+  clearTimeout(turn)
+  clearInterval(clock)
+  for (let t = 0; t < ms; t += 5) advance(0.005)
+  if (ms === 2000) talk(0)
+  paint()
+  raf = ms === 2000 ? 0 : 1
+}
+</script>
+</body>
+</html>

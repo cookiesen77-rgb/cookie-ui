@@ -65,3 +65,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-image-accordion` | [Image accordion](https://bencho.dev/blocks/image-accordion) | 五格 flex-grow 各一根 k300 / c26.3 弹簧：悬停 2.8、紧邻 1.19、其余 1（约 120 / 51 / 43px）；图片固定 225×300 居中，格子变宽只露出更多 |
 | `bencho-carousel` | [Carousel](https://bencho.dev/blocks/carousel) | 五张卡站在 72° 间隔的圆环上，sin 给左右 138px、cos 给缩放 0.5–1 与抬高 19px；136px 转一张，松手 k200 / c28.3 临界阻尼停到整数位；三层元素分管位置、漂浮、倾斜 |
 | `bencho-generate` | [Generate](https://bencho.dev/blocks/generate) | feTurbulence 位移 16 → 0、模糊 20 → 1.6、对比斜率 2.4 → 1，各走各的 smoothstep 段，4.8s 从墨团凝成画面；末段换不带滤镜的原图淡入，百分比按分段曲线不匀速 |
+| `bencho-huddle` | [Huddle](https://bencho.dev/blocks/huddle) | 两人与按钮用 k480 / c34 弹簧让位，自己的头像在队尾从 0.4 倍用 k520 / c20.5 弹出（约 20% 过冲）；说话者头像盖 32% 遮罩和四根错相声波条，1.7–2.6s 轮换 |
