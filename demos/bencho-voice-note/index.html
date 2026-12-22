@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>按住录音 · Voice note</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Voice note」（https://bencho.dev/blocks/voice-note）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+:root { --rec: #cf2f38; } /* theme: fixed */
+@media (prefers-color-scheme: dark) { :root { --rec: #ff6369; } }
+.frame { position: relative; display: grid; place-items: center; width: 300px; height: 156px; }
+.vn { position: relative; width: 216px; height: 56px; border-radius: 28px; background: var(--slab); overflow: hidden; transition: width 0.42s cubic-bezier(0.3, 1.28, 0.4, 1), scale 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.vn:not([data-state="idle"]) { width: 300px; }
+.vn[data-state="idle"]:has(.hold:active) { scale: 0.97; }
+.vn:has(.hold:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* 按住这件事从头到尾是同一颗按钮：录音中不能把它换掉，否则指针捕获和松手事件会丢 */
+.hold { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: 500 16px/24px Inter, system-ui, sans-serif; letter-spacing: -0.16px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.vn[data-state="clip"] .hold { display: none; }
+.idle, .rec, .clip { position: absolute; inset: 0; display: flex; align-items: center; }
+.idle { justify-content: center; gap: 12px; }
+.rec { gap: 12px; padding: 0 24px; transform: translateX(calc(var(--pull, 0) * -0.5px)); }
+.clip { gap: 12px; padding: 0 12px 0 8px; }
+.vn:not([data-state="idle"]) .idle, .vn:not([data-state="rec"]) .rec, .vn:not([data-state="clip"]) .clip { display: none; }
+:is(.idle, .rec, .clip) { animation: in 0.24s 0.08s both; }
+.vn[data-first] .idle { animation: none; }
+@keyframes in { from { opacity: 0; } }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--rec); animation: blink 1s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: 0.25; } }
+.time { /* tnum-checked: Inter 16px：开 tnum 后冒号由 4.86px 变 4.3px，未撑开 */ flex: none; width: 38px; text-align: left; font: 500 16px/24px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.16px; }
+.rec > .lead { display: flex; align-items: center; gap: 12px; opacity: calc(1 - var(--pull, 0) / 57); }
+.rec > .wave { opacity: calc(1 - var(--pull, 0) / 128); }
+.wave { display: flex; flex: 1; align-items: center; justify-content: space-between; height: 32px; }
+.wave i { width: 3px; border-radius: 2px; background: var(--on); }
+.rec .wave i { transition: height 0.1s linear; }
+.knob { position: absolute; left: 14px; top: 14px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #cf2f38; color: #fff; opacity: 0; scale: 0.4; pointer-events: none; transition: opacity 0.16s, scale 0.2s cubic-bezier(0.3, 1.5, 0.4, 1); }
+.vn[data-armed] .knob { opacity: 1; scale: 1; }
+.play { position: relative; display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--on); color: var(--slab); cursor: pointer; transition: scale 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+.play svg { grid-area: 1 / 1; transition: opacity 0.16s, scale 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+.play .tri { translate: 1px 0; } /* 三角形重心偏左，右移 1px 才居中 */
+.play[aria-pressed="false"] .bars, .play[aria-pressed="true"] .tri { opacity: 0; scale: 0.6; }
+.scrub { align-self: stretch; height: auto; cursor: pointer; touch-action: none; outline: 0; border-radius: 8px; }
+.scrub i { opacity: 0.3; transition: opacity 0.12s; }
+.scrub i[data-on] { opacity: 1; }
+.clip .time { color: color-mix(in srgb, var(--on) 60%, var(--slab)); }
+.drop { display: grid; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: color-mix(in srgb, var(--on) 60%, var(--slab)); cursor: pointer; transition: color 0.16s, background 0.16s, scale 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+.drop:hover { background: color-mix(in srgb, var(--on) 6%, transparent); color: var(--on); }
+:is(.play, .drop):active { scale: 0.92; }
+:is(.play, .drop, .scrub):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.hint { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; font: 400 13px/19.5px Inter, system-ui, sans-serif; color: color-mix(in srgb, var(--on) 68%, var(--stage)); opacity: 0; transition: opacity 0.22s; }
+.hint[data-show] { opacity: calc(1 - var(--pull, 0) / 90); }
+.hint[data-armed] { opacity: 1; color: var(--rec); }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .vn, .vn * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="frame" id="frame">
+  <div class="vn" id="vn" data-state="idle" data-first>
+    <button class="hold" id="hold" type="button" aria-label="按住录音；录音中按 Esc 丢弃">
+      <span class="idle"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Hold to record</span>
+      <span class="rec"><span class="lead"><span class="dot"></span><span class="time" id="recTime">0:00</span></span><span class="wave" id="live"></span></span>
+    </button>
+    <span class="knob"><svg width="16" height="16" viewBox="0 0 24 24" stroke-width="2.5" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></span>
+    <div class="clip" role="group" aria-label="录好的语音">
+      <button class="play" id="play" type="button" aria-label="播放" aria-pressed="false"><svg class="tri" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.500v13l10.500-6.500Z"/></svg><svg class="bars" width="20" height="20" viewBox="0 0 24 24" stroke-width="4" aria-hidden="true"><path d="M8.500 7v10M15.500 7v10"/></svg></button>
+      <div class="wave scrub" id="scrub" role="slider" tabindex="0" aria-label="播放位置" aria-valuemin="0"></div>
+      <span class="time" id="clipTime">0:00</span>
+      <button class="drop" id="drop" type="button" aria-label="丢弃"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+  </div>
+  <span class="hint" id="hint">‹ Slide to cancel</span>
+  <span class="sr" id="said" aria-live="polite"></span>
+</div>
+<script>
+const BARS = 28
+const EVERY = 90 // 每 90ms 采一格
+const TALL = 32
+const ARM = 72 // 往左滑过这么多就变成「松手取消」
+const MAX_PULL = 90 // 再往左不跟了
+const SHORT = 500 // 短于它当作误触
+const $ = (id) => document.getElementById(id)
+const [vn, hold, live, recTime, play, scrub, clipTime, drop, hint, said] = ['vn', 'hold', 'live', 'recTime', 'play', 'scrub', 'clipTime', 'drop', 'hint', 'said'].map($)
+const makeBars = (box) => Array.from({ length: BARS }, () => box.appendChild(document.createElement('i')))
+const [liveBars, clipBars] = [makeBars(live), makeBars(scrub)]
+const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
+
+// 只演示交互，不碰麦克风：音量是模拟的，像说话那样一句一句起伏、句间有停顿
+const rnd = (n) => { const s = Math.sin(n * 91.7 + 17.3) * 43758.5453; return s - Math.floor(s) }
+function level(n) {
+  const phrase = Math.max(0, 0.35 + Math.sin(n * 0.24 + 0.6)) / 1.35 // 一句约 2 秒，静音占三成
+  const word = 0.45 + 0.55 * Math.abs(Math.sin(n * 0.85))
+  return Math.min(1, 0.12 + phrase ** 0.6 * word * (0.55 + 0.6 * rnd(n)))
+}
+const heightOf = (v) => `${Math.max(3, v * TALL).toFixed(1)}px`
+
+let samples = []
+let began = 0
+let timer = 0
+let from = null // 按下时的横坐标；键盘按住时为 null
+let armed = false
+
+const setState = (s) => { vn.dataset.state = s; delete vn.dataset.first }
+function setPull(px) {
+  const p = Math.max(0, Math.min(MAX_PULL, px))
+  vn.style.setProperty('--pull', p)
+  hint.style.setProperty('--pull', p)
+  if (p >= ARM === armed) return
+  armed = p >= ARM
+  vn.toggleAttribute('data-armed', armed)
+  hint.toggleAttribute('data-armed', armed)
+  hint.textContent = armed ? 'Release to cancel' : '‹ Slide to cancel'
+}
+function drawLive() {
+  liveBars.forEach((b, i) => { const v = samples[samples.length - BARS + i]; b.style.height = v === undefined ? '3px' : heightOf(v) })
+}
+function sample() {
+  samples.push(level(samples.length))
+  drawLive()
+  recTime.textContent = mmss(performance.now() - began)
+}
+function start(x) {
+  from = x
+  samples = []
+  began = performance.now()
+  setPull(0)
+  setState('rec')
+  hint.toggleAttribute('data-show', x !== null)
+  said.textContent = '正在录音，松开保留，Esc 丢弃'
+  sample()
+  timer = setInterval(sample, EVERY)
+}
+function stop(keep) {
+  clearInterval(timer)
+  timer = 0
+  const long = performance.now() - began
+  hint.toggleAttribute('data-show', false)
+  const ok = keep && !armed && long >= SHORT
+  setPull(0)
+  if (ok) showClip(long)
+  else {
+    setState('idle')
+    said.textContent = keep && long < SHORT ? '太短了，按住再说' : '已丢弃'
+  }
+  return ok
+}
+
+// —— 录好的片段：播放进度只在播放时推进 ——
+let length = 0
+let pos = 0
+let raf = 0
+let last = 0
+function showClip(ms) {
+  length = ms
+  // 把整段压成 28 格，每格取段内最大值，短促的重音才不会被平均掉
+  clipBars.forEach((b, i) => {
+    const [a, z] = [i, i + 1].map((k) => Math.floor((k * samples.length) / BARS))
+    b.style.height = heightOf(Math.max(...samples.slice(a, Math.max(a + 1, z))))
+  })
+  scrub.setAttribute('aria-valuemax', (ms / 1000).toFixed(1))
+  setState('clip')
+  seek(0)
+  said.textContent = `已录 ${Math.round(ms / 1000)} 秒`
+}
+function seek(ms) {
+  pos = Math.max(0, Math.min(length, ms))
+  const n = (pos / length) * BARS
+  clipBars.forEach((b, i) => b.toggleAttribute('data-on', i < n))
+  // 停在开头时显示总长，播起来显示走到哪
+  clipTime.textContent = mmss(pos || length)
+  scrub.setAttribute('aria-valuenow', (pos / 1000).toFixed(1))
+  scrub.setAttribute('aria-valuetext', `${mmss(pos)}，共 ${mmss(length)}`)
+}
+function setPlaying(on) {
+  cancelAnimationFrame(raf)
+  raf = 0
+  play.setAttribute('aria-pressed', String(on))
+  play.setAttribute('aria-label', on ? '暂停' : '播放')
+  if (!on) return
+  if (pos >= length) seek(0)
+  last = performance.now()
+  raf = requestAnimationFrame(run)
+}
+function run(now) {
+  seek(pos + Math.max(0, now - last))
+  last = Math.max(last, now)
+  if (pos >= length) { setPlaying(false); seek(0) }
+  else raf = requestAnimationFrame(run)
+}
+
+hold.addEventListener('pointerdown', (e) => {
+  if (e.button || timer) return
+  hold.setPointerCapture(e.pointerId)
+  start(e.clientX)
+})
+hold.addEventListener('pointermove', (e) => { if (timer && from !== null) setPull(from - e.clientX) })
+hold.addEventListener('pointerup', () => { if (timer && from !== null) stop(true) })
+hold.addEventListener('pointercancel', () => { if (timer) stop(false) })
+hold.addEventListener('contextmenu', (e) => e.preventDefault()) // 触屏长按会弹菜单，打断录音
+hold.addEventListener('keydown', (e) => {
+  if (e.key !== ' ' && e.key !== 'Enter') return
+  e.preventDefault()
+  if (!e.repeat && !timer) start(null)
+})
+hold.addEventListener('keyup', (e) => { if ((e.key === ' ' || e.key === 'Enter') && timer && from === null && stop(true)) play.focus() })
+hold.addEventListener('blur', () => { if (timer && from === null) stop(false) })
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && timer) stop(false) })
+play.addEventListener('click', () => setPlaying(!raf))
+drop.addEventListener('click', () => { setPlaying(false); setState('idle'); said.textContent = '已丢弃'; hold.focus() })
+const seekTo = (e) => { const r = scrub.getBoundingClientRect(); seek(((e.clientX - r.left) / r.width) * length) }
+scrub.addEventListener('pointerdown', (e) => { if (!e.button) { scrub.setPointerCapture(e.pointerId); seekTo(e) } })
+scrub.addEventListener('pointermove', (e) => { if (scrub.hasPointerCapture(e.pointerId)) seekTo(e) })
+scrub.addEventListener('keydown', (e) => {
+  const d = { ArrowRight: 500, ArrowLeft: -500, Home: -length, End: length }[e.key]
+  if (d === undefined) return
+  e.preventDefault()
+  seek(pos + d)
+})
+
+// 截图参数：?rec 录到第 3 秒；?rec&pull=80 滑到取消；?clip 录好并播到 40%。都走真实函数，只是不起定时器
+const q = new URLSearchParams(location.search)
+if (q.has('rec') || q.has('clip')) {
+  start(0)
+  clearInterval(timer)
+  for (let i = 1; i < 36; i++) samples.push(level(i))
+  drawLive()
+  recTime.textContent = '0:03'
+  if (q.has('pull')) setPull(+q.get('pull'))
+  if (q.has('clip')) { timer = 0; hint.toggleAttribute('data-show', false); showClip(3240); seek(1296) }
+}
+</script>
+</body>
+</html>
