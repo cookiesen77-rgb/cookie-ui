@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Airbrush Paint Offer Card</title>
+<!--
+  技法复刻：参考 Cue 组件 Airbrush Paint Offer Card（https://www.cuedesign.space/?c=cue393），代码自写，MIT。
+  技法：基于确定性伪随机高斯散射的 2D Canvas 点彩喷枪（Airbrush Stipple）背景，开场沿斜向 S 路径与右下角逐帧喷绘天粉蓝和电光蓝颗粒云雾并保留深海军蓝高反差留白，支持鼠标悬停轻喷与拖拽浓喷互动；配合 CSS 容器查询（cqw）自适应大号折扣数字、一键复制优惠码及模态开合转场。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --stage-bg: #f4f4f1;
+  --scrim: rgba(0, 0, 0, 0.45);
+  --show-fg: #6b6b70;
+  --show-hover: #1d1d1f;
+  --outer-ring: #2d62ff;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --stage-bg: #111113;
+    --scrim: rgba(0, 0, 0, 0.62);
+    --show-fg: #a1a1a8;
+    --show-hover: #f2f2f0;
+    --outer-ring: #6f96ff;
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --stage-bg: #f4f4f1;
+  --scrim: rgba(0, 0, 0, 0.45);
+  --show-fg: #6b6b70;
+  --show-hover: #1d1d1f;
+  --outer-ring: #2d62ff;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --stage-bg: #111113;
+  --scrim: rgba(0, 0, 0, 0.62);
+  --show-fg: #a1a1a8;
+  --show-hover: #f2f2f0;
+  --outer-ring: #6f96ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--stage-bg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ofc {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--stage-bg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ofc-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 2;
+}
+
+.ofc-layer.ofc-closed {
+  pointer-events: none;
+}
+
+.ofc-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: var(--scrim);
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 0.45s cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+
+.ofc-scrim:focus-visible {
+  outline: 2px solid var(--outer-ring);
+  outline-offset: -4px;
+}
+
+.ofc-closed .ofc-scrim {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ofc-card {
+  /* theme: fixed — rich deep navy painted offer surface */
+  position: relative;
+  width: min(360px, 100%);
+  aspect-ratio: 2 / 3;
+  container-type: inline-size;
+  border-radius: 26px;
+  background: #0f1a5c;
+  color: #ffffff;
+  overflow: hidden;
+  z-index: 1;
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  transition:
+    transform 0.62s cubic-bezier(0.22, 0.9, 0.24, 1),
+    opacity 0.4s ease;
+}
+
+.ofc-closed .ofc-card {
+  transform: translateY(36px) scale(0.94);
+  opacity: 0;
+  transition:
+    transform 0.3s ease-in,
+    opacity 0.25s ease-in;
+}
+
+.ofc-cv {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.ofc-head {
+  position: absolute;
+  top: 36px;
+  left: 28px;
+  right: 28px;
+  text-align: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ofc-title {
+  margin: 0 16px;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  color: #ffffff; /* theme: fixed */
+}
+
+.ofc-sub {
+  margin: 9px auto 0;
+  max-width: 240px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+  color: #ffffff; /* theme: fixed */
+  opacity: 0.8;
+}
+
+.ofc-x {
+  /* theme: fixed */
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  background: #2d62ff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 3;
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+.ofc-x::before,
+.ofc-x::after {
+  /* theme: fixed */
+  content: "";
+  grid-area: 1 / 1;
+  width: 12px;
+  height: 1.6px;
+  border-radius: 1px;
+  background: #ffffff;
+}
+
+.ofc-x::before {
+  transform: rotate(45deg);
+}
+
+.ofc-x::after {
+  transform: rotate(-45deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ofc-x:hover {
+    background: #3d70ff;
+  }
+}
+
+.ofc-x:active {
+  transform: scale(0.92);
+}
+
+.ofc-deal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 104px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 2;
+  transform: translateY(0);
+  opacity: 1;
+  transition:
+    transform 0.7s cubic-bezier(0.22, 0.9, 0.24, 1) 0.12s,
+    opacity 0.5s ease 0.12s;
+}
+
+.ofc-closed .ofc-deal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    transform 0.25s ease-in,
+    opacity 0.2s ease-in;
+}
+
+.ofc-amt {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.ofc-num {
+  display: block;
+  font-size: 42cqw;
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: -0.055em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff; /* theme: fixed */
+}
+
+.ofc-side {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 1.4cqw 8px;
+}
+
+.ofc-unit {
+  display: block;
+  font-size: 17cqw;
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  color: #ffffff; /* theme: fixed */
+}
+
+.ofc-off {
+  display: block;
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: -0.01em;
+  color: #ffffff; /* theme: fixed */
+  opacity: 0.92;
+}
+
+.ofc-code {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 6px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #ffffff; /* theme: fixed */
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.14s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ofc-code:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.ofc-code:active {
+  transform: scale(0.98);
+}
+
+.ofc-cl {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  opacity: 0.8;
+}
+
+.ofc-cv2 {
+  display: block;
+  margin-left: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: 0.09em;
+}
+
+.ofc-dot {
+  /* theme: fixed */
+  display: block;
+  width: 3px;
+  height: 3px;
+  margin: 0 9px;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: 0.7;
+}
+
+.ofc-ends {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  color: #ffffff; /* theme: fixed */
+  opacity: 0.8;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums renders colons without extra horizontal gap */
+}
+
+.ofc-btn {
+  /* theme: fixed */
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  right: 18px;
+  height: 54px;
+  border-radius: 27px;
+  border: 0;
+  background: #ffffff;
+  color: #0d1640;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  z-index: 2;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ofc-btn:hover {
+    opacity: 0.94;
+  }
+}
+
+.ofc-btn:active {
+  transform: scale(0.98);
+}
+
+.ofc-x:focus-visible,
+.ofc-code:focus-visible,
+.ofc-btn:focus-visible {
+  outline: 2px solid #ffffff; /* theme: fixed */
+  outline-offset: 2px;
+}
+
+.ofc-show {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--show-fg);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  cursor: pointer;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease, color 0.16s ease;
+}
+
+.ofc-show.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ofc-show:hover {
+    color: var(--show-hover);
+  }
+}
+
+.ofc-show:focus-visible {
+  outline: 2px solid var(--outer-ring);
+  outline-offset: 2px;
+}
+
+.ofc-instant,
+.ofc-instant *,
+.ofc-instant *::before,
+.ofc-instant *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ofc-scrim,
+  .ofc-card,
+  .ofc-deal,
+  .ofc-x,
+  .ofc-code,
+  .ofc-btn,
+  .ofc-show {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+  .ofc-closed .ofc-card,
+  .ofc-closed .ofc-deal {
+    transform: none;
+  }
+}
+</style>
+</head>
+<body>
+<main class="ofc" id="stage">
+  <div class="ofc-layer" id="modalLayer">
+    <button type="button" class="ofc-scrim" id="scrimBtn" aria-label="Close"></button>
+
+    <section
+      class="ofc-card"
+      id="offerCard"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ofcTitle"
+    >
+      <canvas class="ofc-cv" id="paintCanvas" width="0" height="0" aria-hidden="true"></canvas>
+
+      <header class="ofc-head">
+        <h2 class="ofc-title" id="ofcTitle">A welcome perk</h2>
+        <p class="ofc-sub">Save on your first year of Studio</p>
+      </header>
+
+      <button type="button" class="ofc-x" id="closeBtn" aria-label="Close"></button>
+
+      <div class="ofc-deal">
+        <div class="ofc-amt" aria-label="40% off">
+          <span class="ofc-num">40</span>
+          <span class="ofc-side">
+            <span class="ofc-unit">%</span>
+            <span class="ofc-off">off</span>
+          </span>
+        </div>
+
+        <button type="button" class="ofc-code" id="codeBtn" aria-label="Copy promo code STARTER40">
+          <span class="ofc-cl">Code</span>
+          <span class="ofc-cv2">STARTER40</span>
+          <span class="ofc-dot" aria-hidden="true"></span>
+          <span class="ofc-cl" id="copyHint">Click to copy</span>
+        </button>
+
+        <div class="ofc-ends" id="endsText">Ends in 23:59:59</div>
+      </div>
+
+      <button type="button" class="ofc-btn" id="claimBtn">Claim 40% off</button>
+    </section>
+  </div>
+
+  <button type="button" class="ofc-show" id="showBtn" tabindex="-1">Show offer</button>
+</main>
+
+<script>
+(() => {
+  const PROMO_CODE = 'STARTER40';
+  const params = new URLSearchParams(window.location.search);
+
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'dark' || urlTheme === 'light') {
+    document.documentElement.dataset.theme = urlTheme;
+  }
+
+  const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isStatic = params.get('static') === '1' || params.get('static') === 'true';
+  const initState = (params.get('state') || 'open').toLowerCase();
+
+  function parseTimeParam(raw, fallbackSec) {
+    if (!raw) return fallbackSec;
+    const m = /^(\d{1,2}):([0-5]\d):([0-5]\d)$/.exec(raw.trim());
+    if (!m) return fallbackSec;
+    return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  }
+
+  function formatCountdown(sec) {
+    const s = Math.max(0, sec);
+    const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `Ends in ${hh}:${mm}:${ss}`;
+  }
+
+  const hasExplicitTime = params.has('time');
+  const defaultSeconds = isStatic ? 23 * 3600 + 59 * 60 + 56 : 23 * 3600 + 59 * 60 + 59;
+  let remainingSec = parseTimeParam(params.get('time'), defaultSeconds);
+  const freezeClock = isStatic || hasExplicitTime;
+
+  const stage = document.getElementById('stage');
+  const modalLayer = document.getElementById('modalLayer');
+  const scrimBtn = document.getElementById('scrimBtn');
+  const offerCard = document.getElementById('offerCard');
+  const canvas = document.getElementById('paintCanvas');
+  const closeBtn = document.getElementById('closeBtn');
+  const codeBtn = document.getElementById('codeBtn');
+  const copyHint = document.getElementById('copyHint');
+  const endsText = document.getElementById('endsText');
+  const claimBtn = document.getElementById('claimBtn');
+  const showBtn = document.getElementById('showBtn');
+
+  endsText.textContent = formatCountdown(remainingSec);
+
+  let isOpen = initState !== 'closed';
+
+  function syncFocusability() {
+    for (const el of [scrimBtn, closeBtn, codeBtn, claimBtn]) {
+      el.tabIndex = isOpen ? 0 : -1;
+    }
+    showBtn.tabIndex = isOpen ? -1 : 0;
+    showBtn.classList.toggle('is-visible', !isOpen);
+    modalLayer.classList.toggle('ofc-closed', !isOpen);
+  }
+
+  if (initState === 'copied') {
+    copyHint.textContent = 'Copied';
+  } else if (initState === 'claimed') {
+    claimBtn.textContent = 'Offer claimed';
+  }
+
+  // Instant initial state setup without entrance flash on static captures
+  stage.classList.add('ofc-instant');
+  syncFocusability();
+  void stage.offsetHeight;
+  requestAnimationFrame(() => {
+    stage.classList.remove('ofc-instant');
+  });
+
+  // ---------- Countdown Timer ----------
+  let clockTimer = 0;
+  function startCountdown() {
+    clearInterval(clockTimer);
+    if (freezeClock) return;
+    clockTimer = window.setInterval(() => {
+      if (remainingSec > 0) {
+        remainingSec -= 1;
+        endsText.textContent = formatCountdown(remainingSec);
+      }
+    }, 1000);
+  }
+  startCountdown();
+
+  // ---------- Deterministic Mulberry32 PRNG ----------
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function next() {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // ---------- Stipple Airbrush Canvas Renderer (cw=0, ch=0 initial rule) ----------
+  const ctx = canvas.getContext('2d');
+  let cw = 0;
+  let ch = 0;
+  let cssW = 0;
+  let cssH = 0;
+  let dpr = 1;
+
+  // Opening choreography spray dabs (normalized x, y, radius, rgb, stippleCount, coreAlpha)
+  // Carefully sculpted to match the diagonal S-sweep of pastel sky-blue (#acc6ff),
+  // bottom-right electric cobalt glow (#2b60ff), and high-contrast deep navy (#0f1a5c) coves.
+  function buildOpeningSchedule() {
+    const rng = mulberry32(39307);
+    const dabs = [];
+
+    // Pass 1: Cobalt blue mid-transition undercoat & bottom-right electric glow
+    const cobaltAnchors = [
+      [0.92, 0.94, 0.36],
+      [0.82, 0.86, 0.34],
+      [0.72, 0.78, 0.30],
+      [0.94, 0.74, 0.28],
+      [0.62, 0.88, 0.27],
+      [0.54, 0.16, 0.26],
+      [0.24, 0.42, 0.25],
+      [0.20, 0.72, 0.24],
+    ];
+    for (let i = 0; i < cobaltAnchors.length; i++) {
+      const [ax, ay, ar] = cobaltAnchors[i];
+      for (let k = 0; k < 4; k++) {
+        dabs.push({
+          x: ax + (rng() - 0.5) * 0.06,
+          y: ay + (rng() - 0.5) * 0.06,
+          r: ar * (0.9 + rng() * 0.22),
+          col: [44, 98, 255],
+          dots: 520,
+          core: 0.20,
+        });
+      }
+    }
+
+    // Pass 2: Main S-curve airbrush sweep of pastel sky-periwinkle (#adc7ff / #b5ceff)
+    // Sweeps from top-right (0.92, 0.05) -> upper-right (0.86, 0.28) -> center (0.52, 0.46)
+    // -> lower-left flare (0.06, 0.62) & center-bottom mist (0.38, 0.68), leaving deep navy coves
+    // at top-left, mid-left (0.0, 0.49), right-middle (0.92, 0.53), and bottom-left (0.14, 0.92).
+    const skyAnchors = [
+      [0.94, 0.04, 0.40, 0.26],
+      [0.80, 0.08, 0.36, 0.24],
+      [0.94, 0.20, 0.38, 0.28],
+      [0.82, 0.24, 0.36, 0.24],
+      [0.92, 0.34, 0.32, 0.22],
+      [0.64, 0.24, 0.34, 0.20],
+      [0.48, 0.32, 0.34, 0.20],
+      [0.60, 0.42, 0.36, 0.26],
+      [0.46, 0.48, 0.36, 0.25],
+      [0.32, 0.38, 0.30, 0.16],
+      [0.54, 0.56, 0.33, 0.22],
+      [0.38, 0.62, 0.32, 0.20],
+      [0.08, 0.62, 0.28, 0.17],
+      [0.24, 0.68, 0.28, 0.16],
+      [0.44, 0.72, 0.26, 0.14],
+    ];
+
+    for (let i = 0; i < skyAnchors.length; i++) {
+      const [ax, ay, ar, core] = skyAnchors[i];
+      for (let k = 0; k < 5; k++) {
+        const tint = k % 2 === 0 ? [171, 198, 255] : [182, 207, 255];
+        dabs.push({
+          x: ax + (rng() - 0.5) * 0.07,
+          y: ay + (rng() - 0.5) * 0.06,
+          r: ar * (0.88 + rng() * 0.25),
+          col: tint,
+          dots: 640,
+          core,
+        });
+      }
+    }
+
+    // Pass 3: Fine outer stipple spatter dust along the navy boundaries & subtle navy carve-backs
+    const spatterZones = [
+      [0.48, 0.10, 0.28, [164, 193, 255], 720, 0.0],
+      [0.34, 0.24, 0.28, [162, 191, 255], 720, 0.0],
+      [0.20, 0.38, 0.25, [156, 187, 255], 680, 0.0],
+      [0.18, 0.58, 0.26, [168, 197, 255], 680, 0.0],
+      [0.34, 0.76, 0.26, [155, 186, 255], 640, 0.0],
+      [0.68, 0.66, 0.26, [68, 122, 255], 620, 0.06],
+      // Crisp deep navy stipple carve on right-middle cove (behind % / off) & top-left corner
+      [0.95, 0.53, 0.24, [15, 26, 92], 760, 0.36],
+      [0.88, 0.55, 0.20, [15, 26, 92], 680, 0.28],
+      [0.08, 0.08, 0.32, [15, 26, 92], 640, 0.42],
+      [0.04, 0.48, 0.18, [15, 26, 92], 540, 0.32],
+      [0.12, 0.92, 0.24, [15, 26, 92], 580, 0.36],
+    ];
+
+    for (let i = 0; i < spatterZones.length; i++) {
+      const [zx, zy, zr, col, dots, core] = spatterZones[i];
+      for (let k = 0; k < 2; k++) {
+        dabs.push({
+          x: zx + (rng() - 0.5) * 0.03,
+          y: zy + (rng() - 0.5) * 0.03,
+          r: zr,
+          col,
+          dots,
+          core,
+        });
+      }
+    }
+
+    return dabs;
+  }
+
+  const OPENING_DABS = buildOpeningSchedule();
+  let dabRng = mulberry32(93931);
+  let introCursor = 0;
+  let introRaf = 0;
+  let introStartTs = 0;
+  const INTRO_DURATION_MS = 1580;
+
+  function fillNavyBase() {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#0f1a5c';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.restore();
+  }
+
+  function paintStippleDab(dab, prng) {
+    if (cssW <= 0 || cssH <= 0) return;
+    const cx = dab.x * cssW;
+    const cy = dab.y * cssH;
+    const radius = dab.r * cssW;
+    const [r, g, b] = dab.col;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Soft inner mist core so overlapping airbrush passes build creamy center density
+    if (dab.core > 0.001) {
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 0.86);
+      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${dab.core.toFixed(3)})`);
+      grad.addColorStop(0.52, `rgba(${r}, ${g}, ${b}, ${(dab.core * 0.42).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Batch crisp 1-1.6px stipple spray particles in 3 alpha bands for authentic sandy grain
+    const tiers = [
+      { alpha: 0.48, maxFrac: 0.62, count: Math.round(dab.dots * 0.34), size: 1.25 },
+      { alpha: 0.30, maxFrac: 0.88, count: Math.round(dab.dots * 0.38), size: 1.15 },
+      { alpha: 0.17, maxFrac: 1.12, count: Math.round(dab.dots * 0.28), size: 1.05 },
+    ];
+
+    for (let t = 0; t < tiers.length; t++) {
+      const tier = tiers[t];
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${tier.alpha})`;
+      ctx.beginPath();
+      const s = tier.size;
+      const rSpan = radius * tier.maxFrac;
+      for (let i = 0; i < tier.count; i++) {
+        const ang = prng() * Math.PI * 2;
+        // Gaussian-like radial falloff via average of two randoms
+        const u = (prng() + prng() * 0.75) / 1.75;
+        const dist = Math.pow(u, 0.78) * rSpan;
+        const px = cx + Math.cos(ang) * dist;
+        const py = cy + Math.sin(ang) * dist;
+        ctx.rect(px, py, s, s);
+      }
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function renderFullComposition() {
+    cancelAnimationFrame(introRaf);
+    introRaf = 0;
+    fillNavyBase();
+    const detRng = mulberry32(2026393);
+    for (let i = 0; i < OPENING_DABS.length; i++) {
+      paintStippleDab(OPENING_DABS[i], detRng);
+    }
+    introCursor = OPENING_DABS.length;
+  }
+
+  function startOpeningAirbrush() {
+    cancelAnimationFrame(introRaf);
+    introRaf = 0;
+    if (isStatic || reduceQuery.matches) {
+      renderFullComposition();
+      return;
+    }
+
+    fillNavyBase();
+    dabRng = mulberry32(2026393);
+    introCursor = 0;
+    introStartTs = performance.now();
+
+    function step(now) {
+      const t = Math.min(1, (now - introStartTs) / INTRO_DURATION_MS);
+      const eased = 1 - Math.pow(1 - t, 2.4);
+      const targetIdx = Math.min(OPENING_DABS.length, Math.floor(eased * OPENING_DABS.length));
+      while (introCursor < targetIdx) {
+        paintStippleDab(OPENING_DABS[introCursor], dabRng);
+        introCursor += 1;
+      }
+      if (introCursor < OPENING_DABS.length) {
+        introRaf = requestAnimationFrame(step);
+      } else {
+        introRaf = 0;
+      }
+    }
+    introRaf = requestAnimationFrame(step);
+  }
+
+  function syncCanvasSize(replayOnResize = false) {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const nextW = Math.max(1, Math.round(rect.width * nextDpr));
+    const nextH = Math.max(1, Math.round(rect.height * nextDpr));
+
+    if (cw !== nextW || ch !== nextH) {
+      const isFirst = cw === 0 && ch === 0;
+      cw = nextW;
+      ch = nextH;
+      cssW = rect.width;
+      cssH = rect.height;
+      dpr = nextDpr;
+      canvas.width = cw;
+      canvas.height = ch;
+
+      if (isFirst && !replayOnResize) {
+        startOpeningAirbrush();
+      } else {
+        renderFullComposition();
+      }
+    }
+  }
+
+  syncCanvasSize();
+  window.addEventListener('resize', () => syncCanvasSize(true));
+
+  // ---------- Interactive Pointer Airbrush Painting ----------
+  const liveRng = mulberry32(778899);
+  const fineHover = window.matchMedia('(hover: hover) and (pointer: fine)');
+  let isPainting = false;
+  let lastPaintX = 0;
+  let lastPaintY = 0;
+  let lastHoverTs = 0;
+
+  function sprayInteractiveAt(clientX, clientY, strong) {
+    if (cssW <= 0 || cssH <= 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const nx = (clientX - rect.left) / rect.width;
+    const ny = (clientY - rect.top) / rect.height;
+    if (nx < -0.05 || nx > 1.05 || ny < -0.05 || ny > 1.05) return;
+
+    if (strong) {
+      paintStippleDab(
+        { x: nx, y: ny, r: 0.14, col: [53, 108, 255], dots: 260, core: 0.14 },
+        liveRng
+      );
+      paintStippleDab(
+        {
+          x: nx + (liveRng() - 0.5) * 0.025,
+          y: ny + (liveRng() - 0.5) * 0.025,
+          r: 0.095,
+          col: [184, 209, 255],
+          dots: 220,
+          core: 0.12,
+        },
+        liveRng
+      );
+    } else {
+      paintStippleDab(
+        { x: nx, y: ny, r: 0.10, col: [173, 200, 255], dots: 120, core: 0.04 },
+        liveRng
+      );
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!isOpen) return;
+    isPainting = true;
+    lastPaintX = e.clientX;
+    lastPaintY = e.clientY;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch (_) {}
+    sprayInteractiveAt(e.clientX, e.clientY, true);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!isOpen) return;
+    if (isPainting) {
+      const dx = e.clientX - lastPaintX;
+      const dy = e.clientY - lastPaintY;
+      const dist = Math.hypot(dx, dy);
+      const steps = Math.max(1, Math.min(8, Math.ceil(dist / 10)));
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        sprayInteractiveAt(lastPaintX + dx * t, lastPaintY + dy * t, true);
+      }
+      lastPaintX = e.clientX;
+      lastPaintY = e.clientY;
+    } else if (fineHover.matches && !isStatic && !reduceQuery.matches) {
+      const now = performance.now();
+      if (now - lastHoverTs > 36) {
+        lastHoverTs = now;
+        sprayInteractiveAt(e.clientX, e.clientY, false);
+      }
+    }
+  });
+
+  function stopPainting(e) {
+    if (!isPainting) return;
+    isPainting = false;
+    try {
+      canvas.releasePointerCapture(e.pointerId);
+    } catch (_) {}
+  }
+
+  canvas.addEventListener('pointerup', stopPainting);
+  canvas.addEventListener('pointercancel', stopPainting);
+  canvas.addEventListener('dblclick', () => {
+    startOpeningAirbrush();
+  });
+
+  // ---------- Promo Code Copy, Claim Offer, Close & Reopen ----------
+  let copyTimer = 0;
+  codeBtn.addEventListener('click', async () => {
+    let copied = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(PROMO_CODE);
+        copied = true;
+      } catch (_) {}
+    }
+    if (!copied) {
+      const ta = document.createElement('textarea');
+      ta.value = PROMO_CODE;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (_) {}
+      ta.remove();
+    }
+    copyHint.textContent = 'Copied';
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copyHint.textContent = 'Click to copy';
+    }, 2000);
+  });
+
+  let claimTimer = 0;
+  claimBtn.addEventListener('click', () => {
+    claimBtn.textContent = 'Offer claimed';
+    if (!reduceQuery.matches) {
+      // Celebratory stipple burst behind center deal
+      paintStippleDab({ x: 0.50, y: 0.52, r: 0.28, col: [186, 211, 255], dots: 420, core: 0.16 }, liveRng);
+      paintStippleDab({ x: 0.72, y: 0.76, r: 0.22, col: [56, 110, 255], dots: 320, core: 0.14 }, liveRng);
+    }
+    clearTimeout(claimTimer);
+    claimTimer = setTimeout(() => {
+      claimBtn.textContent = 'Claim 40% off';
+    }, 2200);
+  });
+
+  function closeModal() {
+    if (!isOpen) return;
+    isOpen = false;
+    syncFocusability();
+    showBtn.focus();
+  }
+
+  function openModal() {
+    if (isOpen) return;
+    isOpen = true;
+    syncFocusability();
+    startOpeningAirbrush();
+    claimBtn.focus();
+  }
+
+  closeBtn.addEventListener('click', closeModal);
+  scrimBtn.addEventListener('click', closeModal);
+  showBtn.addEventListener('click', openModal);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      closeModal();
+    } else if (e.key === 'Tab' && isOpen) {
+      // Simple modal focus trap across closeBtn, codeBtn, claimBtn
+      const focusables = [closeBtn, codeBtn, claimBtn];
+      const idx = focusables.indexOf(document.activeElement);
+      if (e.shiftKey) {
+        if (idx <= 0) {
+          e.preventDefault();
+          focusables[focusables.length - 1].focus();
+        }
+      } else if (idx === focusables.length - 1) {
+        e.preventDefault();
+        focusables[0].focus();
+      }
+    }
+  });
+
+  reduceQuery.addEventListener('change', () => {
+    if (reduceQuery.matches) {
+      renderFullComposition();
+    }
+  });
+})();
+</script>
+</body>
+</html>
