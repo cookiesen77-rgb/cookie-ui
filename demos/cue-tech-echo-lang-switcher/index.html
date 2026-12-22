@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+Devanagari:wght@400;500&family=Noto+Sans+JP:wght@400;500&display=swap">
+<title>Echo Trail Language Switcher</title>
+<!--
+  技法复刻：参考 Cue · Echo Trail Language Switcher（https://www.cuedesign.space/?c=cue347），代码、文案与六语种多脚本译文及内联 SVG 图标全自写，MIT License。
+  核心技法：可编辑文本域与度量锁定的字符叠层无缝交接 — 切换语言时按字素簇线性错峰（2.0s 跨度）从右侧 26px 扫入，利用四阶递减水平 text-shadow 生成运动残影回声，落定后交还原生光标编辑。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --els-font: 'Inter', 'Noto Sans Devanagari', 'Noto Sans JP', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --els-stage: #ececec;
+  --els-card: #ffffff;
+  --els-card-shadow: none;
+  --els-fg: #111111;
+  --els-muted: #8a8a8a;
+  --els-pill: #f4f4f1;
+  --els-pill-hover: #eaeae5;
+  --els-menu-border: #e8e8e4;
+  --els-menu-shadow: 0 8px 24px rgba(17, 17, 17, 0.06);
+  --els-item-hover: rgba(0, 0, 0, 0.045);
+  --els-placeholder: #a0a0a0;
+  --els-ring: rgba(17, 17, 17, 0.35);
+
+  --els-trail-1: rgba(17, 17, 17, 0.383);
+  --els-trail-2: rgba(17, 17, 17, 0.271);
+  --els-trail-3: rgba(17, 17, 17, 0.167);
+  --els-trail-4: rgba(17, 17, 17, 0.072);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --els-stage: #111113;
+    --els-card: #1a1a1d;
+    --els-card-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --els-fg: #f2f2f3;
+    --els-muted: #92929a;
+    --els-pill: #26262a;
+    --els-pill-hover: #2f2f35;
+    --els-menu-border: #34343a;
+    --els-menu-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --els-item-hover: rgba(255, 255, 255, 0.07);
+    --els-placeholder: #6f6f78;
+    --els-ring: rgba(242, 242, 243, 0.42);
+
+    --els-trail-1: rgba(242, 242, 243, 0.42);
+    --els-trail-2: rgba(242, 242, 243, 0.29);
+    --els-trail-3: rgba(242, 242, 243, 0.18);
+    --els-trail-4: rgba(242, 242, 243, 0.08);
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --els-stage: #111113;
+  --els-card: #1a1a1d;
+  --els-card-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --els-fg: #f2f2f3;
+  --els-muted: #92929a;
+  --els-pill: #26262a;
+  --els-pill-hover: #2f2f35;
+  --els-menu-border: #34343a;
+  --els-menu-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --els-item-hover: rgba(255, 255, 255, 0.07);
+  --els-placeholder: #6f6f78;
+  --els-ring: rgba(242, 242, 243, 0.42);
+
+  --els-trail-1: rgba(242, 242, 243, 0.42);
+  --els-trail-2: rgba(242, 242, 243, 0.29);
+  --els-trail-3: rgba(242, 242, 243, 0.18);
+  --els-trail-4: rgba(242, 242, 243, 0.08);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--els-stage);
+  color: var(--els-fg);
+  font-family: var(--els-font);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.els-stage {
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--els-stage);
+  display: grid;
+  place-items: center;
+  padding: 40px 16px;
+}
+
+.els-wrap {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.els-card {
+  background: var(--els-card);
+  border-radius: 24px;
+  padding: 14px 8px 8px;
+  box-shadow: var(--els-card-shadow);
+}
+
+.els-top {
+  height: 33px;
+  padding: 0 6px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.els-label {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--els-muted);
+  user-select: none;
+}
+
+.els-menu {
+  position: relative;
+}
+
+.els-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 33px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--els-pill);
+  color: var(--els-fg);
+  font: 500 14px/1 var(--els-font);
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.12s ease;
+}
+
+.els-pick:hover {
+  background: var(--els-pill-hover);
+}
+
+.els-pick:active {
+  transform: scale(0.98);
+}
+
+.els-pick:focus-visible,
+.els-opt:focus-visible,
+.els-input:focus-visible {
+  outline: 2px solid var(--els-ring);
+  outline-offset: 2px;
+}
+
+.els-input:focus-visible {
+  border-radius: 14px;
+  outline-offset: -2px;
+}
+
+.els-chev {
+  width: 10px;
+  height: 10px;
+  display: block;
+  color: var(--els-muted);
+  flex-shrink: 0;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.els-menu.is-open .els-chev {
+  transform: rotate(180deg);
+}
+
+.els-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 10;
+  min-width: 160px;
+  padding: 6px;
+  margin: 0;
+  list-style: none;
+  border-radius: 16px;
+  background: var(--els-pill);
+  border: 1px solid var(--els-menu-border);
+  box-shadow: var(--els-menu-shadow);
+  transform-origin: top right;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.2s;
+}
+
+.els-menu.is-open .els-list {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 0.18s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
+}
+
+.els-opt {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font: 400 14px/1.25 var(--els-font);
+  color: var(--els-fg);
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.els-opt:hover {
+  background: var(--els-item-hover);
+}
+
+.els-opt[aria-selected="true"] {
+  font-weight: 500;
+}
+
+/* Metric-locked editable textarea + echo overlay */
+.els-field {
+  position: relative;
+  margin-top: 6px;
+}
+
+.els-input,
+.els-echo {
+  display: block;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  padding: 8px 14px 14px;
+  font-family: var(--els-font);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: 0;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-feature-settings: "kern" 0, "calt" 0, "liga" 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.els-input {
+  min-height: 120px;
+  resize: none;
+  overflow: hidden;
+  outline: 0;
+  background: transparent;
+  color: var(--els-fg);
+}
+
+.els-input::placeholder {
+  color: var(--els-placeholder);
+}
+
+.els-field.is-echoing .els-input {
+  color: transparent;
+  caret-color: transparent;
+}
+
+.els-echo {
+  position: absolute;
+  inset: 0;
+  color: var(--els-fg);
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.els-field.is-echoing .els-echo {
+  opacity: 1;
+}
+
+.els-w {
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.els-c {
+  display: inline-block;
+  will-change: transform, opacity, text-shadow;
+  animation: els-echo-in 0.9s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+
+@keyframes els-echo-in {
+  0% {
+    opacity: 0;
+    transform: translateX(26px);
+    text-shadow:
+      5.2px 0 0.5px var(--els-trail-1),
+      10.4px 0 1.0px var(--els-trail-2),
+      15.6px 0 1.5px var(--els-trail-3),
+      20.8px 0 2.0px var(--els-trail-4);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    text-shadow:
+      0 0 0 transparent,
+      0 0 0 transparent,
+      0 0 0 transparent,
+      0 0 0 transparent;
+  }
+}
+
+.els-note {
+  min-height: 18px;
+  margin-top: 10px;
+  padding-left: 22px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--els-muted);
+}
+
+.els-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Hidden 1px font warmers so Devanagari & JP webfont faces load eagerly before switch */
+.els-font-warm {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Deterministic static freeze (keeps ?echo= paused mid-frame intact!) */
+.els-root.is-static .els-pick,
+.els-root.is-static .els-chev,
+.els-root.is-static .els-list,
+.els-root.is-static .els-opt {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
+.els-root.is-static:not(.is-echo-frozen) .els-c {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .els-pick,
+  .els-chev,
+  .els-list,
+  .els-opt {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+
+  .els-root:not(.is-echo-frozen) .els-c {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="els-root" id="els-root">
+  <span class="els-font-warm" aria-hidden="true">
+    <span style="font-weight:400">शांत 静か Calm</span>
+    <span style="font-weight:500">हिन्दी 日本語 Español</span>
+  </span>
+  <main class="els-stage">
+    <section class="els-wrap" aria-label="Language switcher note card">
+      <div class="els-card">
+        <div class="els-top">
+          <label for="els-textarea" class="els-label">Note</label>
+          <div class="els-menu" id="els-menu">
+            <button
+              type="button"
+              class="els-pick"
+              id="els-pick"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="els-list"
+            >
+              <span id="els-pick-label">English</span>
+              <svg class="els-chev" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                <path d="M2 3.5L5 6.5L8 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <ul class="els-list" id="els-list" role="listbox" aria-label="Select note language"></ul>
+          </div>
+        </div>
+
+        <div class="els-field" id="els-field">
+          <textarea
+            id="els-textarea"
+            class="els-input"
+            rows="3"
+            spellcheck="false"
+            placeholder="Write a short note..."
+          ></textarea>
+          <div class="els-echo" id="els-echo" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div class="els-note" id="els-note" aria-live="polite"></div>
+      <div class="els-sr-only" id="els-live" aria-live="polite"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const darkMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  const elRoot = document.getElementById('els-root');
+  if (isStatic) elRoot.classList.add('is-static');
+
+  // Strict dual-theme handling: read only ?theme=light|dark and listen to prefers-color-scheme changes
+  const themeParam = params.get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+
+  darkMediaQuery.addEventListener('change', () => {
+    if (themeParam !== 'light' && themeParam !== 'dark') {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  });
+
+  // 100% original multi-script passages
+  const LANGUAGES = [
+    {
+      code: 'en',
+      label: 'English',
+      cjk: false,
+      text: 'Calm interfaces earn trust. They clear away noise so readers can focus on what matters.'
+    },
+    {
+      code: 'hi',
+      label: 'हिन्दी',
+      cjk: false,
+      text: 'शांत डिज़ाइन भरोसा जीतता है। यह शोर हटाकर लोगों को जरूरी काम पर ध्यान देने देता है।'
+    },
+    {
+      code: 'es',
+      label: 'Español',
+      cjk: false,
+      text: 'El buen oficio se nota en la calma. Despeja el ruido para que cada persona avance sin fricción.'
+    },
+    {
+      code: 'fr',
+      label: 'Français',
+      cjk: false,
+      text: "Une interface calme inspire confiance. Elle écarte le bruit pour laisser place à l'essentiel."
+    },
+    {
+      code: 'de',
+      label: 'Deutsch',
+      cjk: false,
+      text: 'Ruhige Gestaltung schafft Vertrauen. Sie räumt Störungen aus dem Weg, damit das Wesentliche zählt.'
+    },
+    {
+      code: 'ja',
+      label: '日本語',
+      cjk: true,
+      text: '静かな設計は信頼を生みます。余計なノイズを取り除き、大切な作業に集中できるようにします。'
+    }
+  ];
+
+  const langParam = (params.get('lang') || '').toLowerCase();
+  let activeLang = LANGUAGES.find((l) => l.code === langParam) || LANGUAGES[0];
+  let menuOpen = params.get('open') === '1';
+
+  const rawEcho = params.get('echo');
+  const parsedEcho = rawEcho !== null && rawEcho !== '' ? Number(rawEcho) : NaN;
+  const frozenEcho = Number.isFinite(parsedEcho) ? Math.min(1, Math.max(0, parsedEcho)) : null;
+  if (frozenEcho !== null) {
+    elRoot.classList.add('is-echo-frozen');
+  }
+
+  const elMenu = document.getElementById('els-menu');
+  const elPick = document.getElementById('els-pick');
+  const elPickLabel = document.getElementById('els-pick-label');
+  const elList = document.getElementById('els-list');
+  const elField = document.getElementById('els-field');
+  const elTextarea = document.getElementById('els-textarea');
+  const elEcho = document.getElementById('els-echo');
+  const elNote = document.getElementById('els-note');
+  const elLive = document.getElementById('els-live');
+
+  let echoCleanupTimer = 0;
+  const optionBtns = [];
+
+  // Build language listbox options
+  LANGUAGES.forEach((lang, idx) => {
+    const li = document.createElement('li');
+    li.setAttribute('role', 'presentation');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'els-opt';
+    btn.setAttribute('role', 'option');
+    btn.dataset.code = lang.code;
+    btn.lang = lang.code;
+    btn.textContent = lang.label;
+    btn.setAttribute('aria-selected', lang.code === activeLang.code ? 'true' : 'false');
+
+    btn.addEventListener('click', () => {
+      setMenuOpen(false, false);
+      elPick.focus();
+      switchLanguage(lang, true);
+    });
+
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        optionBtns[(idx + 1) % optionBtns.length].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        optionBtns[(idx - 1 + optionBtns.length) % optionBtns.length].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        optionBtns[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        optionBtns[optionBtns.length - 1].focus();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setMenuOpen(false, true);
+      } else if (e.key === 'Tab') {
+        setMenuOpen(false, false);
+      }
+    });
+
+    li.appendChild(btn);
+    elList.appendChild(li);
+    optionBtns.push(btn);
+  });
+
+  function syncHeight() {
+    elTextarea.style.height = 'auto';
+    elTextarea.style.height = `${Math.max(120, elTextarea.scrollHeight)}px`;
+  }
+
+  function segmentGraphemes(str, langCode) {
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      const seg = new Intl.Segmenter(langCode, { granularity: 'grapheme' });
+      return Array.from(seg.segment(str), (s) => s.segment);
+    }
+    return Array.from(str);
+  }
+
+  function stopEcho() {
+    window.clearTimeout(echoCleanupTimer);
+    echoCleanupTimer = 0;
+    elField.classList.remove('is-echoing');
+    elEcho.innerHTML = '';
+  }
+
+  function buildEchoOverlay(text, langObj, freezeRatio) {
+    elEcho.innerHTML = '';
+    elEcho.lang = langObj.code;
+
+    // Collect tokens and count total non-whitespace graphemes
+    const tokens = [];
+    let totalGraphemes = 0;
+
+    if (langObj.cjk) {
+      // CJK wraps cleanly per character while keeping trailing punctuation attached
+      const graphemes = segmentGraphemes(text, langObj.code);
+      for (let i = 0; i < graphemes.length; i++) {
+        const g = graphemes[i];
+        if (/^\s+$/.test(g)) {
+          tokens.push({ space: g });
+        } else if (i + 1 < graphemes.length && /^[、。！？）」』]$/.test(graphemes[i + 1])) {
+          const nextPunc = graphemes[++i];
+          tokens.push({ word: [g, nextPunc] });
+          totalGraphemes += 2;
+        } else {
+          tokens.push({ word: [g] });
+          totalGraphemes += 1;
+        }
+      }
+    } else {
+      const parts = text.split(/(\s+)/);
+      parts.forEach((part) => {
+        if (!part) return;
+        if (/^\s+$/.test(part)) {
+          tokens.push({ space: part });
+        } else {
+          const gs = segmentGraphemes(part, langObj.code);
+          tokens.push({ word: gs });
+          totalGraphemes += gs.length;
+        }
+      });
+    }
+
+    const denom = Math.max(1, totalGraphemes);
+    const frozenTimeSec = freezeRatio !== null ? freezeRatio * 2.4 : null;
+    let charIndex = 0;
+    const frag = document.createDocumentFragment();
+
+    tokens.forEach((tok) => {
+      if (tok.space !== undefined) {
+        frag.appendChild(document.createTextNode(tok.space));
+        return;
+      }
+      const wSpan = document.createElement('span');
+      wSpan.className = 'els-w';
+      tok.word.forEach((g) => {
+        const cSpan = document.createElement('span');
+        cSpan.className = 'els-c';
+        cSpan.textContent = g;
+        const staggerSec = (charIndex / denom) * 2.0;
+        charIndex += 1;
+        if (frozenTimeSec !== null) {
+          cSpan.style.animationDelay = `${(staggerSec - frozenTimeSec).toFixed(4)}s`;
+          cSpan.style.animationPlayState = 'paused';
+        } else {
+          cSpan.style.animationDelay = `${staggerSec.toFixed(4)}s`;
+        }
+        wSpan.appendChild(cSpan);
+      });
+      frag.appendChild(wSpan);
+    });
+
+    elEcho.appendChild(frag);
+  }
+
+  function updateLanguageSelectionUI(langObj) {
+    elPickLabel.textContent = langObj.label;
+    elTextarea.lang = langObj.code;
+    optionBtns.forEach((btn) => {
+      btn.setAttribute('aria-selected', btn.dataset.code === langObj.code ? 'true' : 'false');
+    });
+  }
+
+  function switchLanguage(nextLang, animate) {
+    activeLang = nextLang;
+    elRoot.classList.remove('is-echo-frozen');
+    stopEcho();
+    updateLanguageSelectionUI(nextLang);
+    elTextarea.value = nextLang.text;
+    elNote.textContent = '';
+    syncHeight();
+
+    elLive.textContent = `Switched note language to ${nextLang.label}`;
+
+    if (!animate || isStatic || reducedMotionQuery.matches) {
+      return;
+    }
+
+    buildEchoOverlay(nextLang.text, nextLang, null);
+    elField.classList.add('is-echoing');
+
+    // Hand back cleanly after 2.0s max stagger + 0.9s character settle
+    echoCleanupTimer = window.setTimeout(() => {
+      stopEcho();
+    }, 2960);
+  }
+
+  function setMenuOpen(nextOpen, restoreFocus) {
+    menuOpen = nextOpen;
+    elMenu.classList.toggle('is-open', menuOpen);
+    elPick.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+    if (!menuOpen && restoreFocus) {
+      elPick.focus();
+    }
+  }
+
+  elPick.addEventListener('click', () => {
+    const next = !menuOpen;
+    setMenuOpen(next, false);
+    if (next && !isStatic) {
+      const selectedBtn = optionBtns.find((b) => b.dataset.code === activeLang.code) || optionBtns[0];
+      window.setTimeout(() => selectedBtn.focus(), 20);
+    }
+  });
+
+  elPick.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setMenuOpen(true, false);
+      const selectedBtn = optionBtns.find((b) => b.dataset.code === activeLang.code) || optionBtns[0];
+      selectedBtn.focus();
+    } else if (e.key === 'Escape' && menuOpen) {
+      e.preventDefault();
+      setMenuOpen(false, true);
+    }
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!menuOpen) return;
+    if (e.target.closest('#els-menu')) return;
+    setMenuOpen(false, false);
+  });
+
+  // Interrupt echo immediately if user focuses or types in textarea
+  elTextarea.addEventListener('pointerdown', () => {
+    if (elField.classList.contains('is-echoing') && frozenEcho === null) {
+      stopEcho();
+    }
+  });
+
+  elTextarea.addEventListener('input', () => {
+    if (elField.classList.contains('is-echoing')) {
+      elRoot.classList.remove('is-echo-frozen');
+      stopEcho();
+    }
+    syncHeight();
+    if (elTextarea.value !== activeLang.text) {
+      elNote.textContent = 'Edited locally — switch language to replay preset';
+    } else {
+      elNote.textContent = '';
+    }
+  });
+
+  window.addEventListener('resize', syncHeight);
+
+  // Initial mount
+  updateLanguageSelectionUI(activeLang);
+  elTextarea.value = activeLang.text;
+  syncHeight();
+  setMenuOpen(menuOpen, false);
+
+  if (frozenEcho !== null) {
+    buildEchoOverlay(activeLang.text, activeLang, frozenEcho);
+    elField.classList.add('is-echoing');
+  }
+
+  // Eagerly warm webfont faces so multi-script glyphs are ready without layout shift
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 18px "Inter"'),
+      document.fonts.load('500 14px "Inter"'),
+      document.fonts.load('400 18px "Noto Sans Devanagari"', 'शांत'),
+      document.fonts.load('400 18px "Noto Sans JP"', '静か')
+    ]).then(() => {
+      syncHeight();
+    }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
