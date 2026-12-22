@@ -6,7 +6,6 @@
 
 ## 外部来源
 
-- [ ] https://github.com/pbakaus/impeccable `skill/reference/` 里本轮没读的其余文件 — 本轮只读了检测规则、`craft-floor.md`、`critique-rubric.md`、`polish.md`、`layout.md`、`animate.md` — `qa-rubric.md`、`principles.md`（2026-12-18）
 - [ ] https://github.com/oil-oil/oil-ui `references/`（`motion.md`、`visual-language.md`、`layout-and-viewport.md`、`visual-review.md`）— 本轮只读了 `oil-ux` — 多份 reference（2026-12-18）
 - [ ] https://github.com/meodai/skill.color-expert 、https://github.com/dominikmartn/hue — 配色与色彩空间 — 可能需要新建配色细则（2026-12-18）
 - [ ] https://github.com/addyosmani/web-quality-skills （`web-quality-audit`、`accessibility`）— 审计流程 — `qa-rubric.md`（2026-12-18）
