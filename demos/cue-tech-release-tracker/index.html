@@ -1,0 +1,2217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<title>Release Pipeline Tracker</title>
+<!--
+  技法复刻：参考 Cue · Release Pipeline Tracker（https://www.cuedesign.space/?c=cue294），代码、数据与内联 SVG 全自写，MIT License。
+  核心技法：高密度发布流水线追踪表（滑动胶囊筛选器 + 动态对齐今日紫虚线 + 斜纹剩余工期车道 + 四态圆形校验徽标 + 五格风险信号条 + 内联新建抽屉 + 底部批量悬浮操作舱 + 右侧滑入校验详情抽屉）。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --rlt-font: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --rlt-mono: 'JetBrains Mono', ui-monospace, Menlo, Monaco, Consolas, monospace;
+
+  --rlt-page: #f1f1f3;
+  --rlt-card: #ffffff;
+  --rlt-row: #ffffff;
+  --rlt-sel: #f5f4ff;
+  --rlt-text: #1b1b1f;
+  --rlt-soft: #55555c;
+  --rlt-dim: #7b7b83;
+  --rlt-faint: #a3a3aa;
+  --rlt-line: rgba(0, 0, 0, 0.06);
+  --rlt-edge: rgba(0, 0, 0, 0.08);
+  --rlt-chip: #efeff2;
+  --rlt-track: #e8e8ec;
+  --rlt-worked: #b9b9c0;
+  --rlt-tick: #e3e3e8;
+  --rlt-bright: #2b2b30;
+  --rlt-accent: #6556e8;
+  --rlt-amber: #d98a0b;
+  --rlt-red: #e0393f;
+  --rlt-green: #1f9d55;
+  --rlt-okbg: #dcf3e5;
+  --rlt-nobg: #fde1e2;
+  --rlt-runbg: #e9e6ff;
+  --rlt-run: #5b4fe0;
+  --rlt-card-shadow: 0 18px 44px rgba(15, 18, 28, 0.06), inset 0 0 0 1px var(--rlt-edge);
+  --rlt-glossy-bg: linear-gradient(180deg, #2a2a30 0%, #151519 100%);
+  --rlt-glossy-fg: #ffffff;
+  --rlt-glossy-ring: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.14);
+  --rlt-panel-shadow: -16px 0 36px rgba(15, 18, 28, 0.08), inset 1px 0 0 var(--rlt-edge);
+  --rlt-input-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --rlt-page: #1c1c1d;
+    --rlt-card: #111112;
+    --rlt-row: #141416;
+    --rlt-sel: #1b1b1f;
+    --rlt-text: #ececee;
+    --rlt-soft: #a7a7ad;
+    --rlt-dim: #8b8b92;
+    --rlt-faint: #66666d;
+    --rlt-line: rgba(255, 255, 255, 0.055);
+    --rlt-edge: rgba(255, 255, 255, 0.07);
+    --rlt-chip: #2a2a2d;
+    --rlt-track: #2a2a2d;
+    --rlt-worked: #56565c;
+    --rlt-tick: #333338;
+    --rlt-bright: #d4d4d8;
+    --rlt-accent: #7b6cf6;
+    --rlt-amber: #f0a529;
+    --rlt-red: #f2555a;
+    --rlt-green: #3ecf7a;
+    --rlt-okbg: #163a26;
+    --rlt-nobg: #43191b;
+    --rlt-runbg: #211d4f;
+    --rlt-run: #8f84ff;
+    --rlt-card-shadow: inset 0 0 0 1px var(--rlt-edge);
+    --rlt-glossy-bg: linear-gradient(180deg, #fafafa 0%, #d9d9dc 100%);
+    --rlt-glossy-fg: #111111;
+    --rlt-glossy-ring: inset 0 1px 0 #ffffff, inset 0 -1px 0 rgba(0, 0, 0, 0.15), 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+    --rlt-panel-shadow: -20px 0 40px rgba(0, 0, 0, 0.45), inset 1px 0 0 var(--rlt-edge);
+    --rlt-input-scheme: dark;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --rlt-page: #1c1c1d;
+  --rlt-card: #111112;
+  --rlt-row: #141416;
+  --rlt-sel: #1b1b1f;
+  --rlt-text: #ececee;
+  --rlt-soft: #a7a7ad;
+  --rlt-dim: #8b8b92;
+  --rlt-faint: #66666d;
+  --rlt-line: rgba(255, 255, 255, 0.055);
+  --rlt-edge: rgba(255, 255, 255, 0.07);
+  --rlt-chip: #2a2a2d;
+  --rlt-track: #2a2a2d;
+  --rlt-worked: #56565c;
+  --rlt-tick: #333338;
+  --rlt-bright: #d4d4d8;
+  --rlt-accent: #7b6cf6;
+  --rlt-amber: #f0a529;
+  --rlt-red: #f2555a;
+  --rlt-green: #3ecf7a;
+  --rlt-okbg: #163a26;
+  --rlt-nobg: #43191b;
+  --rlt-runbg: #211d4f;
+  --rlt-run: #8f84ff;
+  --rlt-card-shadow: inset 0 0 0 1px var(--rlt-edge);
+  --rlt-glossy-bg: linear-gradient(180deg, #fafafa 0%, #d9d9dc 100%);
+  --rlt-glossy-fg: #111111;
+  --rlt-glossy-ring: inset 0 1px 0 #ffffff, inset 0 -1px 0 rgba(0, 0, 0, 0.15), 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+  --rlt-panel-shadow: -20px 0 40px rgba(0, 0, 0, 0.45), inset 1px 0 0 var(--rlt-edge);
+  --rlt-input-scheme: dark;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--rlt-page);
+  color: var(--rlt-text);
+  font-family: var(--rlt-font);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.rlt-stage {
+  min-height: 100vh;
+  min-height: 100svh;
+  width: 100%;
+  background: var(--rlt-page);
+  padding: 40px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rlt-card {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  background: var(--rlt-card);
+  border-radius: 22px;
+  box-shadow: var(--rlt-card-shadow);
+  padding: 16px;
+}
+
+.rlt-card button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.rlt-card button:focus-visible,
+.rlt-card input:focus-visible {
+  outline: 2px solid var(--rlt-accent);
+  outline-offset: 2px;
+}
+
+/* Top header */
+.rlt-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.rlt-ic {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--rlt-chip);
+  display: grid;
+  place-items: center;
+}
+
+.rlt-ic svg {
+  width: 15px;
+  height: 15px;
+  stroke: var(--rlt-soft);
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.rlt-headings {
+  min-width: 0;
+}
+
+.rlt-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--rlt-text);
+}
+
+.rlt-sub {
+  margin: 1px 0 0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--rlt-dim);
+}
+
+.rlt-card .rlt-glossy {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--rlt-glossy-fg);
+  background: var(--rlt-glossy-bg);
+  box-shadow: var(--rlt-glossy-ring);
+  white-space: nowrap;
+  transition: transform 0.12s ease, filter 0.2s ease, opacity 0.2s ease;
+}
+
+.rlt-top .rlt-glossy {
+  margin-left: auto;
+}
+
+.rlt-card .rlt-glossy:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.rlt-card .rlt-glossy:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.rlt-card .rlt-glossy:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rlt-glossy svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  fill: none;
+  flex: 0 0 auto;
+}
+
+/* Inline new release drawer */
+.rlt-add {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-bottom: 0;
+  transition: grid-template-rows 0.35s cubic-bezier(0.22, 1, 0.36, 1), margin-bottom 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rlt-add.is-open {
+  grid-template-rows: 1fr;
+  margin-bottom: 12px;
+}
+
+.rlt-add-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.rlt-form {
+  display: grid;
+  grid-template-columns: 1.3fr 0.9fr 0.9fr minmax(142px, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--rlt-row);
+  box-shadow: inset 0 0 0 1px var(--rlt-edge);
+}
+
+.rlt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--rlt-dim);
+  min-width: 0;
+}
+
+.rlt-in {
+  height: 34px;
+  width: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--rlt-chip);
+  color: var(--rlt-text);
+  font-family: var(--rlt-font);
+  font-size: 13px;
+  box-shadow: inset 0 0 0 1px var(--rlt-edge);
+  color-scheme: var(--rlt-input-scheme);
+  transition: box-shadow 0.15s ease;
+}
+
+.rlt-in::placeholder {
+  color: var(--rlt-faint);
+}
+
+.rlt-in:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--rlt-accent);
+}
+
+.rlt-form-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rlt-card .rlt-ghost {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--rlt-soft);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.rlt-card .rlt-ghost:hover {
+  color: var(--rlt-text);
+  background: var(--rlt-sel);
+}
+
+/* Segmented filter bar */
+.rlt-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.rlt-tabs {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--rlt-edge);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.rlt-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.rlt-pick {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: 0;
+  border-radius: 999px;
+  background: var(--rlt-chip);
+  transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1), width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.rlt-card .rlt-tab {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--rlt-soft);
+  white-space: nowrap;
+  transition: color 0.2s ease;
+}
+
+.rlt-card .rlt-tab[aria-selected="true"] {
+  color: var(--rlt-text);
+  font-weight: 500;
+}
+
+.rlt-tab em {
+  font-style: normal;
+  font-family: var(--rlt-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--rlt-faint);
+  font-variant-numeric: tabular-nums; /* tnum-checked: monospace JetBrains Mono */
+}
+
+.rlt-tab[aria-selected="true"] em {
+  color: var(--rlt-soft);
+}
+
+.rlt-card .rlt-sort {
+  font-size: 12px;
+  color: var(--rlt-faint);
+  white-space: nowrap;
+  padding: 4px 8px;
+  margin-right: -8px;
+  border-radius: 8px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.rlt-card .rlt-sort:hover {
+  color: var(--rlt-soft);
+  background: var(--rlt-sel);
+}
+
+/* Main table container */
+.rlt-table {
+  position: relative;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--rlt-edge);
+  overflow: hidden;
+  padding-bottom: var(--rlt-pad, 0px);
+  transition: padding-bottom 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rlt-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(146px, 1.16fr) minmax(180px, 1.9fr) 118px 78px;
+  align-items: stretch;
+  height: 54px;
+  border-top: 1px solid var(--rlt-line);
+  background: var(--rlt-row);
+  transition: background 0.2s ease;
+}
+
+.rlt-row.is-head {
+  height: 36px;
+  border-top: 0;
+  font-size: 12px;
+  color: var(--rlt-dim);
+  background: transparent;
+}
+
+.rlt-row:not(.is-head):hover,
+.rlt-row.is-sel {
+  background: var(--rlt-sel);
+}
+
+.rlt-row.is-flash {
+  animation: rltFlash 1s ease 1;
+}
+
+.rlt-row.is-dim .rlt-name,
+.rlt-row.is-dim .rlt-lane,
+.rlt-row.is-dim .rlt-date,
+.rlt-row.is-dim .rlt-checks,
+.rlt-row.is-dim .rlt-risk {
+  opacity: 0.45;
+}
+
+.rlt-cell {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  min-width: 0;
+}
+
+.rlt-cell + .rlt-cell {
+  border-left: 1px solid var(--rlt-line);
+}
+
+.rlt-cell-cb {
+  justify-content: center;
+  padding: 0;
+}
+
+/* Checkbox */
+.rlt-cb {
+  position: relative;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.rlt-cb input {
+  position: absolute;
+  inset: -6px;
+  width: 27px;
+  height: 27px;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+
+.rlt-cb i {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.3px var(--rlt-faint);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rlt-cb input:focus-visible + i {
+  outline: 2px solid var(--rlt-accent);
+  outline-offset: 2px;
+}
+
+.rlt-cb.is-on i,
+.rlt-cb.is-mixed i {
+  background: var(--rlt-accent);
+  box-shadow: none;
+}
+
+.rlt-cb i svg {
+  width: 10px;
+  height: 10px;
+  stroke: #ffffff; /* theme: fixed */
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.34, 1.5, 0.5, 1);
+}
+
+.rlt-cb.is-on i svg,
+.rlt-cb.is-mixed i svg {
+  opacity: 1;
+  transform: none;
+}
+
+/* Feature column */
+.rlt-card .rlt-nm {
+  text-align: left;
+  width: 100%;
+  min-width: 0;
+  border-radius: 6px;
+  padding: 2px 0;
+}
+
+.rlt-nm b {
+  display: block;
+  font-weight: 500;
+  font-size: 13.5px;
+  line-height: 1.25;
+  color: var(--rlt-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rlt-nm:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--rlt-faint);
+}
+
+.rlt-nm small {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--rlt-dim);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Timeline + Ships column */
+.rlt-tl {
+  gap: 10px;
+}
+
+.rlt-months {
+  position: relative;
+  flex: 1 1 0%;
+  height: 100%;
+  min-width: 0;
+  font-family: var(--rlt-mono);
+  font-size: 11.5px;
+  color: var(--rlt-faint);
+}
+
+.rlt-months span {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+.rlt-head-ships {
+  flex: 0 0 auto;
+  width: 58px;
+  text-align: right;
+}
+
+.rlt-lane {
+  position: relative;
+  flex: 1 1 0%;
+  height: 100%;
+  min-width: 0;
+}
+
+.rlt-base {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--rlt-track);
+  border-radius: 2px;
+}
+
+.rlt-worked {
+  position: absolute;
+  top: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  background: var(--rlt-worked);
+  border-radius: 2px;
+  transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1), width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rlt-hatch {
+  --rlt-h: var(--rlt-faint);
+  position: absolute;
+  top: 50%;
+  height: 9px;
+  margin-top: -4.5px;
+  border-right: 2px solid var(--rlt-h);
+  background-image: repeating-linear-gradient(-55deg, var(--rlt-h) 0 1.6px, transparent 1.6px 4.2px);
+  background-size: 9.4px 9px;
+  transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1), width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rlt-hatch.is-amber {
+  --rlt-h: var(--rlt-amber);
+}
+
+.rlt-hatch.is-red {
+  --rlt-h: var(--rlt-red);
+}
+
+.rlt-hatch.is-live {
+  animation: rltDrift 1.6s linear infinite;
+}
+
+.rlt-tip {
+  position: absolute;
+  bottom: calc(50% + 9px);
+  transform: translate(-100%, 3px);
+  font-size: 11px;
+  color: var(--rlt-soft);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+
+.rlt-row:hover .rlt-tip,
+.rlt-row.is-sel .rlt-tip {
+  opacity: 1;
+  transform: translate(-100%, 0);
+}
+
+.rlt-date {
+  flex: 0 0 auto;
+  width: 58px;
+  text-align: right;
+  font-family: var(--rlt-mono);
+  font-size: 12.5px;
+  color: var(--rlt-soft);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums; /* tnum-checked: monospace JetBrains Mono */
+}
+
+.rlt-date.is-amber {
+  color: var(--rlt-amber);
+}
+
+.rlt-date.is-red {
+  color: var(--rlt-red);
+}
+
+.rlt-date.is-green {
+  color: var(--rlt-green);
+}
+
+/* Checks column */
+.rlt-checks {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rlt-ck {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.rlt-ck svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rlt-ck.is-done {
+  background: var(--rlt-okbg);
+}
+
+.rlt-ck.is-done svg {
+  stroke: var(--rlt-green);
+}
+
+.rlt-ck.is-failed {
+  background: var(--rlt-nobg);
+}
+
+.rlt-ck.is-failed svg {
+  width: 9px;
+  height: 9px;
+  stroke: var(--rlt-red);
+}
+
+.rlt-ck.is-running {
+  background: var(--rlt-runbg);
+}
+
+.rlt-ck.is-running svg {
+  width: 11px;
+  height: 11px;
+  stroke: var(--rlt-run);
+  stroke-width: 2.3;
+  animation: rltSpin 1.4s linear infinite;
+}
+
+.rlt-ck.is-todo {
+  border: 1.3px dashed var(--rlt-tick);
+}
+
+.rlt-cktip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translate(-50%, 3px);
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--rlt-chip);
+  box-shadow: inset 0 0 0 1px var(--rlt-edge);
+  color: var(--rlt-text);
+  font-size: 11px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: 5;
+}
+
+.rlt-ck:hover .rlt-cktip {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Risk column */
+.rlt-risk {
+  gap: 8px;
+  font-family: var(--rlt-mono);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums; /* tnum-checked: monospace JetBrains Mono */
+  color: var(--rlt-text);
+  transition: color 0.3s ease;
+}
+
+.rlt-risk.is-amber {
+  color: var(--rlt-amber);
+}
+
+.rlt-risk.is-red {
+  color: var(--rlt-red);
+}
+
+.rlt-ticks {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rlt-ticks s {
+  width: 3px;
+  height: 13px;
+  border-radius: 1px;
+  background: var(--rlt-tick);
+  text-decoration: none;
+  transition: background 0.3s ease;
+}
+
+.rlt-ticks s.is-on {
+  background: var(--rlt-bright);
+}
+
+.rlt-risk.is-amber .rlt-ticks s.is-on {
+  background: var(--rlt-amber);
+}
+
+.rlt-risk.is-red .rlt-ticks s.is-on {
+  background: var(--rlt-red);
+}
+
+/* Today vertical dashed line */
+.rlt-today {
+  position: absolute;
+  top: 0;
+  bottom: var(--rlt-pad, 0px);
+  width: 0;
+  border-left: 1px dashed var(--rlt-accent);
+  z-index: 2;
+  pointer-events: none;
+  transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rlt-today::before {
+  content: "";
+  position: absolute;
+  left: -3.5px;
+  top: 33px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rlt-accent);
+}
+
+.rlt-empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--rlt-dim);
+  font-size: 12.5px;
+  border-top: 1px solid var(--rlt-line);
+}
+
+/* Floating bulk action bar */
+.rlt-float {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: var(--rlt-chip);
+  box-shadow: inset 0 0 0 1px var(--rlt-edge), 0 0 0 6px var(--rlt-card);
+  transform: translate(-50%, calc(100% + 24px));
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+
+.rlt-float.is-on {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.rlt-count {
+  font-size: 13px;
+  color: var(--rlt-soft);
+  padding: 0 10px 0 12px;
+  border-right: 1px solid var(--rlt-edge);
+}
+
+.rlt-count b {
+  font-family: var(--rlt-mono);
+  font-weight: 500;
+  color: var(--rlt-text);
+  font-variant-numeric: tabular-nums; /* tnum-checked: monospace JetBrains Mono */
+}
+
+.rlt-card .rlt-act {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--rlt-text);
+  box-shadow: inset 0 0 0 1px var(--rlt-edge);
+  transition: background 0.18s ease, transform 0.12s ease;
+}
+
+.rlt-card .rlt-act:hover {
+  background: var(--rlt-row);
+}
+
+.rlt-card .rlt-act:active {
+  transform: scale(0.97);
+}
+
+.rlt-float .rlt-glossy {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 12.5px;
+}
+
+.rlt-card .rlt-x {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--rlt-dim);
+  flex: 0 0 auto;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.rlt-card .rlt-x:hover {
+  color: var(--rlt-text);
+  background: var(--rlt-sel);
+}
+
+.rlt-x svg {
+  width: 11px;
+  height: 11px;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  fill: none;
+}
+
+/* Right detail drawer */
+.rlt-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  width: min(340px, 100%);
+  background: var(--rlt-card);
+  box-shadow: var(--rlt-panel-shadow);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  transform: translateX(104%);
+  visibility: hidden;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.4s;
+  border-radius: 0 14px 14px 0;
+}
+
+.rlt-panel.is-on {
+  transform: none;
+  visibility: visible;
+}
+
+.rlt-ph {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rlt-ph-meta {
+  min-width: 0;
+}
+
+.rlt-ph b {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--rlt-text);
+}
+
+.rlt-ph small {
+  display: block;
+  font-size: 12px;
+  color: var(--rlt-dim);
+  margin-top: 2px;
+}
+
+.rlt-ph .rlt-x {
+  margin-left: auto;
+}
+
+.rlt-dates {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--rlt-soft);
+}
+
+.rlt-dates em {
+  font-style: normal;
+  font-family: var(--rlt-mono);
+  color: var(--rlt-text);
+  margin-left: 4px;
+}
+
+.rlt-prog {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--rlt-track);
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.rlt-prog i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--rlt-accent);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rlt-left {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--rlt-dim);
+}
+
+.rlt-sec-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--rlt-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 6px;
+}
+
+.rlt-cl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rlt-ci {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  font-size: 13px;
+}
+
+.rlt-ci-done {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--rlt-dim);
+}
+
+.rlt-card .rlt-mark {
+  margin-left: auto;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--rlt-text);
+  box-shadow: inset 0 0 0 1px var(--rlt-edge);
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.rlt-card .rlt-mark:hover {
+  background: var(--rlt-sel);
+}
+
+.rlt-card .rlt-mark:active {
+  transform: scale(0.97);
+}
+
+.rlt-bigrisk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--rlt-mono);
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums; /* tnum-checked: monospace JetBrains Mono */
+}
+
+.rlt-bigrisk.is-amber {
+  color: var(--rlt-amber);
+}
+
+.rlt-bigrisk.is-red {
+  color: var(--rlt-red);
+}
+
+.rlt-bigrisk.is-amber .rlt-ticks s.is-on {
+  background: var(--rlt-amber);
+}
+
+.rlt-bigrisk.is-red .rlt-ticks s.is-on {
+  background: var(--rlt-red);
+}
+
+.rlt-bigrisk small {
+  font-family: var(--rlt-font);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--rlt-dim);
+}
+
+.rlt-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* Animations */
+@keyframes rltDrift {
+  100% {
+    background-position: 9.4px 0;
+  }
+}
+
+@keyframes rltSpin {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes rltFlash {
+  30% {
+    background: color-mix(in srgb, var(--rlt-accent) 18%, var(--rlt-row));
+  }
+}
+
+html.is-static .rlt-hatch.is-live,
+html.is-static .rlt-ck.is-running svg {
+  animation: none !important;
+}
+
+html.is-static *,
+html.is-static *::before,
+html.is-static *::after {
+  transition-duration: 0s !important;
+}
+
+/* Responsive rules */
+@media (max-width: 680px) {
+  .rlt-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .rlt-form-btns {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+  .rlt-row {
+    grid-template-columns: 36px minmax(0, 1fr) minmax(130px, 1.4fr) 82px;
+  }
+  .rlt-col-checks {
+    display: none;
+  }
+  .rlt-sort {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .rlt-stage {
+    padding: 20px 12px;
+    align-items: flex-start;
+  }
+  .rlt-card {
+    padding: 12px;
+    border-radius: 18px;
+  }
+  .rlt-top .rlt-glossy {
+    width: 34px;
+    padding: 0;
+  }
+  .rlt-top .rlt-glossy span {
+    display: none;
+  }
+  .rlt-card .rlt-tab {
+    padding: 0 9px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .rlt-form {
+    grid-template-columns: 1fr;
+  }
+  .rlt-row {
+    grid-template-columns: 32px minmax(0, 1fr) 62px 70px;
+  }
+  .rlt-cell {
+    padding: 0 8px;
+  }
+  .rlt-cell-cb {
+    padding: 0;
+  }
+  .rlt-lane,
+  .rlt-months,
+  .rlt-today {
+    display: none;
+  }
+  .rlt-head-ships,
+  .rlt-date {
+    width: 100%;
+  }
+  .rlt-risk {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .rlt-float {
+    left: 6px;
+    right: 6px;
+    gap: 4px;
+    justify-content: space-between;
+    transform: translateY(calc(100% + 24px));
+  }
+  .rlt-float.is-on {
+    transform: none;
+  }
+  .rlt-count {
+    padding: 0 6px 0 8px;
+    font-size: 12px;
+  }
+  .rlt-count-word {
+    display: none;
+  }
+  .rlt-card .rlt-act {
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+  .rlt-float .rlt-glossy {
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+  .rlt-float .rlt-x {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .rlt-hatch.is-live,
+  .rlt-ck.is-running svg {
+    animation: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="rlt-stage">
+  <section class="rlt-card" aria-labelledby="rlt-heading">
+    <header class="rlt-top">
+      <div class="rlt-ic" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h10M5 17h6"/></svg>
+      </div>
+      <div class="rlt-headings">
+        <h1 class="rlt-title" id="rlt-heading">Releases</h1>
+        <p class="rlt-sub" id="rlt-sub">7 in flight · Q4 roadmap</p>
+      </div>
+      <button type="button" class="rlt-glossy" id="rlt-btn-new" aria-expanded="false" aria-controls="rlt-add-drawer">
+        <svg id="rlt-btn-new-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span id="rlt-btn-new-txt">New release</span>
+      </button>
+    </header>
+
+    <div class="rlt-add" id="rlt-add-drawer">
+      <div class="rlt-add-inner">
+        <form class="rlt-form" id="rlt-form" novalidate>
+          <label class="rlt-field">
+            <span>Feature</span>
+            <input type="text" class="rlt-in" id="rlt-in-feature" placeholder="Offline sync" autocomplete="off" required>
+          </label>
+          <label class="rlt-field">
+            <span>Team</span>
+            <input type="text" class="rlt-in" id="rlt-in-team" placeholder="Mobile" autocomplete="off">
+          </label>
+          <label class="rlt-field">
+            <span>Owner</span>
+            <input type="text" class="rlt-in" id="rlt-in-owner" placeholder="Kieran" autocomplete="off">
+          </label>
+          <label class="rlt-field">
+            <span>Ships</span>
+            <input type="date" class="rlt-in" id="rlt-in-ships" value="2026-11-15">
+          </label>
+          <div class="rlt-form-btns">
+            <button type="button" class="rlt-ghost" id="rlt-btn-cancel">Cancel</button>
+            <button type="submit" class="rlt-glossy" id="rlt-btn-submit" disabled>Add release</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="rlt-bar">
+      <div class="rlt-tabs" role="tablist" aria-label="Filter releases" id="rlt-tabs">
+        <div class="rlt-pick" id="rlt-pick" aria-hidden="true"></div>
+        <button type="button" role="tab" class="rlt-tab" data-tab="all" aria-selected="false">All <em id="rlt-cnt-all">9</em></button>
+        <button type="button" role="tab" class="rlt-tab" data-tab="sprint" aria-selected="true">This sprint <em id="rlt-cnt-sprint">6</em></button>
+        <button type="button" role="tab" class="rlt-tab" data-tab="blocked" aria-selected="false">Blocked <em id="rlt-cnt-blocked">2</em></button>
+        <button type="button" role="tab" class="rlt-tab" data-tab="shipped" aria-selected="false">Shipped <em id="rlt-cnt-shipped">2</em></button>
+      </div>
+      <button type="button" class="rlt-sort" id="rlt-btn-sort" title="Toggle sort order">Sorted by ship date</button>
+    </div>
+
+    <div class="rlt-table" id="rlt-table">
+      <div class="rlt-today" id="rlt-today" aria-hidden="true"></div>
+
+      <div class="rlt-row is-head" role="row">
+        <div class="rlt-cell rlt-cell-cb">
+          <label class="rlt-cb" id="rlt-cb-all-wrap">
+            <input type="checkbox" id="rlt-cb-all" aria-label="Select all visible releases">
+            <i><svg viewBox="0 0 24 24" id="rlt-cb-all-svg"><path d="m5 12 4 4 10-10"/></svg></i>
+          </label>
+        </div>
+        <div class="rlt-cell">Feature</div>
+        <div class="rlt-cell rlt-tl">
+          <div class="rlt-months" id="rlt-months" aria-hidden="true"></div>
+          <span class="rlt-head-ships">Ships</span>
+        </div>
+        <div class="rlt-cell rlt-col-checks">Checks</div>
+        <div class="rlt-cell">Risk</div>
+      </div>
+
+      <div id="rlt-rows" role="rowgroup"></div>
+
+      <div class="rlt-float" id="rlt-float" role="toolbar" aria-label="Bulk release actions">
+        <span class="rlt-count"><b id="rlt-sel-num">0</b><span class="rlt-count-word"> selected</span></span>
+        <button type="button" class="rlt-act" id="rlt-act-ping">Ping owner</button>
+        <button type="button" class="rlt-act" id="rlt-act-move">Move date</button>
+        <button type="button" class="rlt-glossy" id="rlt-act-open">Open release</button>
+        <button type="button" class="rlt-x" id="rlt-act-clear" aria-label="Clear selection">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <aside class="rlt-panel" id="rlt-panel" aria-label="Release details" aria-hidden="true">
+        <div class="rlt-ph">
+          <div class="rlt-ph-meta">
+            <b id="rlt-p-title">Release</b>
+            <small id="rlt-p-meta">Team · Owner</small>
+          </div>
+          <button type="button" class="rlt-x" id="rlt-p-close" aria-label="Close release details">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <div>
+          <div class="rlt-dates">
+            <span>Started <em id="rlt-p-start">Oct 8</em></span>
+            <span>Ships <em id="rlt-p-ships">Nov 3</em></span>
+          </div>
+          <div class="rlt-prog" aria-hidden="true"><i id="rlt-p-bar" style="width: 50%"></i></div>
+          <div class="rlt-left" id="rlt-p-left">9 days left</div>
+        </div>
+
+        <div>
+          <div class="rlt-sec-label">Checks</div>
+          <div class="rlt-cl" id="rlt-p-checks"></div>
+        </div>
+
+        <div>
+          <div class="rlt-sec-label">Slip risk</div>
+          <div class="rlt-bigrisk" id="rlt-p-risk"></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="rlt-sr" id="rlt-live" aria-live="polite"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'dark' || themeParam === 'light') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+  if (params.get('static') === '1') {
+    document.documentElement.classList.add('is-static');
+  }
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 13px Inter'),
+      document.fonts.load('500 14px Inter'),
+      document.fonts.load('600 15px Inter'),
+      document.fonts.load('400 12px "JetBrains Mono"'),
+      document.fonts.load('500 13px "JetBrains Mono"')
+    ]).catch(() => {});
+  }
+
+  const CHECK_NAMES = ['Design', 'QA', 'Security', 'Docs'];
+  const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const DAY_MS = 86400000;
+
+  function parseISO(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  }
+
+  function formatISO(ms) {
+    const dt = new Date(ms);
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(dt.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function formatShort(ms) {
+    const dt = new Date(ms);
+    return `${MONTH_SHORT[dt.getUTCMonth()]} ${dt.getUTCDate()}`;
+  }
+
+  const TODAY_MS = parseISO('2026-10-25');
+
+  const releases = [
+    {
+      id: 'roles',
+      feature: 'Workspace roles',
+      team: 'Core',
+      owner: 'Elena',
+      start: parseISO('2026-09-24'),
+      ships: parseISO('2026-10-12'),
+      shipped: true,
+      sprint: false,
+      checks: ['done', 'done', 'done', 'done'],
+      risk: 4,
+      dateTone: 'green',
+      hatchTone: 'gray'
+    },
+    {
+      id: 'activity',
+      feature: 'Activity stream',
+      team: 'Trust',
+      owner: 'Marcus',
+      start: parseISO('2026-09-29'),
+      ships: parseISO('2026-10-20'),
+      shipped: true,
+      sprint: false,
+      checks: ['done', 'done', 'done', 'done'],
+      risk: 5,
+      dateTone: 'green',
+      hatchTone: 'gray'
+    },
+    {
+      id: 'theme',
+      feature: 'Theme switcher',
+      team: 'Web',
+      owner: 'Nadia',
+      start: parseISO('2026-10-05'),
+      ships: parseISO('2026-10-31'),
+      shipped: false,
+      sprint: true,
+      checks: ['done', 'done', 'done', 'todo'],
+      risk: 24,
+      dateTone: 'amber',
+      hatchTone: 'amber'
+    },
+    {
+      id: 'billing',
+      feature: 'Billing engine v2',
+      team: 'Commerce',
+      owner: 'Tariq',
+      start: parseISO('2026-10-08'),
+      ships: parseISO('2026-11-03'),
+      shipped: false,
+      sprint: true,
+      checks: ['failed', 'done', 'failed', 'todo'],
+      risk: 91,
+      dateTone: 'amber',
+      hatchTone: 'amber'
+    },
+    {
+      id: 'saml',
+      feature: 'SAML single sign-on',
+      team: 'Identity',
+      owner: 'Claire',
+      start: parseISO('2026-10-12'),
+      ships: parseISO('2026-11-18'),
+      shipped: false,
+      sprint: true,
+      checks: ['done', 'done', 'todo', 'todo'],
+      risk: 36,
+      dateTone: 'gray',
+      hatchTone: 'gray'
+    },
+    {
+      id: 'hooks',
+      feature: 'Event hooks v3',
+      team: 'Platform',
+      owner: 'Mateo',
+      start: parseISO('2026-10-10'),
+      ships: parseISO('2026-11-25'),
+      shipped: false,
+      sprint: true,
+      checks: ['done', 'running', 'todo', 'todo'],
+      risk: 48,
+      dateTone: 'red',
+      hatchTone: 'red'
+    },
+    {
+      id: 'quotas',
+      feature: 'Metered quotas',
+      team: 'Growth',
+      owner: 'Rohan',
+      start: parseISO('2026-10-14'),
+      ships: parseISO('2026-12-09'),
+      shipped: false,
+      sprint: true,
+      checks: ['todo', 'todo', 'todo', 'todo'],
+      risk: 59,
+      dateTone: 'red',
+      hatchTone: 'red'
+    },
+    {
+      id: 'search',
+      feature: 'Semantic search',
+      team: 'Infra',
+      owner: 'Hannah',
+      start: parseISO('2026-10-17'),
+      ships: parseISO('2026-12-22'),
+      shipped: false,
+      sprint: true,
+      checks: ['done', 'todo', 'todo', 'todo'],
+      risk: 32,
+      dateTone: 'gray',
+      hatchTone: 'gray'
+    },
+    {
+      id: 'widgets',
+      feature: 'Home screen widgets',
+      team: 'Mobile',
+      owner: 'Devon',
+      start: parseISO('2026-10-22'),
+      ships: parseISO('2027-01-06'),
+      shipped: false,
+      sprint: false,
+      checks: ['done', 'done', 'done', 'done'],
+      risk: 10,
+      dateTone: 'gray',
+      hatchTone: 'gray'
+    }
+  ];
+
+  let activeTab = 'sprint';
+  const tabParam = params.get('tab');
+  if (tabParam && ['all', 'sprint', 'blocked', 'shipped'].includes(tabParam)) {
+    activeTab = tabParam;
+  }
+
+  let sortBy = 'date';
+  let addOpen = params.get('add') === '1';
+  let openId = null;
+  let flashId = null;
+  const selectedIds = new Set();
+
+  function isBlocked(item) {
+    return !item.shipped && item.checks.some((c) => c === 'failed' || c === 'running');
+  }
+
+  function filterForTab(tab) {
+    return releases.filter((item) => {
+      if (tab === 'all') return true;
+      if (tab === 'sprint') return item.sprint && !item.shipped;
+      if (tab === 'blocked') return isBlocked(item);
+      if (tab === 'shipped') return item.shipped;
+      return true;
+    });
+  }
+
+  function visibleList() {
+    const list = filterForTab(activeTab).slice();
+    if (sortBy === 'risk') {
+      list.sort((a, b) => b.risk - a.risk || a.ships - b.ships);
+    } else {
+      list.sort((a, b) => a.ships - b.ships);
+    }
+    return list;
+  }
+
+  const openParam = params.get('open');
+  if (openParam !== null && openParam !== '') {
+    const q = openParam.toLowerCase();
+    let target = null;
+    if (/^\d+$/.test(q)) {
+      const idx = Number(q);
+      const vis = visibleList();
+      target = vis[idx] || releases[idx] || null;
+    } else {
+      target = releases.find((r) => r.id === q || r.feature.toLowerCase().includes(q)) || null;
+    }
+    if (target) {
+      openId = target.id;
+      if (!visibleList().some((r) => r.id === target.id)) {
+        activeTab = 'all';
+      }
+    }
+  }
+
+  const selectParam = params.get('select');
+  if (selectParam !== null && selectParam !== '') {
+    const vis = visibleList();
+    selectParam.split(',').map((s) => s.trim()).filter(Boolean).forEach((tok) => {
+      if (/^\d+$/.test(tok)) {
+        const idx = Number(tok);
+        const target = vis[idx] || releases[idx];
+        if (target) selectedIds.add(target.id);
+      } else {
+        const target = releases.find((r) => r.id === tok.toLowerCase());
+        if (target) selectedIds.add(target.id);
+      }
+    });
+  }
+
+  const elSub = document.getElementById('rlt-sub');
+  const elBtnNew = document.getElementById('rlt-btn-new');
+  const elBtnNewIc = document.getElementById('rlt-btn-new-ic');
+  const elBtnNewTxt = document.getElementById('rlt-btn-new-txt');
+  const elAddDrawer = document.getElementById('rlt-add-drawer');
+  const elForm = document.getElementById('rlt-form');
+  const elInFeature = document.getElementById('rlt-in-feature');
+  const elInTeam = document.getElementById('rlt-in-team');
+  const elInOwner = document.getElementById('rlt-in-owner');
+  const elInShips = document.getElementById('rlt-in-ships');
+  const elBtnCancel = document.getElementById('rlt-btn-cancel');
+  const elBtnSubmit = document.getElementById('rlt-btn-submit');
+  const elTabs = document.getElementById('rlt-tabs');
+  const elPick = document.getElementById('rlt-pick');
+  const elBtnSort = document.getElementById('rlt-btn-sort');
+  const elTable = document.getElementById('rlt-table');
+  const elToday = document.getElementById('rlt-today');
+  const elMonths = document.getElementById('rlt-months');
+  const elRows = document.getElementById('rlt-rows');
+  const elCbAllWrap = document.getElementById('rlt-cb-all-wrap');
+  const elCbAll = document.getElementById('rlt-cb-all');
+  const elCbAllSvg = document.getElementById('rlt-cb-all-svg');
+  const elFloat = document.getElementById('rlt-float');
+  const elSelNum = document.getElementById('rlt-sel-num');
+  const elActPing = document.getElementById('rlt-act-ping');
+  const elActMove = document.getElementById('rlt-act-move');
+  const elActOpen = document.getElementById('rlt-act-open');
+  const elActClear = document.getElementById('rlt-act-clear');
+  const elPanel = document.getElementById('rlt-panel');
+  const elPTitle = document.getElementById('rlt-p-title');
+  const elPMeta = document.getElementById('rlt-p-meta');
+  const elPClose = document.getElementById('rlt-p-close');
+  const elPStart = document.getElementById('rlt-p-start');
+  const elPShips = document.getElementById('rlt-p-ships');
+  const elPBar = document.getElementById('rlt-p-bar');
+  const elPLeft = document.getElementById('rlt-p-left');
+  const elPChecks = document.getElementById('rlt-p-checks');
+  const elPRisk = document.getElementById('rlt-p-risk');
+  const elLive = document.getElementById('rlt-live');
+
+  function announce(msg) {
+    elLive.textContent = msg;
+  }
+
+  function getRangeForTab(tab) {
+    if (tab === 'all' || tab === 'shipped') {
+      return {
+        min: parseISO('2026-09-15'),
+        max: parseISO('2027-01-15'),
+        labels: [
+          { name: 'Sep', ms: parseISO('2026-09-23') },
+          { name: 'Oct', ms: parseISO('2026-10-16') },
+          { name: 'Nov', ms: parseISO('2026-11-15') },
+          { name: 'Dec', ms: parseISO('2026-12-15') },
+          { name: 'Jan', ms: parseISO('2027-01-08') }
+        ]
+      };
+    }
+    return {
+      min: parseISO('2026-10-01'),
+      max: parseISO('2027-01-02'),
+      labels: [
+        { name: 'Oct', ms: parseISO('2026-10-15') },
+        { name: 'Nov', ms: parseISO('2026-11-15') },
+        { name: 'Dec', ms: parseISO('2026-12-15') }
+      ]
+    };
+  }
+
+  function checkIconSvg(state) {
+    if (state === 'done') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>';
+    }
+    if (state === 'failed') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';
+    }
+    if (state === 'running') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></svg>';
+    }
+    return '';
+  }
+
+  function checkLabelText(state) {
+    if (state === 'done') return 'Done';
+    if (state === 'failed') return 'Failed';
+    if (state === 'running') return 'Running';
+    return 'Pending';
+  }
+
+  function riskClass(risk) {
+    if (risk >= 70) return 'is-red';
+    if (risk >= 40) return 'is-amber';
+    return '';
+  }
+
+  function riskLevelWord(risk) {
+    if (risk >= 70) return 'High';
+    if (risk >= 40) return 'Medium';
+    return 'Low';
+  }
+
+  function riskTicksHtml(risk) {
+    const lit = Math.max(1, Math.min(5, Math.ceil(risk / 20)));
+    let out = '<span class="rlt-ticks" aria-hidden="true">';
+    for (let i = 1; i <= 5; i++) {
+      out += `<s class="${i <= lit ? 'is-on' : ''}"></s>`;
+    }
+    out += '</span>';
+    return out;
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (ch) => (
+      ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '"' ? '&quot;' : '&#39;'
+    ));
+  }
+
+  function updateTabPill() {
+    const activeBtn = elTabs.querySelector(`.rlt-tab[data-tab="${activeTab}"]`);
+    if (!activeBtn) return;
+    elPick.style.left = `${activeBtn.offsetLeft}px`;
+    elPick.style.width = `${activeBtn.offsetWidth}px`;
+  }
+
+  function updateTodayLine() {
+    const range = getRangeForTab(activeTab);
+    const ratio = Math.max(0, Math.min(1, (TODAY_MS - range.min) / (range.max - range.min)));
+    const refLane = elRows.querySelector('.rlt-lane') || elMonths;
+    if (!refLane || refLane.offsetWidth === 0) {
+      elToday.style.opacity = '0';
+      return;
+    }
+    let left = 0;
+    let node = refLane;
+    while (node && node !== elTable) {
+      left += node.offsetLeft;
+      node = node.offsetParent;
+    }
+    const px = left + ratio * refLane.offsetWidth;
+    elToday.style.opacity = '1';
+    elToday.style.left = `${px.toFixed(1)}px`;
+  }
+
+  function syncAddDrawer() {
+    elAddDrawer.classList.toggle('is-open', addOpen);
+    elBtnNew.setAttribute('aria-expanded', addOpen ? 'true' : 'false');
+    if (addOpen) {
+      elBtnNewIc.innerHTML = '<path d="M6 6l12 12M18 6 6 18"/>';
+      elBtnNewTxt.textContent = 'Close';
+    } else {
+      elBtnNewIc.innerHTML = '<path d="M12 5v14M5 12h14"/>';
+      elBtnNewTxt.textContent = 'New release';
+    }
+  }
+
+  function renderPanel() {
+    const item = releases.find((r) => r.id === openId);
+    if (!item) {
+      elPanel.classList.remove('is-on');
+      elPanel.setAttribute('aria-hidden', 'true');
+      return;
+    }
+    elPanel.classList.add('is-on');
+    elPanel.setAttribute('aria-hidden', 'false');
+    elPTitle.textContent = item.feature;
+    elPMeta.textContent = `${item.team} · ${item.owner}`;
+    elPStart.textContent = formatShort(item.start);
+    elPShips.textContent = formatShort(item.ships);
+
+    const span = Math.max(DAY_MS, item.ships - item.start);
+    const pct = item.shipped
+      ? 100
+      : Math.max(6, Math.min(96, Math.round(((TODAY_MS - item.start) / span) * 100)));
+    elPBar.style.width = `${pct}%`;
+
+    const daysLeft = Math.round((item.ships - TODAY_MS) / DAY_MS);
+    elPLeft.textContent = item.shipped
+      ? `Shipped ${formatShort(item.ships)}`
+      : daysLeft >= 0
+        ? `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`
+        : `${Math.abs(daysLeft)} days overdue`;
+
+    elPChecks.innerHTML = item.checks.map((st, idx) => {
+      const label = CHECK_NAMES[idx];
+      const actionHtml = st === 'done'
+        ? '<span class="rlt-ci-done">Done</span>'
+        : `<button type="button" class="rlt-mark" data-mark-idx="${idx}">Mark done</button>`;
+      return `<div class="rlt-ci">
+        <span class="rlt-ck is-${st}">${checkIconSvg(st)}</span>
+        <span>${label}</span>
+        ${actionHtml}
+      </div>`;
+    }).join('');
+
+    const rCls = riskClass(item.risk);
+    elPRisk.className = `rlt-bigrisk ${rCls}`.trim();
+    elPRisk.innerHTML = `<span>${String(item.risk).padStart(2, '0') === '04' || item.risk < 10 ? item.risk : item.risk}</span>${riskTicksHtml(item.risk)}<small>${riskLevelWord(item.risk)}</small>`;
+  }
+
+  function render() {
+    const inFlight = releases.filter((r) => !r.shipped).length;
+    elSub.textContent = `${inFlight} in flight · Q4 roadmap`;
+
+    document.getElementById('rlt-cnt-all').textContent = String(filterForTab('all').length);
+    document.getElementById('rlt-cnt-sprint').textContent = String(filterForTab('sprint').length);
+    document.getElementById('rlt-cnt-blocked').textContent = String(filterForTab('blocked').length);
+    document.getElementById('rlt-cnt-shipped').textContent = String(filterForTab('shipped').length);
+
+    elTabs.querySelectorAll('.rlt-tab').forEach((btn) => {
+      const isSel = btn.dataset.tab === activeTab;
+      btn.setAttribute('aria-selected', isSel ? 'true' : 'false');
+      btn.tabIndex = isSel ? 0 : -1;
+    });
+
+    elBtnSort.textContent = sortBy === 'risk' ? 'Sorted by risk' : 'Sorted by ship date';
+
+    const range = getRangeForTab(activeTab);
+    const totalSpan = range.max - range.min;
+    elMonths.innerHTML = range.labels.map((m) => {
+      const pct = ((m.ms - range.min) / totalSpan) * 100;
+      return `<span style="left:${pct.toFixed(2)}%">${m.name}</span>`;
+    }).join('');
+
+    const vis = visibleList();
+    const todayPct = Math.max(0, Math.min(100, ((TODAY_MS - range.min) / totalSpan) * 100));
+
+    if (vis.length === 0) {
+      elRows.innerHTML = '<div class="rlt-empty">No releases in this view.</div>';
+    } else {
+      elRows.innerHTML = vis.map((item) => {
+        const isChecked = selectedIds.has(item.id);
+        const isRowActive = isChecked || openId === item.id;
+        const isDim = activeTab === 'all' && item.shipped && !isRowActive;
+        const isFlashing = flashId === item.id;
+
+        const startPct = Math.max(0, Math.min(100, ((item.start - range.min) / totalSpan) * 100));
+        const shipPct = Math.max(0, Math.min(100, ((item.ships - range.min) / totalSpan) * 100));
+
+        const workedEnd = item.shipped ? shipPct : Math.min(todayPct, shipPct);
+        const workedLeft = Math.min(startPct, workedEnd);
+        const workedWidth = Math.max(0, workedEnd - workedLeft);
+
+        const hatchLeft = Math.max(todayPct, startPct);
+        const hatchWidth = item.shipped ? 0 : Math.max(0, shipPct - hatchLeft);
+        const daysLeft = Math.round((item.ships - TODAY_MS) / DAY_MS);
+        const tipText = item.shipped
+          ? 'Shipped'
+          : `${Math.max(0, daysLeft)} day${daysLeft === 1 ? '' : 's'} left`;
+
+        const hToneClass = item.hatchTone === 'red' ? 'is-red' : item.hatchTone === 'amber' ? 'is-amber' : '';
+        const dToneClass = item.shipped
+          ? 'is-green'
+          : item.dateTone === 'red'
+            ? 'is-red'
+            : item.dateTone === 'amber'
+              ? 'is-amber'
+              : '';
+        const rToneClass = riskClass(item.risk);
+
+        const checksHtml = item.checks.map((st, idx) => (
+          `<span class="rlt-ck is-${st}" aria-label="${CHECK_NAMES[idx]}: ${checkLabelText(st)}">
+            ${checkIconSvg(st)}
+            <span class="rlt-cktip" aria-hidden="true">${CHECK_NAMES[idx]} · ${checkLabelText(st)}</span>
+          </span>`
+        )).join('');
+
+        return `<div class="rlt-row${isRowActive ? ' is-sel' : ''}${isDim ? ' is-dim' : ''}${isFlashing ? ' is-flash' : ''}" role="row" data-id="${item.id}">
+          <div class="rlt-cell rlt-cell-cb">
+            <label class="rlt-cb${isChecked ? ' is-on' : ''}">
+              <input type="checkbox" class="rlt-row-cb" data-id="${item.id}" ${isChecked ? 'checked' : ''} aria-label="Select ${escapeHtml(item.feature)}">
+              <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg></i>
+            </label>
+          </div>
+          <div class="rlt-cell rlt-name">
+            <button type="button" class="rlt-nm" data-open-id="${item.id}">
+              <b>${escapeHtml(item.feature)}</b>
+              <small>${escapeHtml(item.team)} · ${escapeHtml(item.owner)}</small>
+            </button>
+          </div>
+          <div class="rlt-cell rlt-tl">
+            <div class="rlt-lane">
+              <div class="rlt-base"></div>
+              <div class="rlt-worked" style="left:${workedLeft.toFixed(2)}%;width:${workedWidth.toFixed(2)}%"></div>
+              ${hatchWidth > 0 ? `<div class="rlt-hatch ${hToneClass} is-live" style="left:${hatchLeft.toFixed(2)}%;width:${hatchWidth.toFixed(2)}%"></div>
+              <span class="rlt-tip" style="left:${shipPct.toFixed(2)}%">${tipText}</span>` : ''}
+            </div>
+            <span class="rlt-date ${dToneClass}">${formatShort(item.ships)}</span>
+          </div>
+          <div class="rlt-cell rlt-col-checks">
+            <div class="rlt-checks">${checksHtml}</div>
+          </div>
+          <div class="rlt-cell rlt-risk ${rToneClass}">
+            <span>${item.risk}</span>
+            ${riskTicksHtml(item.risk)}
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    const visCheckedCount = vis.filter((r) => selectedIds.has(r.id)).length;
+    const allVisChecked = vis.length > 0 && visCheckedCount === vis.length;
+    const someVisChecked = visCheckedCount > 0 && !allVisChecked;
+    elCbAll.checked = allVisChecked;
+    elCbAll.indeterminate = someVisChecked;
+    elCbAllWrap.classList.toggle('is-on', allVisChecked);
+    elCbAllWrap.classList.toggle('is-mixed', someVisChecked);
+    elCbAllSvg.innerHTML = someVisChecked
+      ? '<path d="M6 12h12"/>'
+      : '<path d="m5 12 4 4 10-10"/>';
+
+    const totalSel = selectedIds.size;
+    elSelNum.textContent = String(totalSel);
+    elFloat.classList.toggle('is-on', totalSel > 0);
+    elTable.style.setProperty('--rlt-pad', totalSel > 0 ? '62px' : '0px');
+
+    syncAddDrawer();
+    renderPanel();
+    requestAnimationFrame(() => {
+      updateTabPill();
+      updateTodayLine();
+    });
+  }
+
+  function recalcToneAfterUpdate(item) {
+    const hasFailed = item.checks.includes('failed');
+    const hasRunning = item.checks.includes('running');
+    const daysLeft = Math.round((item.ships - TODAY_MS) / DAY_MS);
+    if (item.shipped) {
+      item.dateTone = 'green';
+      item.hatchTone = 'gray';
+    } else if (hasFailed || item.risk >= 55) {
+      item.dateTone = daysLeft <= 12 ? 'amber' : 'red';
+      item.hatchTone = daysLeft <= 12 ? 'amber' : 'red';
+    } else if (hasRunning || daysLeft <= 10 || item.risk >= 40) {
+      item.dateTone = 'amber';
+      item.hatchTone = 'amber';
+    } else {
+      item.dateTone = 'gray';
+      item.hatchTone = 'gray';
+    }
+  }
+
+  elBtnNew.addEventListener('click', () => {
+    addOpen = !addOpen;
+    syncAddDrawer();
+    if (addOpen) {
+      setTimeout(() => elInFeature.focus(), 60);
+    }
+  });
+
+  elBtnCancel.addEventListener('click', () => {
+    addOpen = false;
+    elForm.reset();
+    elInShips.value = '2026-11-15';
+    elBtnSubmit.disabled = true;
+    syncAddDrawer();
+    elBtnNew.focus();
+  });
+
+  elInFeature.addEventListener('input', () => {
+    elBtnSubmit.disabled = elInFeature.value.trim().length === 0;
+  });
+
+  elForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const feat = elInFeature.value.trim();
+    if (!feat) return;
+    const team = elInTeam.value.trim() || 'Mobile';
+    const owner = elInOwner.value.trim() || 'Kieran';
+    const shipStr = elInShips.value || '2026-11-15';
+    const shipMs = parseISO(shipStr);
+    const shipped = shipMs <= TODAY_MS;
+    const inSprintWindow = !shipped && shipMs <= parseISO('2026-12-28');
+    const daysOut = Math.round((shipMs - TODAY_MS) / DAY_MS);
+    const initRisk = shipped ? 6 : daysOut <= 12 ? 52 : daysOut <= 28 ? 34 : 20;
+    const newId = `rel-${Date.now()}`;
+
+    const entry = {
+      id: newId,
+      feature: feat,
+      team,
+      owner,
+      start: TODAY_MS,
+      ships: shipMs,
+      shipped,
+      sprint: inSprintWindow,
+      checks: shipped ? ['done', 'done', 'done', 'done'] : ['done', 'todo', 'todo', 'todo'],
+      risk: initRisk,
+      dateTone: 'gray',
+      hatchTone: 'gray'
+    };
+    recalcToneAfterUpdate(entry);
+    releases.push(entry);
+
+    addOpen = false;
+    elForm.reset();
+    elInShips.value = '2026-11-15';
+    elBtnSubmit.disabled = true;
+
+    if (shipped) activeTab = 'shipped';
+    else if (inSprintWindow) activeTab = 'sprint';
+    else activeTab = 'all';
+
+    flashId = newId;
+    render();
+    announce(`Added release ${feat}`);
+    setTimeout(() => {
+      if (flashId === newId) flashId = null;
+    }, 1100);
+  });
+
+  elTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('.rlt-tab');
+    if (!btn) return;
+    activeTab = btn.dataset.tab;
+    render();
+  });
+
+  elTabs.addEventListener('keydown', (e) => {
+    const tabs = Array.from(elTabs.querySelectorAll('.rlt-tab'));
+    const idx = tabs.findIndex((t) => t.dataset.tab === activeTab);
+    if (idx < 0) return;
+    let next = -1;
+    if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = tabs.length - 1;
+    if (next >= 0) {
+      e.preventDefault();
+      activeTab = tabs[next].dataset.tab;
+      render();
+      tabs[next].focus();
+    }
+  });
+
+  elBtnSort.addEventListener('click', () => {
+    sortBy = sortBy === 'date' ? 'risk' : 'date';
+    render();
+    announce(elBtnSort.textContent);
+  });
+
+  elCbAll.addEventListener('change', () => {
+    const vis = visibleList();
+    const allChecked = vis.length > 0 && vis.every((r) => selectedIds.has(r.id));
+    if (allChecked) {
+      vis.forEach((r) => selectedIds.delete(r.id));
+    } else {
+      vis.forEach((r) => selectedIds.add(r.id));
+    }
+    render();
+  });
+
+  elRows.addEventListener('change', (e) => {
+    const cb = e.target.closest('.rlt-row-cb');
+    if (!cb) return;
+    const id = cb.dataset.id;
+    if (cb.checked) selectedIds.add(id);
+    else selectedIds.delete(id);
+    render();
+  });
+
+  elRows.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-open-id]');
+    if (!btn) return;
+    const id = btn.dataset.openId;
+    openId = openId === id ? null : id;
+    render();
+    if (openId) {
+      elPClose.focus();
+    }
+  });
+
+  let pingTimer = null;
+  elActPing.addEventListener('click', () => {
+    clearTimeout(pingTimer);
+    elActPing.textContent = 'Pinged ✓';
+    announce(`Pinged ${selectedIds.size} owner${selectedIds.size === 1 ? '' : 's'}`);
+    pingTimer = setTimeout(() => {
+      elActPing.textContent = 'Ping owner';
+    }, 1600);
+  });
+
+  elActMove.addEventListener('click', () => {
+    releases.forEach((item) => {
+      if (selectedIds.has(item.id) && !item.shipped) {
+        item.ships += 7 * DAY_MS;
+        item.risk = Math.max(8, item.risk - 7);
+        if (item.ships > parseISO('2026-12-31')) {
+          item.sprint = false;
+        }
+        recalcToneAfterUpdate(item);
+      }
+    });
+    render();
+    announce('Moved selected ship dates out by 7 days');
+  });
+
+  elActOpen.addEventListener('click', () => {
+    const first = visibleList().find((r) => selectedIds.has(r.id)) || releases.find((r) => selectedIds.has(r.id));
+    if (first) {
+      openId = first.id;
+      render();
+      elPClose.focus();
+    }
+  });
+
+  elActClear.addEventListener('click', () => {
+    selectedIds.clear();
+    render();
+  });
+
+  elPClose.addEventListener('click', () => {
+    const prevId = openId;
+    openId = null;
+    render();
+    if (prevId) {
+      const trigger = elRows.querySelector(`[data-open-id="${prevId}"]`);
+      if (trigger) trigger.focus();
+    }
+  });
+
+  elPChecks.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mark-idx]');
+    if (!btn || !openId) return;
+    const item = releases.find((r) => r.id === openId);
+    if (!item) return;
+    const idx = Number(btn.dataset.markIdx);
+    const prev = item.checks[idx];
+    if (prev === 'done') return;
+    item.checks[idx] = 'done';
+    const reduction = prev === 'failed' ? 28 : prev === 'running' ? 14 : 10;
+    item.risk = Math.max(6, item.risk - reduction);
+    recalcToneAfterUpdate(item);
+    render();
+    announce(`Marked ${CHECK_NAMES[idx]} done for ${item.feature}`);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (openId) {
+        const prevId = openId;
+        openId = null;
+        render();
+        const trigger = elRows.querySelector(`[data-open-id="${prevId}"]`);
+        if (trigger) trigger.focus();
+      } else if (addOpen) {
+        addOpen = false;
+        syncAddDrawer();
+        elBtnNew.focus();
+      } else if (selectedIds.size > 0) {
+        selectedIds.clear();
+        render();
+      }
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    updateTabPill();
+    updateTodayLine();
+  });
+
+  render();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      updateTabPill();
+      updateTodayLine();
+    });
+  }
+})();
+</script>
+</body>
+</html>
