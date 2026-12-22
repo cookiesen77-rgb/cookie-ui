@@ -10,7 +10,7 @@
 
 结构是「通用核心 + 项目层契约」：
 
-- **通用层**（本仓库）：设计原则、设计词汇表、组件 7 态配方、动效曲线与时长、光学对齐、微交互门禁、反 AI 模板味清单、流程与交互、图标设计、验收量表、demo 库。
+- **通用层**（本仓库）：设计原则、设计词汇表、组件 7 态配方、动效曲线与时长、光学对齐、微交互门禁、反 AI 模板味清单、流程与交互、图标设计、验收清单、demo 库。
 - **项目层**（你的项目）：品牌、Token、组件原语、设计巡检命令。写在项目的 `DESIGN.md` 或项目自己的设计 skill 里；可覆盖的默认值（Token 值、字体、圆角、间距、动效参数等）冲突时项目层优先，但对比度、命中区、焦点可见、减少动态、键盘可达这类不可自动覆盖的底线只能收紧、不能自动放宽（确需例外必须有明确批准，并写明原因、适用范围和替代措施）。对接方式见 `skills/cookie-ui/references/project-contract.md`。
 
 ### 目录
@@ -98,7 +98,7 @@ MIT，见 `LICENSE`。MIT 只覆盖本仓库自己写的内容；`sources/` 里�
 
 It is split into a **general core** and a **project-layer contract**:
 
-- **General layer** (this repo): design principles, a design vocabulary, 7-state component recipes, easing curves and durations, optical alignment, micro-interaction gates, an anti-AI-template checklist, flow and interaction, icon design, a QA rubric and a demo library.
+- **General layer** (this repo): design principles, a design vocabulary, 7-state component recipes, easing curves and durations, optical alignment, micro-interaction gates, an anti-AI-template checklist, flow and interaction, icon design, a pass/fail QA checklist and a demo library.
 - **Project layer** (your project): brand, tokens, component primitives and design-lint commands, written in the project's `DESIGN.md` or in its own design skill. When overridable defaults (token values, fonts, radii, spacing, motion parameters) disagree, the project layer wins; non-overridable floors (contrast, hit targets, visible focus, reduced motion, keyboard reachability) can only be tightened and must never be relaxed automatically (any exception requires explicit approval documenting the reason, scope and fallback). See `skills/cookie-ui/references/project-contract.md`.
 
 The skill body is written in Chinese; README and `demo.json` files are bilingual.
