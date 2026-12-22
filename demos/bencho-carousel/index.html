@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>卡片轮播 · Carousel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Carousel」（https://bencho.dev/blocks/carousel）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.car { position: relative; width: 476px; height: 340px; border-radius: 28px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.car[data-held] { cursor: grabbing; }
+.car:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.slot { position: absolute; left: 50%; top: 50%; width: 206px; height: 292px; margin: -146px 0 0 -103px; will-change: transform; }
+/* 三层各管一件事：slot 管位置，float 管漂浮，card 管跟手倾斜，互不覆盖 transform */
+.float { height: 100%; perspective: 900px; animation: bob var(--dur) ease-in-out infinite; }
+.card { position: relative; height: 100%; border-radius: 20px; box-shadow: 0 12px 28px -10px rgb(23 24 26 / 0.28); transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+.card img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; pointer-events: none; }
+.sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  background: radial-gradient(54% 44% at calc(100% - var(--x, 50%)) calc(100% - var(--y, 50%)), rgb(255 255 255 / 0.1), transparent), radial-gradient(44% 36% at var(--x, 50%) var(--y, 50%), rgb(9 14 28 / 0.25), transparent);
+  transition: opacity 0.18s;
+}
+@keyframes bob {
+  0%, 100% { transform: translateY(calc(var(--lift) * -1)) rotate(calc(var(--sway) * -1)); }
+  50% { transform: translateY(var(--lift)) rotate(var(--sway)); }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-color-scheme: dark) { .card { box-shadow: 0 12px 28px -10px rgb(0 0 0 / 0.7); } }
+@media (prefers-reduced-motion: reduce) { .float { animation: none; } .card, .sheen { transition: none; } }
+</style>
+</head>
+<body>
+<div class="car" id="car" tabindex="0" role="group" aria-roledescription="轮播" aria-label="五张超现实照片，左右拖动或按方向键切换">
+  <span class="sr" id="said" aria-live="polite"></span>
+</div>
+<script>
+const SHOTS = [
+  { src: 'assets/jelly.webp', alt: '麦田里穿珊瑚色长裙的人，头是一只发光的水母', turn: 3.8, dur: 5.3, lift: 3.5, sway: 0.3 },
+  { src: 'assets/egg.webp', alt: '海柱顶上的巨大溏心蛋，蛋黄像岩浆流进海里', turn: 1.7, dur: 7.1, lift: 4, sway: 0.4 },
+  { src: 'assets/pool.webp', alt: '沙漠里竖着的泳池，潜水员从水面侧着走出来', turn: -4.2, dur: 4.7, lift: 3, sway: 0.35 },
+  { src: 'assets/house.webp', alt: '穿红毛衣的小房子迈着鸵鸟腿走过雪原', turn: 2.6, dur: 5.9, lift: 3.5, sway: 0.3 },
+  { src: 'assets/horse.webp', alt: '白马坐在盐湖中央的长餐桌主位上', turn: -1.4, dur: 6.7, lift: 4, sway: 0.35 },
+]
+const N = SHOTS.length
+// 卡片站在一个横放的圆上：正弦给左右、余弦给远近（缩放、抬高、层级全由它推出）
+const RING = { rx: 138, lift: 19, near: 0.75, depth: 0.25 }
+const PER_CARD = 136 // 拖多少像素转一张
+const FLICK = 0.11 // 松手时按速度多转一点（秒）
+const MAX_V = 9 // 张/秒：再猛的一甩也最多多转一张，不会飞过头
+const SPRING = { k: 200, c: 28.3 } // 临界阻尼：滑到位，不回弹
+const TILT = { x: 6.6, y: 5.2 } // 前面那张跟手倾斜的最大角度
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const car = document.getElementById('car')
+const said = document.getElementById('said')
+const mod = (n) => ((n % N) + N) % N
+
+const cards = SHOTS.map((s) => {
+  const slot = document.createElement('div')
+  slot.className = 'slot'
+  slot.innerHTML = `<div class="float" style="--dur: ${s.dur}s; --lift: ${s.lift}px; --sway: ${s.sway}deg"><div class="card"><img src="${s.src}" alt="${s.alt}" draggable="false"><span class="sheen"></span></div></div>`
+  car.append(slot)
+  return { slot, card: slot.querySelector('.card'), sheen: slot.querySelector('.sheen') }
+})
+// 转盘位置，单位是「张」；整数时正对某一张，可以一直往一个方向转
+const s = { x: 0, v: 0, to: 0 }
+let held = null
+let raf = 0
+let last = null
+
+function paint() {
+  cards.forEach((c, i) => {
+    const a = (i - s.x) * (Math.PI * 2) / N
+    const z = Math.cos(a)
+    c.slot.style.transform = `translate(${(RING.rx * Math.sin(a)).toFixed(2)}px, ${(-RING.lift * (1 - z)).toFixed(2)}px) rotate(${SHOTS[i].turn}deg) scale(${(RING.near + RING.depth * z).toFixed(4)})`
+    c.slot.style.zIndex = Math.round((z + 1) * 50)
+  })
+}
+function advance(dt) {
+  if (held) return true
+  for (let t = 0; t < dt - 1e-9; t += 1 / 240) {
+    s.v += (SPRING.k * (s.to - s.x) - SPRING.c * s.v) / 240
+    s.x += s.v / 240
+  }
+  if (Math.abs(s.to - s.x) > 1e-3 || Math.abs(s.v) > 1e-2) return true
+  s.x = s.to
+  s.v = 0
+  return false
+}
+// 首帧没有上一帧可比，按 1/60s 走：rAF 时间戳可能早于触发时刻，相减得 0 或负数会被误判成已静止
+function tick(now) {
+  const busy = advance(last === null ? 1 / 60 : Math.min(0.05, (now - last) / 1000))
+  last = now
+  paint()
+  raf = busy && !held ? requestAnimationFrame(tick) : 0
+}
+function go(to) {
+  s.to = to
+  said.textContent = `第 ${mod(to) + 1} 张，共 ${N} 张：${SHOTS[mod(to)].alt}`
+  flat()
+  if (reduce.matches) { s.x = to; s.v = 0; paint() }
+  else if (!raf) { last = null; raf = requestAnimationFrame(tick) }
+}
+
+// —— 跟手倾斜：只有最前面那张 ——
+const front = () => cards[mod(Math.round(s.x))]
+function flat() { for (const c of cards) { c.card.style.transform = ''; c.sheen.style.opacity = '0' } }
+function tilt(e) {
+  const c = front()
+  // 用 slot 的盒子量：card 自己在倾斜，拿它量会和自己的动画互相追
+  const r = c.slot.getBoundingClientRect()
+  const [px, py] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]
+  if (px < 0 || px > 1 || py < 0 || py > 1) return flat()
+  c.card.style.transform = `rotateX(${((0.5 - py) * 2 * -TILT.x).toFixed(2)}deg) rotateY(${((px - 0.5) * 2 * TILT.y).toFixed(2)}deg)`
+  c.sheen.style.setProperty('--x', `${px * 100}%`)
+  c.sheen.style.setProperty('--y', `${py * 100}%`)
+  c.sheen.style.opacity = '1'
+}
+
+car.addEventListener('pointerdown', (e) => {
+  if (e.button) return
+  held = { id: e.pointerId, x0: e.clientX, from: s.x, x: e.clientX, t: e.timeStamp, v: 0, moved: false }
+  s.v = 0
+  car.setPointerCapture(e.pointerId)
+  car.dataset.held = ''
+})
+car.addEventListener('pointermove', (e) => {
+  if (!held) { if (e.pointerType === 'mouse' && !reduce.matches && !raf) tilt(e); return }
+  if (held.id !== e.pointerId) return
+  if (Math.abs(e.clientX - held.x0) > 4) { held.moved = true; flat() }
+  const dt = Math.max(1, e.timeStamp - held.t)
+  held.v = held.v * 0.6 + ((held.x - e.clientX) / PER_CARD / dt) * 1000 * 0.4
+  held.x = e.clientX
+  held.t = e.timeStamp
+  s.x = held.from + (held.x0 - e.clientX) / PER_CARD
+  paint()
+})
+function drop(e) {
+  if (held?.id !== e.pointerId) return
+  const h = held
+  held = null
+  delete car.dataset.held
+  if (h.moved) {
+    s.v = e.timeStamp - h.t > 80 ? 0 : Math.max(-MAX_V, Math.min(MAX_V, h.v)) // 停住再松手就不带速度
+    go(Math.round(s.x + s.v * FLICK))
+    return
+  }
+  // 没拖动就是点按：点在旁边的卡上就把它转到前面
+  const hit = document.elementsFromPoint(e.clientX, e.clientY).map((el) => cards.findIndex((c) => c.slot.contains(el))).find((i) => i >= 0)
+  if (hit === undefined) return go(Math.round(s.x))
+  const near = Math.round(s.x)
+  let d = mod(hit - near)
+  if (d > N / 2) d -= N
+  go(near + d)
+}
+car.addEventListener('pointerup', drop)
+car.addEventListener('pointercancel', drop)
+car.addEventListener('pointerleave', flat)
+car.addEventListener('keydown', (e) => {
+  const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+  if (!d) return
+  e.preventDefault()
+  go(s.to + d)
+})
+paint()
+
+// 截图参数：?turn=0.45 停在两张之间；?freeze 停住漂浮，截图可复现
+const q = new URLSearchParams(location.search)
+if (q.has('turn')) { s.x = +q.get('turn'); paint() }
+if (q.has('freeze') || q.has('turn')) for (const c of cards) c.slot.firstElementChild.style.animation = 'none'
+</script>
+</body>
+</html>

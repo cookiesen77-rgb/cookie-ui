@@ -63,3 +63,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-sound` | [Now playing](https://bencho.dev/blocks/sound) | 卡片高 92 → 209，封面 48 → 72、控制区从右侧移到底部居中，全部由一根 k300 / c34.6 临界阻尼弹簧插值，时间与收藏在 60% 后淡入；播放三角沿中线切成两半变形成暂停 |
 | `bencho-aspect` | [Aspect ratio](https://bencho.dev/blocks/aspect) | 239² / 276×207 / 207×276 三种取景框，宽高同时过渡 0.52s cubic-bezier(.22, 1, .36, 1)，图片 cover 不变形；分段滑块 0.286s 平移 |
 | `bencho-image-accordion` | [Image accordion](https://bencho.dev/blocks/image-accordion) | 五格 flex-grow 各一根 k300 / c26.3 弹簧：悬停 2.8、紧邻 1.19、其余 1（约 120 / 51 / 43px）；图片固定 225×300 居中，格子变宽只露出更多 |
+| `bencho-carousel` | [Carousel](https://bencho.dev/blocks/carousel) | 五张卡站在 72° 间隔的圆环上，sin 给左右 138px、cos 给缩放 0.5–1 与抬高 19px；136px 转一张，松手 k200 / c28.3 临界阻尼停到整数位；三层元素分管位置、漂浮、倾斜 |
