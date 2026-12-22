@@ -1,0 +1,1006 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel-Burst Select Dropdown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const explicitScheme = params.get('scheme');
+  if (explicitScheme === 'dark' || explicitScheme === 'light') {
+    document.documentElement.dataset.theme = explicitScheme;
+  }
+  for (const val of params.getAll('theme')) {
+    if (val === 'dark' || val === 'light') {
+      document.documentElement.dataset.theme = val;
+    }
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light dark;
+  --stage-bg: #F7F7F7;
+  --surface: #FDFDFD;
+  --surface-rgb: 253, 253, 253;
+  --fg-primary: #111113;
+  --fg-secondary: #323236;
+  --fg-muted: #787880;
+  --trigger-border: #D6D6DA;
+  --trigger-border-hover: #BCBCC2;
+  --menu-border: #E4E4E8;
+  --row-hover: #EFEFF2;
+  --trigger-shadow: 0 1px 2px rgba(17, 17, 19, 0.04);
+  --menu-shadow: 0 16px 36px -8px rgba(17, 17, 19, 0.09), 0 4px 12px -2px rgba(17, 17, 19, 0.05);
+  --focus-ring: #1D7CF2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --stage-bg: #111113;
+    --surface: #1B1B1F;
+    --surface-rgb: 27, 27, 31;
+    --fg-primary: #F4F4F6;
+    --fg-secondary: #C6C6CE;
+    --fg-muted: #82828C;
+    --trigger-border: #32323A;
+    --trigger-border-hover: #484852;
+    --menu-border: #2C2C33;
+    --row-hover: #27272E;
+    --trigger-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+    --menu-shadow: 0 20px 44px -8px rgba(0, 0, 0, 0.62), 0 4px 14px rgba(0, 0, 0, 0.42);
+    --focus-ring: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  --stage-bg: #111113;
+  --surface: #1B1B1F;
+  --surface-rgb: 27, 27, 31;
+  --fg-primary: #F4F4F6;
+  --fg-secondary: #C6C6CE;
+  --fg-muted: #82828C;
+  --trigger-border: #32323A;
+  --trigger-border-hover: #484852;
+  --menu-border: #2C2C33;
+  --row-hover: #27272E;
+  --trigger-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  --menu-shadow: 0 20px 44px -8px rgba(0, 0, 0, 0.62), 0 4px 14px rgba(0, 0, 0, 0.42);
+  --focus-ring: #60A5FA;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  background: var(--stage-bg);
+  color: var(--fg-primary);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  overflow: hidden;
+}
+
+/* Open footprint (44 trigger + 8 gap + 212 menu = 264px) centered cleanly so trigger sits at y=68 in 640x400 */
+.select-anchor {
+  position: relative;
+  width: min(284px, calc(100vw - 32px));
+  height: 264px;
+  user-select: none;
+}
+
+/* High-DPR 4x4 Pixel Wave Canvas (above dropdown menu, behind trigger capsule so white pill stays crisp!) */
+.burst-canvas {
+  position: absolute;
+  left: -76px;
+  top: -54px;
+  width: calc(100% + 152px);
+  height: calc(100% + 108px);
+  pointer-events: none;
+  z-index: 15;
+}
+
+/* Capsule Trigger Button */
+.trigger-btn {
+  position: relative;
+  z-index: 20;
+  width: 100%;
+  height: 44px;
+  padding: 0 16px 0 18px;
+  border-radius: 9999px;
+  border: 1px solid var(--trigger-border);
+  background: var(--surface);
+  box-shadow: var(--trigger-shadow);
+  color: var(--fg-primary);
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 160ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .trigger-btn:hover {
+    border-color: var(--trigger-border-hover);
+  }
+}
+
+.trigger-btn:active {
+  transform: scale(0.988);
+}
+
+.trigger-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.prefix {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--fg-muted);
+  flex-shrink: 0;
+}
+
+.value-slot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  text-align: left;
+}
+
+.value-text {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.008em;
+  color: var(--fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.label-burst-canvas {
+  position: absolute;
+  left: -4px;
+  top: -2px;
+  width: calc(100% + 8px);
+  height: calc(100% + 4px);
+  pointer-events: none;
+  z-index: 25;
+}
+
+.chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--fg-primary);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trigger-btn[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+
+/* Dropdown Menu Card */
+.menu-wrap {
+  position: absolute;
+  top: 52px;
+  left: 0;
+  width: 100%;
+  z-index: 10;
+  pointer-events: none;
+  /* Extra padding around clip box so menu drop-shadow isn't sliced off when open */
+}
+
+.menu-wrap.is-interactive {
+  pointer-events: auto;
+}
+
+.menu-card {
+  width: 100%;
+  padding: 6px;
+  margin: 0;
+  list-style: none;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--menu-border);
+  box-shadow: var(--menu-shadow);
+  opacity: 0;
+  visibility: hidden;
+  will-change: clip-path, opacity;
+}
+
+.menu-card.is-rendered {
+  opacity: 1;
+  visibility: visible;
+}
+
+.option-row {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.006em;
+  color: var(--fg-secondary);
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.option-row[aria-selected="true"] {
+  font-weight: 600;
+  color: var(--fg-primary);
+}
+
+.option-row.is-active {
+  background: var(--row-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .option-row:hover {
+    background: var(--row-hover);
+  }
+}
+
+.check-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--fg-primary);
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity 120ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.option-row[aria-selected="true"] .check-icon {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .trigger-btn,
+  .option-row,
+  .check-icon {
+    transition-duration: 120ms;
+  }
+  .menu-card {
+    transition: opacity 140ms ease;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stage" id="stage">
+  <div class="select-anchor" id="selectAnchor">
+    <canvas class="burst-canvas" id="burstCanvas" aria-hidden="true"></canvas>
+
+    <button
+      type="button"
+      class="trigger-btn"
+      id="triggerBtn"
+      role="combobox"
+      aria-haspopup="listbox"
+      aria-expanded="false"
+      aria-controls="tone-listbox"
+      aria-label="Tone"
+    >
+      <span class="prefix">Tone</span>
+      <span class="value-slot" id="valueSlot">
+        <span class="value-text" id="valueText">Basalt Dusk</span>
+        <canvas class="label-burst-canvas" id="labelCanvas" aria-hidden="true"></canvas>
+      </span>
+      <svg class="chevron" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3.5 5.5 L7 9 L10.5 5.5" />
+      </svg>
+    </button>
+
+    <div class="menu-wrap" id="menuWrap">
+      <ul class="menu-card" id="tone-listbox" role="listbox" aria-label="Tone options" tabindex="-1"></ul>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const OPTIONS = [
+    {
+      id: 'prism',
+      label: 'Prism Mist',
+      palette: ['#4C1D95', '#6D28D9', '#7C3AED', '#8B5CF6', '#C4B5FD'],
+      darkPalette: ['#5B21B6', '#7C3AED', '#8B5CF6', '#A78BFA', '#DDD6FE']
+    },
+    {
+      id: 'cinder',
+      label: 'Cinder Glow',
+      palette: ['#9A3412', '#DC2626', '#EA580C', '#F97316', '#FDBA74'],
+      darkPalette: ['#B91C1C', '#EF4444', '#F97316', '#FB923C', '#FED7AA']
+    },
+    {
+      id: 'basalt',
+      label: 'Basalt Dusk',
+      palette: ['#09090B', '#18181B', '#27272A', '#3F3F46', '#71717A'],
+      darkPalette: ['#3F3F46', '#52525B', '#71717A', '#A1A1AA', '#E4E4E7']
+    },
+    {
+      id: 'cobalt',
+      label: 'Cobalt Drift',
+      palette: ['#1E40AF', '#1D4ED8', '#1D7CF2', '#0EA5E9', '#38BDF8'],
+      darkPalette: ['#1D4ED8', '#2563EB', '#1D7CF2', '#38BDF8', '#7DD3FC']
+    },
+    {
+      id: 'lichen',
+      label: 'Lichen Pulse',
+      palette: ['#15803D', '#16A34A', '#4ADE00', '#65E817', '#A3F75B'],
+      darkPalette: ['#16A34A', '#22C55E', '#4ADE00', '#84CC16', '#BEF264']
+    }
+  ];
+
+  const OPTION_MAP = new Map(OPTIONS.map((o, idx) => [o.id, { ...o, index: idx }]));
+
+  const selectAnchor = document.getElementById('selectAnchor');
+  const burstCanvas = document.getElementById('burstCanvas');
+  const burstCtx = burstCanvas.getContext('2d');
+  const labelCanvas = document.getElementById('labelCanvas');
+  const labelCtx = labelCanvas.getContext('2d');
+  const triggerBtn = document.getElementById('triggerBtn');
+  const valueSlot = document.getElementById('valueSlot');
+  const valueText = document.getElementById('valueText');
+  const menuWrap = document.getElementById('menuWrap');
+  const menuCard = document.getElementById('tone-listbox');
+
+  const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function isDarkScheme() {
+    const attr = document.documentElement.dataset.theme;
+    if (attr === 'dark') return true;
+    if (attr === 'light') return false;
+    return darkMedia.matches;
+  }
+
+  // Deterministic Mulberry32 PRNG + precomputed 2D smooth noise & per-cell jitter tables
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const NOISE_SIZE = 64;
+  const noiseGrid = new Float32Array(NOISE_SIZE * NOISE_SIZE);
+  const cellHashGrid = new Float32Array(128 * 128);
+  const cellColorGrid = new Float32Array(128 * 128);
+
+  (function initDeterministicTables() {
+    const rng = mulberry32(0x51A7F3C9);
+    for (let i = 0; i < noiseGrid.length; i++) noiseGrid[i] = rng();
+    for (let i = 0; i < cellHashGrid.length; i++) {
+      cellHashGrid[i] = rng();
+      cellColorGrid[i] = rng();
+    }
+  })();
+
+  function smoothstep(edge0, edge1, x) {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function noise2D(x, y) {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const xf = x - xi;
+    const yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf);
+    const v = yf * yf * (3 - 2 * yf);
+    const x0 = ((xi % NOISE_SIZE) + NOISE_SIZE) % NOISE_SIZE;
+    const x1 = (x0 + 1) % NOISE_SIZE;
+    const y0 = ((yi % NOISE_SIZE) + NOISE_SIZE) % NOISE_SIZE;
+    const y1 = (y0 + 1) % NOISE_SIZE;
+    const n00 = noiseGrid[y0 * NOISE_SIZE + x0];
+    const n10 = noiseGrid[y0 * NOISE_SIZE + x1];
+    const n01 = noiseGrid[y1 * NOISE_SIZE + x0];
+    const n11 = noiseGrid[y1 * NOISE_SIZE + x1];
+    return (n00 * (1 - u) + n10 * u) * (1 - v) + (n01 * (1 - u) + n11 * u) * v;
+  }
+
+  function cellRand(gx, gy) {
+    const x = ((gx % 128) + 128) % 128;
+    const y = ((gy % 128) + 128) % 128;
+    return cellHashGrid[y * 128 + x];
+  }
+
+  function cellColorRand(gx, gy) {
+    const x = ((gx % 128) + 128) % 128;
+    const y = ((gy % 128) + 128) % 128;
+    return cellColorGrid[y * 128 + x];
+  }
+
+  // Parse URL params (supporting ?theme=cobalt AND ?theme=light|dark without collision)
+  const params = new URLSearchParams(location.search);
+  let selectedId = 'basalt';
+  for (const t of [...params.getAll('theme'), params.get('tone'), params.get('option')]) {
+    if (t && OPTION_MAP.has(t)) {
+      selectedId = t;
+    }
+  }
+  const fromParam = params.get('from');
+  const fromId = fromParam && OPTION_MAP.has(fromParam) ? fromParam : selectedId;
+  const stateParam = params.get('state');
+  const hasOpenFlag = params.has('open');
+  const pOverride = params.has('p') ? Math.max(0, Math.min(1, Number(params.get('p')))) : 0.58;
+
+  let activeIndex = OPTION_MAP.get(selectedId).index;
+  let isOpen = false;
+  let animMode = 'idle'; // 'idle' | 'opening' | 'closing' | 'frozen-open' | 'frozen-close'
+  let animStart = 0;
+  let animProgress = 0;
+  let animFromLabel = OPTION_MAP.get(fromId).label;
+  let animToLabel = OPTION_MAP.get(selectedId).label;
+  let animSwapLabel = false;
+  let rafId = null;
+
+  // Build Option DOM rows
+  const rowEls = OPTIONS.map((opt, idx) => {
+    const li = document.createElement('li');
+    li.className = 'option-row';
+    li.id = `tone-opt-${opt.id}`;
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', opt.id === selectedId ? 'true' : 'false');
+    li.innerHTML = `
+      <span>${opt.label}</span>
+      <svg class="check-icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 7.5 L6 10.5 L11.5 4.5" />
+      </svg>
+    `;
+    li.addEventListener('pointerenter', () => {
+      setActiveRow(idx, true);
+    });
+    li.addEventListener('pointerleave', () => {
+      rowEls[idx].classList.remove('is-active');
+    });
+    li.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectOption(opt.id);
+    });
+    menuCard.appendChild(li);
+    return li;
+  });
+
+  function setActiveRow(idx, showHighlight = false) {
+    activeIndex = (idx + OPTIONS.length) % OPTIONS.length;
+    rowEls.forEach((el, i) => {
+      el.classList.toggle('is-active', showHighlight && i === activeIndex);
+    });
+    triggerBtn.setAttribute('aria-activedescendant', rowEls[activeIndex].id);
+  }
+
+  function syncSelectionDOM() {
+    rowEls.forEach((el, i) => {
+      el.setAttribute('aria-selected', OPTIONS[i].id === selectedId ? 'true' : 'false');
+    });
+  }
+
+  // Canvas Sizing
+  const BLEED_X = 76;
+  const BLEED_Y = 54;
+  let canvasCssW = 284 + BLEED_X * 2;
+  let canvasCssH = 264 + BLEED_Y * 2;
+  let labelCssW = 180;
+  let labelCssH = 30;
+  let anchorW = 284;
+
+  function resizeCanvases() {
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const rect = selectAnchor.getBoundingClientRect();
+    anchorW = rect.width || 284;
+    canvasCssW = Math.round(anchorW + BLEED_X * 2);
+    canvasCssH = Math.round(264 + BLEED_Y * 2);
+
+    burstCanvas.width = Math.round(canvasCssW * dpr);
+    burstCanvas.height = Math.round(canvasCssH * dpr);
+    burstCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const vRect = valueSlot.getBoundingClientRect();
+    labelCssW = Math.round((vRect.width || 180) + 8);
+    labelCssH = Math.round((vRect.height || 26) + 4);
+    labelCanvas.width = Math.round(labelCssW * dpr);
+    labelCanvas.height = Math.round(labelCssH * dpr);
+    labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    renderCurrentState();
+  }
+
+  function getActivePalette(id) {
+    const opt = OPTION_MAP.get(id) || OPTIONS[2];
+    return isDarkScheme() ? opt.darkPalette : opt.palette;
+  }
+
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  // Core Deterministic Pixel-Burst Renderer
+  const CELL = 4;
+  const MENU_TOP = 52;
+  const MENU_H = 212;
+
+  function clearCanvases() {
+    burstCtx.clearRect(0, 0, canvasCssW, canvasCssH);
+    labelCtx.clearRect(0, 0, labelCssW, labelCssH);
+  }
+
+  function drawOpenBurstFrame(pInput, palette) {
+    clearCanvases();
+    const p = Math.max(0, Math.min(1, pInput));
+    const dark = isDarkScheme();
+    const surfaceMist = dark ? 'rgba(27, 27, 31, 0.88)' : 'rgba(253, 253, 253, 0.90)';
+    const centerX = BLEED_X + anchorW * 0.5;
+    const halfW = anchorW * 0.5;
+
+    // Synchronized DOM menu reveal directly behind the falling parabolic wave front
+    // At p=0.58: revealDepth ≈ 134px (rows 1-3 Prism Mist, Cinder Glow, Basalt Dusk crisp & visible, rows 4-5 actively emerging through cobalt pixel waterfall!)
+    const revealDepth = Math.max(0, Math.min(MENU_H + 36, p * 252 - 12));
+    menuCard.classList.add('is-rendered');
+    if (revealDepth >= MENU_H + 18 || p >= 0.99) {
+      menuCard.style.clipPath = 'inset(-24px -36px -48px -36px)';
+    } else {
+      const bottomClip = Math.max(0, MENU_H - revealDepth);
+      menuCard.style.clipPath = `inset(0px -36px ${bottomClip.toFixed(1)}px -36px)`;
+    }
+
+    const globalFade = 1 - smoothstep(0.84, 1.0, p);
+    if (globalFade <= 0.005) return;
+
+    const cols = Math.floor(canvasCssW / CELL);
+    const rows = Math.floor(canvasCssH / CELL);
+
+    for (let gy = 0; gy < rows; gy++) {
+      const yRel = gy * CELL - BLEED_Y; // relative to trigger top (0..264)
+      if (yRel < 38) continue; // pour cleanly from beneath trigger pill bottom (y=44)
+
+      for (let gx = 0; gx < cols; gx++) {
+        const u = (gx * CELL + CELL * 0.5 - centerX) / halfW; // -1..1 across menu width
+        const absU = Math.abs(u);
+
+        const n = noise2D(gx * 0.19, gy * 0.19 + p * 2.2);
+        // Organic side spill near active wave front
+        const maxU = 1.04 + 0.18 * Math.sin(p * Math.PI) + (n - 0.5) * 0.20;
+        if (absU > maxU) continue;
+
+        // Center-leading parabolic waterfall curve
+        const dip = Math.cos(Math.min(1, absU) * Math.PI * 0.5) * 34 * Math.sin(p * Math.PI);
+        const frontY = 44 + p * 224 + dip + (n - 0.5) * 28;
+        const dist = yRel - frontY; // + ahead (below) front, - behind (above) front
+
+        if (dist > 24 || dist < -66) continue;
+
+        const rVal = cellRand(gx, gy);
+        const cVal = cellColorRand(gx + 17, gy + 31);
+        const edgeTaper = absU > 0.92 ? Math.max(0, 1 - (absU - 0.92) / 0.30) : 1;
+
+        if (dist >= -22) {
+          // Leading vivid chromatic 4x4 square-pixel wave front
+          const bandNorm = 1 - Math.abs(dist - 1) / 25;
+          const density = (0.36 + 0.62 * Math.max(0, bandNorm)) * edgeTaper * globalFade;
+          if (rVal < density) {
+            let colorIdx;
+            if (dist > 7) {
+              colorIdx = cVal < 0.45 ? 0 : (cVal < 0.82 ? 1 : 2);
+            } else if (dist > -6) {
+              colorIdx = cVal < 0.26 ? 1 : (cVal < 0.72 ? 2 : 3);
+            } else {
+              colorIdx = cVal < 0.34 ? 2 : (cVal < 0.76 ? 3 : 4);
+            }
+            burstCtx.fillStyle = palette[colorIdx];
+            burstCtx.fillRect(gx * CELL, gy * CELL, CELL, CELL);
+          }
+        } else {
+          // Frothy transition zone dissolving behind wave into the revealed card
+          const trailNorm = 1 - (-22 - dist) / 44;
+          const density = 0.60 * trailNorm * edgeTaper * globalFade;
+          if (rVal < density) {
+            if (cVal < 0.48) {
+              burstCtx.fillStyle = surfaceMist;
+            } else {
+              const colorIdx = cVal < 0.76 ? 3 : 4;
+              burstCtx.fillStyle = palette[colorIdx];
+            }
+            burstCtx.fillRect(gx * CELL, gy * CELL, CELL, CELL);
+          }
+        }
+      }
+    }
+  }
+
+  function drawCloseBurstFrame(pInput, palette) {
+    clearCanvases();
+    const p = Math.max(0, Math.min(1, pInput));
+    const centerX = BLEED_X + anchorW * 0.5;
+    const halfW = anchorW * 0.5;
+
+    // 1. Erase dropdown menu from bottom upward cleanly behind surging wave
+    if (p < 0.52) {
+      menuCard.classList.add('is-rendered');
+      const remainingH = Math.max(0, MENU_H * (1 - p / 0.48));
+      const clipBot = Math.max(0, MENU_H - remainingH);
+      menuCard.style.clipPath = `inset(0px -36px ${clipBot.toFixed(1)}px -36px)`;
+    } else {
+      menuCard.classList.remove('is-rendered');
+      menuCard.style.clipPath = 'inset(0px -36px 220px -36px)';
+    }
+
+    // 2. Trigger label pixel-swap & 2x2 micro-pixel scatter inside capsule value slot
+    if (animSwapLabel) {
+      if (p < 0.34) {
+        valueText.textContent = animFromLabel;
+        valueText.style.opacity = '1';
+      } else if (p < 0.82) {
+        valueText.textContent = p < 0.58 ? animFromLabel : animToLabel;
+        // Hide DOM text completely at peak pixelation (0.48..0.66) so crisp 2x2 pixel specks replace it cleanly
+        let textAlpha = 0;
+        if (p < 0.48) textAlpha = 1 - (p - 0.34) / 0.14;
+        else if (p > 0.66) textAlpha = (p - 0.66) / 0.16;
+        valueText.style.opacity = Math.max(0, Math.min(1, textAlpha)).toFixed(3);
+
+        const scatterStrength = Math.sin(((p - 0.34) / 0.48) * Math.PI);
+        const targetCharLen = Math.max(animFromLabel.length, animToLabel.length);
+        const textSpanPx = Math.min(labelCssW - 10, targetCharLen * 7.8 + 12);
+        const microCell = 2;
+        const mCols = Math.floor(textSpanPx / microCell);
+        const mRows = Math.floor((labelCssH - 8) / microCell);
+        const fgColor = isDarkScheme() ? '#F4F4F6' : '#1E293B';
+
+        for (let my = 0; my < mRows; my++) {
+          const ny = (my / Math.max(1, mRows - 1)) * 2 - 1;
+          // Double-band glyph silhouette feel matching reference frame
+          const bandBias = 0.65 + 0.35 * Math.cos(ny * Math.PI * 1.6);
+          const vertWeight = Math.max(0, (1 - Math.pow(Math.abs(ny), 2.4)) * bandBias);
+          for (let mx = 0; mx < mCols; mx++) {
+            const h = cellRand(mx * 3 + 11, my * 5 + 7);
+            const n = noise2D(mx * 0.35 + p * 4.0, my * 0.45);
+            const prob = scatterStrength * vertWeight * (0.26 + 0.56 * n);
+            if (h < prob) {
+              const cr = cellColorRand(mx + 41, my + 19);
+              if (cr < 0.28) {
+                labelCtx.fillStyle = fgColor;
+              } else if (cr < 0.54) {
+                labelCtx.fillStyle = palette[0];
+              } else if (cr < 0.80) {
+                labelCtx.fillStyle = palette[2];
+              } else {
+                labelCtx.fillStyle = palette[3];
+              }
+              labelCtx.fillRect(4 + mx * microCell, 4 + my * microCell, microCell, microCell);
+            }
+          }
+        }
+      } else {
+        valueText.textContent = animToLabel;
+        valueText.style.opacity = '1';
+      }
+    }
+
+    // 3. Upward billowing 4x4 pixel cloud surging from menu bottom up through & ABOVE trigger pill
+    // At p=0.58: frontY crests at y ≈ -28..-12 above trigger pill top (y=0) while cloud body spans down to y ≈ +112 below pill, matching key_burst_blue.png 1:1!
+    const globalFade = 1 - smoothstep(0.84, 1.0, p);
+    if (globalFade <= 0.005) return;
+
+    const cols = Math.floor(canvasCssW / CELL);
+    const rows = Math.floor(canvasCssH / CELL);
+    const pillSplash = Math.sin(smoothstep(0.24, 0.92, p) * Math.PI);
+
+    for (let gy = 0; gy < rows; gy++) {
+      const yRel = gy * CELL - BLEED_Y;
+      for (let gx = 0; gx < cols; gx++) {
+        const u = (gx * CELL + CELL * 0.5 - centerX) / halfW;
+        const absU = Math.abs(u);
+
+        const n = noise2D(gx * 0.16 + 7.3, gy * 0.16 - p * 2.4);
+        const n2 = noise2D(gx * 0.10 + 21.1, gy * 0.12 + 4.2);
+
+        // Asymmetric organic widening around pill (slight right-side billow like reference)
+        const rightBias = u > 0 ? 0.12 * pillSplash : 0.03 * pillSplash;
+        const maxU = 0.96 + 0.24 * pillSplash + rightBias + (n - 0.5) * 0.24;
+        if (absU > maxU) continue;
+
+        // Dual-lobe organic crest surging above top border of trigger pill
+        const leftLobe = Math.exp(-Math.pow((u + 0.42) / 0.28, 2)) * 24;
+        const rightLobe = Math.exp(-Math.pow((u - 0.34) / 0.44, 2)) * 18;
+        const lobeLift = (leftLobe + rightLobe + (n2 - 0.5) * 20) * pillSplash;
+        const frontY = 238 - p * 412 - lobeLift + (n - 0.5) * 22;
+
+        const dist = yRel - frontY;
+        const bandThickness = 72 + 64 * pillSplash;
+        if (dist < -14 || dist > bandThickness) continue;
+
+        const rVal = cellRand(gx + 9, gy + 23);
+        const cVal = cellColorRand(gx + 53, gy + 13);
+        const edgeTaper = absU > 0.84 ? Math.max(0, 1 - (absU - 0.84) / Math.max(0.18, maxU - 0.80)) : 1;
+
+        let vertProfile;
+        if (dist < 0) {
+          vertProfile = 1 - Math.abs(dist) / 14;
+        } else {
+          vertProfile = 1 - Math.pow(dist / bandThickness, 1.15);
+        }
+
+        const density = Math.pow(Math.max(0, vertProfile), 0.68) * 0.92 * edgeTaper * globalFade;
+        if (rVal < density) {
+          const radialShade = 1 - Math.min(1, Math.hypot(u * 0.75, (dist - bandThickness * 0.42) / (bandThickness * 0.65)));
+          const mix = Math.max(0, radialShade) * 0.52 + cVal * 0.48;
+          let colorIdx;
+          if (mix < 0.24) colorIdx = 0;
+          else if (mix < 0.48) colorIdx = 1;
+          else if (mix < 0.74) colorIdx = 2;
+          else if (mix < 0.91) colorIdx = 3;
+          else colorIdx = 4;
+
+          burstCtx.fillStyle = palette[colorIdx];
+          burstCtx.fillRect(gx * CELL, gy * CELL, CELL, CELL);
+        }
+      }
+    }
+  }
+
+  function renderCurrentState() {
+    if (animMode === 'frozen-open') {
+      drawOpenBurstFrame(animProgress, getActivePalette(selectedId));
+      return;
+    }
+    if (animMode === 'frozen-close') {
+      drawCloseBurstFrame(animProgress, getActivePalette(selectedId));
+      return;
+    }
+    if (animMode === 'opening') {
+      drawOpenBurstFrame(animProgress, getActivePalette(selectedId));
+      return;
+    }
+    if (animMode === 'closing') {
+      drawCloseBurstFrame(animProgress, getActivePalette(selectedId));
+      return;
+    }
+
+    // Settled idle open or closed
+    clearCanvases();
+    valueText.textContent = OPTION_MAP.get(selectedId).label;
+    valueText.style.opacity = '1';
+    if (isOpen) {
+      menuCard.classList.add('is-rendered');
+      menuCard.style.clipPath = 'inset(-24px -36px -48px -36px)';
+    } else {
+      menuCard.classList.remove('is-rendered');
+      menuCard.style.clipPath = 'inset(0px -36px 220px -36px)';
+    }
+  }
+
+  const OPEN_DURATION = 620;
+  const CLOSE_DURATION = 540;
+
+  function stopAnim() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function openDropdown() {
+    stopAnim();
+    isOpen = true;
+    triggerBtn.setAttribute('aria-expanded', 'true');
+    menuWrap.classList.add('is-interactive');
+    setActiveRow(OPTION_MAP.get(selectedId).index, false);
+
+    if (reducedMedia.matches) {
+      animMode = 'idle';
+      renderCurrentState();
+      return;
+    }
+
+    const startOffset = animMode === 'closing' ? Math.max(0, 1 - animProgress) * 0.35 : 0;
+    animMode = 'opening';
+    animProgress = easeOutCubic(startOffset);
+    animStart = performance.now() - startOffset * OPEN_DURATION;
+
+    function step(now) {
+      const t = Math.min(1, (now - animStart) / OPEN_DURATION);
+      const p = easeOutCubic(t);
+      animProgress = p;
+      drawOpenBurstFrame(p, getActivePalette(selectedId));
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        rafId = null;
+        animMode = 'idle';
+        renderCurrentState();
+      }
+    }
+    rafId = requestAnimationFrame(step);
+  }
+
+  function closeDropdown(newOptionId = null) {
+    stopAnim();
+    const prevLabel = OPTION_MAP.get(selectedId).label;
+    const changing = newOptionId !== null && newOptionId !== selectedId;
+    if (newOptionId && OPTION_MAP.has(newOptionId)) {
+      selectedId = newOptionId;
+      syncSelectionDOM();
+    }
+    const nextLabel = OPTION_MAP.get(selectedId).label;
+
+    isOpen = false;
+    triggerBtn.setAttribute('aria-expanded', 'false');
+    menuWrap.classList.remove('is-interactive');
+
+    if (reducedMedia.matches) {
+      animMode = 'idle';
+      animSwapLabel = false;
+      renderCurrentState();
+      return;
+    }
+
+    animMode = 'closing';
+    animFromLabel = prevLabel;
+    animToLabel = nextLabel;
+    animSwapLabel = changing;
+    animProgress = 0;
+    animStart = performance.now();
+
+    function step(now) {
+      const t = Math.min(1, (now - animStart) / CLOSE_DURATION);
+      const p = easeInOutCubic(t);
+      animProgress = p;
+      drawCloseBurstFrame(p, getActivePalette(selectedId));
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        rafId = null;
+        animMode = 'idle';
+        animSwapLabel = false;
+        renderCurrentState();
+      }
+    }
+    rafId = requestAnimationFrame(step);
+  }
+
+  function selectOption(id) {
+    if (!isOpen && animMode !== 'opening' && animMode !== 'frozen-open') return;
+    closeDropdown(id);
+    triggerBtn.focus({ preventScroll: true });
+  }
+
+  // Event Listeners
+  triggerBtn.addEventListener('click', () => {
+    if (isOpen || animMode === 'frozen-open') {
+      closeDropdown(null);
+    } else {
+      openDropdown();
+    }
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!isOpen && animMode !== 'frozen-open') return;
+    if (!selectAnchor.contains(e.target)) {
+      closeDropdown(null);
+    }
+  });
+
+  triggerBtn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!isOpen) {
+        openDropdown();
+        setActiveRow(activeIndex, true);
+      } else {
+        setActiveRow(activeIndex + 1, true);
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!isOpen) {
+        openDropdown();
+        setActiveRow(activeIndex, true);
+      } else {
+        setActiveRow(activeIndex - 1, true);
+      }
+    } else if (e.key === 'Home' && isOpen) {
+      e.preventDefault();
+      setActiveRow(0, true);
+    } else if (e.key === 'End' && isOpen) {
+      e.preventDefault();
+      setActiveRow(OPTIONS.length - 1, true);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!isOpen) {
+        openDropdown();
+      } else {
+        selectOption(OPTIONS[activeIndex].id);
+      }
+    } else if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      closeDropdown(null);
+    } else if (e.key === 'Tab' && isOpen) {
+      closeDropdown(null);
+    }
+  });
+
+  darkMedia.addEventListener('change', renderCurrentState);
+  window.addEventListener('resize', resizeCanvases, { passive: true });
+
+  // Apply Initial State / Deterministic URL Capture Freeze
+  syncSelectionDOM();
+  valueText.textContent = OPTION_MAP.get(selectedId).label;
+
+  if (stateParam === 'open-burst') {
+    isOpen = true;
+    triggerBtn.setAttribute('aria-expanded', 'true');
+    menuWrap.classList.add('is-interactive');
+    setActiveRow(OPTION_MAP.get(selectedId).index, false);
+    animMode = 'frozen-open';
+    animProgress = pOverride;
+  } else if (stateParam === 'close-burst') {
+    isOpen = false;
+    triggerBtn.setAttribute('aria-expanded', 'false');
+    menuWrap.classList.remove('is-interactive');
+    animMode = 'frozen-close';
+    animFromLabel = OPTION_MAP.get(fromId).label;
+    animToLabel = OPTION_MAP.get(selectedId).label;
+    animSwapLabel = true;
+    animProgress = pOverride;
+  } else if (hasOpenFlag || stateParam === 'open') {
+    isOpen = true;
+    triggerBtn.setAttribute('aria-expanded', 'true');
+    menuWrap.classList.add('is-interactive');
+    setActiveRow(OPTION_MAP.get(selectedId).index, false);
+    animMode = 'idle';
+  }
+
+  resizeCanvases();
+})();
+</script>
+</body>
+</html>
