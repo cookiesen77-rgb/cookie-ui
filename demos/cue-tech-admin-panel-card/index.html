@@ -1,0 +1,1101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<title>Split Admin Menu Button</title>
+<!--
+  技法复刻：参考 Cue 组件 Split Admin Menu Button（https://www.cuedesign.space/?c=cue351），代码自写，MIT。
+  技法：分体胶囊触发器 + 四区块错峰浮现黑曜浮层菜单卡 + 弹性三态主题滑块（实时驱动整页浅/深/系统背景与胶囊暗底内勾边）+ 过冲弹簧磁吸菜单行高亮 + Web Audio 微点击音。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --split-ring: inset 0 0 0 1px rgba(255, 255, 255, 0);
+  --focus-halo: 0 0 0 3px rgba(13, 13, 14, 0.35);
+
+  --surface: #0d0d0e;
+  --fg: #ffffff;
+  --fg-rgb: 255, 255, 255;
+  --muted: #9b9ba2;
+  --panel-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --divider: rgba(255, 255, 255, 0.08);
+  --cta-bg: rgba(255, 255, 255, 0.10);
+  --cta-hover-bg: rgba(255, 255, 255, 0.15);
+  --cta-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+  --control-bg: rgba(255, 255, 255, 0.07);
+  --knob-bg: #f4f4f5;
+  --knob-fg: #0d0d0e;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0f0f10;
+    --split-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    --focus-halo: 0 0 0 3px rgba(255, 255, 255, 0.22);
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --split-ring: inset 0 0 0 1px rgba(255, 255, 255, 0);
+  --focus-halo: 0 0 0 3px rgba(13, 13, 14, 0.35);
+}
+
+html[data-theme="dark"],
+html.dark {
+  color-scheme: dark;
+  --bg: #0f0f10;
+  --split-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  --focus-halo: 0 0 0 3px rgba(255, 255, 255, 0.22);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: var(--bg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.split-backdrop {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--bg);
+  padding: 64px 24px;
+  transition: background-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.split-stage {
+  display: flex;
+  justify-content: center;
+  padding-top: 12vh;
+}
+
+@media (max-height: 700px) {
+  .split-backdrop {
+    padding: 24px;
+  }
+  .split-stage {
+    padding-top: 20px;
+  }
+}
+
+.split-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+/* Split capsule trigger */
+.split-btn {
+  height: 44px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: stretch;
+  background: var(--surface);
+  box-shadow: var(--split-ring);
+  transition: box-shadow 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.split-main,
+.split-chev {
+  border: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.split-main {
+  height: 44px;
+  padding: 0 18px 0 22px;
+  border-radius: 999px 0 0 999px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: -0.15px;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.split-main:hover,
+.split-chev:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.split-main:active {
+  transform: scale(0.98);
+}
+
+.split-sep {
+  width: 1px;
+  height: 28px;
+  margin: 8px 0;
+  background: rgba(255, 255, 255, 0.18);
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.split-chev {
+  width: 46px;
+  height: 44px;
+  padding: 0;
+  border-radius: 0 999px 999px 0;
+  display: grid;
+  place-items: center;
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.split-chev svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  transform: rotate(0deg);
+  transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.split-wrap.is-open .split-chev svg {
+  transform: rotate(180deg);
+}
+
+.split-main:focus-visible,
+.split-chev:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+  box-shadow: var(--focus-halo);
+}
+
+/* Floating obsidian panel */
+.split-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--panel-ring);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(-6px) scale(0.94);
+  transform-origin: 50% 0%;
+  transition:
+    opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear 0.22s;
+  z-index: 20;
+}
+
+.split-panel.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0) scale(1);
+  transition:
+    opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear 0s;
+}
+
+/* Staggered inner blocks */
+.panel-block {
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.split-panel.is-open .panel-block {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.split-panel.is-open .panel-block:nth-child(1) { transition-delay: 0.03s; }
+.split-panel.is-open .panel-block:nth-child(2) { transition-delay: 0.07s; }
+.split-panel.is-open .panel-block:nth-child(3) { transition-delay: 0.11s; }
+.split-panel.is-open .panel-block:nth-child(4) { transition-delay: 0.15s; }
+
+/* 1. Header intro */
+.panel-intro {
+  padding: 14px 14px 16px;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 19.5px;
+  letter-spacing: normal;
+  color: var(--fg);
+}
+
+.panel-desc {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20.3px;
+  letter-spacing: normal;
+  color: var(--muted);
+}
+
+.panel-cta {
+  margin-top: 14px;
+  width: 100%;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--cta-bg);
+  box-shadow: var(--cta-ring);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: normal;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.panel-cta:hover {
+  background: var(--cta-hover-bg);
+}
+
+.panel-cta:active {
+  transform: scale(0.985);
+}
+
+.panel-cta svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex-shrink: 0;
+}
+
+/* 2. Appearance & sound row */
+.panel-theme-row {
+  height: 60px;
+  padding: 10px 8px 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow:
+    inset 0 1px 0 0 var(--divider),
+    inset 0 -1px 0 0 var(--divider);
+}
+
+.theme-label {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: normal;
+  color: var(--fg);
+}
+
+.theme-seg {
+  position: relative;
+  width: 120px;
+  height: 40px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--control-bg);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.theme-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--knob-bg);
+  pointer-events: none;
+  z-index: 0;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.38s cubic-bezier(0.34, 1.32, 0.64, 1);
+}
+
+.theme-opt {
+  position: relative;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0 4px 0 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.theme-opt:last-child {
+  margin-right: 0;
+}
+
+.theme-opt:hover:not([aria-checked="true"]) {
+  color: #d4d4da;
+}
+
+.theme-opt[aria-checked="true"] {
+  color: var(--knob-fg);
+}
+
+.theme-opt svg,
+.sound-btn svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.sound-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--control-bg);
+  color: var(--fg);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sound-btn:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.sound-btn.is-muted {
+  color: var(--muted);
+}
+
+.sound-btn .wave-off {
+  display: none;
+}
+
+.sound-btn.is-muted .wave-on {
+  display: none;
+}
+
+.sound-btn.is-muted .wave-off {
+  display: inline;
+}
+
+/* 3. Navigation rows with magnetic highlight */
+.panel-links {
+  position: relative;
+  height: 188px;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  box-shadow: inset 0 -1px 0 0 var(--divider);
+}
+
+.nav-hl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--control-bg);
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.97;
+  transform: translate3d(0, 6px, 0);
+  transition:
+    transform 0.42s cubic-bezier(0.3, 1.25, 0.5, 1),
+    height 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    scale 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nav-hl.is-on {
+  opacity: 1;
+  scale: 1;
+}
+
+.nav-row {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px 0 14px;
+  margin: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: normal;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav-row-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nav-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 13px;
+  letter-spacing: normal;
+  color: var(--muted);
+}
+
+.nav-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #9b9ba2;
+  flex-shrink: 0;
+}
+
+.nav-ext {
+  width: 16px;
+  height: 16px;
+  display: block;
+  color: var(--muted);
+  transition: color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nav-row:hover .nav-ext,
+.nav-row:focus-visible .nav-ext,
+.nav-row.is-hot .nav-ext {
+  color: var(--fg);
+}
+
+/* 4. Secondary footer */
+.panel-foot {
+  height: 46px;
+  padding: 8px 8px 6px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.foot-links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.foot-link {
+  height: 32px;
+  padding: 0 8px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 13px;
+  letter-spacing: normal;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.foot-link:hover,
+.foot-link:focus-visible {
+  color: var(--fg);
+}
+
+.panel-cta:focus-visible,
+.theme-opt:focus-visible,
+.sound-btn:focus-visible,
+.nav-row:focus-visible,
+.foot-link:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* Non-intrusive toast feedback on action click */
+.action-toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #0d0d0e;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 8px 24px rgba(0, 0, 0, 0.18);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(6px);
+  transition:
+    opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 40;
+}
+
+.action-toast.is-shown {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Static capture & reduced motion overrides */
+.is-static *,
+.is-static *::before,
+.is-static *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="split-backdrop">
+  <div class="split-stage">
+    <div class="split-wrap is-open">
+      <div class="split-btn" role="group" aria-label="Workspace actions">
+        <button type="button" class="split-main" data-action="Workspace home">Workspace</button>
+        <span class="split-sep" aria-hidden="true"></span>
+        <button
+          type="button"
+          class="split-chev"
+          aria-label="Toggle workspace menu"
+          aria-expanded="true"
+          aria-controls="workspace-menu"
+        >
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">
+            <path d="M4.5 6.5L8 10L11.5 6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div
+        id="workspace-menu"
+        class="split-panel is-open"
+        role="dialog"
+        aria-label="Workspace menu"
+      >
+        <section class="panel-intro panel-block">
+          <h2 class="panel-title">Workspace owner</h2>
+          <p class="panel-desc">Control team access, quotas and releases from one menu.</p>
+          <button type="button" class="panel-cta" data-action="Launch console">
+            <span>Launch console</span>
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">
+              <path d="M5.25 10.75L10.75 5.25M6.25 5.25H10.75V9.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </section>
+
+        <div class="panel-theme-row panel-block">
+          <span class="theme-label" id="appearance-label">Appearance</span>
+          <div class="theme-seg" role="radiogroup" aria-labelledby="appearance-label">
+            <span class="theme-knob" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="theme-opt"
+              role="radio"
+              data-mode="light"
+              aria-checked="true"
+              aria-label="Light"
+            >
+              <svg viewBox="0 0 18 18" fill="none" aria-hidden="true" focusable="false">
+                <circle cx="9" cy="9" r="3.1" stroke="currentColor" stroke-width="1.45"/>
+                <path d="M9 2.2V3.6M9 14.4V15.8M2.2 9H3.6M14.4 9H15.8M4.2 4.2L5.2 5.2M12.8 12.8L13.8 13.8M13.8 4.2L12.8 5.2M5.2 12.8L4.2 13.8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="theme-opt"
+              role="radio"
+              data-mode="dark"
+              aria-checked="false"
+              aria-label="Dark"
+            >
+              <svg viewBox="0 0 18 18" fill="none" aria-hidden="true" focusable="false">
+                <path d="M13.65 11.25A5.15 5.15 0 0 1 6.75 4.35a5.2 5.2 0 1 0 6.9 6.9Z" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="theme-opt"
+              role="radio"
+              data-mode="system"
+              aria-checked="false"
+              aria-label="System"
+            >
+              <svg viewBox="0 0 18 18" fill="none" aria-hidden="true" focusable="false">
+                <circle cx="9" cy="9" r="5.35" stroke="currentColor" stroke-width="1.45"/>
+                <path d="M9 3.65A5.35 5.35 0 0 1 9 14.35Z" fill="currentColor"/>
+              </svg>
+            </button>
+          </div>
+          <button
+            type="button"
+            class="sound-btn"
+            aria-pressed="true"
+            aria-label="Mute interface sounds"
+          >
+            <svg viewBox="0 0 18 18" fill="none" aria-hidden="true" focusable="false">
+              <path d="M3.5 7.15H5.95l3.25-2.7c.36-.3.9-.04.9.43v8.24c0 .47-.54.73-.9.43l-3.25-2.7H3.5a.68.68 0 0 1-.68-.68V7.83c0-.37.3-.68.68-.68Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+              <path class="wave-on" d="M12.1 6.85a3.05 3.05 0 0 1 0 4.3M14.1 5.15a5.4 5.4 0 0 1 0 7.7" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+              <path class="wave-off" d="M12.1 7.2L15.3 10.8M15.3 7.2L12.1 10.8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <nav class="panel-links panel-block" aria-label="Workspace sections">
+          <div class="nav-hl" aria-hidden="true"></div>
+          <button type="button" class="nav-row" data-index="0" data-action="People">
+            <span class="nav-row-main">People</span>
+          </button>
+          <button type="button" class="nav-row" data-index="1" data-action="Usage">
+            <span class="nav-row-main">Usage</span>
+            <svg class="nav-ext" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">
+              <path d="M5.25 10.75L10.75 5.25M6.25 5.25H10.75V9.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button type="button" class="nav-row" data-index="2" data-action="Insights">
+            <span class="nav-row-main">
+              <span>Insights</span>
+              <span class="nav-tag"><span class="nav-dot" aria-hidden="true"></span>New</span>
+            </span>
+          </button>
+          <button type="button" class="nav-row" data-index="3" data-action="Preferences">
+            <span class="nav-row-main">Preferences</span>
+          </button>
+        </nav>
+
+        <div class="panel-foot panel-block">
+          <div class="foot-links">
+            <button type="button" class="foot-link" data-action="Support">Support</button>
+            <button type="button" class="foot-link" data-action="Sign out">Sign out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="action-toast" aria-hidden="true"></div>
+<div class="sr-only" aria-live="polite" id="live-status"></div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  if (isStatic) {
+    document.documentElement.classList.add('is-static');
+  }
+
+  const wrap = document.querySelector('.split-wrap');
+  const mainBtn = document.querySelector('.split-main');
+  const chevBtn = document.querySelector('.split-chev');
+  const panel = document.querySelector('.split-panel');
+  const ctaBtn = document.querySelector('.panel-cta');
+  const themeKnob = document.querySelector('.theme-knob');
+  const themeOpts = Array.from(document.querySelectorAll('.theme-opt'));
+  const soundBtn = document.querySelector('.sound-btn');
+  const linksWrap = document.querySelector('.panel-links');
+  const navHl = document.querySelector('.nav-hl');
+  const navRows = Array.from(document.querySelectorAll('.nav-row'));
+  const footLinks = Array.from(document.querySelectorAll('.foot-link'));
+  const toastEl = document.querySelector('.action-toast');
+  const liveStatus = document.getElementById('live-status');
+
+  const systemDarkMq = window.matchMedia('(prefers-color-scheme: dark)');
+
+  // Initial state from URL parameters
+  const openParam = params.get('open');
+  let isOpen = openParam === null ? true : openParam !== '0';
+
+  const soundParam = params.get('sound');
+  let soundOn = soundParam === null ? true : soundParam !== '0';
+
+  const themeParam = params.get('theme');
+  let themeMode =
+    themeParam === 'light' || themeParam === 'dark' || themeParam === 'system'
+      ? themeParam
+      : systemDarkMq.matches
+        ? 'dark'
+        : 'light';
+  let userPickedTheme = themeParam !== null;
+
+  const hoverParam = params.get('hover');
+  let activeHoverRow = -1;
+  if (hoverParam !== null && hoverParam !== '') {
+    const idx = Number(hoverParam);
+    if (Number.isInteger(idx) && idx >= 0 && idx < navRows.length) {
+      activeHoverRow = idx;
+    }
+  }
+
+  // Web Audio subtle click synth (only unlocked on real user gesture)
+  let audioCtx = null;
+  let userGestureSeen = false;
+  function playClick(freq = 640, dur = 0.016, vol = 0.035) {
+    if (!soundOn || !userGestureSeen || isStatic) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.55, now + dur);
+
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(320, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.002);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(now);
+      osc.stop(now + dur + 0.003);
+    } catch {
+      // Ignore AudioContext gesture restrictions
+    }
+  }
+
+  function applyOpenState() {
+    wrap.classList.toggle('is-open', isOpen);
+    panel.classList.toggle('is-open', isOpen);
+    chevBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    panel.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+    const interactiveInPanel = panel.querySelectorAll('button, a, [tabindex]');
+    interactiveInPanel.forEach((el) => {
+      if (isOpen) {
+        el.removeAttribute('tabindex');
+      } else {
+        el.setAttribute('tabindex', '-1');
+      }
+    });
+  }
+
+  function applyThemeState() {
+    const modeIndex = themeMode === 'light' ? 0 : themeMode === 'dark' ? 1 : 2;
+    themeKnob.style.transform = `translate3d(${modeIndex * 40}px, 0, 0)`;
+
+    themeOpts.forEach((btn) => {
+      const checked = btn.dataset.mode === themeMode;
+      btn.setAttribute('aria-checked', checked ? 'true' : 'false');
+      btn.tabIndex = isOpen ? (checked ? 0 : -1) : -1;
+    });
+
+    const resolved =
+      themeMode === 'system'
+        ? systemDarkMq.matches
+          ? 'dark'
+          : 'light'
+        : themeMode;
+    document.documentElement.setAttribute('data-theme', resolved);
+  }
+
+  function applySoundState() {
+    soundBtn.classList.toggle('is-muted', !soundOn);
+    soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+    soundBtn.setAttribute(
+      'aria-label',
+      soundOn ? 'Mute interface sounds' : 'Enable interface sounds'
+    );
+  }
+
+  function setHoverRow(idx) {
+    activeHoverRow = idx;
+    navRows.forEach((row, i) => {
+      row.classList.toggle('is-hot', i === idx);
+    });
+    if (idx < 0 || !navRows[idx]) {
+      navHl.classList.remove('is-on');
+      return;
+    }
+    const row = navRows[idx];
+    navHl.style.height = `${row.offsetHeight}px`;
+    navHl.style.transform = `translate3d(0, ${row.offsetTop}px, 0)`;
+    navHl.classList.add('is-on');
+  }
+
+  let toastTimer = 0;
+  function announceAction(label) {
+    liveStatus.textContent = '';
+    requestAnimationFrame(() => {
+      liveStatus.textContent = `${label} selected`;
+    });
+    toastEl.textContent = label;
+    toastEl.classList.add('is-shown');
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      toastEl.classList.remove('is-shown');
+    }, 1500);
+  }
+
+  // Suppress transition during initial state setup
+  document.documentElement.classList.add('is-init');
+  const initStyle = document.createElement('style');
+  initStyle.textContent = '.is-init *, .is-init *::before, .is-init *::after { transition: none !important; }';
+  document.head.appendChild(initStyle);
+
+  applyOpenState();
+  applyThemeState();
+  applySoundState();
+  setHoverRow(activeHoverRow);
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      document.documentElement.classList.remove('is-init');
+      initStyle.remove();
+    });
+  });
+
+  // Sync with OS color-scheme changes
+  systemDarkMq.addEventListener('change', (e) => {
+    if (themeMode === 'system') {
+      applyThemeState();
+    } else if (!userPickedTheme) {
+      themeMode = e.matches ? 'dark' : 'light';
+      applyThemeState();
+    }
+  });
+
+  // Toggle menu via chevron
+  chevBtn.addEventListener('click', (e) => {
+    userGestureSeen = true;
+    isOpen = !isOpen;
+    applyOpenState();
+    playClick(isOpen ? 680 : 490, 0.018, 0.035);
+    if (isOpen && e.detail === 0) {
+      // Opened via keyboard: move focus gently to first interactive item in panel
+      requestAnimationFrame(() => {
+        ctaBtn.focus();
+      });
+    }
+  });
+
+  // Click outside or Escape closes menu and returns focus on Escape
+  document.addEventListener('pointerdown', (e) => {
+    userGestureSeen = true;
+    if (isOpen && !wrap.contains(e.target)) {
+      isOpen = false;
+      setHoverRow(-1);
+      applyOpenState();
+      playClick(480, 0.016, 0.032);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      userGestureSeen = true;
+      isOpen = false;
+      setHoverRow(-1);
+      applyOpenState();
+      playClick(480, 0.016, 0.032);
+      chevBtn.focus();
+    }
+  });
+
+  // Theme segmented radiogroup
+  function selectThemeMode(mode, moveFocus = false) {
+    userGestureSeen = true;
+    userPickedTheme = true;
+    const changed = themeMode !== mode;
+    themeMode = mode;
+    applyThemeState();
+    if (changed) {
+      playClick(720, 0.016, 0.035);
+    }
+    if (moveFocus) {
+      const target = themeOpts.find((b) => b.dataset.mode === mode);
+      if (target) target.focus();
+    }
+  }
+
+  themeOpts.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      selectThemeMode(btn.dataset.mode, false);
+    });
+
+    btn.addEventListener('keydown', (e) => {
+      let next = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        next = (idx + 1) % themeOpts.length;
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        next = (idx - 1 + themeOpts.length) % themeOpts.length;
+      } else if (e.key === 'Home') {
+        next = 0;
+      } else if (e.key === 'End') {
+        next = themeOpts.length - 1;
+      }
+      if (next >= 0) {
+        e.preventDefault();
+        selectThemeMode(themeOpts[next].dataset.mode, true);
+      }
+    });
+  });
+
+  // Sound toggle
+  soundBtn.addEventListener('click', () => {
+    userGestureSeen = true;
+    soundOn = !soundOn;
+    applySoundState();
+    if (soundOn) {
+      playClick(760, 0.018, 0.035);
+    }
+  });
+
+  // Magnetic row highlight
+  navRows.forEach((row, idx) => {
+    row.addEventListener('pointerenter', () => {
+      const changed = activeHoverRow !== idx;
+      setHoverRow(idx);
+      if (changed) {
+        playClick(820, 0.013, 0.028);
+      }
+    });
+
+    row.addEventListener('focus', () => {
+      if (row.matches(':focus-visible')) {
+        setHoverRow(idx);
+      }
+    });
+
+    row.addEventListener('blur', () => {
+      requestAnimationFrame(() => {
+        const focusedIdx = navRows.findIndex(
+          (el) => el === document.activeElement && el.matches(':focus-visible')
+        );
+        if (focusedIdx < 0 && !linksWrap.matches(':hover')) {
+          setHoverRow(-1);
+        }
+      });
+    });
+
+    row.addEventListener('click', () => {
+      userGestureSeen = true;
+      playClick(580, 0.017, 0.035);
+      announceAction(row.dataset.action || row.textContent.trim());
+    });
+  });
+
+  linksWrap.addEventListener('pointerleave', () => {
+    const focusedIdx = navRows.findIndex(
+      (el) => el === document.activeElement && el.matches(':focus-visible')
+    );
+    if (focusedIdx >= 0) {
+      setHoverRow(focusedIdx);
+    } else {
+      setHoverRow(-1);
+    }
+  });
+
+  // Action buttons feedback
+  [mainBtn, ctaBtn, ...footLinks].forEach((btn) => {
+    btn.addEventListener('click', () => {
+      userGestureSeen = true;
+      playClick(600, 0.017, 0.035);
+      announceAction(btn.dataset.action || btn.textContent.trim());
+    });
+  });
+})();
+</script>
+</body>
+</html>
