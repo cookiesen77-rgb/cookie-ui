@@ -1,0 +1,1556 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal Volume Analytics Card</title>
+<!-- Technique inspired by Cue · AlertVolume Analytics Card -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: dark;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --bg: #2a2a2a;
+  --card: #0c0c0d;
+  --card-border: #1c1c1f;
+  --card-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03), 0 20px 48px rgba(0, 0, 0, 0.42);
+  --line: #1f1f22;
+  --surface: #1a1a1d;
+  --surface-border: #26262a;
+  --seg-active: #2a2a2e;
+  --seg-shadow: none;
+  --menu-bg: #18181b;
+  --menu-border: #2a2a2e;
+  --menu-hover: rgba(255, 255, 255, 0.06);
+  --menu-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+  --tip-bg: rgba(28, 28, 31, 0.92);
+  --tip-border: #2c2c30;
+  --tip-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  --hl-ring: #e8e8ea;
+  --zero-line: rgba(255, 255, 255, 0.10);
+  --seg-sep: rgba(12, 12, 13, 0.35);
+
+  --fg: #f2f2f3;
+  --fg-tooltip: #d6d6db;
+  --fg-legend: #a9a9b0;
+  --fg-sub: #a3a3aa;
+  --muted: #7f7f86;
+  --axis: #4a4a50;
+  --flagged: #e5697f;
+  --focus-ring: #8b7cf6;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ecece9;
+  --card: #ffffff;
+  --card-border: #e2e2e6;
+  --card-shadow: 0 12px 32px rgba(17, 17, 19, 0.06);
+  --line: #ebebef;
+  --surface: #f3f3f6;
+  --surface-border: #e4e4e8;
+  --seg-active: #ffffff;
+  --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --menu-bg: #ffffff;
+  --menu-border: #dcdce2;
+  --menu-hover: rgba(20, 20, 23, 0.05);
+  --menu-shadow: 0 12px 28px rgba(17, 17, 19, 0.12);
+  --tip-bg: rgba(255, 255, 255, 0.96);
+  --tip-border: #dcdce2;
+  --tip-shadow: 0 10px 26px rgba(17, 17, 19, 0.10);
+  --hl-ring: #18181b;
+  --zero-line: rgba(24, 24, 27, 0.14);
+  --seg-sep: rgba(255, 255, 255, 0.45);
+
+  --fg: #141417;
+  --fg-tooltip: #2c2c32;
+  --fg-legend: #52525b;
+  --fg-sub: #52525b;
+  --muted: #686872;
+  --axis: #71717a;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 16px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font-family: inherit;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:focus-visible,
+.bar-col:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.analytics-card {
+  width: 100%;
+  max-width: 720px;
+  border-radius: 22px;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+}
+
+/* Section 1: Header */
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 83px;
+  padding: 22px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.icon-tile {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex: none;
+}
+
+.title-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.card-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.card-subtitle {
+  margin-top: 2px;
+  font-size: 13.5px;
+  line-height: 1.2;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.seg-control {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface);
+  flex: none;
+}
+
+.seg-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.seg-btn[aria-pressed="true"] {
+  background: var(--seg-active);
+  color: var(--fg);
+  box-shadow: var(--seg-shadow);
+}
+
+/* Section 2: 4-Column Filter Bar */
+.filter-bar {
+  display: flex;
+  align-items: stretch;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.filter-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 2px 18px;
+  border-left: 1px solid var(--line);
+}
+
+.filter-cell:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.filter-label {
+  font-size: 13px;
+  line-height: 1.25;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.filter-trigger {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 400;
+  color: var(--fg);
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.filter-chevron {
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  transition: transform 0.2s ease;
+  flex: none;
+}
+
+.filter-cell.is-open .filter-chevron {
+  transform: rotate(180deg);
+}
+
+.filter-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 12px;
+  min-width: 170px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--menu-bg);
+  border: 1px solid var(--menu-border);
+  box-shadow: var(--menu-shadow);
+  z-index: 30;
+  display: none;
+}
+
+.filter-cell:first-child .filter-menu {
+  left: -6px;
+}
+
+.filter-cell.is-open .filter-menu {
+  display: block;
+}
+
+.menu-option {
+  width: 100%;
+  height: 33px;
+  padding: 0 10px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--fg);
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.menu-option:hover,
+.menu-option.is-focused {
+  background: var(--menu-hover);
+}
+
+.menu-check {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+  opacity: 0;
+  flex: none;
+}
+
+.menu-option[aria-selected="true"] .menu-check {
+  opacity: 1;
+}
+
+/* Section 3: KPI, Legend & Chart */
+.chart-section {
+  padding: 22px 24px 18px;
+}
+
+.kpi-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.kpi-primary {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.kpi-num {
+  font-family: var(--font-mono);
+  font-size: 27px;
+  line-height: 1.18;
+  font-weight: 500;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono fixed-width glyphs */
+  color: var(--fg);
+}
+
+.kpi-desc {
+  margin-left: 10px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--fg-sub);
+}
+
+.kpi-secondary {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.kpi-pct {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono fixed-width glyphs */
+  color: var(--fg);
+}
+
+.kpi-pct-desc {
+  margin-left: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.legend-row {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+}
+
+.legend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.3;
+  font-weight: 400;
+  color: var(--fg-legend);
+  border-radius: 5px;
+  transition: opacity 0.2s ease;
+}
+
+.legend-btn[aria-pressed="false"] {
+  opacity: 0.35;
+}
+
+.legend-btn.is-flagged {
+  margin-left: auto;
+}
+
+.legend-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+
+/* Chart Stage */
+.chart-stage {
+  margin-top: 22px;
+  height: 280px;
+  position: relative;
+  padding-right: 44px;
+}
+
+.y-overlay {
+  position: absolute;
+  inset: 0 0 26px 0;
+  pointer-events: none;
+}
+
+.zero-rule {
+  position: absolute;
+  top: 204px;
+  left: 0;
+  right: 20px;
+  border-top: 1px solid var(--zero-line);
+}
+
+.y-tick {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono fixed-width glyphs */
+  color: var(--axis);
+}
+
+.bars-row {
+  display: flex;
+  align-items: stretch;
+  height: 244px;
+  gap: 7px;
+  position: relative;
+  z-index: 2;
+}
+
+.bars-row.is-week {
+  gap: 6px;
+}
+
+.bar-col {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: opacity 0.2s ease;
+}
+
+.bars-row.has-active .bar-col:not(.is-active) {
+  opacity: 0.55;
+}
+
+.bar-col.is-active::after {
+  content: "";
+  position: absolute;
+  inset: 0 -4px -6px;
+  border: 1px solid var(--hl-ring);
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.pos-stack {
+  height: 204px;
+  padding-bottom: 4px;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  gap: 2px;
+}
+
+.neg-stack {
+  height: 40px;
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.bar-seg {
+  width: 100%;
+  border-radius: 2px;
+  transition: height 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  flex: none;
+}
+
+.bars-row.is-week .bar-seg {
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 0.5px var(--seg-sep);
+}
+
+html.is-static .bar-seg {
+  transition: none !important;
+}
+
+/* Floating Tooltip */
+.chart-tooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 170px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--tip-bg);
+  border: 1px solid var(--tip-border);
+  box-shadow: var(--tip-shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: none;
+  z-index: 20;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.chart-tooltip.is-visible {
+  opacity: 1;
+}
+
+.tip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 24px;
+}
+
+.tip-date {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tip-total {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono fixed-width glyphs */
+  color: var(--fg);
+}
+
+.tip-series {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--fg-tooltip);
+}
+
+.tip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tip-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.tip-val {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono fixed-width glyphs */
+  color: var(--fg-tooltip);
+  flex: none;
+}
+
+/* X-Axis Labels */
+.x-axis {
+  margin-top: 10px;
+  height: 16px;
+  position: relative;
+}
+
+.x-label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--axis);
+  white-space: nowrap;
+}
+
+.x-label.is-start {
+  transform: none;
+}
+
+.x-label.is-end {
+  transform: translateX(-100%);
+}
+
+/* Section 4: Footer KPI Strip */
+.footer-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 20px 24px 22px;
+  border-top: 1px solid var(--line);
+}
+
+.footer-cell {
+  padding: 0 18px;
+  border-left: 1px solid var(--line);
+}
+
+.footer-cell:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.footer-cell:last-child {
+  padding-right: 0;
+}
+
+.footer-label {
+  font-size: 13.5px;
+  line-height: 1.25;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.footer-val {
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono fixed-width glyphs */
+  color: var(--fg);
+}
+
+.footer-val.is-flagged {
+  color: var(--flagged);
+}
+
+/* Mobile Layout */
+@media (max-width: 560px) {
+  .card-header {
+    padding: 22px 16px;
+  }
+
+  .filter-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 14px 16px 18px;
+    gap: 2px 12px;
+  }
+
+  .filter-cell,
+  .filter-cell:first-child {
+    padding: 8px 4px 2px 0;
+    border-left: 0;
+  }
+
+  .filter-cell .filter-menu,
+  .filter-cell:first-child .filter-menu {
+    left: 0;
+    min-width: 154px;
+  }
+
+  .filter-cell:nth-child(even) .filter-menu {
+    left: auto;
+    right: 0;
+  }
+
+  .chart-section {
+    padding: 22px 16px 18px;
+  }
+
+  .legend-btn.is-flagged {
+    margin-left: 0;
+  }
+
+  .chart-stage {
+    padding-right: 34px;
+  }
+
+  .zero-rule {
+    right: 14px;
+  }
+
+  .bars-row {
+    gap: 3px;
+  }
+
+  .bar-col.is-active::after {
+    inset: 0 -2px -6px;
+  }
+
+  .footer-strip {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 16px;
+    padding: 20px 16px 22px;
+  }
+
+  .footer-cell:nth-child(odd) {
+    padding: 0 14px 0 0;
+    border-left: 0;
+  }
+
+  .footer-cell:nth-child(even) {
+    padding: 0 0 0 18px;
+    border-left: 1px solid var(--line);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-seg,
+  .bar-col,
+  .seg-btn,
+  .filter-chevron,
+  .legend-btn,
+  .chart-tooltip {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<article class="analytics-card" aria-labelledby="card-title">
+  <header class="card-header">
+    <div class="header-brand">
+      <div class="icon-tile" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M3.5 11.2V8.2M6.5 11.2V4.6M9.5 11.2V6.2M12.5 11.2V8.6"/>
+        </svg>
+      </div>
+      <div class="title-stack">
+        <h1 class="card-title" id="card-title">Signal volume</h1>
+        <span class="card-subtitle">Sorted by Sentinel</span>
+      </div>
+    </div>
+    <div class="seg-control" role="group" aria-label="Time granularity">
+      <button type="button" class="seg-btn" data-mode="day" aria-pressed="true">Day</button>
+      <button type="button" class="seg-btn" data-mode="week" aria-pressed="false">Week</button>
+    </div>
+  </header>
+
+  <section class="filter-bar" aria-label="Signal filters">
+    <div class="filter-cell" data-filter="range">
+      <span class="filter-label" id="lbl-range">Date range</span>
+      <button type="button" class="filter-trigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-range val-range">
+        <span class="filter-val" id="val-range">Oct 12 – Nov 10</span>
+        <svg class="filter-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 4.5L6 7.5L9 4.5"/>
+        </svg>
+      </button>
+      <div class="filter-menu" role="listbox" aria-labelledby="lbl-range"></div>
+    </div>
+
+    <div class="filter-cell" data-filter="origin">
+      <span class="filter-label" id="lbl-origin">Origin</span>
+      <button type="button" class="filter-trigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-origin val-origin">
+        <span class="filter-val" id="val-origin">All origins</span>
+        <svg class="filter-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 4.5L6 7.5L9 4.5"/>
+        </svg>
+      </button>
+      <div class="filter-menu" role="listbox" aria-labelledby="lbl-origin"></div>
+    </div>
+
+    <div class="filter-cell" data-filter="groupby">
+      <span class="filter-label" id="lbl-groupby">Group by</span>
+      <button type="button" class="filter-trigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-groupby val-groupby">
+        <span class="filter-val" id="val-groupby">Origin</span>
+        <svg class="filter-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 4.5L6 7.5L9 4.5"/>
+        </svg>
+      </button>
+      <div class="filter-menu" role="listbox" aria-labelledby="lbl-groupby"></div>
+    </div>
+
+    <div class="filter-cell" data-filter="outcome">
+      <span class="filter-label" id="lbl-outcome">Outcome</span>
+      <button type="button" class="filter-trigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-outcome val-outcome">
+        <span class="filter-val" id="val-outcome">All outcomes</span>
+        <svg class="filter-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 4.5L6 7.5L9 4.5"/>
+        </svg>
+      </button>
+      <div class="filter-menu" role="listbox" aria-labelledby="lbl-outcome"></div>
+    </div>
+  </section>
+
+  <section class="chart-section" aria-label="Signal breakdown chart">
+    <div class="kpi-headline">
+      <div class="kpi-primary">
+        <strong class="kpi-num" id="kpi-total">31,428</strong>
+        <span class="kpi-desc" id="kpi-days">signals sorted in 30 days</span>
+      </div>
+      <div class="kpi-secondary">
+        <em class="kpi-pct" id="kpi-pct">99.2%</em>
+        <span class="kpi-pct-desc">resolved automatically</span>
+      </div>
+    </div>
+
+    <div class="legend-row" id="legend-row" role="group" aria-label="Toggle series visibility"></div>
+
+    <div class="chart-stage" id="chart-stage">
+      <div class="y-overlay" id="y-overlay" aria-hidden="true"></div>
+      <div class="bars-row" id="bars-row"></div>
+      <div class="chart-tooltip" id="chart-tooltip" role="status" aria-live="polite"></div>
+      <div class="x-axis" id="x-axis" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <footer class="footer-strip" aria-label="Summary metrics">
+    <div class="footer-cell">
+      <div class="footer-label">Auto-resolved</div>
+      <div class="footer-val" id="ft-resolved">31,182</div>
+    </div>
+    <div class="footer-cell">
+      <div class="footer-label">Flagged</div>
+      <div class="footer-val is-flagged" id="ft-flagged">246</div>
+    </div>
+    <div class="footer-cell">
+      <div class="footer-label">Median sort</div>
+      <div class="footer-val" id="ft-median">34 s</div>
+    </div>
+    <div class="footer-cell">
+      <div class="footer-label">Team hours saved</div>
+      <div class="footer-val" id="ft-hours">840 h</div>
+    </div>
+  </footer>
+</article>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const staticMode = params.get('static') === '1';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const themeParam = params.get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+  if (staticMode) {
+    document.documentElement.classList.add('is-static');
+  }
+
+  const ORIGINS = [
+    { key: 'Accounts', color: '#8b7cf6' },
+    { key: 'Devices', color: '#6d8ff2' },
+    { key: 'Infra', color: '#a3b9de' },
+    { key: 'Inbox', color: '#e9c77f' },
+    { key: 'Routing', color: '#86d4b0' },
+    { key: 'Apps', color: '#e092bd' },
+  ];
+
+  const OUTCOMES = [
+    { key: 'Cleared', color: '#5b8cff' },
+    { key: 'False alarm', color: '#9b6dff' },
+    { key: 'Anomalous', color: '#ffd166' },
+  ];
+
+  const FLAGGED_COLOR = '#e5697f';
+
+  // Exact 30-day totals summing to 31,428 signals and 246 flagged (31,182 auto-resolved = 99.2%)
+  const DAILY_TOTALS = [
+    650, 682,
+    1280, 1304, 1186, 1172, 1098,
+    664, 688,
+    1168, 1152, 1264, 1242, 1156,
+    594, 606,
+    1386, 1148, 1212, 1134, 2148,
+    668, 676,
+    1146, 1068, 1260, 1318, 1072,
+    576, 710
+  ];
+
+  const DAILY_FLAGGED = [
+    6, 3,
+    10, 8, 11, 13, 9,
+    5, 5,
+    6, 12, 5, 4, 14,
+    7, 3,
+    12, 6, 12, 4, 22,
+    4, 9,
+    6, 9, 10, 9, 10,
+    6, 6
+  ];
+
+  function formatDateLabel(dayIndex) {
+    const dayOfOct = 12 + dayIndex;
+    if (dayOfOct <= 31) return `Oct ${dayOfOct}`;
+    return `Nov ${dayOfOct - 31}`;
+  }
+
+  // Deterministic 6x3 integer matrix per day so Origin & Outcome groupings stay 100% consistent
+  const DAYS_DATA = DAILY_TOTALS.map((total, idx) => {
+    const isSpike = idx === 20;
+    const waveA = ((idx * 7 + 3) % 11) - 5;
+    const waveB = ((idx * 5 + 2) % 9) - 4;
+    const rawWeights = isSpike
+      ? [0.36, 0.145, 0.055, 0.385, 0.032, 0.023]
+      : [
+          0.445 + waveA * 0.006,
+          0.265 - waveA * 0.004,
+          0.115 + waveB * 0.002,
+          0.078 - waveB * 0.002,
+          0.055 + waveA * 0.001,
+          0.042 - waveA * 0.001,
+        ];
+    const wSum = rawWeights.reduce((a, b) => a + b, 0);
+    const originTotals = rawWeights.map((w) => Math.max(12, Math.round((total * w) / wSum)));
+    let diff = total - originTotals.reduce((a, b) => a + b, 0);
+    originTotals[0] += diff;
+
+    // Split each origin across [Cleared, False alarm, Anomalous]
+    const matrix = originTotals.map((oVal, oIdx) => {
+      const pClear = isSpike && oIdx === 3 ? 0.56 : 0.63 + ((idx + oIdx) % 3) * 0.015;
+      const pFalse = 0.26 - (oIdx % 2) * 0.015;
+      const c0 = Math.round(oVal * pClear);
+      const c1 = Math.round(oVal * pFalse);
+      const c2 = Math.max(1, oVal - c0 - c1);
+      return [oVal - c1 - c2, c1, c2];
+    });
+
+    return {
+      index: idx,
+      date: formatDateLabel(idx),
+      flagged: DAILY_FLAGGED[idx],
+      matrix,
+    };
+  });
+
+  const FILTER_DEFS = {
+    range: {
+      options: [
+        { value: '7', label: 'Last 7 days' },
+        { value: '14', label: 'Last 14 days' },
+        { value: '30', label: 'Oct 12 – Nov 10' },
+      ],
+    },
+    origin: {
+      options: [
+        { value: 'all', label: 'All origins' },
+        ...ORIGINS.map((o) => ({ value: o.key, label: o.key })),
+      ],
+    },
+    groupby: {
+      options: [
+        { value: 'origin', label: 'Origin' },
+        { value: 'outcome', label: 'Outcome' },
+      ],
+    },
+    outcome: {
+      options: [
+        { value: 'all', label: 'All outcomes' },
+        ...OUTCOMES.map((o) => ({ value: o.key, label: o.key })),
+      ],
+    },
+  };
+
+  const initMode = params.get('mode') === 'week' ? 'week' : 'day';
+  const initGroup = params.get('groupby') === 'outcome' ? 'outcome' : 'origin';
+  const initRangeParam = params.get('range');
+  const initRange = ['7', '14', '30'].includes(initRangeParam) ? initRangeParam : '30';
+  const hoverParam = params.has('hover') ? Number(params.get('hover')) : null;
+
+  const state = {
+    mode: initMode,
+    range: initRange,
+    origin: 'all',
+    groupby: initGroup,
+    outcome: 'all',
+    hiddenSeries: new Set(),
+    hideFlagged: false,
+    activeCol: Number.isInteger(hoverParam) && hoverParam >= 0 ? hoverParam : null,
+    pinnedHover: staticMode && Number.isInteger(hoverParam) && hoverParam >= 0,
+    openDropdown: null,
+    introPlayed: staticMode || reducedMotion,
+  };
+
+  const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
+
+  const barsRow = document.getElementById('bars-row');
+  const yOverlay = document.getElementById('y-overlay');
+  const xAxis = document.getElementById('x-axis');
+  const legendRow = document.getElementById('legend-row');
+  const tooltipEl = document.getElementById('chart-tooltip');
+  const chartStage = document.getElementById('chart-stage');
+
+  function getActiveSeriesList() {
+    return state.groupby === 'origin' ? ORIGINS : OUTCOMES;
+  }
+
+  function computeBuckets() {
+    const daysCount = Number(state.range);
+    const slice = DAYS_DATA.slice(DAYS_DATA.length - daysCount);
+    const oFilterIdx = state.origin === 'all' ? -1 : ORIGINS.findIndex((o) => o.key === state.origin);
+    const outFilterIdx = state.outcome === 'all' ? -1 : OUTCOMES.findIndex((o) => o.key === state.outcome);
+
+    const dayItems = slice.map((d) => {
+      const byOrigin = ORIGINS.map((_, oi) => {
+        if (oFilterIdx !== -1 && oFilterIdx !== oi) return 0;
+        if (outFilterIdx !== -1) return d.matrix[oi][outFilterIdx];
+        return d.matrix[oi][0] + d.matrix[oi][1] + d.matrix[oi][2];
+      });
+
+      const byOutcome = OUTCOMES.map((_, vi) => {
+        if (outFilterIdx !== -1 && outFilterIdx !== vi) return 0;
+        let s = 0;
+        for (let oi = 0; oi < ORIGINS.length; oi++) {
+          if (oFilterIdx !== -1 && oFilterIdx !== oi) continue;
+          s += d.matrix[oi][vi];
+        }
+        return s;
+      });
+
+      const fullDaySum = d.matrix.reduce((acc, r) => acc + r[0] + r[1] + r[2], 0);
+      const filteredSum = byOrigin.reduce((a, b) => a + b, 0);
+      const ratio = fullDaySum > 0 ? filteredSum / fullDaySum : 0;
+      const flaggedVal = state.origin === 'all' && state.outcome === 'all'
+        ? d.flagged
+        : Math.max(filteredSum > 0 ? 1 : 0, Math.round(d.flagged * ratio));
+
+      const seriesMap = {};
+      if (state.groupby === 'origin') {
+        ORIGINS.forEach((o, i) => { seriesMap[o.key] = byOrigin[i]; });
+      } else {
+        OUTCOMES.forEach((o, i) => { seriesMap[o.key] = byOutcome[i]; });
+      }
+
+      return {
+        label: d.date,
+        rangeLabel: d.date,
+        seriesMap,
+        flagged: flaggedVal,
+      };
+    });
+
+    if (state.mode === 'day') {
+      return dayItems;
+    }
+
+    // Group into 7-day buckets for Week mode
+    const weeks = [];
+    for (let i = 0; i < dayItems.length; i += 7) {
+      const chunk = dayItems.slice(i, i + 7);
+      const merged = {};
+      getActiveSeriesList().forEach((s) => { merged[s.key] = 0; });
+      let flg = 0;
+      chunk.forEach((item) => {
+        getActiveSeriesList().forEach((s) => { merged[s.key] += item.seriesMap[s.key] || 0; });
+        flg += item.flagged;
+      });
+      const first = chunk[0].label;
+      const last = chunk[chunk.length - 1].label;
+      weeks.push({
+        label: first,
+        rangeLabel: chunk.length > 1 ? `${first} – ${last}` : first,
+        seriesMap: merged,
+        flagged: flg,
+      });
+    }
+    return weeks;
+  }
+
+  function computeNiceScale(maxVal) {
+    if (maxVal <= 0) return { scaleMax: 1000, step: 500 };
+    let step = 2000;
+    if (maxVal <= 350) step = 100;
+    else if (maxVal <= 850) step = 250;
+    else if (maxVal <= 1750) step = 500;
+    else if (maxVal <= 3600) step = 1000;
+    else if (maxVal <= 10500) step = 2000;
+    else step = 5000;
+    const scaleMax = Math.max(step * 1.2, maxVal * 1.06);
+    return { scaleMax, step };
+  }
+
+  function formatAxisTick(v) {
+    if (v >= 1000) {
+      const k = v / 1000;
+      return Number.isInteger(k) ? `${k}k` : `${k.toFixed(1)}k`;
+    }
+    return String(v);
+  }
+
+  function renderFilterMenus() {
+    document.querySelectorAll('.filter-cell').forEach((cell) => {
+      const key = cell.dataset.filter;
+      const def = FILTER_DEFS[key];
+      const valSpan = cell.querySelector('.filter-val');
+      const menu = cell.querySelector('.filter-menu');
+      const currentVal = state[key];
+      const selectedOpt = def.options.find((o) => o.value === currentVal) || def.options[0];
+      valSpan.textContent = selectedOpt.label;
+
+      menu.innerHTML = '';
+      def.options.forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'menu-option';
+        btn.setAttribute('role', 'option');
+        const isSel = opt.value === currentVal;
+        btn.setAttribute('aria-selected', String(isSel));
+        btn.dataset.val = opt.value;
+        btn.innerHTML = `<span>${opt.label}</span><svg class="menu-check" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 7.3L5.7 10.2L11.3 4.2"/></svg>`;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (key === 'groupby' && state.groupby !== opt.value) {
+            state.hiddenSeries.clear();
+          }
+          state[key] = opt.value;
+          if (!state.pinnedHover) state.activeCol = null;
+          closeAllDropdowns(true);
+          renderAll();
+        });
+        menu.appendChild(btn);
+      });
+    });
+  }
+
+  function renderLegend() {
+    legendRow.innerHTML = '';
+    const series = getActiveSeriesList();
+    series.forEach((s) => {
+      const visible = !state.hiddenSeries.has(s.key);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'legend-btn';
+      btn.setAttribute('aria-pressed', String(visible));
+      btn.innerHTML = `<span class="legend-swatch" style="background:${s.color}"></span><span>${s.key}</span>`;
+      btn.addEventListener('click', () => {
+        if (state.hiddenSeries.has(s.key)) {
+          state.hiddenSeries.delete(s.key);
+        } else if (state.hiddenSeries.size < series.length - 1) {
+          state.hiddenSeries.add(s.key);
+        }
+        renderChartAndStats();
+      });
+      legendRow.appendChild(btn);
+    });
+
+    const flgBtn = document.createElement('button');
+    flgBtn.type = 'button';
+    flgBtn.className = 'legend-btn is-flagged';
+    flgBtn.setAttribute('aria-pressed', String(!state.hideFlagged));
+    flgBtn.innerHTML = `<span class="legend-swatch" style="background:${FLAGGED_COLOR}"></span><span>Flagged</span>`;
+    flgBtn.addEventListener('click', () => {
+      state.hideFlagged = !state.hideFlagged;
+      renderChartAndStats();
+    });
+    legendRow.appendChild(flgBtn);
+  }
+
+  let currentBuckets = [];
+
+  function renderChartAndStats() {
+    // Sync legend aria-pressed states
+    const series = getActiveSeriesList();
+    const legendBtns = legendRow.querySelectorAll('.legend-btn');
+    series.forEach((s, i) => {
+      if (legendBtns[i]) {
+        legendBtns[i].setAttribute('aria-pressed', String(!state.hiddenSeries.has(s.key)));
+      }
+    });
+    const flgLegend = legendRow.querySelector('.legend-btn.is-flagged');
+    if (flgLegend) flgLegend.setAttribute('aria-pressed', String(!state.hideFlagged));
+
+    currentBuckets = computeBuckets();
+    if (state.activeCol !== null && state.activeCol >= currentBuckets.length) {
+      state.activeCol = currentBuckets.length - 1;
+    }
+
+    let totalVisibleSignals = 0;
+    let totalFlagged = 0;
+    let maxColPos = 0;
+    let maxColNeg = 0;
+
+    const colTotals = currentBuckets.map((b) => {
+      let colSum = 0;
+      series.forEach((s) => {
+        if (!state.hiddenSeries.has(s.key)) {
+          colSum += b.seriesMap[s.key] || 0;
+        }
+      });
+      const flg = state.hideFlagged ? 0 : b.flagged;
+      totalVisibleSignals += colSum;
+      totalFlagged += flg;
+      if (colSum > maxColPos) maxColPos = colSum;
+      if (flg > maxColNeg) maxColNeg = flg;
+      return { colSum, flg };
+    });
+
+    // Update KPI & Footer stats
+    const autoResolved = Math.max(0, totalVisibleSignals - totalFlagged);
+    const pct = totalVisibleSignals > 0
+      ? ((autoResolved / totalVisibleSignals) * 100).toFixed(1) + '%'
+      : '0.0%';
+    const medianBase = state.origin === 'all' && state.outcome === 'all'
+      ? 34
+      : 28 + ((state.origin.length + state.outcome.length) % 11);
+    const hoursSaved = Math.max(1, Math.round((totalVisibleSignals * 840) / 31428));
+
+    document.getElementById('kpi-total').textContent = fmtInt(totalVisibleSignals);
+    document.getElementById('kpi-days').textContent = `signals sorted in ${state.range} days`;
+    document.getElementById('kpi-pct').textContent = pct;
+    document.getElementById('ft-resolved').textContent = fmtInt(autoResolved);
+    document.getElementById('ft-flagged').textContent = fmtInt(totalFlagged);
+    document.getElementById('ft-median').textContent = `${medianBase} s`;
+    document.getElementById('ft-hours').textContent = `${fmtInt(hoursSaved)} h`;
+
+    // Y-axis ticks & zero line
+    const { scaleMax, step } = computeNiceScale(maxColPos);
+    const usablePosPx = 196;
+    yOverlay.innerHTML = '<div class="zero-rule"></div><span class="y-tick" style="top:204px">0</span>';
+    for (let v = step; v <= scaleMax * 0.96; v += step) {
+      const yPx = 200 - (v / scaleMax) * usablePosPx;
+      const tick = document.createElement('span');
+      tick.className = 'y-tick';
+      tick.style.top = `${yPx.toFixed(1)}px`;
+      tick.textContent = formatAxisTick(v);
+      yOverlay.appendChild(tick);
+    }
+
+    // Bars rendering
+    barsRow.classList.toggle('is-week', state.mode === 'week');
+    barsRow.classList.toggle('has-active', state.activeCol !== null);
+
+    // Rebuild columns cleanly when bucket count or series count changes
+    const visibleSeries = series.filter((s) => !state.hiddenSeries.has(s.key));
+    const sigKey = `${currentBuckets.length}-${visibleSeries.map((s) => s.key).join(',')}`;
+    const needsRebuild = barsRow.dataset.sig !== sigKey;
+    if (needsRebuild) {
+      barsRow.dataset.sig = sigKey;
+      barsRow.innerHTML = '';
+      currentBuckets.forEach((_, idx) => {
+        const col = document.createElement('div');
+        col.className = 'bar-col';
+        col.tabIndex = 0;
+        col.setAttribute('role', 'button');
+        col.dataset.idx = String(idx);
+
+        const pos = document.createElement('div');
+        pos.className = 'pos-stack';
+        visibleSeries.forEach((s) => {
+          const seg = document.createElement('div');
+          seg.className = 'bar-seg';
+          seg.dataset.series = s.key;
+          seg.style.background = s.color;
+          seg.style.height = state.introPlayed ? '4px' : '0px';
+          pos.appendChild(seg);
+        });
+
+        const neg = document.createElement('div');
+        neg.className = 'neg-stack';
+        const nSeg = document.createElement('div');
+        nSeg.className = 'bar-seg';
+        nSeg.dataset.series = 'Flagged';
+        nSeg.style.background = FLAGGED_COLOR;
+        nSeg.style.height = '0px';
+        neg.appendChild(nSeg);
+
+        col.appendChild(pos);
+        col.appendChild(neg);
+
+        col.addEventListener('pointerenter', () => setActiveColumn(idx));
+        col.addEventListener('focus', () => setActiveColumn(idx));
+        col.addEventListener('click', () => setActiveColumn(idx));
+        col.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            const next = Math.min(currentBuckets.length - 1, idx + 1);
+            const nextEl = barsRow.children[next];
+            if (nextEl) nextEl.focus();
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            const prev = Math.max(0, idx - 1);
+            const prevEl = barsRow.children[prev];
+            if (prevEl) prevEl.focus();
+          }
+        });
+
+        barsRow.appendChild(col);
+      });
+    }
+
+    const negScale = Math.max(22, maxColNeg);
+    const applyHeights = () => {
+      currentBuckets.forEach((b, idx) => {
+        const col = barsRow.children[idx];
+        if (!col) return;
+        const { colSum, flg } = colTotals[idx];
+        col.classList.toggle('is-active', state.activeCol === idx);
+        col.setAttribute('aria-label', `${b.rangeLabel}: ${fmtInt(colSum)} signals, ${fmtInt(flg)} flagged`);
+
+        const totalPosPx = colSum > 0 ? Math.min(usablePosPx, (colSum / scaleMax) * usablePosPx) : 0;
+        const gapsPx = visibleSeries.length > 1 ? (visibleSeries.length - 1) * 2 : 0;
+        const allocPx = Math.max(0, totalPosPx - gapsPx);
+
+        const posSegs = col.querySelector('.pos-stack').children;
+        visibleSeries.forEach((s, si) => {
+          const val = b.seriesMap[s.key] || 0;
+          const seg = posSegs[si];
+          if (!seg) return;
+          const delay = !state.introPlayed && !reducedMotion && !staticMode ? `${idx * 18}ms` : '0ms';
+          seg.style.transitionDelay = delay;
+          if (val <= 0 || colSum <= 0) {
+            seg.style.height = '0px';
+          } else {
+            const h = Math.max(4, (val / colSum) * allocPx);
+            seg.style.height = `${h.toFixed(1)}px`;
+          }
+        });
+
+        const negSeg = col.querySelector('.neg-stack .bar-seg');
+        if (negSeg) {
+          const delay = !state.introPlayed && !reducedMotion && !staticMode ? `${idx * 18}ms` : '0ms';
+          negSeg.style.transitionDelay = delay;
+          if (flg <= 0 || state.hideFlagged) {
+            negSeg.style.height = '0px';
+          } else {
+            const nh = Math.max(4, Math.min(34, (flg / negScale) * 32));
+            negSeg.style.height = `${nh.toFixed(1)}px`;
+          }
+        }
+      });
+      state.introPlayed = true;
+    };
+
+    if (!state.introPlayed && !staticMode && !reducedMotion) {
+      requestAnimationFrame(() => requestAnimationFrame(applyHeights));
+    } else {
+      applyHeights();
+    }
+
+    // X-Axis labels
+    xAxis.innerHTML = '';
+    const nCols = currentBuckets.length;
+    if (state.mode === 'week' || nCols <= 7) {
+      currentBuckets.forEach((b, i) => {
+        const lbl = document.createElement('span');
+        lbl.className = 'x-label';
+        lbl.style.left = `${(((i + 0.5) / nCols) * 100).toFixed(2)}%`;
+        lbl.textContent = b.label;
+        xAxis.appendChild(lbl);
+      });
+    } else if (nCols === 14) {
+      [0, 4, 9, 13].forEach((idx) => {
+        const lbl = document.createElement('span');
+        lbl.className = 'x-label' + (idx === 0 ? ' is-start' : idx === 13 ? ' is-end' : '');
+        lbl.style.left = idx === 0 ? '0%' : `${(((idx + 0.5) / nCols) * 100).toFixed(2)}%`;
+        lbl.textContent = currentBuckets[idx].label;
+        xAxis.appendChild(lbl);
+      });
+    } else {
+      const tickIndices = [0, 7, 14, 21, 28];
+      tickIndices.forEach((idx, ti) => {
+        if (!currentBuckets[idx]) return;
+        const lbl = document.createElement('span');
+        lbl.className = 'x-label' + (ti === 0 ? ' is-start' : ti === 4 ? ' is-end' : '');
+        lbl.style.left = `${ti * 25}%`;
+        lbl.textContent = currentBuckets[idx].label;
+        xAxis.appendChild(lbl);
+      });
+    }
+
+    updateTooltip();
+  }
+
+  function setActiveColumn(idx) {
+    state.activeCol = idx;
+    barsRow.classList.toggle('has-active', idx !== null);
+    Array.from(barsRow.children).forEach((col, i) => {
+      col.classList.toggle('is-active', i === idx);
+    });
+    updateTooltip();
+  }
+
+  function updateTooltip() {
+    if (state.activeCol === null || !currentBuckets[state.activeCol]) {
+      tooltipEl.classList.remove('is-visible');
+      return;
+    }
+    const idx = state.activeCol;
+    const bucket = currentBuckets[idx];
+    const series = getActiveSeriesList().filter((s) => !state.hiddenSeries.has(s.key));
+    const ranked = series
+      .map((s) => ({ key: s.key, color: s.color, val: bucket.seriesMap[s.key] || 0 }))
+      .sort((a, b) => b.val - a.val);
+    const colTotal = ranked.reduce((acc, r) => acc + r.val, 0);
+    const topThree = ranked.slice(0, 3);
+    const flgVal = state.hideFlagged ? 0 : bucket.flagged;
+
+    let html = `<div class="tip-row"><span class="tip-date">${bucket.rangeLabel}</span><span class="tip-total">${fmtInt(colTotal)}</span></div>`;
+    topThree.forEach((item) => {
+      html += `<div class="tip-row"><span class="tip-series"><span class="tip-swatch" style="background:${item.color}"></span><span class="tip-name">${item.key}</span></span><span class="tip-val">${fmtInt(item.val)}</span></div>`;
+    });
+    if (!state.hideFlagged) {
+      html += `<div class="tip-row"><span class="tip-series"><span class="tip-swatch" style="background:${FLAGGED_COLOR}"></span><span class="tip-name">Flagged</span></span><span class="tip-val">${fmtInt(flgVal)}</span></div>`;
+    }
+    tooltipEl.innerHTML = html;
+    tooltipEl.classList.add('is-visible');
+
+    // Position tooltip relative to active column, flipping left if right overflows
+    const colEl = barsRow.children[idx];
+    if (colEl) {
+      const stageRect = chartStage.getBoundingClientRect();
+      const colRect = colEl.getBoundingClientRect();
+      const tipW = 170;
+      const colLeft = colRect.left - stageRect.left;
+      const colRight = colRect.right - stageRect.left;
+      let left = colRight + 10;
+      if (left + tipW > stageRect.width + 6) {
+        left = colLeft - tipW - 10;
+      }
+      left = Math.max(0, Math.min(stageRect.width - tipW, left));
+      tooltipEl.style.left = `${Math.round(left)}px`;
+    }
+  }
+
+  chartStage.addEventListener('pointerleave', () => {
+    if (!state.pinnedHover) {
+      setActiveColumn(null);
+    }
+  });
+
+  barsRow.addEventListener('focusout', (e) => {
+    if (!barsRow.contains(e.relatedTarget) && !state.pinnedHover) {
+      setActiveColumn(null);
+    }
+  });
+
+  // Segmented Day / Week toggle
+  document.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextMode = btn.dataset.mode;
+      if (state.mode === nextMode) return;
+      state.mode = nextMode;
+      if (!state.pinnedHover) state.activeCol = null;
+      document.querySelectorAll('.seg-btn').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
+      });
+      renderChartAndStats();
+    });
+  });
+  document.querySelectorAll('.seg-btn').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
+  });
+
+  // Filter Dropdown interactions & keyboard navigation
+  function closeAllDropdowns(restoreFocus = false) {
+    if (!state.openDropdown) return;
+    const prevCell = state.openDropdown;
+    state.openDropdown = null;
+    prevCell.classList.remove('is-open');
+    const trigger = prevCell.querySelector('.filter-trigger');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) trigger.focus();
+  }
+
+  document.querySelectorAll('.filter-cell').forEach((cell) => {
+    const trigger = cell.querySelector('.filter-trigger');
+    const menu = cell.querySelector('.filter-menu');
+
+    const openCell = (focusSelected = false) => {
+      if (state.openDropdown && state.openDropdown !== cell) {
+        closeAllDropdowns(false);
+      }
+      state.openDropdown = cell;
+      cell.classList.add('is-open');
+      trigger.setAttribute('aria-expanded', 'true');
+      if (focusSelected) {
+        const sel = menu.querySelector('[aria-selected="true"]') || menu.querySelector('.menu-option');
+        if (sel) sel.focus();
+      }
+    };
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = state.openDropdown === cell;
+      if (isOpen) {
+        closeAllDropdowns(false);
+      } else {
+        openCell(e.detail === 0);
+      }
+    });
+
+    trigger.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        openCell(true);
+      }
+    });
+
+    menu.addEventListener('keydown', (e) => {
+      const opts = Array.from(menu.querySelectorAll('.menu-option'));
+      const curIdx = opts.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = opts[(curIdx + 1) % opts.length];
+        if (next) next.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prev = opts[(curIdx - 1 + opts.length) % opts.length];
+        if (prev) prev.focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        if (opts[0]) opts[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        if (opts[opts.length - 1]) opts[opts.length - 1].focus();
+      }
+    });
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (state.openDropdown && !state.openDropdown.contains(e.target)) {
+      closeAllDropdowns(false);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.openDropdown) {
+      e.preventDefault();
+      closeAllDropdowns(true);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (state.activeCol !== null) updateTooltip();
+  });
+
+  function renderAll() {
+    renderFilterMenus();
+    renderLegend();
+    renderChartAndStats();
+  }
+
+  renderAll();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (state.activeCol !== null) updateTooltip();
+    });
+  }
+})();
+</script>
+</body>
+</html>
