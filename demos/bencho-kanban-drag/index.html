@@ -1,0 +1,1368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>物理倾斜与状态蜕变看板拖拽 · Kanban Drag</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Kanban Drag」（原设计 Akash，https://bencho.dev/finds/a1x45h-kanban-drag），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f4;
+  --col-over: #eaeae7;
+  --col-divider: rgba(20, 21, 24, 0.08);
+  --card-bg: #ffffff;
+  --card-border: rgba(20, 21, 24, 0.08);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 2px 6px rgba(0, 0, 0, 0.03);
+  --card-drag-shadow: 0 22px 44px rgba(15, 17, 24, 0.14), 0 6px 14px rgba(15, 17, 24, 0.07);
+  --ink: #17181c;
+  --ink-done: #535661;
+  --ink-muted: #636773;
+  --done-badge-bg: #4a4d57;
+  --done-badge-fg: #ffffff;
+  --avatar-bg: #ececf0;
+  --avatar-fg: #454852;
+  --slot-bg: rgba(20, 21, 24, 0.035);
+  --slot-border: rgba(20, 21, 24, 0.11);
+  --slot-hatch: rgba(20, 21, 24, 0.028);
+  --col-progress: #3b82f6;
+  --col-review: #717682;
+  --col-done: #22a559;
+  --cover-done-filter: saturate(0.26) contrast(0.95);
+  --focus: #2231dd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113;
+    --col-over: #18191e;
+    --col-divider: rgba(255, 255, 255, 0.08);
+    --card-bg: #1b1c21;
+    --card-border: rgba(255, 255, 255, 0.09);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 10px rgba(0, 0, 0, 0.22);
+    --card-drag-shadow: 0 26px 52px rgba(0, 0, 0, 0.58), 0 8px 18px rgba(0, 0, 0, 0.36);
+    --ink: #f3f4f6;
+    --ink-done: #a2a6b2;
+    --ink-muted: #969aa6;
+    --done-badge-bg: #555966;
+    --done-badge-fg: #ffffff;
+    --avatar-bg: #2a2c34;
+    --avatar-fg: #d0d3dc;
+    --slot-bg: rgba(255, 255, 255, 0.035);
+    --slot-border: rgba(255, 255, 255, 0.12);
+    --slot-hatch: rgba(255, 255, 255, 0.03);
+    --col-progress: #60a5fa;
+    --col-review: #969aa6;
+    --col-done: #34d374;
+    --cover-done-filter: saturate(0.3) brightness(0.84);
+    --focus: #8f98ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  padding: 20px 24px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.board {
+  width: min(976px, 100%);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.col-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 5px;
+}
+
+.col-cell:first-child {
+  padding-left: 0;
+}
+
+.col-cell:last-child {
+  padding-right: 0;
+}
+
+.col-cell + .col-cell {
+  border-left: 1px solid var(--col-divider);
+}
+
+.col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 20px;
+  border-radius: 12px;
+  transition: background-color 180ms ease;
+  min-width: 0;
+}
+
+.col.is-over {
+  background: var(--col-over);
+}
+
+.col-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 14px;
+  user-select: none;
+}
+
+.col-status-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.col-status-icon[data-kind="progress"] { color: var(--col-progress); }
+.col-status-icon[data-kind="review"] { color: var(--col-review); }
+.col-status-icon[data-kind="done"] { color: var(--col-done); }
+
+.col-title {
+  font: 600 13.5px/18px 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.col-count {
+  position: relative;
+  height: 18px;
+  min-width: 10px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  font: 500 13px/18px 'Inter', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.count-val {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+.count-val.roll-enter-up {
+  animation: count-in-up 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.count-val.roll-enter-down {
+  animation: count-in-down 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.count-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.count-ghost.roll-exit-up {
+  animation: count-out-up 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.count-ghost.roll-exit-down {
+  animation: count-out-down 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes count-in-up {
+  from { transform: translateY(7px); opacity: 0; filter: blur(1.5px); }
+  to { transform: translateY(0); opacity: 1; filter: blur(0); }
+}
+
+@keyframes count-out-up {
+  from { transform: translateY(0); opacity: 1; filter: blur(0); }
+  to { transform: translateY(-7px); opacity: 0; filter: blur(1.5px); }
+}
+
+@keyframes count-in-down {
+  from { transform: translateY(-7px); opacity: 0; filter: blur(1.5px); }
+  to { transform: translateY(0); opacity: 1; filter: blur(0); }
+}
+
+@keyframes count-out-down {
+  from { transform: translateY(0); opacity: 1; filter: blur(0); }
+  to { transform: translateY(7px); opacity: 0; filter: blur(1.5px); }
+}
+
+.card-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 96px;
+}
+
+/* 卡片样式 */
+.card {
+  background: var(--card-bg);
+  border-radius: 14px;
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  position: relative;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.card[data-kbd-grabbed="true"] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: var(--card-drag-shadow);
+  transform: rotate(-1.8deg) scale(1.02);
+  z-index: 10;
+}
+
+.card-cover {
+  height: 66px;
+  position: relative;
+  overflow: hidden;
+  transition: filter 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-cover[data-theme="sky-amber"] {
+  background:
+    radial-gradient(120% 95% at 18% 92%, #f7d894 0%, rgba(247, 216, 148, 0) 62%),
+    radial-gradient(90% 85% at 54% 76%, #eef7ff 0%, rgba(238, 247, 255, 0) 58%),
+    radial-gradient(110% 90% at 88% 88%, #c5e2fa 0%, rgba(197, 226, 250, 0) 62%),
+    linear-gradient(160deg, #6db8f5 0%, #8bc9f9 55%, #d6e9fb 100%);
+}
+
+.card-cover[data-theme="lilac-blush"] {
+  background:
+    radial-gradient(75% 80% at 46% 78%, #f7f4ff 0%, rgba(247, 244, 255, 0) 64%),
+    radial-gradient(85% 78% at 10% 96%, #eab0d9 0%, rgba(234, 176, 217, 0) 60%),
+    radial-gradient(80% 75% at 92% 94%, #efb7dc 0%, rgba(239, 183, 220, 0) 58%),
+    linear-gradient(165deg, #b39cf8 0%, #c1adff 52%, #d8c8ff 100%);
+}
+
+.card-cover[data-theme="sage-mist"] {
+  background:
+    radial-gradient(68% 76% at 48% 76%, #94b8ac 0%, rgba(148, 184, 172, 0) 62%),
+    radial-gradient(85% 80% at 14% 26%, #eef5f2 0%, rgba(238, 245, 242, 0) 60%),
+    linear-gradient(155deg, #c2dcd3 0%, #d4e5df 56%, #e6f0ec 100%);
+}
+
+.card.is-done .card-cover {
+  filter: var(--cover-done-filter);
+}
+
+.cover-badge {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #262930;
+  font: 500 11px/22px 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.005em;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  display: inline-flex;
+  align-items: center;
+}
+
+.card-body {
+  padding: 13px 15px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-title {
+  font: 500 14px/20px 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  transition: color 300ms ease;
+}
+
+.card.is-done .card-title {
+  color: var(--ink-done);
+}
+
+.done-badge {
+  width: 17px;
+  height: 17px;
+  margin-top: 1.5px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--done-badge-bg);
+  color: var(--done-badge-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: scale(0);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 200ms ease;
+}
+
+.card.is-done .done-badge {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.done-badge svg {
+  width: 10px;
+  height: 10px;
+  display: block;
+}
+
+.card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 400 12px/16px 'Inter', system-ui, sans-serif;
+  color: var(--ink-muted);
+}
+
+.meta-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.meta-cat svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+
+.meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meta-date {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.avatar {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--avatar-bg);
+  color: var(--avatar-fg);
+  font: 600 9.5px/21px 'Inter', system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 内凹微斜纹占位槽 */
+.drop-slot {
+  border-radius: 14px;
+  border: 1px solid var(--slot-border);
+  background-color: var(--slot-bg);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 7px,
+    var(--slot-hatch) 7px 8px
+  );
+  flex-shrink: 0;
+}
+
+/* 拖拽浮层克隆卡 */
+.drag-proxy {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  pointer-events: none;
+  cursor: grabbing;
+  box-shadow: var(--card-drag-shadow);
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 760px) {
+  body {
+    padding: 16px 12px;
+  }
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .col-cell {
+    padding: 0;
+  }
+  .col-cell + .col-cell {
+    border-left: 0;
+    border-top: 1px solid var(--col-divider);
+    padding-top: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .card-cover,
+  .card-title,
+  .done-badge,
+  .col {
+    transition-duration: 0.01ms !important;
+  }
+  .count-val,
+  .count-ghost {
+    animation-duration: 0.01ms !important;
+  }
+  .card[data-kbd-grabbed="true"] {
+    transform: none;
+  }
+}
+</style>
+</head>
+<body>
+<main class="board" id="board" aria-label="Sprint task board"></main>
+<span class="sr-only" id="liveAnnouncer" aria-live="polite" aria-atomic="true"></span>
+
+<script>
+(() => {
+  const DT = 1 / 240;
+  const params = new URLSearchParams(window.location.search);
+  const urlState = (params.get('state') || 'idle').toLowerCase();
+
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isReduced = () => reducedMedia.matches;
+
+  // 列定义与状态图标
+  const COLUMNS = [
+    {
+      id: 'progress',
+      title: 'In Progress',
+      icon: `
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M8 3.8A4.2 4.2 0 0 1 8 12.2V3.8Z" fill="currentColor"/>
+        </svg>
+      `,
+    },
+    {
+      id: 'review',
+      title: 'Review',
+      icon: `
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.6" fill="currentColor"/>
+          <path d="M5.5 7.2A2.6 2.6 0 0 1 10.2 6m.3 2.8A2.6 2.6 0 0 1 5.8 10" stroke="var(--bg)" stroke-width="1.35" stroke-linecap="round"/>
+          <path d="M10.4 4.6v1.7H8.7M5.6 11.4V9.7h1.7" stroke="var(--bg)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      `,
+    },
+    {
+      id: 'done',
+      title: 'Done',
+      icon: `
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.6" fill="currentColor"/>
+          <path d="M5.2 8.2 7.1 10.1 10.9 6.1" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      `,
+    },
+  ];
+
+  // 类别迷你图标 SVG
+  const CATEGORY_ICONS = {
+    UI: `
+      <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="1.8" y="2.2" width="10.4" height="9.6" rx="2"/>
+        <path d="M1.8 5.4h10.4M5.4 5.4v6.4"/>
+      </svg>
+    `,
+    Infra: `
+      <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="1.8" y="2.2" width="10.4" height="4" rx="1.2"/>
+        <rect x="1.8" y="7.8" width="10.4" height="4" rx="1.2"/>
+        <circle cx="4.2" cy="4.2" r="0.6" fill="currentColor"/>
+        <circle cx="4.2" cy="9.8" r="0.6" fill="currentColor"/>
+      </svg>
+    `,
+    Content: `
+      <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <rect x="2" y="1.6" width="10" height="10.8" rx="2" fill="currentColor" fill-opacity="0.72"/>
+        <path d="M4.3 4.8h5.4M4.3 7h5.4M4.3 9.2h3.4" stroke="var(--card-bg)" stroke-width="1.25" stroke-linecap="round"/>
+      </svg>
+    `,
+    API: `
+      <svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+        <circle cx="7" cy="2.6" r="1.45"/>
+        <circle cx="11.4" cy="7" r="1.45"/>
+        <circle cx="7" cy="11.4" r="1.45"/>
+        <circle cx="2.6" cy="7" r="1.45"/>
+      </svg>
+    `,
+    Design: `
+      <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <path fill="currentColor" fill-opacity="0.74" d="M7 1.6a5.4 5.4 0 0 0 0 10.8 1.25 1.25 0 0 0 1.25-1.25c0-.34-.13-.64-.33-.88-.2-.24-.32-.53-.32-.85 0-.7.57-1.27 1.27-1.27h1.5A2.03 2.03 0 0 0 12.4 6.1C12.4 3.62 9.98 1.6 7 1.6Z"/>
+        <circle cx="4.7" cy="6.2" r="0.85" fill="var(--card-bg)"/>
+        <circle cx="6.5" cy="4.3" r="0.85" fill="var(--card-bg)"/>
+        <circle cx="9.1" cy="5.1" r="0.85" fill="var(--card-bg)"/>
+      </svg>
+    `,
+    Chore: `
+      <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <path fill="currentColor" fill-opacity="0.74" d="M6.1 1.7h1.8l.3 1.32c.33.12.64.3.92.52l1.28-.42.9 1.56-1 0.9c.07.31.1.63.1.96 0 .33-.03.65-.1.96l1 .9-.9 1.56-1.28-.42a4.2 4.2 0 0 1-.92.52l-.3 1.32H6.1l-.3-1.32a4.2 4.2 0 0 1-.92-.52l-1.28.42-.9-1.56 1-.9a4.4 4.4 0 0 1 0-1.92l-1-.9.9-1.56 1.28.42c.28-.22.59-.4.92-.52l.3-1.32Z"/>
+        <circle cx="7" cy="6.85" r="1.75" fill="var(--card-bg)"/>
+      </svg>
+    `,
+    Feature: `
+      <svg viewBox="0 0 14 14" fill="currentColor" fill-opacity="0.74" aria-hidden="true">
+        <rect x="2" y="2" width="4.3" height="4.3" rx="1.1"/>
+        <rect x="7.7" y="2" width="4.3" height="4.3" rx="1.1"/>
+        <rect x="2" y="7.7" width="4.3" height="4.3" rx="1.1"/>
+        <rect x="7.7" y="7.7" width="4.3" height="4.3" rx="1.1"/>
+      </svg>
+    `,
+  };
+
+  // 原创卡片数据（7 张）
+  const CARDS = {
+    c1: {
+      id: 'c1',
+      title: 'Refine onboarding tour',
+      category: 'UI',
+      date: 'Nov 2',
+      owner: 'AK',
+      cover: 'sky-amber',
+      badge: 'Milestone',
+    },
+    c2: {
+      id: 'c2',
+      title: 'Cache edge thumbnails',
+      category: 'Infra',
+      date: 'Oct 31',
+      owner: 'MR',
+      cover: null,
+    },
+    c3: {
+      id: 'c3',
+      title: 'Polish invite copy',
+      category: 'Content',
+      date: 'Nov 1',
+      owner: 'LT',
+      cover: null,
+    },
+    c4: {
+      id: 'c4',
+      title: 'Verify webhook tokens',
+      category: 'API',
+      date: 'Nov 2',
+      owner: 'MR',
+      cover: 'lilac-blush',
+      badge: 'Milestone',
+    },
+    c5: {
+      id: 'c5',
+      title: 'Invoice page skeletons',
+      category: 'Design',
+      date: 'Oct 29',
+      owner: 'JS',
+      cover: 'sage-mist',
+      badge: 'Milestone',
+    },
+    c6: {
+      id: 'c6',
+      title: 'Upgrade bundler core',
+      category: 'Chore',
+      date: 'Oct 28',
+      owner: 'AK',
+      cover: null,
+    },
+    c7: {
+      id: 'c7',
+      title: 'Tune search weights',
+      category: 'Feature',
+      date: 'Oct 30',
+      owner: 'LT',
+      cover: null,
+    },
+  };
+
+  // 各列当前卡片顺序
+  const boardOrder = {
+    progress: ['c1', 'c2'],
+    review: urlState === 'done' ? ['c3'] : ['c3', 'c4'],
+    done: urlState === 'done' ? ['c5', 'c6', 'c7', 'c4'] : ['c5', 'c6', 'c7'],
+  };
+
+  const boardEl = document.getElementById('board');
+  const liveAnnouncer = document.getElementById('liveAnnouncer');
+
+  const colDom = new Map(); // colId -> { colEl, listEl, countEl, displayedCount }
+  const cardDom = new Map(); // cardId -> HTMLElement
+
+  function announce(msg) {
+    liveAnnouncer.textContent = msg;
+  }
+
+  function createCardMarkup(card, isDone) {
+    const el = document.createElement('article');
+    el.className = 'card' + (isDone ? ' is-done' : '');
+    el.dataset.cardId = card.id;
+    el.tabIndex = 0;
+    el.setAttribute('role', 'listitem');
+    el.setAttribute(
+      'aria-label',
+      `${card.title}, ${card.category}, due ${card.date}, assigned to ${card.owner}. Press Space to pick up and arrow keys to move.`
+    );
+
+    let html = '';
+    if (card.cover) {
+      html += `
+        <div class="card-cover" data-theme="${card.cover}">
+          <span class="cover-badge">${card.badge}</span>
+        </div>
+      `;
+    }
+
+    html += `
+      <div class="card-body">
+        <div class="card-title-row">
+          <span class="card-title">${card.title}</span>
+          <span class="done-badge" aria-hidden="true">
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 6.3 5 8.8 9.6 3.7" />
+            </svg>
+          </span>
+        </div>
+        <div class="card-meta">
+          <span class="meta-cat">
+            ${CATEGORY_ICONS[card.category] || ''}
+            <span>${card.category}</span>
+          </span>
+          <span class="meta-right">
+            <span class="meta-date">${card.date}</span>
+            <span class="avatar">${card.owner}</span>
+          </span>
+        </div>
+      </div>
+    `;
+
+    el.innerHTML = html;
+    return el;
+  }
+
+  function updateColumnCount(colId, nextCount, animate = true) {
+    const dom = colDom.get(colId);
+    if (!dom) return;
+    const prev = dom.displayedCount;
+    if (prev === nextCount) return;
+    dom.displayedCount = nextCount;
+
+    const countWrap = dom.countEl;
+    if (!animate || isReduced()) {
+      countWrap.innerHTML = `<span class="count-val">${nextCount}</span>`;
+      return;
+    }
+
+    const dirUp = nextCount > prev;
+    const oldVal = countWrap.querySelector('.count-val');
+    countWrap.querySelectorAll('.count-ghost').forEach((g) => g.remove());
+
+    if (oldVal) {
+      oldVal.classList.remove('count-val', 'roll-enter-up', 'roll-enter-down');
+      oldVal.classList.add('count-ghost', dirUp ? 'roll-exit-up' : 'roll-exit-down');
+      window.setTimeout(() => oldVal.remove(), 200);
+    }
+
+    const nextSpan = document.createElement('span');
+    nextSpan.className = 'count-val ' + (dirUp ? 'roll-enter-up' : 'roll-enter-down');
+    nextSpan.textContent = String(nextCount);
+    countWrap.appendChild(nextSpan);
+  }
+
+  function buildBoard() {
+    boardEl.innerHTML = '';
+    colDom.clear();
+    cardDom.clear();
+
+    COLUMNS.forEach((col) => {
+      const cell = document.createElement('div');
+      cell.className = 'col-cell';
+
+      const colEl = document.createElement('section');
+      colEl.className = 'col';
+      colEl.dataset.colId = col.id;
+      colEl.setAttribute('aria-label', col.title);
+
+      const initialCount = boardOrder[col.id].length;
+      const header = document.createElement('header');
+      header.className = 'col-header';
+      header.innerHTML = `
+        <span class="col-status-icon" data-kind="${col.id}">${col.icon}</span>
+        <span class="col-title">${col.title}</span>
+        <span class="col-count" aria-label="${initialCount} tasks"><span class="count-val">${initialCount}</span></span>
+      `;
+
+      const listEl = document.createElement('div');
+      listEl.className = 'card-list';
+      listEl.setAttribute('role', 'list');
+
+      boardOrder[col.id].forEach((cardId) => {
+        const cardEl = createCardMarkup(CARDS[cardId], col.id === 'done');
+        bindCardInteractions(cardEl, cardId);
+        listEl.appendChild(cardEl);
+        cardDom.set(cardId, cardEl);
+      });
+
+      colEl.appendChild(header);
+      colEl.appendChild(listEl);
+      cell.appendChild(colEl);
+      boardEl.appendChild(cell);
+
+      colDom.set(col.id, {
+        colEl,
+        listEl,
+        countEl: header.querySelector('.col-count'),
+        displayedCount: initialCount,
+      });
+    });
+  }
+
+  function findCardLocation(cardId) {
+    for (const col of COLUMNS) {
+      const idx = boardOrder[col.id].indexOf(cardId);
+      if (idx !== -1) return { colId: col.id, index: idx };
+    }
+    return null;
+  }
+
+  // 兄弟卡片 FLIP 丝滑让位
+  function snapshotCardRects(excludeId) {
+    const rects = new Map();
+    cardDom.forEach((el, id) => {
+      if (id === excludeId || !el.isConnected || el.style.display === 'none') return;
+      rects.set(id, el.getBoundingClientRect());
+    });
+    return rects;
+  }
+
+  function playFlip(beforeRects) {
+    if (isReduced()) return;
+    beforeRects.forEach((oldRect, id) => {
+      const el = cardDom.get(id);
+      if (!el || !el.isConnected || el.style.display === 'none') return;
+      const newRect = el.getBoundingClientRect();
+      const dy = oldRect.top - newRect.top;
+      const dx = oldRect.left - newRect.left;
+      if (Math.abs(dy) < 0.5 && Math.abs(dx) < 0.5) return;
+
+      el.style.transition = 'none';
+      el.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+      void el.offsetWidth;
+      el.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, border-color 180ms ease';
+      el.style.transform = 'translate(0, 0)';
+    });
+  }
+
+  // 固定步长二阶弹簧 a = k * (to - x) - c * v
+  function makeSpring(val, k, c) {
+    return { x: val, v: 0, to: val, k, c };
+  }
+
+  function stepSpring(s, dt) {
+    const a = s.k * (s.to - s.x) - s.c * s.v;
+    s.v += a * dt;
+    s.x += s.v * dt;
+  }
+
+  function springSettled(s, epsX = 0.35, epsV = 1.2) {
+    return Math.abs(s.to - s.x) < epsX && Math.abs(s.v) < epsV;
+  }
+
+  // 指针拖拽引擎
+  let drag = null;
+  let rafId = 0;
+  let lastTime = 0;
+  let physAccum = 0;
+
+  function clearOverHighlight(activeColId) {
+    colDom.forEach((dom, id) => {
+      dom.colEl.classList.toggle('is-over', id === activeColId);
+    });
+  }
+
+  function syncCountsDuringDrag() {
+    COLUMNS.forEach((col) => {
+      let count = boardOrder[col.id].length;
+      if (drag && drag.phase !== 'idle') {
+        if (col.id === drag.originColId) count -= 1;
+        if (col.id === drag.overColId) count += 1;
+      }
+      updateColumnCount(col.id, count, !(drag && drag.instantFreeze));
+    });
+  }
+
+  function moveDropSlot(targetColId, targetIndex) {
+    if (!drag) return;
+    if (drag.overColId === targetColId && drag.overIndex === targetIndex && drag.slotEl.parentNode) {
+      return;
+    }
+
+    const before = snapshotCardRects(drag.cardId);
+    drag.overColId = targetColId;
+    drag.overIndex = targetIndex;
+
+    const listEl = colDom.get(targetColId).listEl;
+    const visibleChildren = Array.from(listEl.children).filter(
+      (node) => node !== drag.slotEl && node !== drag.originCardEl
+    );
+
+    const refNode = visibleChildren[targetIndex] || null;
+    listEl.insertBefore(drag.slotEl, refNode);
+
+    clearOverHighlight(targetColId);
+    syncCountsDuringDrag();
+    playFlip(before);
+  }
+
+  function hitTestBoard(centerX, centerY) {
+    let bestColId = COLUMNS[0].id;
+    let bestDist = Infinity;
+
+    colDom.forEach((dom, colId) => {
+      const r = dom.colEl.getBoundingClientRect();
+      // 兼顾窄屏单列纵向堆叠与宽屏三列横向排布
+      const dx = centerX < r.left ? r.left - centerX : centerX > r.right ? centerX - r.right : 0;
+      const dy = centerY < r.top ? r.top - centerY : centerY > r.bottom ? centerY - r.bottom : 0;
+      const dist = dx * dx + dy * dy;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestColId = colId;
+      }
+    });
+
+    const listEl = colDom.get(bestColId).listEl;
+    const siblings = Array.from(listEl.children).filter(
+      (node) => node !== drag.slotEl && node !== drag.originCardEl
+    );
+
+    let insertIndex = siblings.length;
+    for (let i = 0; i < siblings.length; i++) {
+      const r = siblings[i].getBoundingClientRect();
+      const midY = r.top + r.height * 0.5;
+      if (centerY < midY) {
+        insertIndex = i;
+        break;
+      }
+    }
+
+    return { colId: bestColId, index: insertIndex };
+  }
+
+  function renderDragProxy() {
+    if (!drag || !drag.proxyEl) return;
+    const x = drag.xSpring.x;
+    const y = drag.ySpring.x;
+    const rot = isReduced() ? 0 : drag.rotSpring.x;
+    const sc = isReduced() ? 1 : drag.scaleSpring.x;
+    drag.proxyEl.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${sc.toFixed(4)})`;
+  }
+
+  function finalizeDrop() {
+    if (!drag) return;
+    const { cardId, originCardEl, proxyEl, slotEl, originColId, overColId, overIndex } = drag;
+
+    // 更新数据顺序
+    const srcArr = boardOrder[originColId];
+    const oldIdx = srcArr.indexOf(cardId);
+    if (oldIdx !== -1) srcArr.splice(oldIdx, 1);
+
+    const dstArr = boardOrder[overColId];
+    const clampedIdx = Math.max(0, Math.min(dstArr.length, overIndex));
+    dstArr.splice(clampedIdx, 0, cardId);
+
+    // 将原卡片放回占位槽位置并移除克隆体
+    originCardEl.style.display = '';
+    if (slotEl.parentNode) {
+      slotEl.parentNode.insertBefore(originCardEl, slotEl);
+      slotEl.remove();
+    }
+    proxyEl.remove();
+    clearOverHighlight(null);
+
+    // Done 列状态蜕变（封面柔和去饱和 + 完成对勾弹入；移出则恢复）
+    const nowDone = overColId === 'done';
+    originCardEl.classList.toggle('is-done', nowDone);
+
+    drag = null;
+    COLUMNS.forEach((col) => {
+      updateColumnCount(col.id, boardOrder[col.id].length, true);
+    });
+
+    const colTitle = COLUMNS.find((c) => c.id === overColId)?.title || overColId;
+    announce(`Dropped ${CARDS[cardId].title} in ${colTitle}, position ${clampedIdx + 1}`);
+  }
+
+  function dragLoop(now) {
+    rafId = 0;
+    if (!drag) return;
+
+    const rawDt = lastTime ? Math.min(0.064, (now - lastTime) / 1000) : 1 / 60;
+    lastTime = now;
+    physAccum += rawDt;
+
+    if (drag.phase === 'dragging') {
+      // 水平速度平滑衰减，停止移动时倾斜角平稳回正到抓点偏置
+      const instantVx = drag.pointerX - drag.prevPointerX;
+      drag.prevPointerX = drag.pointerX;
+      drag.smoothVx = drag.smoothVx * 0.76 + instantVx * 0.24;
+
+      const rawAngle = drag.smoothVx * 0.28 + drag.grabBias * 1.4;
+      drag.rotSpring.to = Math.max(-6, Math.min(6, rawAngle));
+    }
+
+    while (physAccum >= DT) {
+      if (drag.phase === 'returning') {
+        stepSpring(drag.xSpring, DT);
+        stepSpring(drag.ySpring, DT);
+      }
+      stepSpring(drag.rotSpring, DT);
+      stepSpring(drag.scaleSpring, DT);
+      physAccum -= DT;
+    }
+
+    renderDragProxy();
+
+    if (drag.phase === 'returning') {
+      // 若占位槽在布局中有微移，实时对齐目标点
+      if (drag.slotEl.isConnected) {
+        const sr = drag.slotEl.getBoundingClientRect();
+        drag.xSpring.to = sr.left;
+        drag.ySpring.to = sr.top;
+      }
+      const landed =
+        isReduced() ||
+        (springSettled(drag.xSpring, 0.5, 2.0) &&
+          springSettled(drag.ySpring, 0.5, 2.0) &&
+          springSettled(drag.rotSpring, 0.15, 1.0) &&
+          springSettled(drag.scaleSpring, 0.006, 0.1));
+      if (landed) {
+        finalizeDrop();
+        lastTime = 0;
+        physAccum = 0;
+        return;
+      }
+    }
+
+    rafId = requestAnimationFrame(dragLoop);
+  }
+
+  function ensureDragLoop() {
+    if (!rafId) {
+      lastTime = 0;
+      physAccum = 0;
+      rafId = requestAnimationFrame(dragLoop);
+    }
+  }
+
+  function startDraggingSession({
+    cardId,
+    rect,
+    grabOffsetX,
+    grabOffsetY,
+    grabBias,
+    initialColId,
+    initialIndex,
+    freeze = false,
+  }) {
+    // 若上一次正在回落，立即结算完再抓起
+    if (drag && drag.phase === 'returning') {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      finalizeDrop();
+    }
+
+    const loc = findCardLocation(cardId);
+    if (!loc) return;
+    const originCardEl = cardDom.get(cardId);
+
+    const slotEl = document.createElement('div');
+    slotEl.className = 'drop-slot';
+    slotEl.style.height = rect.height.toFixed(1) + 'px';
+    slotEl.setAttribute('aria-hidden', 'true');
+
+    const proxyEl = originCardEl.cloneNode(true);
+    proxyEl.removeAttribute('tabindex');
+    proxyEl.removeAttribute('role');
+    proxyEl.classList.add('drag-proxy');
+    proxyEl.style.width = rect.width.toFixed(1) + 'px';
+    proxyEl.style.height = rect.height.toFixed(1) + 'px';
+    document.body.appendChild(proxyEl);
+
+    originCardEl.parentNode.insertBefore(slotEl, originCardEl);
+    originCardEl.style.display = 'none';
+
+    drag = {
+      phase: freeze ? 'frozen' : 'dragging',
+      instantFreeze: freeze,
+      cardId,
+      originCardEl,
+      proxyEl,
+      slotEl,
+      width: rect.width,
+      height: rect.height,
+      grabOffsetX,
+      grabOffsetY,
+      grabBias,
+      pointerX: rect.left + grabOffsetX,
+      prevPointerX: rect.left + grabOffsetX,
+      smoothVx: 0,
+      originColId: loc.colId,
+      originIndex: loc.index,
+      overColId: loc.colId,
+      overIndex: loc.index,
+      xSpring: makeSpring(rect.left, 440, 36),
+      ySpring: makeSpring(rect.top, 440, 36),
+      rotSpring: makeSpring(0, 240, 22),
+      scaleSpring: makeSpring(1, 360, 28),
+    };
+
+    drag.scaleSpring.to = 1.035;
+
+    if (initialColId && (initialColId !== loc.colId || initialIndex !== loc.index)) {
+      moveDropSlot(initialColId, initialIndex);
+    } else {
+      clearOverHighlight(loc.colId);
+    }
+
+    if (!freeze) {
+      renderDragProxy();
+      ensureDragLoop();
+    }
+  }
+
+  // 键盘抓取与移动状态
+  let kbdGrabbedId = null;
+  let kbdOriginSnapshot = null;
+
+  function moveCardDirectly(cardId, nextColId, nextIndex) {
+    const loc = findCardLocation(cardId);
+    if (!loc) return;
+    const before = snapshotCardRects(null);
+
+    boardOrder[loc.colId].splice(loc.index, 1);
+    const dst = boardOrder[nextColId];
+    const idx = Math.max(0, Math.min(dst.length, nextIndex));
+    dst.splice(idx, 0, cardId);
+
+    const cardEl = cardDom.get(cardId);
+    const listEl = colDom.get(nextColId).listEl;
+    const refNode = listEl.children[idx] || null;
+    listEl.insertBefore(cardEl, refNode);
+    cardEl.classList.toggle('is-done', nextColId === 'done');
+
+    clearOverHighlight(kbdGrabbedId ? nextColId : null);
+    COLUMNS.forEach((col) => {
+      updateColumnCount(col.id, boardOrder[col.id].length, true);
+    });
+    playFlip(before);
+    cardEl.focus();
+
+    const colTitle = COLUMNS.find((c) => c.id === nextColId)?.title || nextColId;
+    announce(`Moved ${CARDS[cardId].title} to ${colTitle}, position ${idx + 1} of ${dst.length}`);
+  }
+
+  function bindCardInteractions(cardEl, cardId) {
+    let pending = null;
+
+    cardEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (kbdGrabbedId) {
+        const prevEl = cardDom.get(kbdGrabbedId);
+        if (prevEl) prevEl.removeAttribute('data-kbd-grabbed');
+        kbdGrabbedId = null;
+        clearOverHighlight(null);
+      }
+
+      // 若之前处于 URL ?state=dragging 定格展示，首次交互先平滑落位再接管
+      if (drag && drag.phase === 'frozen') {
+        finalizeDrop();
+      }
+
+      const rect = cardEl.getBoundingClientRect();
+      const grabOffsetX = e.clientX - rect.left;
+      const grabOffsetY = e.clientY - rect.top;
+      const grabBias = Math.max(-1, Math.min(1, (grabOffsetX - rect.width / 2) / (rect.width / 2)));
+
+      pending = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        rect,
+        grabOffsetX,
+        grabOffsetY,
+        grabBias,
+      };
+      cardEl.setPointerCapture(e.pointerId);
+    });
+
+    cardEl.addEventListener('pointermove', (e) => {
+      if (pending && e.pointerId === pending.pointerId) {
+        const dx = e.clientX - pending.startX;
+        const dy = e.clientY - pending.startY;
+        if (Math.hypot(dx, dy) < 4) return;
+
+        const p = pending;
+        pending = null;
+        startDraggingSession({
+          cardId,
+          rect: p.rect,
+          grabOffsetX: p.grabOffsetX,
+          grabOffsetY: p.grabOffsetY,
+          grabBias: p.grabBias,
+        });
+      }
+
+      if (!drag || drag.cardId !== cardId || drag.phase !== 'dragging') return;
+      drag.pointerX = e.clientX;
+      const nextX = e.clientX - drag.grabOffsetX;
+      const nextY = e.clientY - drag.grabOffsetY;
+      drag.xSpring.x = nextX;
+      drag.xSpring.to = nextX;
+      drag.ySpring.x = nextY;
+      drag.ySpring.to = nextY;
+
+      const centerX = nextX + drag.width * 0.5;
+      const centerY = nextY + drag.height * 0.5;
+      const hit = hitTestBoard(centerX, centerY);
+      moveDropSlot(hit.colId, hit.index);
+    });
+
+    function releasePointer(e) {
+      if (pending && e.pointerId === pending.pointerId) {
+        pending = null;
+        return;
+      }
+      if (!drag || drag.cardId !== cardId || drag.phase !== 'dragging') return;
+
+      drag.phase = 'returning';
+      const sr = drag.slotEl.getBoundingClientRect();
+      drag.xSpring.to = sr.left;
+      drag.ySpring.to = sr.top;
+      drag.rotSpring.to = 0;
+      drag.scaleSpring.to = 1;
+      ensureDragLoop();
+    }
+
+    cardEl.addEventListener('pointerup', releasePointer);
+    cardEl.addEventListener('pointercancel', releasePointer);
+
+    // 完整键盘拖拽：Space/Enter 抓起/放下，方向键跨列/列内移动，Escape 取消复位
+    cardEl.addEventListener('keydown', (e) => {
+      if (drag && drag.phase === 'frozen') {
+        finalizeDrop();
+      }
+
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        if (kbdGrabbedId === cardId) {
+          kbdGrabbedId = null;
+          kbdOriginSnapshot = null;
+          cardEl.removeAttribute('data-kbd-grabbed');
+          clearOverHighlight(null);
+          const loc = findCardLocation(cardId);
+          const colTitle = COLUMNS.find((c) => c.id === loc.colId)?.title || loc.colId;
+          announce(`Dropped ${CARDS[cardId].title} in ${colTitle}`);
+        } else {
+          if (kbdGrabbedId) {
+            const old = cardDom.get(kbdGrabbedId);
+            if (old) old.removeAttribute('data-kbd-grabbed');
+          }
+          const loc = findCardLocation(cardId);
+          kbdGrabbedId = cardId;
+          kbdOriginSnapshot = { colId: loc.colId, index: loc.index };
+          cardEl.setAttribute('data-kbd-grabbed', 'true');
+          clearOverHighlight(loc.colId);
+          announce(`Grabbed ${CARDS[cardId].title}. Use arrow keys to move, Space to drop, Escape to cancel.`);
+        }
+        return;
+      }
+
+      if (kbdGrabbedId !== cardId) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        const snap = kbdOriginSnapshot;
+        kbdGrabbedId = null;
+        kbdOriginSnapshot = null;
+        cardEl.removeAttribute('data-kbd-grabbed');
+        if (snap) {
+          moveCardDirectly(cardId, snap.colId, snap.index);
+        }
+        clearOverHighlight(null);
+        announce(`Cancelled move for ${CARDS[cardId].title}`);
+        return;
+      }
+
+      const loc = findCardLocation(cardId);
+      if (!loc) return;
+      const colIdx = COLUMNS.findIndex((c) => c.id === loc.colId);
+
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (loc.index > 0) moveCardDirectly(cardId, loc.colId, loc.index - 1);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (loc.index < boardOrder[loc.colId].length - 1) {
+          moveCardDirectly(cardId, loc.colId, loc.index + 1);
+        }
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (colIdx > 0) {
+          const targetCol = COLUMNS[colIdx - 1].id;
+          const nextIdx = Math.min(loc.index, boardOrder[targetCol].length);
+          moveCardDirectly(cardId, targetCol, nextIdx);
+        }
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (colIdx < COLUMNS.length - 1) {
+          const targetCol = COLUMNS[colIdx + 1].id;
+          const nextIdx = Math.min(loc.index, boardOrder[targetCol].length);
+          moveCardDirectly(cardId, targetCol, nextIdx);
+        }
+      }
+    });
+  }
+
+  // 构建初始看板
+  buildBoard();
+
+  // ?state=dragging：走真实拖拽会话将 c4 定格在跨入 Done 列底部占位槽正上方微倾 -3.2deg 的瞬间
+  function applyFrozenDraggingState() {
+    const c4El = cardDom.get('c4');
+    if (!c4El) return;
+    const rect = c4El.getBoundingClientRect();
+    startDraggingSession({
+      cardId: 'c4',
+      rect,
+      grabOffsetX: rect.width * 0.5,
+      grabOffsetY: rect.height * 0.5,
+      grabBias: -0.4,
+      initialColId: 'done',
+      initialIndex: 3,
+      freeze: true,
+    });
+
+    const slotRect = drag.slotEl.getBoundingClientRect();
+    const isNarrow = window.innerWidth <= 760;
+    const offsetX = isNarrow ? -14 : -58;
+    const offsetY = isNarrow ? -8 : 4;
+    drag.xSpring.x = slotRect.left + offsetX;
+    drag.xSpring.to = drag.xSpring.x;
+    drag.ySpring.x = slotRect.top + offsetY;
+    drag.ySpring.to = drag.ySpring.y;
+    drag.rotSpring.x = -3.2;
+    drag.rotSpring.to = -3.2;
+    drag.scaleSpring.x = 1.035;
+    drag.scaleSpring.to = 1.035;
+    renderDragProxy();
+  }
+
+  if (urlState === 'dragging') {
+    requestAnimationFrame(() => {
+      applyFrozenDraggingState();
+    });
+
+    window.addEventListener('resize', () => {
+      if (drag && drag.phase === 'frozen' && drag.slotEl.isConnected) {
+        const colListWidth = colDom.get('done').listEl.getBoundingClientRect().width;
+        drag.proxyEl.style.width = colListWidth.toFixed(1) + 'px';
+        const slotRect = drag.slotEl.getBoundingClientRect();
+        const isNarrow = window.innerWidth <= 760;
+        drag.xSpring.x = slotRect.left + (isNarrow ? -14 : -58);
+        drag.ySpring.x = slotRect.top + (isNarrow ? -8 : 4);
+        renderDragProxy();
+      }
+    });
+  }
+
+  // 点击任意空白处解除冻结定格态，平滑飞入占位槽转入自由交互
+  window.addEventListener('pointerdown', (e) => {
+    if (drag && drag.phase === 'frozen' && !e.target.closest('.card')) {
+      drag.phase = 'returning';
+      const sr = drag.slotEl.getBoundingClientRect();
+      drag.xSpring.to = sr.left;
+      drag.ySpring.to = sr.top;
+      drag.rotSpring.to = 0;
+      drag.scaleSpring.to = 1;
+      ensureDragLoop();
+    }
+  });
+
+  if (document.fonts && document.fonts.ready) {
+    Promise.allSettled([
+      document.fonts.load('400 14px Inter'),
+      document.fonts.load('500 14px Inter'),
+      document.fonts.load('600 14px Inter'),
+      document.fonts.ready,
+    ]);
+  }
+})();
+</script>
+</body>
+</html>
