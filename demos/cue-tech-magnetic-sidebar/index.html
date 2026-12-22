@@ -1,0 +1,1911 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magnetic Sidebar Admin Shell</title>
+<!--
+  技法复刻：参考 Cue 组件 Magnetic Sidebar Admin Shell（https://www.cuedesign.space/?c=cue398），代码自写，MIT。
+  技法：单枚绝对定位胶囊通过欠阻尼弹簧动力学（stiffness=620, damping=25）在侧栏导航项与展开子项间磁吸追踪，叠加指针横向微牵引、原位快捷键搜索过滤、CSS Grid 0fr/1fr 折叠文件夹与多视图便当盒空态面板；支持 ?page=...&folder=...&ws=open&theme=dark|light&static=1。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: dark;
+  --stage-bg: #232323;
+  --app-bg: #0b0b0c;
+  --app-border: #1c1c1e;
+  --side-border: #18181a;
+  --hr-bg: #1f1f21;
+  --hl-bg: #151516;
+  --hl-border: #1b1b1d;
+  --ws-bg: #0f0f10;
+  --ws-border: #18181a;
+  --ws-mark-bg: #151516;
+  --ws-mark-fg: #e6e6e4;
+  --menu-bg: #121213;
+  --menu-border: #222224;
+  --menu-hover: #1a1a1c;
+  --promo-bg: #0f0f10;
+  --promo-border: #232325;
+  --sig-bg: #151516;
+  --sig-border: #3a3a3c;
+  --sig-stroke: #ededeb;
+  --card-grad-top: #19191b;
+  --card-grad-bot: #151517;
+  --card-hover-top: #1d1d20;
+  --card-hover-bot: #17171a;
+  --pv-bg: #1d1d20;
+  --pvb-bg: #242427;
+  --pv-el: #2c2c30;
+  --ink: #ededeb;
+  --ink-folder: #e6e6e2;
+  --ink-menu: #c8c8c4;
+  --ink-muted: #9a9a96;
+  --ink-sub: #8a8a86;
+  --ink-kbd: #7d7d78;
+  --ink-ar: #6d6d69;
+  --kbd-bg: #1c1c1e;
+  --promo-cta-bg: #ececea;
+  --promo-cta-hover: #ffffff;
+  --promo-cta-fg: #111111;
+  --empty-cta-bg: #f2f2ee;
+  --empty-cta-hover: #ffffff;
+  --empty-cta-fg: #111111;
+  --focus-ring: #ededeb;
+  --folder-blue: #1f5fe0;
+  --folder-gray: #77777a;
+  --folder-gold: #e3b417;
+  --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --stage-bg: #141416;
+  }
+}
+
+html[data-theme="dark"] {
+  --stage-bg: #141416;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --stage-bg: #eaeae8;
+  --app-bg: #ffffff;
+  --app-border: #dfdfe2;
+  --side-border: #ebebee;
+  --hr-bg: #ededf0;
+  --hl-bg: #f2f2f0;
+  --hl-border: #e4e4e7;
+  --ws-bg: #f8f8f7;
+  --ws-border: #e6e6e9;
+  --ws-mark-bg: #18181b;
+  --ws-mark-fg: #f4f4f2;
+  --menu-bg: #ffffff;
+  --menu-border: #e2e2e6;
+  --menu-hover: #f3f3f2;
+  --promo-bg: #f8f8f7;
+  --promo-border: #e5e5e8;
+  --sig-bg: #ffffff;
+  --sig-border: #d6d6db;
+  --sig-stroke: #171719;
+  --card-grad-top: #f6f6f5;
+  --card-grad-bot: #f1f1ef;
+  --card-hover-top: #f2f2f0;
+  --card-hover-bot: #ececea;
+  --pv-bg: #eaeae7;
+  --pvb-bg: #e0e0dc;
+  --pv-el: #cfcfca;
+  --ink: #171719;
+  --ink-folder: #222225;
+  --ink-menu: #343438;
+  --ink-muted: #66666b;
+  --ink-sub: #737378;
+  --ink-kbd: #6e6e73;
+  --ink-ar: #8a8a90;
+  --kbd-bg: #e9e9ec;
+  --promo-cta-bg: #171719;
+  --promo-cta-hover: #2a2a2e;
+  --promo-cta-fg: #ffffff;
+  --empty-cta-bg: #171719;
+  --empty-cta-hover: #2a2a2e;
+  --empty-cta-fg: #ffffff;
+  --focus-ring: #171719;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font);
+  background: var(--stage-bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button, input {
+  font-family: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.shell-stage {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  padding: 28px;
+  background: var(--stage-bg);
+  overflow: hidden;
+}
+
+.shell-app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  border-radius: 20px;
+  border: 1px solid var(--app-border);
+  background: var(--app-bg);
+  overflow: hidden;
+}
+
+.drawer-mask {
+  display: none;
+}
+
+/* Sidebar */
+.shell-side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border-right: 1px solid var(--side-border);
+  overflow: hidden;
+  user-select: none;
+}
+
+.shell-hl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: calc(100% - 20px);
+  height: 31px;
+  border-radius: 10px;
+  border: 1px solid var(--hl-border);
+  background: var(--hl-bg);
+  pointer-events: none;
+  will-change: transform, height;
+  transition: opacity 0.18s ease;
+}
+
+.shell-hl.is-hidden {
+  opacity: 0;
+}
+
+/* Workspace switcher */
+.ws-wrap {
+  position: relative;
+  z-index: 4;
+  flex: none;
+}
+
+.ws-btn {
+  width: 100%;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ws-mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 8px;
+  background-color: var(--ws-mark-bg);
+  background-image:
+    radial-gradient(circle at 60% 40%, var(--ws-mark-bg) 0, var(--ws-mark-bg) 26%, transparent 27%),
+    radial-gradient(circle at 46% 50%, var(--ws-mark-fg) 0, var(--ws-mark-fg) 30%, transparent 31%);
+}
+
+.ws-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-chev {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--ink-sub);
+}
+
+.ws-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--menu-border);
+  background: var(--menu-bg);
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+.ws-menu.is-open {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.ws-opt {
+  width: 100%;
+  height: 33px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-menu);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ws-opt:hover,
+.ws-opt.is-selected {
+  color: var(--ink);
+}
+
+.ws-opt:hover {
+  background: var(--menu-hover);
+}
+
+.ws-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0;
+  flex: none;
+}
+
+.ws-opt.is-selected .ws-dot {
+  opacity: 1;
+}
+
+/* Navigation groups */
+.nav-grp {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 0 6px;
+  flex: none;
+}
+
+.nav-hr {
+  height: 1px;
+  margin: 2px 0;
+  background: var(--hr-bg);
+  flex: none;
+}
+
+.nav-item {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 31px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.25s ease;
+}
+
+.nav-item.is-active,
+.nav-item.is-hov {
+  color: var(--ink);
+}
+
+.nav-ic {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.nav-ic svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.nav-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Search row */
+.nav-search-slot {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 36px;
+}
+
+.nav-search-btn {
+  height: 36px;
+}
+
+.kbd {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--kbd-bg);
+  color: var(--ink-kbd);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  flex: none;
+}
+
+.search-box {
+  display: none;
+  width: 100%;
+  height: 36px;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  color: var(--ink-muted);
+}
+
+.nav-search-slot.is-searching .nav-search-btn {
+  display: none;
+}
+
+.nav-search-slot.is-searching .search-box {
+  display: flex;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+}
+
+.search-input::placeholder {
+  color: var(--ink-sub);
+}
+
+.search-input:focus-visible {
+  outline: none;
+}
+
+.kbd-clear {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--kbd-bg);
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  flex: none;
+}
+
+.kbd-clear:hover {
+  color: var(--ink);
+}
+
+/* Folders */
+.nav-folder {
+  color: var(--ink-folder);
+}
+
+.folder-slot {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.folder-ic {
+  width: 15px;
+  height: 11px;
+  border-radius: 2px 3px 3px 3px;
+  position: relative;
+  margin-top: 2px;
+  background: currentColor;
+}
+
+.folder-ic::before {
+  content: "";
+  width: 7px;
+  height: 3px;
+  border-radius: 2px 2px 0 0;
+  position: absolute;
+  top: -2px;
+  left: 0;
+  background: currentColor;
+}
+
+.folder-ic.is-blue { color: var(--folder-blue); }
+.folder-ic.is-gray { color: var(--folder-gray); }
+.folder-ic.is-gold { color: var(--folder-gold); }
+
+.nav-ar {
+  margin-left: auto;
+  font-size: 9px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--ink-ar);
+  transition: transform 0.25s ease;
+  display: inline-block;
+}
+
+.nav-folder[aria-expanded="true"] .nav-ar {
+  transform: rotate(180deg);
+}
+
+.nav-sub {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.35s cubic-bezier(0.2, 0.9, 0.25, 1);
+  overflow: hidden;
+}
+
+.nav-sub.is-open {
+  grid-template-rows: 1fr;
+}
+
+.nav-sub-in {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.nav-sub-btn {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 6px 10px 6px 38px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-sub);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.nav-sub-btn.is-active,
+.nav-sub-btn.is-hov {
+  color: var(--ink);
+}
+
+/* Bottom invite promo card */
+.promo-card {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--promo-border);
+  background: var(--promo-bg);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  flex: none;
+}
+
+.promo-card.is-dismissed {
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+}
+
+.promo-x {
+  position: absolute;
+  top: 9px;
+  right: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-sub);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 17px;
+  padding: 2px;
+  cursor: pointer;
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1), color 0.2s ease;
+}
+
+.promo-x:hover {
+  color: var(--ink);
+}
+
+.promo-x:active {
+  transform: scale(0.92);
+}
+
+.promo-sig {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+  border-radius: 10px;
+  border: 1px solid var(--sig-border);
+  background: var(--sig-bg);
+  color: var(--sig-stroke);
+}
+
+.promo-card h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: normal;
+  color: var(--ink);
+}
+
+.promo-card p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18.85px;
+  color: var(--ink-sub);
+}
+
+.promo-cta {
+  width: 100%;
+  height: 37px;
+  margin-top: 16px;
+  padding: 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--promo-cta-bg);
+  color: var(--promo-cta-fg);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: normal;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1), background 0.2s ease;
+}
+
+.promo-cta:hover {
+  background: var(--promo-cta-hover);
+}
+
+.promo-cta:active {
+  transform: scale(0.97);
+}
+
+/* Main Content Area */
+.shell-main {
+  padding: 18px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-muted);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: normal;
+  flex: none;
+}
+
+.crumb-btn {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.crumb-btn:hover {
+  color: var(--ink);
+}
+
+.crumb-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.page-h1 {
+  margin: 26px 0 18px;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.3px;
+  color: var(--ink);
+  flex: none;
+}
+
+.main-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 12px;
+  transition: opacity 0.2s ease;
+}
+
+.main-grid[data-layout="three-top"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: 0.2941fr 1fr;
+}
+
+.main-grid[data-layout="four-top"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: 0.2941fr 1fr;
+}
+
+.main-grid[data-layout="overview"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: 0.2941fr 0.45fr 0.55fr;
+}
+
+.main-grid[data-layout="single"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+}
+
+.main-grid[data-layout="activity"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0.22fr 1fr;
+}
+
+.main-grid[data-layout="inbox"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-rows: 1fr;
+}
+
+.main-grid[data-layout="settings"] {
+  grid-template-columns: minmax(0, 0.417fr) minmax(0, 1fr);
+  grid-template-rows: 1fr;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card {
+  border-radius: 16px;
+  background: linear-gradient(var(--card-grad-top), var(--card-grad-bot));
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  animation: card-in 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  transition: background 0.4s ease;
+}
+
+.card.span-all {
+  grid-column: 1 / -1;
+}
+
+.card.span-2 {
+  grid-column: span 2;
+}
+
+.card-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 34px 24px 24px;
+  text-align: center;
+}
+
+.empty-pv {
+  width: min(330px, 100%);
+  height: 186px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--pv-bg);
+  overflow: hidden;
+  flex: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 48%, rgba(0, 0, 0, 0.45) 76%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 48%, rgba(0, 0, 0, 0.45) 76%, transparent 100%);
+}
+
+.pv-bar {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: var(--pvb-bg);
+}
+
+.pv-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--pv-el);
+  flex: none;
+}
+
+.pv-line-a {
+  width: 39%;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--pv-el);
+}
+
+.pv-line-b {
+  width: 20%;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--pv-el);
+  margin-left: auto;
+}
+
+.pv-row {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+}
+
+.pv-av {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--pv-el);
+  flex: none;
+}
+
+.pv-name {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--pv-el);
+}
+
+.pv-pill {
+  width: 58px;
+  height: 20px;
+  border-radius: 99px;
+  border: 1px solid var(--pv-el);
+  margin-left: auto;
+  flex: none;
+}
+
+.card-empty h5 {
+  margin: 14px 0 0;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: -0.2px;
+  color: var(--ink);
+}
+
+.card-empty p {
+  margin: 7px 0 0;
+  max-width: 290px;
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 20.25px;
+  color: var(--ink-sub);
+}
+
+.empty-cta {
+  margin-top: 20px;
+  height: 35px;
+  padding: 9px 18px 9px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--empty-cta-bg);
+  color: var(--empty-cta-fg);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: normal;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1), background 0.2s ease;
+}
+
+.empty-cta:hover {
+  background: var(--empty-cta-hover);
+}
+
+.empty-cta:active {
+  transform: scale(0.97);
+}
+
+.empty-cta .cta-plus {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--ink-sub);
+}
+
+html[data-theme="light"] .empty-cta .cta-plus {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* Short viewport compact mode */
+@media (max-height: 759px) {
+  .nav-grp {
+    padding: 5px 0 4px;
+  }
+  .promo-sig {
+    display: none;
+  }
+}
+
+/* Mobile responsive */
+@media (max-width: 760px) {
+  .shell-app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell-side {
+    display: none;
+  }
+  .shell-app.drawer-open .drawer-mask {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: rgba(0, 0, 0, 0.56);
+  }
+  .shell-app.drawer-open .shell-side {
+    display: flex;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 248px;
+    z-index: 21;
+    background: var(--app-bg);
+    box-shadow: 16px 0 36px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* Static mode & Reduced Motion */
+html.is-static *,
+html.is-static *::before,
+html.is-static *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="shell-stage">
+  <div class="shell-app" id="shellApp">
+    <div class="drawer-mask" id="drawerMask" aria-hidden="true"></div>
+
+    <aside class="shell-side" id="shellSide" aria-label="Primary navigation">
+      <div class="shell-hl" id="shellHl" aria-hidden="true"></div>
+
+      <div class="ws-wrap" id="wsWrap">
+        <button type="button" class="ws-btn" id="wsBtn" aria-haspopup="menu" aria-expanded="false">
+          <span class="ws-mark" aria-hidden="true"></span>
+          <b class="ws-name" id="wsName">Northstar</b>
+          <svg class="ws-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5.75 6.25 8 4l2.25 2.25M5.75 9.75 8 12l2.25-2.25"/>
+          </svg>
+        </button>
+        <div class="ws-menu" id="wsMenu" role="menu" aria-label="Switch workspace">
+          <button type="button" class="ws-opt is-selected" role="menuitemradio" aria-checked="true" data-ws="Northstar">
+            <span>Northstar</span>
+            <span class="ws-dot" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="ws-opt" role="menuitemradio" aria-checked="false" data-ws="Northstar Labs">
+            <span>Northstar Labs</span>
+            <span class="ws-dot" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="ws-opt" role="menuitemradio" aria-checked="false" data-ws="Personal">
+            <span>Personal</span>
+            <span class="ws-dot" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Group 1 -->
+      <div class="nav-grp" id="grpTop">
+        <div class="nav-search-slot" id="searchSlot">
+          <button type="button" class="nav-item nav-search-btn" id="searchTrigger" data-track="true">
+            <span class="nav-ic" aria-hidden="true">
+              <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round">
+                <circle cx="7.4" cy="7.4" r="4.4"/>
+                <path d="M10.7 10.7 14 14"/>
+              </svg>
+            </span>
+            <span class="nav-label">Search</span>
+            <span class="kbd" aria-hidden="true">/</span>
+          </button>
+          <div class="search-box">
+            <span class="nav-ic" aria-hidden="true">
+              <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round">
+                <circle cx="7.4" cy="7.4" r="4.4"/>
+                <path d="M10.7 10.7 14 14"/>
+              </svg>
+            </span>
+            <input type="text" class="search-input" id="searchInput" placeholder="Search" aria-label="Filter navigation" autocomplete="off">
+            <button type="button" class="kbd-clear" id="searchClear" aria-label="Close search">&times;</button>
+          </div>
+        </div>
+
+        <button type="button" class="nav-item" data-page="activity" data-track="true">
+          <span class="nav-ic" aria-hidden="true">
+            <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.8" y="2.3" width="9.4" height="12.4" rx="2"/>
+              <circle cx="8.5" cy="8.5" r="1.9"/>
+            </svg>
+          </span>
+          <span class="nav-label">Activity</span>
+        </button>
+
+        <button type="button" class="nav-item" data-page="inbox" data-track="true">
+          <span class="nav-ic" aria-hidden="true">
+            <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.8" y="2.3" width="9.4" height="12.4" rx="2"/>
+              <path d="M6.3 6h4.4M6.3 8.6h4.4M6.3 11.2h2.7"/>
+            </svg>
+          </span>
+          <span class="nav-label">Inbox</span>
+        </button>
+      </div>
+
+      <div class="nav-hr" id="hr1"></div>
+
+      <!-- Group 2 -->
+      <div class="nav-grp" id="grpMain">
+        <button type="button" class="nav-item" data-page="overview" data-track="true">
+          <span class="nav-ic" aria-hidden="true">
+            <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.3">
+              <rect x="2.6" y="2.6" width="4.6" height="4.6" rx="1.1"/>
+              <rect x="9.8" y="2.6" width="4.6" height="4.6" rx="1.1"/>
+              <rect x="2.6" y="9.8" width="4.6" height="4.6" rx="1.1"/>
+              <rect x="9.8" y="9.8" width="4.6" height="4.6" rx="1.1"/>
+            </svg>
+          </span>
+          <span class="nav-label">Overview</span>
+        </button>
+
+        <button type="button" class="nav-item is-active" data-page="people" data-track="true">
+          <span class="nav-ic" aria-hidden="true">
+            <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round">
+              <circle cx="8.5" cy="5.7" r="2.5"/>
+              <path d="M3.8 14.2c.45-2.3 2.3-3.7 4.7-3.7s4.25 1.4 4.7 3.7"/>
+            </svg>
+          </span>
+          <span class="nav-label">People</span>
+        </button>
+
+        <button type="button" class="nav-item" data-page="orders" data-track="true">
+          <span class="nav-ic" aria-hidden="true">
+            <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+              <path d="M3.5 13.5v-3.2M6.8 13.5V8.4M10.1 13.5v-2.4M13.4 13.5V5.6"/>
+            </svg>
+          </span>
+          <span class="nav-label">Orders</span>
+        </button>
+
+        <button type="button" class="nav-item" data-page="catalog" data-track="true">
+          <span class="nav-ic" aria-hidden="true">
+            <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.8 4.4 5.4 9.8a2.1 2.1 0 0 0 3 3l5.1-5.1a3.4 3.4 0 0 0-4.8-4.8L3.7 8a4.7 4.7 0 0 0 6.6 6.6l2.8-2.8"/>
+            </svg>
+          </span>
+          <span class="nav-label">Catalog</span>
+        </button>
+
+        <button type="button" class="nav-item" data-page="billing" data-track="true">
+          <span class="nav-ic" aria-hidden="true">
+            <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.2" y="4" width="12.6" height="9" rx="1.8"/>
+              <path d="M2.2 7.1h12.6M4.8 10.3h2.4"/>
+            </svg>
+          </span>
+          <span class="nav-label">Billing</span>
+        </button>
+
+        <button type="button" class="nav-item" data-page="settings" data-track="true">
+          <span class="nav-ic" aria-hidden="true">
+            <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+              <circle cx="8.5" cy="8.5" r="2.4"/>
+              <path d="M8.5 2.4v1.5M8.5 13.1v1.5M2.4 8.5h1.5M13.1 8.5h1.5M4.2 4.2l1.05 1.05M11.75 11.75l1.05 1.05M12.8 4.2l-1.05 1.05M5.25 11.75 4.2 12.8"/>
+            </svg>
+          </span>
+          <span class="nav-label">Settings</span>
+        </button>
+      </div>
+
+      <div class="nav-hr" id="hr2"></div>
+
+      <!-- Group 3 -->
+      <div class="nav-grp" id="grpFolders">
+        <div class="folder-block" data-folder-wrap="help">
+          <button type="button" class="nav-item nav-folder" data-folder="help" data-track="true" aria-expanded="false">
+            <span class="folder-slot" aria-hidden="true"><span class="folder-ic is-blue"></span></span>
+            <span class="nav-label">Help desk</span>
+            <span class="nav-ar" aria-hidden="true">&#9660;</span>
+          </button>
+          <div class="nav-sub" data-sub="help">
+            <div class="nav-sub-in">
+              <button type="button" class="nav-sub-btn" data-subpage="inbox" data-sublabel="Open queue" data-track="true">Open queue</button>
+              <button type="button" class="nav-sub-btn" data-subpage="inbox" data-sublabel="Priority" data-track="true">Priority</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="folder-block" data-folder-wrap="editorial">
+          <button type="button" class="nav-item nav-folder" data-folder="editorial" data-track="true" aria-expanded="false">
+            <span class="folder-slot" aria-hidden="true"><span class="folder-ic is-gray"></span></span>
+            <span class="nav-label">Editorial</span>
+            <span class="nav-ar" aria-hidden="true">&#9660;</span>
+          </button>
+          <div class="nav-sub" data-sub="editorial">
+            <div class="nav-sub-in">
+              <button type="button" class="nav-sub-btn" data-subpage="catalog" data-sublabel="Articles" data-track="true">Articles</button>
+              <button type="button" class="nav-sub-btn" data-subpage="catalog" data-sublabel="Assets" data-track="true">Assets</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="folder-block" data-folder-wrap="treasury">
+          <button type="button" class="nav-item nav-folder" data-folder="treasury" data-track="true" aria-expanded="false">
+            <span class="folder-slot" aria-hidden="true"><span class="folder-ic is-gold"></span></span>
+            <span class="nav-label">Treasury</span>
+            <span class="nav-ar" aria-hidden="true">&#9660;</span>
+          </button>
+          <div class="nav-sub" data-sub="treasury">
+            <div class="nav-sub-in">
+              <button type="button" class="nav-sub-btn" data-subpage="billing" data-sublabel="Settlements" data-track="true">Settlements</button>
+              <button type="button" class="nav-sub-btn" data-subpage="billing" data-sublabel="Credits" data-track="true">Credits</button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="nav-item" id="newSpaceBtn" data-track="true">
+          <span class="nav-ic" aria-hidden="true">
+            <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+              <rect x="2.7" y="2.7" width="11.6" height="11.6" rx="2.4"/>
+              <path d="M8.5 5.9v5.2M5.9 8.5h5.2"/>
+            </svg>
+          </span>
+          <span class="nav-label" id="newSpaceLabel">New space</span>
+        </button>
+      </div>
+
+      <!-- Promo card -->
+      <div class="promo-card" id="promoCard">
+        <button type="button" class="promo-x" id="promoClose" aria-label="Dismiss invite card">&times;</button>
+        <div class="promo-sig" aria-hidden="true">
+          <svg width="24" height="18" viewBox="0 0 28 21" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.5 13.2c1.4-3.7 3.1-7.4 4.1-7.4.9 0 .4 4.8 1.2 4.8.9 0 2.5-3.4 3.4-3.4.8 0 .7 2.8 1.7 2.8s2.1-1.9 3.1-1.9c.9 0 1.2 1.7 2.7 1.7 1.1 0 2.1-.5 3.1-1.1"/>
+            <path d="M4 16.4c5.8-.5 13.2-.8 20-.3" stroke-opacity="0.72"/>
+          </svg>
+        </div>
+        <h4>Add collaborators</h4>
+        <p>Give teammates their own login. Scoped access per role.</p>
+        <button type="button" class="promo-cta" id="promoCta">Send invites</button>
+      </div>
+    </aside>
+
+    <main class="shell-main" id="shellMain">
+      <div class="crumb">
+        <button type="button" class="crumb-btn" id="crumbBtn" aria-label="Toggle navigation sidebar">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <rect x="2.2" y="2.2" width="4.5" height="4.5" rx="1.1"/>
+            <rect x="9.3" y="2.2" width="4.5" height="4.5" rx="1.1"/>
+            <rect x="2.2" y="9.3" width="4.5" height="4.5" rx="1.1"/>
+            <rect x="9.3" y="9.3" width="4.5" height="4.5" rx="1.1"/>
+          </svg>
+        </button>
+        <span id="crumbLabel">People</span>
+      </div>
+      <h1 class="page-h1" id="pageH1">People</h1>
+      <div class="main-grid" id="mainGrid" data-layout="three-top"></div>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const themeParam = params.get('theme');
+  if (isStatic) {
+    document.documentElement.classList.add('is-static');
+  }
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const fineHoverQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+  const PAGES = {
+    people: {
+      crumb: 'People',
+      h1: 'People',
+      layout: 'three-top',
+      placeholders: 3,
+      empty: {
+        title: 'No people yet',
+        desc: 'Invite colleagues to your space and they will appear here.',
+        cta: 'Add member'
+      }
+    },
+    orders: {
+      crumb: 'Orders',
+      h1: 'Orders',
+      layout: 'four-top',
+      placeholders: 4,
+      empty: {
+        title: 'No orders yet',
+        desc: 'When buyers check out, incoming orders will list here.',
+        cta: 'New order'
+      }
+    },
+    catalog: {
+      crumb: 'Catalog',
+      h1: 'Catalog',
+      layout: 'single',
+      placeholders: 0,
+      empty: {
+        title: 'Catalog is empty',
+        desc: 'Publish your first item to go live. Bulk CSV import is ready.',
+        cta: 'Add item'
+      }
+    },
+    billing: {
+      crumb: 'Billing',
+      h1: 'Billing',
+      layout: 'three-top',
+      placeholders: 3,
+      empty: {
+        title: 'No payouts yet',
+        desc: 'Link a settlement account to begin collecting revenue.',
+        cta: 'Link account'
+      }
+    },
+    activity: {
+      crumb: 'Activity',
+      h1: 'Activity',
+      layout: 'activity',
+      placeholders: 1,
+      empty: {
+        title: 'No events yet',
+        desc: 'Logins, edits, and data exports from your team show up here.',
+        cta: 'Add member'
+      }
+    },
+    inbox: {
+      crumb: 'Inbox',
+      h1: 'Inbox',
+      layout: 'inbox',
+      placeholders: 1,
+      emptySpanAll: false,
+      empty: {
+        title: 'All caught up',
+        desc: 'No threads waiting. Incoming client questions arrive here.',
+        cta: 'Start thread'
+      }
+    },
+    overview: {
+      crumb: 'Overview',
+      h1: 'Welcome back, Elena',
+      layout: 'overview',
+      overviewCards: true
+    },
+    settings: {
+      crumb: 'Settings',
+      h1: 'Settings',
+      layout: 'settings',
+      placeholders: 2
+    }
+  };
+
+  const shellApp = document.getElementById('shellApp');
+  const drawerMask = document.getElementById('drawerMask');
+  const shellSide = document.getElementById('shellSide');
+  const shellHl = document.getElementById('shellHl');
+  const wsWrap = document.getElementById('wsWrap');
+  const wsBtn = document.getElementById('wsBtn');
+  const wsName = document.getElementById('wsName');
+  const wsMenu = document.getElementById('wsMenu');
+  const searchSlot = document.getElementById('searchSlot');
+  const searchTrigger = document.getElementById('searchTrigger');
+  const searchInput = document.getElementById('searchInput');
+  const searchClear = document.getElementById('searchClear');
+  const newSpaceBtn = document.getElementById('newSpaceBtn');
+  const newSpaceLabel = document.getElementById('newSpaceLabel');
+  const promoCard = document.getElementById('promoCard');
+  const promoClose = document.getElementById('promoClose');
+  const promoCta = document.getElementById('promoCta');
+  const crumbBtn = document.getElementById('crumbBtn');
+  const crumbLabel = document.getElementById('crumbLabel');
+  const pageH1 = document.getElementById('pageH1');
+  const mainGrid = document.getElementById('mainGrid');
+
+  let currentPage = 'people';
+  const pageParam = (params.get('page') || '').toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(PAGES, pageParam)) {
+    currentPage = pageParam;
+  }
+
+  let activeEl = null;
+  let hoveredEl = null;
+  let pointerOffsetX = 0;
+
+  // Spring state (stiffness = 620, damping = 25)
+  const STIFFNESS = 620;
+  const DAMPING = 25;
+  const spring = {
+    x: 10, vx: 0, tx: 10,
+    y: 206, vy: 0, ty: 206,
+    h: 31, vh: 0, th: 31
+  };
+  let rafId = 0;
+  let lastTs = 0;
+
+  function isInstant() {
+    return isStatic || reducedMotionQuery.matches;
+  }
+
+  function measureRelativeToSide(el) {
+    let top = 0;
+    let left = 0;
+    let node = el;
+    while (node && node !== shellSide) {
+      top += node.offsetTop;
+      left += node.offsetLeft;
+      node = node.offsetParent;
+    }
+    return {
+      left,
+      top,
+      width: el.offsetWidth,
+      height: el.offsetHeight
+    };
+  }
+
+  function applyHighlightTransform() {
+    shellHl.style.height = `${spring.h.toFixed(2)}px`;
+    shellHl.style.transform = `translate3d(${spring.x.toFixed(3)}px, ${spring.y.toFixed(3)}px, 0)`;
+  }
+
+  function stepSpring(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min((ts - lastTs) / 1000, 0.032);
+    lastTs = ts;
+
+    if (dt > 0) {
+      // Sub-step integration (2 steps) for numerical stability at stiffness=620
+      const sub = 2;
+      const hdt = dt / sub;
+      for (let i = 0; i < sub; i++) {
+        const ax = (spring.tx - spring.x) * STIFFNESS - spring.vx * DAMPING;
+        spring.vx += ax * hdt;
+        spring.x += spring.vx * hdt;
+
+        const ay = (spring.ty - spring.y) * STIFFNESS - spring.vy * DAMPING;
+        spring.vy += ay * hdt;
+        spring.y += spring.vy * hdt;
+
+        const ah = (spring.th - spring.h) * STIFFNESS - spring.vh * DAMPING;
+        spring.vh += ah * hdt;
+        spring.h += spring.vh * hdt;
+      }
+    }
+
+    const done =
+      Math.abs(spring.tx - spring.x) < 0.05 &&
+      Math.abs(spring.ty - spring.y) < 0.05 &&
+      Math.abs(spring.th - spring.h) < 0.05 &&
+      Math.abs(spring.vx) < 0.2 &&
+      Math.abs(spring.vy) < 0.2 &&
+      Math.abs(spring.vh) < 0.2;
+
+    if (done) {
+      spring.x = spring.tx;
+      spring.y = spring.ty;
+      spring.h = spring.th;
+      spring.vx = 0;
+      spring.vy = 0;
+      spring.vh = 0;
+      applyHighlightTransform();
+      rafId = 0;
+      lastTs = 0;
+      return;
+    }
+
+    applyHighlightTransform();
+    rafId = requestAnimationFrame(stepSpring);
+  }
+
+  function updateHighlightTarget(snap = false) {
+    const target = hoveredEl || activeEl;
+    if (!target || target.offsetParent === null || shellSide.offsetParent === null) {
+      if (target && target.offsetParent === null && shellSide.offsetParent !== null) {
+        shellHl.classList.add('is-hidden');
+      }
+      return;
+    }
+    shellHl.classList.remove('is-hidden');
+    const box = measureRelativeToSide(target);
+    spring.tx = box.left + (hoveredEl ? pointerOffsetX : 0);
+    spring.ty = box.top;
+    spring.th = box.height;
+
+    if (snap || isInstant()) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lastTs = 0;
+      spring.x = spring.tx;
+      spring.y = spring.ty;
+      spring.h = spring.th;
+      spring.vx = 0;
+      spring.vy = 0;
+      spring.vh = 0;
+      applyHighlightTransform();
+      return;
+    }
+
+    if (!rafId) {
+      lastTs = 0;
+      rafId = requestAnimationFrame(stepSpring);
+    }
+  }
+
+  function createEmptyCardHtml(empty, spanAll) {
+    return `
+      <section class="card card-empty${spanAll ? ' span-all' : ''}" style="animation-delay: 90ms">
+        <div class="empty-pv" aria-hidden="true">
+          <div class="pv-bar">
+            <span class="pv-dot"></span>
+            <span class="pv-line-a"></span>
+            <span class="pv-line-b"></span>
+          </div>
+          <div class="pv-row">
+            <span class="pv-av"></span>
+            <span class="pv-name" style="width: 34%"></span>
+            <span class="pv-pill"></span>
+          </div>
+          <div class="pv-row">
+            <span class="pv-av"></span>
+            <span class="pv-name" style="width: 42%"></span>
+            <span class="pv-pill"></span>
+          </div>
+          <div class="pv-row">
+            <span class="pv-av"></span>
+            <span class="pv-name" style="width: 30%"></span>
+            <span class="pv-pill"></span>
+          </div>
+        </div>
+        <h5>${empty.title}</h5>
+        <p>${empty.desc}</p>
+        <button type="button" class="empty-cta" id="emptyCtaBtn">
+          <span class="cta-plus" aria-hidden="true">+</span>
+          <span class="cta-txt">${empty.cta}</span>
+        </button>
+      </section>
+    `;
+  }
+
+  let emptyCtaTimer = 0;
+
+  function renderMainPage(pageKey, customSubtitle) {
+    const cfg = PAGES[pageKey] || PAGES.people;
+    crumbLabel.textContent = customSubtitle ? `${cfg.crumb} / ${customSubtitle}` : cfg.crumb;
+    pageH1.textContent = customSubtitle || cfg.h1;
+    mainGrid.setAttribute('data-layout', cfg.layout);
+
+    const parts = [];
+    if (cfg.overviewCards) {
+      for (let i = 0; i < 4; i++) {
+        parts.push(`<div class="card" style="animation-delay: ${i * 30}ms"></div>`);
+      }
+      parts.push(`<div class="card span-2" style="animation-delay: 120ms"></div>`);
+      parts.push(`<div class="card span-2" style="animation-delay: 150ms"></div>`);
+      parts.push(`<div class="card span-all" style="animation-delay: 180ms"></div>`);
+    } else {
+      const count = cfg.placeholders || 0;
+      for (let i = 0; i < count; i++) {
+        parts.push(`<div class="card" style="animation-delay: ${i * 30}ms"></div>`);
+      }
+      if (cfg.empty) {
+        const spanAll = cfg.emptySpanAll !== false && count > 0;
+        parts.push(createEmptyCardHtml(cfg.empty, spanAll));
+      }
+    }
+
+    mainGrid.innerHTML = parts.join('');
+    const emptyBtn = document.getElementById('emptyCtaBtn');
+    if (emptyBtn) {
+      emptyBtn.addEventListener('click', () => {
+        clearTimeout(emptyCtaTimer);
+        emptyBtn.innerHTML = '<span class="cta-txt">&#10003; Done</span>';
+        emptyCtaTimer = window.setTimeout(() => {
+          if (! emptyBtn.isConnected) return;
+          emptyBtn.innerHTML = `<span class="cta-plus" aria-hidden="true">+</span><span class="cta-txt">${cfg.empty.cta}</span>`;
+        }, 1600);
+      });
+    }
+  }
+
+  function setActiveElement(el, snap = false) {
+    document.querySelectorAll('.nav-item.is-active, .nav-sub-btn.is-active').forEach((node) => {
+      node.classList.remove('is-active');
+      node.removeAttribute('aria-current');
+    });
+    activeEl = el;
+    if (activeEl) {
+      activeEl.classList.add('is-active');
+      activeEl.setAttribute('aria-current', 'page');
+    }
+    updateHighlightTarget(snap);
+  }
+
+  function selectPage(pageKey, { snap = false, targetEl = null, subtitle = '' } = {}) {
+    if (!Object.prototype.hasOwnProperty.call(PAGES, pageKey)) return;
+    currentPage = pageKey;
+    const navBtn = targetEl || document.querySelector(`.nav-item[data-page="${pageKey}"]`);
+    renderMainPage(pageKey, subtitle);
+    setActiveElement(navBtn, snap);
+  }
+
+  // Folder toggle with dynamic height tracking
+  let folderTrackRaf = 0;
+  function trackDuringTransition(durationMs) {
+    if (isInstant()) {
+      updateHighlightTarget(true);
+      return;
+    }
+    cancelAnimationFrame(folderTrackRaf);
+    const start = performance.now();
+    const tick = (now) => {
+      updateHighlightTarget(false);
+      if (now - start < durationMs) {
+        folderTrackRaf = requestAnimationFrame(tick);
+      }
+    };
+    folderTrackRaf = requestAnimationFrame(tick);
+  }
+
+  function setFolderOpen(folderKey, open, snap = false) {
+    const btn = document.querySelector(`.nav-folder[data-folder="${folderKey}"]`);
+    const sub = document.querySelector(`.nav-sub[data-sub="${folderKey}"]`);
+    if (!btn || !sub) return;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    sub.classList.toggle('is-open', open);
+    const subBtns = sub.querySelectorAll('.nav-sub-btn');
+    subBtns.forEach((b) => {
+      b.tabIndex = open ? 0 : -1;
+    });
+    if (!open && activeEl && sub.contains(activeEl)) {
+      const fallback = document.querySelector(`.nav-item[data-page="${currentPage}"]`);
+      if (fallback) setActiveElement(fallback, snap);
+    }
+    if (snap) {
+      updateHighlightTarget(true);
+    } else {
+      trackDuringTransition(380);
+    }
+  }
+
+  // Initialize collapsible sub-buttons tabIndex
+  document.querySelectorAll('.nav-sub .nav-sub-btn').forEach((b) => {
+    b.tabIndex = -1;
+  });
+
+  // Workspace menu
+  function setWsMenuOpen(open) {
+    wsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    wsMenu.classList.toggle('is-open', open);
+  }
+
+  wsBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setWsMenuOpen(!wsMenu.classList.contains('is-open'));
+  });
+
+  wsMenu.querySelectorAll('.ws-opt').forEach((opt) => {
+    opt.addEventListener('click', () => {
+      const name = opt.getAttribute('data-ws') || 'Northstar';
+      wsName.textContent = name;
+      wsMenu.querySelectorAll('.ws-opt').forEach((o) => {
+        const sel = o === opt;
+        o.classList.toggle('is-selected', sel);
+        o.setAttribute('aria-checked', sel ? 'true' : 'false');
+      });
+      setWsMenuOpen(false);
+      wsBtn.focus();
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (wsMenu.classList.contains('is-open') && !wsWrap.contains(e.target)) {
+      setWsMenuOpen(false);
+    }
+  });
+
+  // Search filter
+  function openSearch() {
+    searchSlot.classList.add('is-searching');
+    if (hoveredEl === searchTrigger) hoveredEl = null;
+    updateHighlightTarget();
+    searchInput.focus();
+  }
+
+  function applySearchFilter(raw) {
+    const q = raw.trim().toLowerCase();
+    const pageItems = shellSide.querySelectorAll('#grpTop .nav-item[data-page], #grpMain .nav-item[data-page], #newSpaceBtn');
+    pageItems.forEach((btn) => {
+      const txt = btn.textContent.trim().toLowerCase();
+      btn.style.display = !q || txt.includes(q) ? '' : 'none';
+    });
+
+    shellSide.querySelectorAll('.folder-block').forEach((wrap) => {
+      const folderBtn = wrap.querySelector('.nav-folder');
+      const sub = wrap.querySelector('.nav-sub');
+      const folderMatch = !q || folderBtn.textContent.toLowerCase().includes(q);
+      let anySubMatch = false;
+      sub.querySelectorAll('.nav-sub-btn').forEach((sb) => {
+        const m = !q || folderMatch || sb.textContent.toLowerCase().includes(q);
+        sb.style.display = m ? '' : 'none';
+        if (q && sb.textContent.toLowerCase().includes(q)) anySubMatch = true;
+      });
+      wrap.style.display = folderMatch || anySubMatch ? '' : 'none';
+      if (q && anySubMatch) {
+        folderBtn.setAttribute('aria-expanded', 'true');
+        sub.classList.add('is-open');
+        sub.querySelectorAll('.nav-sub-btn').forEach((b) => { b.tabIndex = 0; });
+      }
+    });
+
+    updateHighlightTarget(true);
+  }
+
+  function closeSearch(returnFocus = true) {
+    searchInput.value = '';
+    applySearchFilter('');
+    searchSlot.classList.remove('is-searching');
+    if (returnFocus) searchTrigger.focus();
+    updateHighlightTarget();
+  }
+
+  searchTrigger.addEventListener('click', openSearch);
+  searchInput.addEventListener('input', () => applySearchFilter(searchInput.value));
+  searchClear.addEventListener('click', () => closeSearch(true));
+
+  // Trackable hover & click interactions
+  function clearHoverClasses() {
+    shellSide.querySelectorAll('.is-hov').forEach((n) => n.classList.remove('is-hov'));
+  }
+
+  const trackables = Array.from(shellSide.querySelectorAll('[data-track="true"]'));
+
+  trackables.forEach((item) => {
+    item.addEventListener('pointerenter', (e) => {
+      if (!fineHoverQuery.matches) return;
+      clearHoverClasses();
+      item.classList.add('is-hov');
+      hoveredEl = item;
+      const rect = item.getBoundingClientRect();
+      const centerX = rect.left + rect.width * 0.5;
+      pointerOffsetX = Math.max(-2, Math.min(2, (e.clientX - centerX) * 0.015));
+      updateHighlightTarget(false);
+    });
+
+    item.addEventListener('pointermove', (e) => {
+      if (!fineHoverQuery.matches || hoveredEl !== item) return;
+      const rect = item.getBoundingClientRect();
+      const centerX = rect.left + rect.width * 0.5;
+      pointerOffsetX = Math.max(-2, Math.min(2, (e.clientX - centerX) * 0.015));
+      updateHighlightTarget(false);
+    });
+
+    item.addEventListener('focus', () => {
+      clearHoverClasses();
+      item.classList.add('is-hov');
+      hoveredEl = item;
+      pointerOffsetX = 0;
+      updateHighlightTarget(false);
+    });
+
+    item.addEventListener('blur', () => {
+      item.classList.remove('is-hov');
+      if (hoveredEl === item) {
+        hoveredEl = null;
+        pointerOffsetX = 0;
+        updateHighlightTarget(false);
+      }
+    });
+  });
+
+  shellSide.addEventListener('pointerleave', () => {
+    clearHoverClasses();
+    hoveredEl = null;
+    pointerOffsetX = 0;
+    updateHighlightTarget(false);
+  });
+
+  // Page buttons
+  shellSide.querySelectorAll('.nav-item[data-page]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const page = btn.getAttribute('data-page');
+      selectPage(page, { snap: false, targetEl: btn });
+      closeMobileDrawer();
+    });
+  });
+
+  // Folder buttons & sub-items
+  shellSide.querySelectorAll('.nav-folder').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-folder');
+      const isOpen = btn.getAttribute('aria-expanded') === 'true';
+      setFolderOpen(key, !isOpen, false);
+    });
+  });
+
+  shellSide.querySelectorAll('.nav-sub-btn').forEach((subBtn) => {
+    subBtn.addEventListener('click', () => {
+      const page = subBtn.getAttribute('data-subpage') || 'inbox';
+      const label = subBtn.getAttribute('data-sublabel') || subBtn.textContent.trim();
+      selectPage(page, { snap: false, targetEl: subBtn, subtitle: label });
+      closeMobileDrawer();
+    });
+  });
+
+  // New space action
+  let newSpaceTimer = 0;
+  newSpaceBtn.addEventListener('click', () => {
+    clearTimeout(newSpaceTimer);
+    newSpaceLabel.textContent = 'Space queued';
+    newSpaceTimer = window.setTimeout(() => {
+      newSpaceLabel.textContent = 'New space';
+    }, 1500);
+  });
+
+  // Promo card actions
+  promoClose.addEventListener('click', () => {
+    promoCard.classList.add('is-dismissed');
+    window.setTimeout(() => {
+      promoCard.style.display = 'none';
+    }, isInstant() ? 0 : 280);
+  });
+
+  let promoTimer = 0;
+  promoCta.addEventListener('click', () => {
+    clearTimeout(promoTimer);
+    promoCta.textContent = '\u2713 Invites sent';
+    promoTimer = window.setTimeout(() => {
+      promoCta.textContent = 'Send invites';
+    }, 1600);
+  });
+
+  // Mobile drawer
+  function openMobileDrawer() {
+    if (window.innerWidth <= 760) {
+      shellApp.classList.add('drawer-open');
+      requestAnimationFrame(() => updateHighlightTarget(true));
+    }
+  }
+
+  function closeMobileDrawer() {
+    shellApp.classList.remove('drawer-open');
+  }
+
+  crumbBtn.addEventListener('click', () => {
+    if (window.innerWidth <= 760) {
+      if (shellApp.classList.contains('drawer-open')) {
+        closeMobileDrawer();
+      } else {
+        openMobileDrawer();
+      }
+    } else {
+      const target = activeEl || document.querySelector(`.nav-item[data-page="${currentPage}"]`);
+      if (target) target.focus();
+    }
+  });
+
+  drawerMask.addEventListener('click', closeMobileDrawer);
+
+  // Keyboard shortcuts & ArrowUp/ArrowDown navigation
+  function getVisibleNavItems() {
+    return trackables.filter((el) => {
+      if (el.offsetParent === null) return false;
+      const sub = el.closest('.nav-sub');
+      if (sub && !sub.classList.contains('is-open')) return false;
+      return true;
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const tag = document.activeElement ? document.activeElement.tagName : '';
+    const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable);
+
+    if (e.key === '/' && !isTyping) {
+      e.preventDefault();
+      if (window.innerWidth <= 760 && !shellApp.classList.contains('drawer-open')) {
+        openMobileDrawer();
+      }
+      openSearch();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (searchSlot.classList.contains('is-searching')) {
+        e.preventDefault();
+        closeSearch(true);
+        return;
+      }
+      if (wsMenu.classList.contains('is-open')) {
+        e.preventDefault();
+        setWsMenuOpen(false);
+        wsBtn.focus();
+        return;
+      }
+      if (shellApp.classList.contains('drawer-open')) {
+        e.preventDefault();
+        closeMobileDrawer();
+        crumbBtn.focus();
+        return;
+      }
+    }
+
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shellSide.contains(document.activeElement) && !isTyping) {
+      const visible = getVisibleNavItems();
+      if (!visible.length) return;
+      e.preventDefault();
+      const idx = visible.indexOf(document.activeElement);
+      const nextIdx = idx < 0
+        ? 0
+        : (idx + (e.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length;
+      visible[nextIdx].focus();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 760 && shellApp.classList.contains('drawer-open')) {
+      shellApp.classList.remove('drawer-open');
+    }
+    updateHighlightTarget(true);
+  });
+
+  // Initial URL state setup
+  selectPage(currentPage, { snap: true });
+
+  const folderParam = (params.get('folder') || '').toLowerCase();
+  if (folderParam) {
+    folderParam.split(',').map((s) => s.trim()).forEach((f) => {
+      if (f === 'help' || f === 'editorial' || f === 'treasury') {
+        setFolderOpen(f, true, true);
+      }
+    });
+  }
+
+  if (params.get('ws') === 'open') {
+    setWsMenuOpen(true);
+  }
+
+  // Re-snap once fonts settle so offsetTop measurements match final font metrics
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      updateHighlightTarget(true);
+    });
+  }
+})();
+</script>
+</body>
+</html>
