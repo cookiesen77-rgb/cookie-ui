@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Morphing Pop Like Heart</title>
+<!--
+  技法复刻：参考 Cue 组件 Morphing Pop Like Heart（https://www.cuedesign.space/?c=cue375），代码自写，MIT。
+  技法：面积守恒橡胶挤压拉伸弹跳（Squash & Stretch Pop）心形切换 + CSS Grid 0fr → 1fr 胶囊宽度平滑撑开 + 数字上浮入场/下沉退场 + 柔粉光晕与操作语义悬浮提示同步形变。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --stage-bg: #f4f4f5;
+  --idle-fg: #5f5f66;
+  --heart-fg: #f5157a;
+  --halo-bg: #fde3ee;
+  --tip-bg: #1b1b1e;
+  --tip-fg: #ffffff;
+  --focus-ring: #f5157a;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --stage-bg: #111113;
+    --idle-fg: #a1a1aa;
+    --heart-fg: #ff3b8d;
+    --halo-bg: rgba(255, 59, 141, 0.18);
+    --tip-bg: #f4f4f5;
+    --tip-fg: #18181b;
+    --focus-ring: #ff3b8d;
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --stage-bg: #f4f4f5;
+  --idle-fg: #5f5f66;
+  --heart-fg: #f5157a;
+  --halo-bg: #fde3ee;
+  --tip-bg: #1b1b1e;
+  --tip-fg: #ffffff;
+  --focus-ring: #f5157a;
+}
+
+html[data-theme="dark"],
+html.dark {
+  color-scheme: dark;
+  --stage-bg: #111113;
+  --idle-fg: #a1a1aa;
+  --heart-fg: #ff3b8d;
+  --halo-bg: rgba(255, 59, 141, 0.18);
+  --tip-bg: #f4f4f5;
+  --tip-fg: #18181b;
+  --focus-ring: #ff3b8d;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: var(--stage-bg);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.lkh-stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--stage-bg);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.lkh-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+}
+
+.lkh-btn {
+  position: relative;
+  height: 72px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--idle-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 0.2s ease,
+    transform 0.12s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.lkh-btn.is-liked,
+.lkh-btn.is-hovered,
+.lkh-btn:focus-visible {
+  color: var(--heart-fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lkh-btn:hover {
+    color: var(--heart-fg);
+  }
+}
+
+.lkh-btn:active {
+  transform: scale(0.94);
+}
+
+.lkh-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+.lkh-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--halo-bg);
+  opacity: 0;
+  scale: 0.7;
+  pointer-events: none;
+  transition:
+    opacity 0.22s ease,
+    scale 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+
+.lkh-btn.is-hovered .lkh-halo,
+.lkh-btn:focus-visible .lkh-halo {
+  opacity: 1;
+  scale: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lkh-btn:hover .lkh-halo {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.lkh-icon {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  z-index: 1;
+}
+
+.lkh-outline,
+.lkh-filled-wrap,
+.lkh-filled {
+  position: absolute;
+  inset: 0;
+  width: 40px;
+  height: 40px;
+  display: block;
+}
+
+.lkh-outline {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.16s ease, transform 0.18s ease;
+}
+
+.lkh-btn.is-liked .lkh-outline {
+  opacity: 0;
+  transform: scale(0.82);
+}
+
+.lkh-filled-wrap {
+  opacity: 0;
+  transform: scale(0);
+  transform-origin: 50% 54%;
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.4, 0, 1, 1);
+}
+
+.lkh-btn.is-liked .lkh-filled-wrap {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.lkh-btn.is-popping .lkh-filled-wrap {
+  transition: none;
+  animation: lkh-pop 640ms linear 1 both;
+}
+
+@keyframes lkh-pop {
+  0% {
+    transform: scale(0.18, 0.18);
+    opacity: 0;
+  }
+  14% {
+    transform: scale(1.30, 0.78);
+    opacity: 1;
+  }
+  28% {
+    transform: scale(0.84, 1.24) translateY(-3px);
+    opacity: 1;
+  }
+  44% {
+    transform: scale(1.13, 0.91) translateY(0);
+    opacity: 1;
+  }
+  60% {
+    transform: scale(0.95, 1.06);
+    opacity: 1;
+  }
+  76% {
+    transform: scale(1.03, 0.98);
+    opacity: 1;
+  }
+  88% {
+    transform: scale(0.99, 1.01);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+}
+
+.lkh-count-wrap {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 0fr;
+  margin-left: 0;
+  overflow: hidden;
+  transition:
+    grid-template-columns 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-left 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lkh-btn.is-liked .lkh-count-wrap {
+  grid-template-columns: 1fr;
+  margin-left: 12.8px;
+}
+
+.lkh-count-inner {
+  min-width: 0;
+  overflow: hidden;
+  display: grid;
+  font-size: 30.4px;
+  font-weight: 500;
+  line-height: 42.56px;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.lkh-digit {
+  display: block;
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: translateY(55%) scale(0.82);
+}
+
+.lkh-btn.is-liked .lkh-digit {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.lkh-btn.is-entering .lkh-digit {
+  animation: lkh-in-up 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lkh-btn.is-leaving .lkh-digit {
+  animation: lkh-out-down 0.24s ease both;
+}
+
+@keyframes lkh-in-up {
+  0% {
+    opacity: 0;
+    transform: translateY(55%) scale(0.82);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lkh-out-down {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(48%) scale(0.84);
+  }
+}
+
+.lkh-tip {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 10px);
+  transform: translateX(-50%);
+  translate: 0 -5.4px;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  background: var(--tip-bg);
+  color: var(--tip-fg);
+  font-size: 23.04px;
+  font-weight: 500;
+  line-height: 27.648px;
+  letter-spacing: normal;
+  padding: 6.912px 13.824px;
+  border-radius: 10.368px;
+  transition: opacity 0.16s ease, translate 0.2s ease;
+}
+
+.lkh-btn.is-hovered + .lkh-tip,
+.lkh-btn:focus-visible + .lkh-tip {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lkh-btn:hover + .lkh-tip {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.lkh-wrap.tip-dismissed .lkh-tip {
+  opacity: 0 !important;
+  translate: 0 -5.4px !important;
+}
+
+.lkh-sr {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+  font-weight: 400;
+}
+
+.lkh-instant,
+.lkh-instant *,
+.lkh-instant *::before,
+.lkh-instant *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lkh-btn {
+    transition: color 0.15s ease;
+  }
+  .lkh-btn:active {
+    transform: none;
+  }
+  .lkh-halo {
+    scale: 1;
+    transition: opacity 0.15s ease;
+  }
+  .lkh-outline,
+  .lkh-filled-wrap {
+    transition: opacity 0.15s ease;
+  }
+  .lkh-btn.is-liked .lkh-outline {
+    transform: scale(1);
+  }
+  .lkh-filled-wrap {
+    transform: scale(1);
+  }
+  .lkh-btn.is-popping .lkh-filled-wrap,
+  .lkh-btn.is-entering .lkh-digit,
+  .lkh-btn.is-leaving .lkh-digit {
+    animation: none !important;
+  }
+  .lkh-count-wrap {
+    transition: none;
+  }
+  .lkh-digit {
+    transform: none;
+    transition: opacity 0.15s ease;
+  }
+  .lkh-tip {
+    translate: 0 0;
+    transition: opacity 0.15s ease;
+  }
+}
+</style>
+</head>
+<body>
+<main class="lkh-stage" id="stage">
+  <div class="lkh-wrap" id="likeWrap">
+    <button
+      class="lkh-btn"
+      id="likeBtn"
+      type="button"
+      aria-pressed="false"
+      aria-describedby="likeTip"
+      aria-label="Love, 0 loves"
+    >
+      <span class="lkh-halo" aria-hidden="true"></span>
+      <span class="lkh-icon" aria-hidden="true">
+        <svg class="lkh-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20.5C12 20.5 2 14.3 2 8.15C2 4.95 4.45 2.75 7.3 2.75C9.25 2.75 10.95 3.75 12 5.45C13.05 3.75 14.75 2.75 16.7 2.75C19.55 2.75 22 4.95 22 8.15C22 14.3 12 20.5 12 20.5Z" />
+        </svg>
+        <span class="lkh-filled-wrap">
+          <svg class="lkh-filled" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 20.5C12 20.5 2 14.3 2 8.15C2 4.95 4.45 2.75 7.3 2.75C9.25 2.75 10.95 3.75 12 5.45C13.05 3.75 14.75 2.75 16.7 2.75C19.55 2.75 22 4.95 22 8.15C22 14.3 12 20.5 12 20.5Z" />
+          </svg>
+        </span>
+      </span>
+      <span class="lkh-count-wrap" aria-hidden="true">
+        <span class="lkh-count-inner">
+          <span class="lkh-digit" id="likeDigit">1</span>
+        </span>
+      </span>
+    </button>
+    <span class="lkh-tip" id="likeTip" role="tooltip">Love</span>
+    <span class="lkh-sr" id="likeStatus" aria-live="polite">0 loves</span>
+  </div>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'dark' || urlTheme === 'light') {
+    document.documentElement.dataset.theme = urlTheme;
+  }
+
+  const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isStatic = params.get('static') === '1' || params.get('static') === 'true';
+  const rawState = (params.get('state') || 'liked').toLowerCase();
+
+  const stage = document.getElementById('stage');
+  const wrap = document.getElementById('likeWrap');
+  const btn = document.getElementById('likeBtn');
+  const digit = document.getElementById('likeDigit');
+  const tip = document.getElementById('likeTip');
+  const statusEl = document.getElementById('likeStatus');
+
+  let liked = false;
+  let animTimer = 0;
+  let autoDemoTimer = 0;
+
+  function clearAnimClasses() {
+    clearTimeout(animTimer);
+    btn.classList.remove('is-popping', 'is-entering', 'is-leaving');
+  }
+
+  function applyState(nextLiked, { animate = false } = {}) {
+    liked = nextLiked;
+    clearAnimClasses();
+
+    const countText = '1';
+    digit.textContent = countText;
+    btn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+    btn.setAttribute('aria-label', liked ? 'Remove love, 1 love' : 'Love, 0 loves');
+    tip.textContent = liked ? 'Remove' : 'Love';
+    statusEl.textContent = liked ? '1 love' : '0 loves';
+
+    if (!animate || reduceQuery.matches) {
+      btn.classList.toggle('is-liked', liked);
+      return;
+    }
+
+    // Force reflow so rapid consecutive clicks cleanly restart keyframes
+    void btn.offsetWidth;
+
+    if (liked) {
+      btn.classList.add('is-liked', 'is-popping', 'is-entering');
+      animTimer = window.setTimeout(() => {
+        btn.classList.remove('is-popping', 'is-entering');
+      }, 660);
+    } else {
+      btn.classList.remove('is-liked');
+      btn.classList.add('is-leaving');
+      animTimer = window.setTimeout(() => {
+        btn.classList.remove('is-leaving');
+      }, 350);
+    }
+  }
+
+  // Initial setup without transitions
+  stage.classList.add('lkh-instant');
+
+  const targetHovered = rawState === 'hover-idle' || rawState === 'hover-liked';
+  const targetLiked = rawState === 'liked' || rawState === 'hover-liked';
+  const shouldAutoPlay =
+    rawState === 'liked' && !params.has('state') && !isStatic && !reduceQuery.matches
+      ? true
+      : rawState === 'liked' && params.has('state') && !isStatic && !reduceQuery.matches;
+
+  btn.classList.toggle('is-hovered', targetHovered);
+
+  if (shouldAutoPlay) {
+    applyState(false, { animate: false });
+  } else {
+    applyState(targetLiked, { animate: false });
+  }
+
+  void stage.offsetHeight;
+  requestAnimationFrame(() => {
+    stage.classList.remove('lkh-instant');
+    if (shouldAutoPlay) {
+      autoDemoTimer = window.setTimeout(() => {
+        autoDemoTimer = 0;
+        applyState(true, { animate: true });
+      }, 450);
+    }
+  });
+
+  btn.addEventListener('click', () => {
+    if (autoDemoTimer) {
+      clearTimeout(autoDemoTimer);
+      autoDemoTimer = 0;
+    }
+    wrap.classList.remove('tip-dismissed');
+    applyState(!liked, { animate: true });
+  });
+
+  btn.addEventListener('pointerenter', () => {
+    wrap.classList.remove('tip-dismissed');
+  });
+
+  btn.addEventListener('pointerleave', () => {
+    wrap.classList.remove('tip-dismissed');
+    if (!isStatic && btn.classList.contains('is-hovered')) {
+      btn.classList.remove('is-hovered');
+    }
+  });
+
+  btn.addEventListener('focus', () => {
+    wrap.classList.remove('tip-dismissed');
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      wrap.classList.add('tip-dismissed');
+    }
+  });
+})();
+</script>
+</body>
+</html>
