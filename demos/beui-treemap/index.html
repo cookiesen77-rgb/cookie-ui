@@ -1,0 +1,1470 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Treemap（https://beui.dev/charts/treemap · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写，示例资产代码已全部中性虚构化。
+    Adapted from beUI Treemap (https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite with neutral fictional symbols.
+  -->
+  <title>Treemap — Portfolio Allocation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --muted: #f2f2f2;
+      --muted-fg: #6b6b6b;
+      --border: rgba(23, 23, 23, 0.08);
+      --border-strong: rgba(23, 23, 23, 0.14);
+      --seg-bg: #f2f2f2;
+      --seg-active-bg: #ffffff;
+      --seg-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(23, 23, 23, 0.05);
+      --tooltip-bg: #fcfcfc;
+      --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.16);
+      --focus-ring: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --muted: #1e1e1e;
+        --muted-fg: #949494;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.15);
+        --seg-bg: #1e1e1e;
+        --seg-active-bg: #2c2c2c;
+        --seg-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
+        --tooltip-bg: #1c1c1c;
+        --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+        --focus-ring: #f2f2f2;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --muted: #1e1e1e;
+      --muted-fg: #949494;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --seg-bg: #1e1e1e;
+      --seg-active-bg: #2c2c2c;
+      --seg-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      --tooltip-bg: #1c1c1c;
+      --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+      --focus-ring: #f2f2f2;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .trm-stage {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px;
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    .trm-shell {
+      width: 100%;
+      max-width: 672px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .trm-header {
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .trm-titles {
+      min-width: 0;
+    }
+
+    .trm-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 20px;
+      color: var(--fg);
+    }
+
+    .trm-subtitle {
+      margin: 4px 0 0;
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 16px;
+      color: var(--muted-fg);
+    }
+
+    .trm-tabs {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--seg-bg);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .trm-tab-pill {
+      position: absolute;
+      top: 3px;
+      left: 0;
+      height: calc(100% - 6px);
+      border-radius: 7px;
+      background: var(--seg-active-bg);
+      box-shadow: var(--seg-active-shadow);
+      pointer-events: none;
+      will-change: transform, width;
+    }
+
+    .trm-tab-btn {
+      appearance: none;
+      position: relative;
+      z-index: 1;
+      height: 32px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--muted-fg);
+      cursor: pointer;
+      user-select: none;
+      outline: none;
+      transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .trm-tab-btn[aria-selected="true"] {
+      color: var(--fg);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .trm-tab-btn:hover {
+        color: var(--fg);
+      }
+    }
+
+    .trm-tab-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .trm-plot {
+      position: relative;
+      width: 100%;
+      min-width: 0;
+      height: 320px;
+      border-radius: 8px;
+      outline: none;
+    }
+
+    @media (max-width: 639px) {
+      .trm-plot {
+        height: 288px;
+      }
+    }
+
+    .trm-tile {
+      appearance: none;
+      position: absolute;
+      overflow: hidden;
+      border: 2px solid var(--bg);
+      border-radius: 8px;
+      text-align: left;
+      color: #ffffff; /* theme: fixed on saturated sector tile */
+      cursor: pointer;
+      outline: none;
+      padding: 0;
+      margin: 0;
+      opacity: 1;
+      transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .trm-tile[data-hidden="true"] {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 100ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .trm-tile[data-instant="true"] {
+      transition: none;
+    }
+
+    .trm-tile:focus-visible {
+      box-shadow: inset 0 0 0 2px #ffffff; /* theme: fixed contrast focus ring inside colored tile */
+    }
+
+    .trm-tile-veil {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.12); /* theme: fixed highlight veil on colored tile */
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 100ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .trm-tile[data-active="true"] .trm-tile-veil {
+      opacity: 1;
+    }
+
+    .trm-tile-content {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      min-width: 0;
+      pointer-events: none;
+    }
+
+    .trm-tile-label {
+      display: block;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 18px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .trm-tile-val {
+      margin-top: 4px;
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 16px;
+      opacity: 0.8;
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono compact currency */
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 639px) {
+      .trm-tile-content {
+        top: 8px;
+        left: 8px;
+        right: 8px;
+      }
+      .trm-tile-label {
+        font-size: 12px;
+      }
+      .trm-tile-val {
+        font-size: 11px;
+      }
+    }
+
+    .trm-legend {
+      margin: 16px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 20px;
+      font-size: 12px;
+      line-height: 16px;
+    }
+
+    .trm-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted-fg);
+    }
+
+    .trm-legend-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+    }
+
+    .trm-tooltip {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 40;
+      pointer-events: none;
+      width: max-content;
+      max-width: 256px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--tooltip-bg);
+      color: var(--fg);
+      padding: 10px 12px;
+      box-shadow: var(--tooltip-shadow);
+      font-size: 12px;
+      line-height: 16px;
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(0.97);
+      transition:
+        opacity 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .trm-tooltip[data-open="true"] {
+      opacity: 1;
+      visibility: visible;
+      transform: scale(1);
+    }
+
+    .trm-tooltip[data-instant="true"] {
+      transition: none;
+    }
+
+    .trm-tip-inner {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .trm-tip-group {
+      color: var(--muted-fg);
+    }
+
+    .trm-tip-label {
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .trm-tip-metrics {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono metrics */
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .trm-tip-val {
+      color: var(--fg);
+      font-weight: 500;
+    }
+
+    .trm-tip-sep,
+    .trm-tip-share {
+      color: var(--muted-fg);
+    }
+
+    /* 200ms vertical rolling NumberTicker */
+    .trm-ticker {
+      display: inline-flex;
+      align-items: baseline;
+      line-height: 16px;
+      height: 16px;
+      overflow: hidden;
+      vertical-align: bottom;
+    }
+
+    .trm-tick-char {
+      display: inline-block;
+      height: 16px;
+      line-height: 16px;
+      white-space: pre;
+    }
+
+    .trm-tick-slot {
+      display: inline-block;
+      height: 16px;
+      line-height: 16px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .trm-tick-track {
+      display: flex;
+      flex-direction: column;
+      line-height: 16px;
+    }
+
+    .trm-tick-track[data-dir="up"] {
+      animation: trmRollUp 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .trm-tick-track[data-dir="down"] {
+      animation: trmRollDown 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes trmRollUp {
+      from { transform: translateY(0); }
+      to { transform: translateY(-16px); }
+    }
+
+    @keyframes trmRollDown {
+      from { transform: translateY(-16px); }
+      to { transform: translateY(0); }
+    }
+
+    .trm-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .trm-tab-btn,
+      .trm-tile,
+      .trm-tile[data-hidden="true"],
+      .trm-tile-veil,
+      .trm-tooltip {
+        transition-duration: 0ms;
+      }
+      .trm-tooltip,
+      .trm-tooltip[data-open="true"] {
+        transform: none;
+      }
+      .trm-tick-track[data-dir="up"],
+      .trm-tick-track[data-dir="down"] {
+        animation-duration: 0ms;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="trm-stage">
+    <div class="trm-shell">
+      <header class="trm-header">
+        <div class="trm-titles">
+          <h1 class="trm-title">Portfolio allocation</h1>
+          <p class="trm-subtitle">Demo data</p>
+        </div>
+
+        <div class="trm-tabs" id="trm-tabs" role="tablist" aria-label="Portfolio quarter">
+          <span class="trm-tab-pill" id="trm-tab-pill" aria-hidden="true"></span>
+          <button type="button" role="tab" class="trm-tab-btn" id="trm-tab-q1" data-quarter="q1" aria-selected="true" tabindex="0">Q1</button>
+          <button type="button" role="tab" class="trm-tab-btn" id="trm-tab-q2" data-quarter="q2" aria-selected="false" tabindex="-1">Q2</button>
+          <button type="button" role="tab" class="trm-tab-btn" id="trm-tab-q3" data-quarter="q3" aria-selected="false" tabindex="-1">Q3</button>
+        </div>
+      </header>
+
+      <div class="trm-plot" id="trm-plot" role="group" aria-label="Portfolio allocation treemap"></div>
+
+      <ul class="trm-legend" id="trm-legend" aria-label="Sector color legend"></ul>
+
+      <div class="trm-sr-only">
+        <table>
+          <caption id="trm-sr-caption">Portfolio allocation, Q1</caption>
+          <thead>
+            <tr>
+              <th scope="col">Item</th>
+              <th scope="col">Value</th>
+              <th scope="col">Share</th>
+              <th scope="col">Details</th>
+            </tr>
+          </thead>
+          <tbody id="trm-sr-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="trm-tooltip" id="trm-tooltip" role="tooltip" aria-hidden="true">
+      <div class="trm-tip-inner">
+        <div class="trm-tip-group" id="trm-tip-group"></div>
+        <div class="trm-tip-label" id="trm-tip-label"></div>
+        <div class="trm-tip-metrics">
+          <span class="trm-tip-val" id="trm-tip-val"></span>
+          <span class="trm-tip-sep" aria-hidden="true">&middot;</span>
+          <span class="trm-tip-share" id="trm-tip-share"></span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (document.fonts && typeof document.fonts.load === 'function') {
+        Promise.all([
+          document.fonts.load('400 12px Inter'),
+          document.fonts.load('500 14px Inter'),
+          document.fonts.load('400 11px "JetBrains Mono"'),
+          document.fonts.load('500 12px "JetBrains Mono"')
+        ]).catch(function () {});
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      var quarterParam = params.get('quarter');
+      var activeParam = params.get('active');
+
+      var reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+      var prefersReduced = reduceMql.matches;
+
+      darkMql.addEventListener('change', function () {
+        if (activeTileId) positionTooltip();
+      });
+
+      var SECTORS = [
+        { id: 'technology', label: 'Technology', color: '#3454b5', symbols: ['AQX', 'VRN', 'KLT'] },
+        { id: 'healthcare', label: 'Healthcare', color: '#087e6c', symbols: ['HLM', 'ZND', 'BVR'] },
+        { id: 'finance',    label: 'Finance',    color: '#7c3db5', symbols: ['FLX', 'MRD', 'TQN'] },
+        { id: 'energy',     label: 'Energy',     color: '#a35318', symbols: ['SLV', 'GDR', 'WVN'] }
+      ];
+
+      var QUARTER_VALUES = {
+        q1: [210, 190, 130, 128, 85, 45, 80, 95, 30, 74, 62, 44],
+        q2: [170, 220, 175, 108, 50, 60, 90, 75, 56, 68, 69, 34],
+        q3: [260, 205, 155, 100, 95, 46, 140, 150, 0,  40, 50, 25]
+      };
+
+      var QUARTER_LABELS = { q1: 'Q1', q2: 'Q2', q3: 'Q3' };
+      var QUARTER_KEYS = ['q1', 'q2', 'q3'];
+
+      var SPRING_LAYOUT = { k: 360, d: 32, m: 0.6, epsPos: 0.05, epsVel: 0.05 };
+      var SPRING_TABS   = { k: 245, d: 36, m: 1.2, epsPos: 0.05, epsVel: 0.05 };
+
+      function formatCompactCurrency(value) {
+        return value.toLocaleString('en-US', {
+          style: 'currency',
+          currency: 'USD',
+          notation: 'compact',
+          maximumFractionDigits: 1
+        });
+      }
+
+      function formatFullCurrency(value) {
+        return value.toLocaleString('en-US', {
+          style: 'currency',
+          currency: 'USD',
+          maximumFractionDigits: 0
+        });
+      }
+
+      function formatShare(share) {
+        return (share * 100).toFixed(1) + '%';
+      }
+
+      function buildTreemap(quarterKey) {
+        var raw = QUARTER_VALUES[quarterKey] || QUARTER_VALUES.q1;
+        var flatIdx = 0;
+        var total = 0;
+        var groups = [];
+        var leaves = [];
+
+        for (var g = 0; g < SECTORS.length; g++) {
+          var sec = SECTORS[g];
+          var groupChildren = [];
+          var groupSum = 0;
+          for (var s = 0; s < sec.symbols.length; s++) {
+            var sym = sec.symbols[s];
+            var val = Math.max(0, (raw[flatIdx++] || 0) * 1000);
+            groupSum += val;
+            var leaf = {
+              id: sym,
+              label: sym,
+              groupId: sec.id,
+              groupLabel: sec.label,
+              color: sec.color,
+              value: val,
+              share: 0,
+              path: [sec.label, sym]
+            };
+            groupChildren.push(leaf);
+            leaves.push(leaf);
+          }
+          total += groupSum;
+          groups.push({
+            id: sec.id,
+            label: sec.label,
+            color: sec.color,
+            value: groupSum,
+            children: groupChildren
+          });
+        }
+
+        for (var i = 0; i < leaves.length; i++) {
+          leaves[i].share = total > 0 ? leaves[i].value / total : 0;
+        }
+
+        return {
+          total: total,
+          groups: groups,
+          leaves: leaves
+        };
+      }
+
+      function layoutTreemap(nodes, width, height) {
+        var out = [];
+        function partition(items, x, y, w, h) {
+          var positive = [];
+          for (var i = 0; i < items.length; i++) {
+            if (items[i].value > 0) positive.push(items[i]);
+          }
+          if (!positive.length || w <= 0 || h <= 0) return;
+
+          if (positive.length === 1) {
+            var single = positive[0];
+            if (single.children && single.children.length) {
+              partition(single.children, x, y, w, h);
+            } else {
+              out.push({
+                id: single.id,
+                label: single.label,
+                groupId: single.groupId,
+                groupLabel: single.groupLabel,
+                color: single.color,
+                value: single.value,
+                share: single.share,
+                path: single.path,
+                x: x,
+                y: y,
+                width: w,
+                height: h
+              });
+            }
+            return;
+          }
+
+          var total = 0;
+          for (var k = 0; k < positive.length; k++) total += positive[k].value;
+
+          var cut = 1;
+          var subtotal = positive[0].value;
+          var half = total / 2;
+          for (var j = 1; j <= positive.length - 2; j++) {
+            if (Math.abs(subtotal + positive[j].value - half) > Math.abs(subtotal - half)) {
+              break;
+            }
+            cut = j + 1;
+            subtotal += positive[j].value;
+          }
+
+          var fraction = total > 0 ? subtotal / total : 0.5;
+          var firstHalf = positive.slice(0, cut);
+          var secondHalf = positive.slice(cut);
+
+          if (w >= h) {
+            var splitW = w * fraction;
+            partition(firstHalf, x, y, splitW, h);
+            partition(secondHalf, x + splitW, y, w - splitW, h);
+          } else {
+            var splitH = h * fraction;
+            partition(firstHalf, x, y, w, splitH);
+            partition(secondHalf, x, y + splitH, w, h - splitH);
+          }
+        }
+
+        partition(nodes, 0, 0, width, height);
+        return out;
+      }
+
+      // DOM refs
+      var tabsEl = document.getElementById('trm-tabs');
+      var tabPillEl = document.getElementById('trm-tab-pill');
+      var tabBtns = {
+        q1: document.getElementById('trm-tab-q1'),
+        q2: document.getElementById('trm-tab-q2'),
+        q3: document.getElementById('trm-tab-q3')
+      };
+      var plotEl = document.getElementById('trm-plot');
+      var legendEl = document.getElementById('trm-legend');
+      var srCaptionEl = document.getElementById('trm-sr-caption');
+      var srBodyEl = document.getElementById('trm-sr-body');
+
+      var tooltipEl = document.getElementById('trm-tooltip');
+      var tipGroupEl = document.getElementById('trm-tip-group');
+      var tipLabelEl = document.getElementById('trm-tip-label');
+      var tipValEl = document.getElementById('trm-tip-val');
+      var tipShareEl = document.getElementById('trm-tip-share');
+
+      // Populate legend
+      SECTORS.forEach(function (sec) {
+        var li = document.createElement('li');
+        li.className = 'trm-legend-item';
+        var dot = document.createElement('span');
+        dot.className = 'trm-legend-dot';
+        dot.style.backgroundColor = sec.color;
+        dot.setAttribute('aria-hidden', 'true');
+        var txt = document.createElement('span');
+        txt.textContent = sec.label;
+        li.appendChild(dot);
+        li.appendChild(txt);
+        legendEl.appendChild(li);
+      });
+
+      function makeSpring(val) {
+        return { value: val, target: val, velocity: 0 };
+      }
+
+      // State
+      var currentQuarter = QUARTER_VALUES[quarterParam] ? quarterParam : 'q1';
+      var currentTree = buildTreemap(currentQuarter);
+      var plotSize = {
+        width: Math.max(240, plotEl.clientWidth || 624),
+        height: Math.max(200, plotEl.clientHeight || 320)
+      };
+
+      var pillSpring = {
+        x: makeSpring(0),
+        w: makeSpring(0)
+      };
+
+      var tileRecords = new Map();
+      var activeTileId = null;
+      var pointerCoords = null; // { x, y } when driven by pointer
+      var rovingId = 'AQX';
+      var prevTickerValStr = '';
+      var prevTickerNum = 0;
+      var prevTickerShareStr = '';
+
+      // Create all 12 persistent tile buttons
+      currentTree.leaves.forEach(function (leaf) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'trm-tile';
+        btn.dataset.treemapTile = leaf.id;
+        btn.style.backgroundColor = leaf.color;
+
+        var veil = document.createElement('span');
+        veil.className = 'trm-tile-veil';
+        veil.setAttribute('aria-hidden', 'true');
+
+        var content = document.createElement('span');
+        content.className = 'trm-tile-content';
+
+        var lbl = document.createElement('span');
+        lbl.className = 'trm-tile-label';
+        lbl.textContent = leaf.label;
+
+        var val = document.createElement('span');
+        val.className = 'trm-tile-val';
+
+        content.appendChild(lbl);
+        content.appendChild(val);
+        btn.appendChild(veil);
+        btn.appendChild(content);
+        plotEl.appendChild(btn);
+
+        var rec = {
+          id: leaf.id,
+          label: leaf.label,
+          groupId: leaf.groupId,
+          groupLabel: leaf.groupLabel,
+          color: leaf.color,
+          btn: btn,
+          labelEl: lbl,
+          valEl: val,
+          x: makeSpring(0),
+          y: makeSpring(0),
+          w: makeSpring(0),
+          h: makeSpring(0),
+          hasGeometry: false,
+          visible: true,
+          leafData: leaf
+        };
+
+        bindTileEvents(rec);
+        tileRecords.set(leaf.id, rec);
+      });
+
+      function renderNumberTicker(containerEl, prevStr, nextStr, nextNumber, prevNumber, instant) {
+        containerEl.setAttribute('aria-label', nextStr);
+        if (instant || prefersReduced || !prevStr || prevStr === nextStr) {
+          containerEl.textContent = nextStr;
+          return;
+        }
+
+        var dir = nextNumber >= prevNumber ? 'up' : 'down';
+        var frag = document.createDocumentFragment();
+        var wrap = document.createElement('span');
+        wrap.className = 'trm-ticker';
+        wrap.setAttribute('aria-hidden', 'true');
+
+        var len = nextStr.length;
+        var prevOffset = prevStr.length - len;
+
+        for (var i = 0; i < len; i++) {
+          var nextCh = nextStr.charAt(i);
+          var prevIdx = i + prevOffset;
+          var prevCh = prevIdx >= 0 && prevIdx < prevStr.length ? prevStr.charAt(prevIdx) : ' ';
+
+          if (prevCh === nextCh) {
+            var st = document.createElement('span');
+            st.className = 'trm-tick-char';
+            st.textContent = nextCh;
+            wrap.appendChild(st);
+          } else {
+            var slot = document.createElement('span');
+            slot.className = 'trm-tick-slot';
+
+            var track = document.createElement('span');
+            track.className = 'trm-tick-track';
+            track.setAttribute('data-dir', dir);
+
+            var cTop = document.createElement('span');
+            cTop.className = 'trm-tick-char';
+            var cBot = document.createElement('span');
+            cBot.className = 'trm-tick-char';
+
+            if (dir === 'up') {
+              cTop.textContent = prevCh;
+              cBot.textContent = nextCh;
+            } else {
+              cTop.textContent = nextCh;
+              cBot.textContent = prevCh;
+            }
+
+            track.appendChild(cTop);
+            track.appendChild(cBot);
+            slot.appendChild(track);
+            wrap.appendChild(slot);
+          }
+        }
+
+        frag.appendChild(wrap);
+        containerEl.innerHTML = '';
+        containerEl.appendChild(frag);
+      }
+
+      function bindTileEvents(rec) {
+        var btn = rec.btn;
+
+        btn.addEventListener('pointerenter', function (e) {
+          if (!rec.visible || e.pointerType === 'touch') return;
+          pointerCoords = { x: e.clientX, y: e.clientY };
+          setActiveTile(rec.id, false);
+        });
+
+        btn.addEventListener('pointermove', function (e) {
+          if (!rec.visible || e.pointerType === 'touch') return;
+          pointerCoords = { x: e.clientX, y: e.clientY };
+          if (activeTileId !== rec.id) {
+            setActiveTile(rec.id, false);
+          } else {
+            positionTooltip();
+          }
+        });
+
+        btn.addEventListener('click', function (e) {
+          if (!rec.visible) return;
+          rovingId = rec.id;
+          syncRovingTabindex();
+          if (e.pointerType === 'touch') {
+            pointerCoords = null;
+            if (activeTileId === rec.id) {
+              clearActiveTile();
+            } else {
+              setActiveTile(rec.id, false);
+            }
+          } else {
+            setActiveTile(rec.id, false);
+          }
+        });
+
+        btn.addEventListener('focus', function () {
+          if (!rec.visible) return;
+          rovingId = rec.id;
+          syncRovingTabindex();
+          if (!pointerCoords) {
+            setActiveTile(rec.id, false);
+          }
+        });
+      }
+
+      function getVisibleRecords() {
+        var list = [];
+        tileRecords.forEach(function (rec) {
+          if (rec.visible) list.push(rec);
+        });
+        return list;
+      }
+
+      function syncRovingTabindex() {
+        var currentRec = tileRecords.get(rovingId);
+        if (!currentRec || !currentRec.visible) {
+          var vis = getVisibleRecords();
+          rovingId = vis.length ? vis[0].id : '';
+        }
+        tileRecords.forEach(function (rec) {
+          rec.btn.tabIndex = (rec.visible && rec.id === rovingId) ? 0 : -1;
+        });
+      }
+
+      function updateSrTable() {
+        var qLabel = QUARTER_LABELS[currentQuarter] || 'Q1';
+        srCaptionEl.textContent = 'Portfolio allocation, ' + qLabel;
+        plotEl.setAttribute('aria-label', 'Portfolio allocation treemap, ' + qLabel);
+        srBodyEl.innerHTML = '';
+
+        currentTree.leaves.forEach(function (leaf) {
+          var tr = document.createElement('tr');
+
+          var tdItem = document.createElement('td');
+          tdItem.textContent = leaf.groupLabel + ' / ' + leaf.label;
+
+          var tdVal = document.createElement('td');
+          tdVal.textContent = formatFullCurrency(leaf.value);
+
+          var tdShare = document.createElement('td');
+          tdShare.textContent = formatShare(leaf.share);
+
+          var tdDet = document.createElement('td');
+          tdDet.textContent = leaf.value > 0
+            ? formatCompactCurrency(leaf.value) + ' active allocation'
+            : 'No allocation in ' + qLabel;
+
+          tr.appendChild(tdItem);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdShare);
+          tr.appendChild(tdDet);
+          srBodyEl.appendChild(tr);
+        });
+      }
+
+      function syncTileActiveVeils() {
+        tileRecords.forEach(function (rec) {
+          rec.btn.setAttribute('data-active', activeTileId === rec.id ? 'true' : 'false');
+        });
+      }
+
+      function positionTooltip() {
+        if (!activeTileId) return;
+        var rec = tileRecords.get(activeTileId);
+        if (!rec || !rec.visible) return;
+
+        var tipRect = tooltipEl.getBoundingClientRect();
+        var vw = document.documentElement.clientWidth || window.innerWidth;
+        var vh = document.documentElement.clientHeight || window.innerHeight;
+        var edge = 8;
+        var left, top;
+
+        if (pointerCoords) {
+          left = pointerCoords.x - tipRect.width / 2;
+          top = pointerCoords.y - 14 - tipRect.height;
+          if (top < edge) {
+            top = pointerCoords.y + 18;
+          }
+        } else {
+          var tileRect = rec.btn.getBoundingClientRect();
+          var anchorX = tileRect.left + tileRect.width / 2;
+          var anchorY = tileRect.top + tileRect.height / 2;
+          left = anchorX - tipRect.width / 2;
+          top = anchorY - 10 - tipRect.height;
+          if (top < edge) {
+            top = anchorY + 10;
+          }
+        }
+
+        if (left < edge) left = edge;
+        if (left + tipRect.width > vw - edge) {
+          left = Math.max(edge, vw - edge - tipRect.width);
+        }
+        if (top + tipRect.height > vh - edge) {
+          top = Math.max(edge, vh - edge - tipRect.height);
+        }
+
+        tooltipEl.style.left = Math.round(left) + 'px';
+        tooltipEl.style.top = Math.round(top) + 'px';
+      }
+
+      function setActiveTile(tileId, instant) {
+        var rec = tileRecords.get(tileId);
+        if (!rec || !rec.visible) {
+          clearActiveTile();
+          return;
+        }
+
+        var wasOpen = Boolean(activeTileId);
+        activeTileId = tileId;
+        syncTileActiveVeils();
+
+        var leaf = rec.leafData;
+        var nextValStr = formatCompactCurrency(leaf.value);
+        var nextShareStr = formatShare(leaf.share);
+        var useInstantTicker = instant || !wasOpen;
+
+        tipGroupEl.textContent = leaf.groupLabel;
+        tipLabelEl.textContent = leaf.label;
+
+        renderNumberTicker(tipValEl, prevTickerValStr, nextValStr, leaf.value, prevTickerNum, useInstantTicker);
+        renderNumberTicker(tipShareEl, prevTickerShareStr, nextShareStr, leaf.value, prevTickerNum, useInstantTicker);
+
+        prevTickerValStr = nextValStr;
+        prevTickerShareStr = nextShareStr;
+        prevTickerNum = leaf.value;
+
+        if (instant || prefersReduced) {
+          tooltipEl.setAttribute('data-instant', 'true');
+        } else {
+          tooltipEl.removeAttribute('data-instant');
+        }
+        tooltipEl.setAttribute('data-open', 'true');
+        tooltipEl.setAttribute('aria-hidden', 'false');
+        positionTooltip();
+      }
+
+      function clearActiveTile() {
+        if (!activeTileId) return;
+        activeTileId = null;
+        prevTickerValStr = '';
+        prevTickerShareStr = '';
+        prevTickerNum = 0;
+        syncTileActiveVeils();
+        tooltipEl.removeAttribute('data-instant');
+        tooltipEl.setAttribute('data-open', 'false');
+        tooltipEl.setAttribute('aria-hidden', 'true');
+      }
+
+      function renderTileDomFrame(rec) {
+        var x = rec.x.value;
+        var y = rec.y.value;
+        var w = Math.max(0, rec.w.value);
+        var h = Math.max(0, rec.h.value);
+
+        rec.btn.style.left = x.toFixed(2) + 'px';
+        rec.btn.style.top = y.toFixed(2) + 'px';
+        rec.btn.style.width = w.toFixed(2) + 'px';
+        rec.btn.style.height = h.toFixed(2) + 'px';
+
+        var showLabel = w >= 52 && h >= 32;
+        var showValue = w >= 70 && h >= 56;
+        rec.labelEl.style.display = showLabel ? 'block' : 'none';
+        rec.valEl.style.display = showValue ? 'block' : 'none';
+      }
+
+      function renderTabPillDom() {
+        tabPillEl.style.width = Math.max(0, pillSpring.w.value).toFixed(2) + 'px';
+        tabPillEl.style.transform = 'translateX(' + pillSpring.x.value.toFixed(2) + 'px)';
+      }
+
+      // Unified rAF spring engine (stops immediately when settled)
+      var rafId = 0;
+      var lastTime = 0;
+
+      function stepSpring(sp, cfg, dt) {
+        if (sp.value === sp.target && sp.velocity === 0) return true;
+        var subDt = dt / 4;
+        for (var s = 0; s < 4; s++) {
+          var disp = sp.target - sp.value;
+          var acc = (cfg.k * disp - cfg.d * sp.velocity) / cfg.m;
+          sp.velocity += acc * subDt;
+          sp.value += sp.velocity * subDt;
+        }
+        if (Math.abs(sp.target - sp.value) < cfg.epsPos && Math.abs(sp.velocity) < cfg.epsVel) {
+          sp.value = sp.target;
+          sp.velocity = 0;
+          return true;
+        }
+        return false;
+      }
+
+      function tick(now) {
+        rafId = 0;
+        var dt = lastTime ? Math.min((now - lastTime) / 1000, 0.064) : 1 / 60;
+        lastTime = now;
+
+        var allSettled = true;
+
+        if (!stepSpring(pillSpring.x, SPRING_TABS, dt)) allSettled = false;
+        if (!stepSpring(pillSpring.w, SPRING_TABS, dt)) allSettled = false;
+        renderTabPillDom();
+
+        tileRecords.forEach(function (rec) {
+          var sx = stepSpring(rec.x, SPRING_LAYOUT, dt);
+          var sy = stepSpring(rec.y, SPRING_LAYOUT, dt);
+          var sw = stepSpring(rec.w, SPRING_LAYOUT, dt);
+          var sh = stepSpring(rec.h, SPRING_LAYOUT, dt);
+          if (!sx || !sy || !sw || !sh) allSettled = false;
+          renderTileDomFrame(rec);
+        });
+
+        if (activeTileId && !pointerCoords) {
+          positionTooltip();
+        }
+
+        if (!allSettled) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          lastTime = 0;
+        }
+      }
+
+      function scheduleTick() {
+        if (!rafId) {
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      function updateTabPillTarget(instant) {
+        var activeBtn = tabBtns[currentQuarter];
+        if (!activeBtn) return;
+        var tx = activeBtn.offsetLeft;
+        var tw = activeBtn.offsetWidth;
+        pillSpring.x.target = tx;
+        pillSpring.w.target = tw;
+        if (instant || prefersReduced) {
+          pillSpring.x.value = tx;
+          pillSpring.x.velocity = 0;
+          pillSpring.w.value = tw;
+          pillSpring.w.velocity = 0;
+          renderTabPillDom();
+        } else {
+          scheduleTick();
+        }
+      }
+
+      function findFallbackVisibleId(missingId) {
+        var missingRec = tileRecords.get(missingId);
+        if (missingRec) {
+          var sameGroup = [];
+          tileRecords.forEach(function (r) {
+            if (r.visible && r.groupId === missingRec.groupId) sameGroup.push(r);
+          });
+          if (sameGroup.length) return sameGroup[sameGroup.length - 1].id;
+        }
+        var vis = getVisibleRecords();
+        return vis.length ? vis[0].id : null;
+      }
+
+      function applyTreemapLayout(instant) {
+        var rects = layoutTreemap(currentTree.groups, plotSize.width, plotSize.height);
+        var rectById = new Map();
+        for (var i = 0; i < rects.length; i++) {
+          rectById.set(rects[i].id, rects[i]);
+        }
+
+        var leafById = new Map();
+        for (var j = 0; j < currentTree.leaves.length; j++) {
+          leafById.set(currentTree.leaves[j].id, currentTree.leaves[j]);
+        }
+
+        var focusedBefore = document.activeElement;
+        var hadFocusInsidePlot = focusedBefore && plotEl.contains(focusedBefore)
+          ? focusedBefore.dataset.treemapTile
+          : null;
+
+        tileRecords.forEach(function (rec, id) {
+          var leaf = leafById.get(id);
+          rec.leafData = leaf;
+          var compactStr = formatCompactCurrency(leaf.value);
+          rec.valEl.textContent = compactStr;
+          rec.btn.setAttribute(
+            'aria-label',
+            leaf.groupLabel + ' ' + leaf.label + ', ' + compactStr + ' (' + formatShare(leaf.share) + ')'
+          );
+
+          var rect = rectById.get(id);
+          if (instant) {
+            rec.btn.setAttribute('data-instant', 'true');
+          } else {
+            rec.btn.removeAttribute('data-instant');
+          }
+
+          if (rect) {
+            var snapBecauseWasHidden = !rec.visible || !rec.hasGeometry;
+            rec.visible = true;
+            rec.hasGeometry = true;
+            rec.btn.inert = false;
+            rec.btn.removeAttribute('aria-hidden');
+            rec.btn.setAttribute('data-hidden', 'false');
+
+            rec.x.target = rect.x;
+            rec.y.target = rect.y;
+            rec.w.target = rect.width;
+            rec.h.target = rect.height;
+
+            if (instant || prefersReduced || snapBecauseWasHidden) {
+              rec.x.value = rect.x; rec.x.velocity = 0;
+              rec.y.value = rect.y; rec.y.velocity = 0;
+              rec.w.value = rect.width; rec.w.velocity = 0;
+              rec.h.value = rect.height; rec.h.velocity = 0;
+              renderTileDomFrame(rec);
+            }
+          } else {
+            rec.visible = false;
+            rec.btn.inert = true;
+            rec.btn.setAttribute('aria-hidden', 'true');
+            rec.btn.setAttribute('data-hidden', 'true');
+          }
+        });
+
+        // Recover focus & tooltip if current tile vanished (e.g. TQN in Q3)
+        if (hadFocusInsidePlot) {
+          var focusedRec = tileRecords.get(hadFocusInsidePlot);
+          if (focusedRec && !focusedRec.visible) {
+            var replacementId = findFallbackVisibleId(hadFocusInsidePlot);
+            if (replacementId) {
+              rovingId = replacementId;
+              syncRovingTabindex();
+              tileRecords.get(replacementId).btn.focus();
+            }
+          }
+        }
+
+        syncRovingTabindex();
+
+        if (activeTileId) {
+          var activeRec = tileRecords.get(activeTileId);
+          if (!activeRec || !activeRec.visible) {
+            if (hadFocusInsidePlot) {
+              var rep = tileRecords.get(rovingId);
+              if (rep && rep.visible) setActiveTile(rep.id, false);
+              else clearActiveTile();
+            } else {
+              clearActiveTile();
+            }
+          } else {
+            setActiveTile(activeTileId, instant);
+          }
+        }
+
+        if (!instant && !prefersReduced) {
+          scheduleTick();
+        }
+      }
+
+      function setQuarter(nextQ, instant) {
+        if (!QUARTER_VALUES[nextQ]) return;
+        currentQuarter = nextQ;
+        QUARTER_KEYS.forEach(function (k) {
+          var selected = k === currentQuarter;
+          tabBtns[k].setAttribute('aria-selected', selected ? 'true' : 'false');
+          tabBtns[k].tabIndex = selected ? 0 : -1;
+        });
+
+        currentTree = buildTreemap(currentQuarter);
+        updateSrTable();
+        updateTabPillTarget(Boolean(instant));
+        applyTreemapLayout(Boolean(instant));
+      }
+
+      // Segmented tab interactions
+      QUARTER_KEYS.forEach(function (k) {
+        tabBtns[k].addEventListener('click', function () {
+          if (currentQuarter === k) return;
+          setQuarter(k, false);
+        });
+      });
+
+      tabsEl.addEventListener('keydown', function (e) {
+        var idx = QUARTER_KEYS.indexOf(currentQuarter);
+        var nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % QUARTER_KEYS.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + QUARTER_KEYS.length) % QUARTER_KEYS.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = QUARTER_KEYS.length - 1;
+        if (nextIdx < 0) return;
+
+        e.preventDefault();
+        var nextQ = QUARTER_KEYS[nextIdx];
+        setQuarter(nextQ, false);
+        tabBtns[nextQ].focus();
+      });
+
+      // Plot pointer & focus exit
+      plotEl.addEventListener('pointerleave', function (e) {
+        if (e.pointerType === 'touch') return;
+        pointerCoords = null;
+        if (document.activeElement && plotEl.contains(document.activeElement)) {
+          var fId = document.activeElement.dataset.treemapTile;
+          if (fId) setActiveTile(fId, false);
+        } else {
+          clearActiveTile();
+        }
+      });
+
+      plotEl.addEventListener('focusout', function (e) {
+        if (e.relatedTarget && plotEl.contains(e.relatedTarget)) return;
+        if (!pointerCoords) {
+          clearActiveTile();
+        }
+      });
+
+      // 2D spatial keyboard navigation across treemap tiles
+      plotEl.addEventListener('keydown', function (e) {
+        var target = e.target;
+        if (!target || !target.dataset || !target.dataset.treemapTile) return;
+        var curRec = tileRecords.get(target.dataset.treemapTile);
+        if (!curRec || !curRec.visible) return;
+
+        if (e.key === 'Escape') {
+          if (activeTileId) {
+            e.preventDefault();
+            e.stopPropagation();
+            pointerCoords = null;
+            clearActiveTile();
+          }
+          return;
+        }
+
+        var visibleList = getVisibleRecords();
+        if (!visibleList.length) return;
+
+        var nextRec = null;
+        if (e.key === 'Home') {
+          nextRec = visibleList[0];
+        } else if (e.key === 'End') {
+          nextRec = visibleList[visibleList.length - 1];
+        } else if (
+          e.key === 'ArrowLeft' ||
+          e.key === 'ArrowRight' ||
+          e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown'
+        ) {
+          var horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+          var dir = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+          var cx0 = curRec.x.target + curRec.w.target / 2;
+          var cy0 = curRec.y.target + curRec.h.target / 2;
+          var bestScore = Infinity;
+
+          for (var i = 0; i < visibleList.length; i++) {
+            var cand = visibleList[i];
+            if (cand === curRec) continue;
+            var cx = cand.x.target + cand.w.target / 2;
+            var cy = cand.y.target + cand.h.target / 2;
+            var dx = cx - cx0;
+            var dy = cy - cy0;
+            var forward = (horizontal ? dx : dy) * dir;
+            if (forward <= 0.01) continue;
+            var cross = Math.abs(horizontal ? dy : dx);
+            var score = forward + cross * 2;
+            if (score < bestScore) {
+              bestScore = score;
+              nextRec = cand;
+            }
+          }
+        } else {
+          return;
+        }
+
+        e.preventDefault();
+        pointerCoords = null;
+        if (nextRec && nextRec !== curRec) {
+          rovingId = nextRec.id;
+          syncRovingTabindex();
+          nextRec.btn.focus();
+        } else {
+          setActiveTile(curRec.id, false);
+        }
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && activeTileId) {
+          pointerCoords = null;
+          clearActiveTile();
+        }
+      });
+
+      document.addEventListener('pointerdown', function (e) {
+        if (!activeTileId) return;
+        if (plotEl.contains(e.target) || tabsEl.contains(e.target)) return;
+        pointerCoords = null;
+        clearActiveTile();
+      });
+
+      window.addEventListener('resize', function () {
+        if (activeTileId) positionTooltip();
+      });
+
+      reduceMql.addEventListener('change', function (e) {
+        prefersReduced = e.matches;
+        if (prefersReduced) {
+          updateTabPillTarget(true);
+          applyTreemapLayout(true);
+        }
+      });
+
+      // Initial render (frame-0 deterministic)
+      plotSize.width = Math.max(200, Math.round(plotEl.clientWidth || plotEl.getBoundingClientRect().width || 624));
+      plotSize.height = Math.max(200, Math.round(plotEl.clientHeight || plotEl.getBoundingClientRect().height || 320));
+
+      setQuarter(currentQuarter, true);
+
+      if (activeParam) {
+        var normActive = activeParam.trim().toUpperCase();
+        var initRec = tileRecords.get(normActive) || tileRecords.get(activeParam.trim());
+        if (initRec && initRec.visible) {
+          rovingId = initRec.id;
+          syncRovingTabindex();
+          setActiveTile(initRec.id, true);
+        }
+      }
+
+      // Remove data-instant after initial paint so subsequent interactions transition smoothly
+      requestAnimationFrame(function () {
+        tileRecords.forEach(function (rec) {
+          rec.btn.removeAttribute('data-instant');
+        });
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          var nw = Math.round(plotEl.clientWidth);
+          var nh = Math.round(plotEl.clientHeight);
+          if (nw > 0 && nh > 0 && (nw !== plotSize.width || nh !== plotSize.height)) {
+            plotSize.width = nw;
+            plotSize.height = nh;
+            applyTreemapLayout(true);
+          }
+          updateTabPillTarget(true);
+        });
+        ro.observe(plotEl);
+        ro.observe(tabsEl);
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          updateTabPillTarget(true);
+          if (activeTileId) positionTooltip();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
