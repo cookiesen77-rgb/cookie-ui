@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace cohort retention chart &amp; matrix</title>
+<!--
+  技法复刻：参考 Cue 组件 Cohort Retention Chart（https://www.cuedesign.space/?c=cue403），代码自写，MIT。
+  技法：上方 SVG 留存衰减曲线与下方 11×11 三角热力矩阵逐列像素对齐联动，具备十字准星（激活行 + 同龄列）聚焦降噪、25%–73% 五档连续色彩插值、双队列（蓝/橙）直接对比、Percent/Teams 切换及完整方向键网格导航；支持 ?mode=percent|teams&row=0..10|none&col=0..10&compare=0..10&theme=light|dark&static=1。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --stage-bg: #f3f3f1;
+  --card-bg: #ffffff;
+  --ink: #17181a;
+  --muted: #6b6b68;
+  --grid-line: #efefec;
+  --curve-bg: #d3d3ce;
+  --avg-line: #6b6b68;
+  --series-a: #2a78d6;
+  --series-b: #d96b27;
+  --focus: #2a78d6;
+  --ramp: linear-gradient(90deg, #e6f0fc 0%, #b7d3f6 25%, #7fb0ee 50%, #3f86dc 75%, #1c5cab 100%);
+  --font: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --stage-bg: #111110;
+    --card-bg: #191918;
+    --ink: #f2f2ef;
+    --muted: #a5a5a0;
+    --grid-line: #272725;
+    --curve-bg: #464642;
+    --avg-line: #a5a5a0;
+    --series-a: #5b9df0;
+    --series-b: #f09048;
+    --focus: #5b9df0;
+    --ramp: linear-gradient(90deg, #1b2a3d 0%, #1f416b 25%, #285f9e 50%, #4a8ddb 75%, #9cc6f8 100%);
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --stage-bg: #111110;
+  --card-bg: #191918;
+  --ink: #f2f2ef;
+  --muted: #a5a5a0;
+  --grid-line: #272725;
+  --curve-bg: #464642;
+  --avg-line: #a5a5a0;
+  --series-a: #5b9df0;
+  --series-b: #f09048;
+  --focus: #5b9df0;
+  --ramp: linear-gradient(90deg, #1b2a3d 0%, #1f416b 25%, #285f9e 50%, #4a8ddb 75%, #9cc6f8 100%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--stage-bg);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 14px 16px;
+  background: var(--stage-bg);
+}
+
+.card {
+  width: min(920px, 100%);
+  padding: 28px 28px 24px;
+  border-radius: 18px;
+  background: var(--card-bg);
+  color: var(--ink);
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: -0.154px;
+  color: var(--muted);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  margin: -12px -8px -12px 0;
+}
+
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 12px 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.34px;
+  letter-spacing: -0.078px;
+  color: var(--muted);
+  transition: color 0.16s ease;
+}
+
+.ctrl-btn:hover {
+  color: var(--ink);
+}
+
+.ctrl-btn[aria-pressed="true"] {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.ctrl-btn.mode-btn[aria-pressed="true"]::before {
+  content: "";
+  width: 4.5px;
+  height: 4.5px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.theme-btn {
+  margin-left: 10px;
+}
+
+.insight {
+  margin-top: 12px;
+}
+
+.headline {
+  display: block;
+  margin: 0;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 32.2px;
+  letter-spacing: -0.616px;
+  color: var(--ink);
+}
+
+.subline {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20.02px;
+  letter-spacing: -0.154px;
+  color: var(--muted);
+}
+
+.chart-box {
+  width: 100%;
+  height: 182px;
+  margin-top: 16px;
+}
+
+.chart-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.axis-lbl {
+  font-size: 12px;
+  font-weight: 400;
+  fill: var(--muted);
+  text-anchor: end;
+}
+
+.avg-lbl {
+  font-size: 12px;
+  font-weight: 400;
+  fill: var(--muted);
+}
+
+.cohort-curve {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.18s ease, stroke-width 0.18s ease;
+}
+
+.matrix {
+  margin-top: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.m-head,
+.m-row {
+  display: grid;
+  grid-template-columns: 52px 62px repeat(11, minmax(0, 1fr));
+  gap: 2px;
+  align-items: center;
+}
+
+.m-head {
+  height: 25px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: -0.066px;
+  color: var(--muted);
+}
+
+.mh-cohort {
+  text-align: left;
+}
+
+.mh-teams {
+  text-align: right;
+  padding-right: 10px;
+}
+
+.mh-col {
+  text-align: center;
+  transition: color 0.16s ease;
+}
+
+.mh-col.active {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.m-col1-full { display: inline; }
+.m-col1-short { display: none; }
+
+.m-row {
+  height: 30px;
+  margin-top: 2px;
+}
+
+.row-btn {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--ink);
+  border-radius: 6px;
+}
+
+.row-btn.sel-a,
+.row-btn.sel-b {
+  font-weight: 500;
+}
+
+.row-dot {
+  display: none;
+  width: 5.5px;
+  height: 5.5px;
+  margin-right: 5px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.row-btn.sel-a .row-dot {
+  display: block;
+  background: var(--series-a);
+}
+
+.row-btn.sel-b .row-dot {
+  display: block;
+  background: var(--series-b);
+}
+
+.row-size {
+  text-align: right;
+  padding-right: 10px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: tabular numbers align cohort counts vertically */
+}
+
+.cell-btn {
+  width: 100%;
+  height: 30px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums; /* tnum-checked: tabular numbers align retention matrix cells */
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s ease;
+}
+
+.cell-btn.dim {
+  opacity: 0.45;
+}
+
+.cell-btn.ring-a {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.cell-btn.ring-b {
+  box-shadow: inset 0 0 0 2px var(--series-b);
+}
+
+.cell-empty {
+  height: 30px;
+}
+
+.foot {
+  margin-top: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.compare-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.clear-btn {
+  color: var(--ink);
+  font-weight: 500;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.clear-btn:hover {
+  text-decoration: underline;
+}
+
+.scale-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.scale-bar {
+  width: 96px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ramp);
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: 22px 14px 18px;
+    border-radius: 18px;
+  }
+  .theme-btn {
+    margin-left: 4px;
+  }
+  .insight {
+    margin-top: 10px;
+  }
+  .headline {
+    font-size: 21px;
+    line-height: 24.15px;
+    letter-spacing: -0.462px;
+  }
+  .chart-box {
+    height: 158px;
+    margin-top: 14px;
+  }
+  .m-head,
+  .m-row {
+    grid-template-columns: 38px 0px repeat(11, minmax(0, 1fr));
+    gap: 1px;
+  }
+  .mh-teams,
+  .row-size {
+    width: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .m-col1-full { display: none; }
+  .m-col1-short { display: inline; }
+  .row-btn {
+    font-size: 12px;
+  }
+  .row-dot {
+    width: 4.5px;
+    height: 4.5px;
+    margin-right: 3.5px;
+  }
+  .cell-btn {
+    border-radius: 5px;
+    font-size: 11.5px;
+  }
+  .compare-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ctrl-btn,
+  .cohort-curve,
+  .mh-col,
+  .cell-btn {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stage">
+  <section class="card" aria-label="Workspace retention">
+    <header class="topbar">
+      <p class="card-title">Workspace retention</p>
+      <div class="controls" role="group" aria-label="Display unit and color theme">
+        <button type="button" class="ctrl-btn mode-btn" data-mode="percent" aria-pressed="true">Percent</button>
+        <button type="button" class="ctrl-btn mode-btn" data-mode="teams" aria-pressed="false">Teams</button>
+        <button type="button" class="ctrl-btn theme-btn" id="themeBtn" aria-label="Switch color theme">Dark</button>
+      </div>
+    </header>
+
+    <div class="insight" aria-live="polite">
+      <b class="headline" id="headline">38% of January teams stayed</b>
+      <p class="subline" id="subline">486 of 1,280 teams after 3 months, 10 points below average</p>
+    </div>
+
+    <div class="chart-box" id="chartBox">
+      <svg class="chart-svg" id="chartSvg" aria-hidden="true">
+        <g id="gridGroup"></g>
+        <g id="bgCurvesGroup"></g>
+        <path id="avgPath" class="cohort-curve" fill="none"/>
+        <circle id="avgEndDot" r="3.5" opacity="0"/>
+        <text id="avgLabel" class="avg-lbl">Average</text>
+        <line id="vRuler" stroke="var(--curve-bg)" stroke-width="1" opacity="0"/>
+        <path id="focusPathB" class="cohort-curve" fill="none" stroke="var(--series-b)" stroke-width="2.5" opacity="0"/>
+        <path id="focusPathA" class="cohort-curve" fill="none" stroke="var(--series-a)" stroke-width="2.5" opacity="0"/>
+        <circle id="focusDotB" r="4.5" fill="var(--series-b)" stroke="var(--card-bg)" stroke-width="2" opacity="0"/>
+        <circle id="focusDotA" r="4.5" fill="var(--series-a)" stroke="var(--card-bg)" stroke-width="2" opacity="0"/>
+      </svg>
+    </div>
+
+    <div
+      class="matrix"
+      id="matrix"
+      role="group"
+      aria-label="Retention by signup month. Use arrow keys to move, Enter to compare."
+    >
+      <div class="m-head" id="matrixHead">
+        <span class="mh-cohort">Cohort</span>
+        <span class="mh-teams">Teams</span>
+        <span class="mh-col" data-col="0"><span class="m-col1-full">Month 1</span><span class="m-col1-short">Mo 1</span></span>
+        <span class="mh-col" data-col="1">2</span>
+        <span class="mh-col" data-col="2">3</span>
+        <span class="mh-col" data-col="3">4</span>
+        <span class="mh-col" data-col="4">5</span>
+        <span class="mh-col" data-col="5">6</span>
+        <span class="mh-col" data-col="6">7</span>
+        <span class="mh-col" data-col="7">8</span>
+        <span class="mh-col" data-col="8">9</span>
+        <span class="mh-col" data-col="9">10</span>
+        <span class="mh-col" data-col="10">11</span>
+      </div>
+      <div id="matrixBody"></div>
+    </div>
+
+    <footer class="foot">
+      <div class="compare-hint" id="compareHint">Select two months to compare</div>
+      <div class="scale-legend" aria-hidden="true">
+        <span>25%</span>
+        <span class="scale-bar"></span>
+        <span>73% active</span>
+      </div>
+    </footer>
+  </section>
+</main>
+
+<script>
+(() => {
+  const COHORTS = [
+    { abbr: 'Jan', full: 'January',   teams: 1280, pcts: [54, 45, 38, 34, 31, 29, 27, 26, 26, 25, 25] },
+    { abbr: 'Feb', full: 'February',  teams: 1440, pcts: [56, 47, 40, 36, 33, 31, 29, 28, 28, 27] },
+    { abbr: 'Mar', full: 'March',     teams: 1410, pcts: [58, 49, 42, 38, 35, 33, 31, 30, 30] },
+    { abbr: 'Apr', full: 'April',     teams: 1630, pcts: [58, 49, 42, 38, 35, 33, 31, 30] },
+    { abbr: 'May', full: 'May',       teams: 1570, pcts: [60, 51, 44, 40, 37, 35, 33] },
+    { abbr: 'Jun', full: 'June',      teams: 1750, pcts: [67, 58, 51, 46, 43, 41] },
+    { abbr: 'Jul', full: 'July',      teams: 1920, pcts: [69, 59, 53, 48, 45] },
+    { abbr: 'Aug', full: 'August',    teams: 1860, pcts: [71, 61, 55, 50] },
+    { abbr: 'Sep', full: 'September', teams: 2080, pcts: [71, 61, 55] },
+    { abbr: 'Oct', full: 'October',   teams: 2240, pcts: [73, 63] },
+    { abbr: 'Nov', full: 'November',  teams: 2190, pcts: [73] },
+  ];
+
+  // Team-weighted average across available cohorts for each retention month m = 0..10
+  const AVG = Array.from({ length: 11 }, (_, m) => {
+    let wSum = 0;
+    let tSum = 0;
+    for (const c of COHORTS) {
+      if (m < c.pcts.length) {
+        wSum += c.teams * c.pcts[m];
+        tSum += c.teams;
+      }
+    }
+    return tSum > 0 ? wSum / tSum : 0;
+  });
+
+  const STOPS_LIGHT = [
+    [230, 240, 252], // 0.00 (25%)
+    [183, 211, 246], // 0.25 (37%)
+    [127, 176, 238], // 0.50 (49%)
+    [63,  134, 220], // 0.75 (61%)
+    [28,  92,  171], // 1.00 (73%)
+  ];
+  const STOPS_DARK = [
+    [27,  42,  61],  // 0.00 (25%)
+    [31,  65,  107], // 0.25 (37%)
+    [40,  95,  158], // 0.50 (49%)
+    [74,  141, 219], // 0.75 (61%)
+    [156, 198, 248], // 1.00 (73%)
+  ];
+
+  function heatColor(pct, dark) {
+    const stops = dark ? STOPS_DARK : STOPS_LIGHT;
+    const t = Math.min(1, Math.max(0, (pct - 25) / (73 - 25)));
+    const scaled = t * 4;
+    const idx = Math.min(3, Math.floor(scaled));
+    const f = scaled - idx;
+    const a = stops[idx];
+    const b = stops[idx + 1];
+    const r = Math.round(a[0] + (b[0] - a[0]) * f);
+    const g = Math.round(a[1] + (b[1] - a[1]) * f);
+    const bl = Math.round(a[2] + (b[2] - a[2]) * f);
+    const ink = dark ? (pct < 64 ? '#ffffff' : '#101113') : (pct < 57 ? '#101113' : '#ffffff');
+    return { bg: `rgb(${r}, ${g}, ${bl})`, ink };
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  let displayMode = params.get('mode') === 'teams' ? 'teams' : 'percent';
+
+  const rawRow = params.get('row');
+  let activeRow = 0;
+  if (rawRow === 'none') {
+    activeRow = null;
+  } else if (rawRow !== null) {
+    const pr = parseInt(rawRow, 10);
+    if (Number.isFinite(pr) && pr >= 0 && pr <= 10) activeRow = pr;
+  }
+
+  const rawCol = parseInt(params.get('col') ?? '2', 10);
+  let activeCol = Number.isFinite(rawCol) ? Math.min(10, Math.max(0, rawCol)) : 2;
+  if (activeRow !== null) {
+    activeCol = Math.min(activeCol, COHORTS[activeRow].pcts.length - 1);
+  }
+
+  let compareRow = null;
+  const rawCmp = params.get('compare');
+  if (rawCmp !== null && activeRow !== null) {
+    const pc = parseInt(rawCmp, 10);
+    if (Number.isFinite(pc) && pc >= 0 && pc <= 10 && pc !== activeRow) {
+      compareRow = pc;
+    }
+  }
+
+  let pinnedRow = activeRow;
+  let pinnedCol = activeCol;
+
+  const paramTheme = params.get('theme');
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+  const fineHoverMql = window.matchMedia('(hover: hover) and (pointer: fine)');
+  let themeOverride = (paramTheme === 'dark' || paramTheme === 'light') ? paramTheme : null;
+
+  function isDark() {
+    return themeOverride ? themeOverride === 'dark' : darkMql.matches;
+  }
+
+  const themeBtn = document.getElementById('themeBtn');
+  const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+  const headlineEl = document.getElementById('headline');
+  const sublineEl = document.getElementById('subline');
+  const chartBox = document.getElementById('chartBox');
+  const chartSvg = document.getElementById('chartSvg');
+  const gridGroup = document.getElementById('gridGroup');
+  const bgCurvesGroup = document.getElementById('bgCurvesGroup');
+  const avgPath = document.getElementById('avgPath');
+  const avgEndDot = document.getElementById('avgEndDot');
+  const avgLabel = document.getElementById('avgLabel');
+  const vRuler = document.getElementById('vRuler');
+  const focusPathA = document.getElementById('focusPathA');
+  const focusPathB = document.getElementById('focusPathB');
+  const focusDotA = document.getElementById('focusDotA');
+  const focusDotB = document.getElementById('focusDotB');
+  const matrixBody = document.getElementById('matrixBody');
+  const matrixEl = document.getElementById('matrix');
+  const colHeaders = Array.from(document.querySelectorAll('.mh-col'));
+  const compareHintEl = document.getElementById('compareHint');
+
+  function applyThemeUI() {
+    if (themeOverride) {
+      document.documentElement.setAttribute('data-theme', themeOverride);
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    themeBtn.textContent = isDark() ? 'Light' : 'Dark';
+  }
+  applyThemeUI();
+
+  modeBtns.forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.mode === displayMode));
+  });
+
+  // Build SVG grid & 11 background cohort paths
+  const NS = 'http://www.w3.org/2000/svg';
+  const Y_TICKS = [80, 60, 40, 20];
+  const gridEls = Y_TICKS.map((val) => {
+    const txt = document.createElementNS(NS, 'text');
+    txt.setAttribute('class', 'axis-lbl');
+    txt.textContent = `${val}%`;
+    const ln = document.createElementNS(NS, 'line');
+    ln.setAttribute('stroke', 'var(--grid-line)');
+    ln.setAttribute('stroke-width', '1');
+    gridGroup.append(txt, ln);
+    return { val, txt, ln };
+  });
+
+  const bgPaths = COHORTS.map(() => {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('class', 'cohort-curve');
+    p.setAttribute('stroke', 'var(--curve-bg)');
+    p.setAttribute('stroke-width', '1');
+    bgCurvesGroup.appendChild(p);
+    return p;
+  });
+
+  // Build matrix rows & cells
+  const rowButtons = [];
+  const cellGrid = COHORTS.map(() => []);
+
+  COHORTS.forEach((cohort, r) => {
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'm-row';
+
+    const rBtn = document.createElement('button');
+    rBtn.type = 'button';
+    rBtn.className = 'row-btn';
+    rBtn.setAttribute('aria-label', `${cohort.full} cohort`);
+    const dot = document.createElement('i');
+    dot.className = 'row-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = cohort.abbr;
+    rBtn.append(dot, nameSpan);
+
+    rBtn.addEventListener('click', () => {
+      handleCohortRowClick(r);
+    });
+    rowButtons.push(rBtn);
+
+    const sizeSpan = document.createElement('span');
+    sizeSpan.className = 'row-size';
+    sizeSpan.textContent = cohort.teams.toLocaleString('en-US');
+
+    rowDiv.append(rBtn, sizeSpan);
+
+    for (let c = 0; c < 11; c++) {
+      if (c < cohort.pcts.length) {
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'cell-btn';
+        cell.dataset.row = String(r);
+        cell.dataset.col = String(c);
+
+        cell.addEventListener('pointerenter', (e) => {
+          if (e.pointerType !== 'mouse' || !fineHoverMql.matches) return;
+          if (compareRow !== null) {
+            activeCol = Math.min(c, maxComparableCol());
+          } else {
+            activeRow = r;
+            activeCol = c;
+          }
+          renderAll();
+        });
+
+        cell.addEventListener('click', () => {
+          if (compareRow !== null) {
+            if (r === activeRow || r === compareRow) {
+              activeCol = Math.min(c, maxComparableCol());
+              pinnedCol = activeCol;
+            } else {
+              compareRow = null;
+              activeRow = r;
+              activeCol = c;
+              pinnedRow = r;
+              pinnedCol = c;
+            }
+          } else {
+            activeRow = r;
+            activeCol = c;
+            pinnedRow = r;
+            pinnedCol = c;
+          }
+          renderAll();
+        });
+
+        rowDiv.appendChild(cell);
+        cellGrid[r][c] = cell;
+      } else {
+        const empty = document.createElement('span');
+        empty.className = 'cell-empty';
+        empty.setAttribute('aria-hidden', 'true');
+        rowDiv.appendChild(empty);
+        cellGrid[r][c] = null;
+      }
+    }
+
+    matrixBody.appendChild(rowDiv);
+  });
+
+  matrixEl.addEventListener('pointerleave', (e) => {
+    if (e.pointerType !== 'mouse' || !fineHoverMql.matches) return;
+    if (compareRow === null) {
+      activeRow = pinnedRow;
+      activeCol = pinnedCol;
+      renderAll();
+    }
+  });
+
+  function maxComparableCol() {
+    if (activeRow === null || compareRow === null) return 10;
+    return Math.min(COHORTS[activeRow].pcts.length - 1, COHORTS[compareRow].pcts.length - 1);
+  }
+
+  function handleCohortRowClick(r) {
+    if (activeRow === null) {
+      activeRow = r;
+      activeCol = Math.min(activeCol, COHORTS[r].pcts.length - 1);
+      pinnedRow = activeRow;
+      pinnedCol = activeCol;
+    } else if (compareRow === null) {
+      if (r === activeRow) {
+        // Clicking the only active month toggles back to overview
+        activeRow = null;
+        pinnedRow = null;
+      } else {
+        // Enter dual-cohort comparison mode
+        compareRow = r;
+        activeCol = Math.min(activeCol, maxComparableCol());
+        pinnedCol = activeCol;
+      }
+    } else {
+      // Already comparing two months
+      if (r === compareRow) {
+        compareRow = null;
+      } else if (r === activeRow) {
+        activeRow = compareRow;
+        compareRow = null;
+        pinnedRow = activeRow;
+      } else {
+        compareRow = r;
+        activeCol = Math.min(activeCol, maxComparableCol());
+      }
+    }
+    renderAll();
+  }
+
+  // Smooth Catmull-Rom (dx/3) spline across variable-length (cx[m], y[m]) array
+  function buildSplinePath(xs, ys) {
+    const n = ys.length;
+    if (n === 0) return '';
+    if (n === 1) {
+      return `M ${(xs[0] - 0.5).toFixed(2)} ${ys[0].toFixed(2)} L ${(xs[0] + 0.5).toFixed(2)} ${ys[0].toFixed(2)}`;
+    }
+    const m = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      if (i === 0) {
+        m[i] = (ys[1] - ys[0]) / Math.max(1e-4, xs[1] - xs[0]);
+      } else if (i === n - 1) {
+        m[i] = (ys[n - 1] - ys[n - 2]) / Math.max(1e-4, xs[n - 1] - xs[n - 2]);
+      } else {
+        const sec = (ys[i + 1] - ys[i - 1]) / Math.max(1e-4, xs[i + 1] - xs[i - 1]);
+        const d0 = (ys[i] - ys[i - 1]) / Math.max(1e-4, xs[i] - xs[i - 1]);
+        const d1 = (ys[i + 1] - ys[i]) / Math.max(1e-4, xs[i + 1] - xs[i]);
+        if (d0 * d1 <= 0) {
+          m[i] = 0;
+        } else {
+          const cap = 3 * Math.min(Math.abs(d0), Math.abs(d1));
+          m[i] = Math.sign(sec) * Math.min(Math.abs(sec), cap);
+        }
+      }
+    }
+
+    const cmds = [`M ${xs[0].toFixed(2)} ${ys[0].toFixed(2)}`];
+    for (let i = 0; i < n - 1; i++) {
+      const dx = xs[i + 1] - xs[i];
+      const c1x = xs[i] + dx / 3;
+      const c1y = ys[i] + (m[i] * dx) / 3;
+      const c2x = xs[i + 1] - dx / 3;
+      const c2y = ys[i + 1] - (m[i + 1] * dx) / 3;
+      cmds.push(`C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${xs[i + 1].toFixed(2)} ${ys[i + 1].toFixed(2)}`);
+    }
+    return cmds.join(' ');
+  }
+
+  function measureColumnCenters(svgWidth) {
+    const svgRect = chartSvg.getBoundingClientRect();
+    if (svgRect.width > 10 && colHeaders[0]) {
+      const centers = colHeaders.map((th) => {
+        const r = th.getBoundingClientRect();
+        return r.left + r.width * 0.5 - svgRect.left;
+      });
+      if (centers.every((v) => Number.isFinite(v) && v > 0)) {
+        return centers;
+      }
+    }
+    // Exact desktop fallback (864px content width: 151 + m * 68)
+    return Array.from({ length: 11 }, (_, m) => 151 + m * 68 * (svgWidth / 864));
+  }
+
+  function renderSVG() {
+    const W = Math.max(260, chartBox.clientWidth || 864);
+    const mobile = window.innerWidth <= 640;
+    const H = mobile ? 158 : 182;
+    chartSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+    const y80 = mobile ? 12.15 : 14;
+    const y20 = mobile ? 151.15 : 174.11;
+    const yOfPct = (pct) => y80 + ((80 - pct) / 60) * (y20 - y80);
+
+    const axisX = mobile ? 34 : 125;
+    const gridX1 = mobile ? 40 : 133;
+
+    gridEls.forEach(({ val, txt, ln }) => {
+      const y = yOfPct(val);
+      txt.setAttribute('x', String(axisX));
+      txt.setAttribute('y', (y + 4).toFixed(2));
+      ln.setAttribute('x1', String(gridX1));
+      ln.setAttribute('x2', String(W));
+      ln.setAttribute('y1', y.toFixed(2));
+      ln.setAttribute('y2', y.toFixed(2));
+    });
+
+    const cx = measureColumnCenters(W);
+
+    // Background curves
+    COHORTS.forEach((c, r) => {
+      const ys = c.pcts.map(yOfPct);
+      const d = buildSplinePath(cx.slice(0, ys.length), ys);
+      bgPaths[r].setAttribute('d', d);
+      const isFocus = r === activeRow || r === compareRow;
+      bgPaths[r].setAttribute('opacity', isFocus ? '0' : '0.78');
+    });
+
+    // Average curve
+    const avgYs = AVG.map(yOfPct);
+    avgPath.setAttribute('d', buildSplinePath(cx, avgYs));
+    if (activeRow === null) {
+      avgPath.setAttribute('stroke', 'var(--ink)');
+      avgPath.setAttribute('stroke-width', '2');
+      avgEndDot.setAttribute('cx', cx[10].toFixed(2));
+      avgEndDot.setAttribute('cy', avgYs[10].toFixed(2));
+      avgEndDot.setAttribute('fill', 'var(--ink)');
+      avgEndDot.setAttribute('opacity', '1');
+    } else {
+      avgPath.setAttribute('stroke', 'var(--avg-line)');
+      avgPath.setAttribute('stroke-width', '1.5');
+      avgEndDot.setAttribute('opacity', '0');
+    }
+
+    const avgLblX = Math.min(cx[10], W - 24);
+    avgLabel.setAttribute('x', avgLblX.toFixed(2));
+    avgLabel.setAttribute('y', (avgYs[10] - 9).toFixed(2));
+    avgLabel.setAttribute('text-anchor', 'middle');
+
+    // Focused series & vertical ruler
+    if (activeRow !== null) {
+      const effCol = compareRow !== null
+        ? Math.min(activeCol, maxComparableCol())
+        : Math.min(activeCol, COHORTS[activeRow].pcts.length - 1);
+
+      vRuler.setAttribute('x1', cx[effCol].toFixed(2));
+      vRuler.setAttribute('x2', cx[effCol].toFixed(2));
+      vRuler.setAttribute('y1', '2');
+      vRuler.setAttribute('y2', String(H));
+      vRuler.setAttribute('opacity', '1');
+
+      const ysA = COHORTS[activeRow].pcts.map(yOfPct);
+      focusPathA.setAttribute('d', buildSplinePath(cx.slice(0, ysA.length), ysA));
+      focusPathA.setAttribute('opacity', '1');
+      focusDotA.setAttribute('cx', cx[effCol].toFixed(2));
+      focusDotA.setAttribute('cy', ysA[effCol].toFixed(2));
+      focusDotA.setAttribute('opacity', '1');
+
+      if (compareRow !== null) {
+        const ysB = COHORTS[compareRow].pcts.map(yOfPct);
+        focusPathB.setAttribute('d', buildSplinePath(cx.slice(0, ysB.length), ysB));
+        focusPathB.setAttribute('opacity', '1');
+        focusDotB.setAttribute('cx', cx[effCol].toFixed(2));
+        focusDotB.setAttribute('cy', ysB[effCol].toFixed(2));
+        focusDotB.setAttribute('opacity', '1');
+      } else {
+        focusPathB.setAttribute('opacity', '0');
+        focusDotB.setAttribute('opacity', '0');
+      }
+    } else {
+      vRuler.setAttribute('opacity', '0');
+      focusPathA.setAttribute('opacity', '0');
+      focusPathB.setAttribute('opacity', '0');
+      focusDotA.setAttribute('opacity', '0');
+      focusDotB.setAttribute('opacity', '0');
+    }
+  }
+
+  function renderMatrixAndCopy() {
+    const dark = isDark();
+    const effCol = activeRow === null
+      ? null
+      : (compareRow !== null
+          ? Math.min(activeCol, maxComparableCol())
+          : Math.min(activeCol, COHORTS[activeRow].pcts.length - 1));
+
+    colHeaders.forEach((th, c) => {
+      th.classList.toggle('active', effCol === c);
+    });
+
+    rowButtons.forEach((btn, r) => {
+      btn.classList.toggle('sel-a', r === activeRow);
+      btn.classList.toggle('sel-b', r === compareRow);
+    });
+
+    for (let r = 0; r < COHORTS.length; r++) {
+      const cohort = COHORTS[r];
+      for (let c = 0; c < cohort.pcts.length; c++) {
+        const cell = cellGrid[r][c];
+        if (!cell) continue;
+        const pct = cohort.pcts[c];
+        const { bg, ink } = heatColor(pct, dark);
+        cell.style.backgroundColor = bg;
+        cell.style.color = ink;
+
+        const teamsCount = Math.round((cohort.teams * pct) / 100);
+        cell.textContent = displayMode === 'teams' ? teamsCount.toLocaleString('en-US') : String(pct);
+        cell.setAttribute(
+          'aria-label',
+          `${cohort.full}, Month ${c + 1}: ${pct}% (${teamsCount.toLocaleString('en-US')} teams)`
+        );
+
+        const highlighted =
+          activeRow === null ||
+          r === activeRow ||
+          r === compareRow ||
+          c === effCol;
+        cell.classList.toggle('dim', !highlighted);
+        cell.classList.toggle('ring-a', activeRow !== null && r === activeRow && c === effCol);
+        cell.classList.toggle('ring-b', compareRow !== null && r === compareRow && c === effCol);
+      }
+    }
+
+    // Insight copy & footer compare prompt
+    if (activeRow === null) {
+      headlineEl.textContent = 'Newer cohorts stay longer';
+      sublineEl.textContent = 'After 3 months, 55% of September teams stay active. For January it was 38%.';
+      compareHintEl.textContent = 'Select two months to compare';
+    } else if (compareRow !== null) {
+      const cA = COHORTS[activeRow];
+      const cB = COHORTS[compareRow];
+      const pA = cA.pcts[effCol];
+      const pB = cB.pcts[effCol];
+      const mText = effCol + 1 === 1 ? '1 month' : `${effCol + 1} months`;
+
+      if (pB === pA) {
+        headlineEl.textContent = `${cB.full} and ${cA.full} retain the same (${pA}%)`;
+        sublineEl.textContent = `${pB}% vs ${pA}% active after ${mText} · Click a month to clear`;
+      } else {
+        const hi = pB > pA ? cB : cA;
+        const lo = pB > pA ? cA : cB;
+        const diff = Math.abs(pB - pA);
+        const hiPct = Math.max(pA, pB);
+        const loPct = Math.min(pA, pB);
+        headlineEl.textContent = `${hi.full} retains ${diff} ${diff === 1 ? 'pt' : 'pts'} more than ${lo.full}`;
+        sublineEl.textContent = `${hiPct}% vs ${loPct}% active after ${mText} · Click a month to clear`;
+      }
+
+      compareHintEl.innerHTML = '';
+      const span = document.createElement('span');
+      span.textContent = `Comparing ${cA.abbr} and ${cB.abbr} ·`;
+      const clr = document.createElement('button');
+      clr.type = 'button';
+      clr.className = 'clear-btn';
+      clr.textContent = 'Clear';
+      clr.addEventListener('click', () => {
+        compareRow = null;
+        renderAll();
+      });
+      compareHintEl.append(span, clr);
+    } else {
+      const cA = COHORTS[activeRow];
+      const pct = cA.pcts[effCol];
+      const stayed = Math.round((cA.teams * pct) / 100).toLocaleString('en-US');
+      const total = cA.teams.toLocaleString('en-US');
+      const mText = effCol + 1 === 1 ? '1 month' : `${effCol + 1} months`;
+      const diff = Math.round(pct - AVG[effCol]);
+      let avgText = 'right at average';
+      if (diff > 0) avgText = `${diff} ${diff === 1 ? 'point' : 'points'} above average`;
+      if (diff < 0) avgText = `${Math.abs(diff)} ${ Math.abs(diff) === 1 ? 'point' : 'points'} below average`;
+
+      headlineEl.textContent = `${pct}% of ${cA.full} teams stayed`;
+      sublineEl.textContent = `${stayed} of ${total} teams after ${mText}, ${avgText}`;
+      compareHintEl.textContent = 'Select two months to compare';
+    }
+  }
+
+  function renderAll() {
+    renderMatrixAndCopy();
+    renderSVG();
+  }
+
+  // Keyboard navigation within matrix
+  matrixEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (compareRow !== null) {
+        e.preventDefault();
+        compareRow = null;
+        renderAll();
+      } else if (activeRow !== null) {
+        e.preventDefault();
+        activeRow = null;
+        pinnedRow = null;
+        renderAll();
+      }
+      return;
+    }
+
+    const rCur = activeRow ?? 0;
+    const cCur = activeRow === null ? 0 : Math.min(activeCol, COHORTS[rCur].pcts.length - 1);
+    let nextR = rCur;
+    let nextC = cCur;
+    let handled = false;
+
+    if (e.key === 'ArrowRight') {
+      nextC = Math.min(COHORTS[rCur].pcts.length - 1, cCur + 1);
+      handled = true;
+    } else if (e.key === 'ArrowLeft') {
+      nextC = Math.max(0, cCur - 1);
+      handled = true;
+    } else if (e.key === 'ArrowDown') {
+      nextR = Math.min(COHORTS.length - 1, rCur + 1);
+      nextC = Math.min(cCur, COHORTS[nextR].pcts.length - 1);
+      handled = true;
+    } else if (e.key === 'ArrowUp') {
+      nextR = Math.max(0, rCur - 1);
+      nextC = Math.min(cCur, COHORTS[nextR].pcts.length - 1);
+      handled = true;
+    }
+
+    if (handled) {
+      e.preventDefault();
+      activeRow = nextR;
+      activeCol = compareRow !== null ? Math.min(nextC, maxComparableCol()) : nextC;
+      pinnedRow = activeRow;
+      pinnedCol = activeCol;
+      renderAll();
+      const targetCell = cellGrid[nextR]?.[activeCol];
+      if (targetCell) targetCell.focus();
+    }
+  });
+
+  // Top controls
+  modeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.mode;
+      if (next === displayMode) return;
+      displayMode = next;
+      modeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      renderAll();
+    });
+  });
+
+  themeBtn.addEventListener('click', () => {
+    themeOverride = isDark() ? 'light' : 'dark';
+    applyThemeUI();
+    renderAll();
+  });
+
+  darkMql.addEventListener('change', () => {
+    applyThemeUI();
+    renderAll();
+  });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => renderSVG()).observe(chartBox);
+  } else {
+    window.addEventListener('resize', renderSVG);
+  }
+
+  renderAll();
+  requestAnimationFrame(renderSVG);
+})();
+</script>
+</body>
+</html>
