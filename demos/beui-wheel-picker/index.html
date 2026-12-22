@@ -1,0 +1,1096 @@
+<!doctype html>
+<!--
+  改写自 beUI（https://beui.dev/components/motion/wheel-picker），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。
+  Adapted from beUI (Wheel Picker) — Copyright (c) 2026 Saurabh Chauhan, MIT License (https://github.com/starc007/ui-components)
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wheel Picker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+  <script>
+    (() => {
+      const p = new URLSearchParams(location.search);
+      const theme = p.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.dataset.theme = theme;
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: oklch(99% 0 0);
+      --fg: oklch(15% 0 0);
+      --card: oklch(97% 0 0);
+      --muted-fg: oklch(50% 0 0);
+      --border: oklch(15% 0 0 / 0.08);
+      --border-strong: oklch(15% 0 0 / 0.14);
+      --primary: #171717;
+      --primary-fg: #fafafa;
+      --band-bg: oklch(15% 0 0 / 0.045);
+      --switch-off: oklch(50% 0 0 / 0.55);
+      --shell-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: oklch(96% 0 0);
+        --card: #1c1c1c;
+        --muted-fg: oklch(62% 0 0);
+        --border: rgb(255 255 255 / 0.07);
+        --border-strong: rgb(255 255 255 / 0.14);
+        --primary: #f5f5f5;
+        --primary-fg: #151515;
+        --band-bg: rgb(255 255 255 / 0.06);
+        --switch-off: rgb(255 255 255 / 0.28);
+        --shell-shadow: 0 2px 8px rgb(0 0 0 / 0.28);
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: oklch(96% 0 0);
+      --card: #1c1c1c;
+      --muted-fg: oklch(62% 0 0);
+      --border: rgb(255 255 255 / 0.07);
+      --border-strong: rgb(255 255 255 / 0.14);
+      --primary: #f5f5f5;
+      --primary-fg: #151515;
+      --band-bg: rgb(255 255 255 / 0.06);
+      --switch-off: rgb(255 255 255 / 0.28);
+      --shell-shadow: 0 2px 8px rgb(0 0 0 / 0.28);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .picker-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      max-width: 100%;
+    }
+
+    .readout {
+      font-size: 14px;
+      line-height: 20px;
+      color: var(--muted-fg);
+    }
+
+    .date-value {
+      font-weight: 500;
+      color: var(--fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter 逗号不随 tabular-nums 撑宽 */
+    }
+
+    .picker-shell {
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+      border-radius: 24px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      padding: 8px;
+      box-shadow: var(--shell-shadow);
+      max-width: 100%;
+    }
+
+    .wheel-col {
+      position: relative;
+      height: 229px;
+      overflow: hidden;
+      border-radius: 16px;
+      perspective: 1000px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      cursor: grab;
+      outline: none;
+      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
+      mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
+    }
+
+    .wheel-col.is-grabbing {
+      cursor: grabbing;
+    }
+
+    .wheel-col:focus-visible {
+      box-shadow: inset 0 0 0 2px var(--border-strong);
+    }
+
+    .wheel-col.col-month { width: 128px; }
+    .wheel-col.col-day   { width: 56px; }
+    .wheel-col.col-year  { width: 80px; }
+
+    /* Dimmed outer cylinder layer, clipped cleanly around the center 42px band so
+       rows crossing the slot transition from muted to crisp foreground with zero ghosting */
+    .wheel-drum-clip {
+      position: absolute;
+      inset: 0;
+      perspective: 1000px;
+      pointer-events: none;
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        #000 0%,
+        #000 calc(50% - 21px),
+        transparent calc(50% - 21px),
+        transparent calc(50% + 21px),
+        #000 calc(50% + 21px),
+        #000 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        #000 0%,
+        #000 calc(50% - 21px),
+        transparent calc(50% - 21px),
+        transparent calc(50% + 21px),
+        #000 calc(50% + 21px),
+        #000 100%
+      );
+    }
+
+    .wheel-drum,
+    .wheel-band-drum {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 0;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      transform-style: preserve-3d;
+      backface-visibility: hidden;
+      will-change: transform;
+    }
+
+    .wheel-item {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -21px;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 500;
+      backface-visibility: hidden;
+      white-space: nowrap;
+    }
+
+    .wheel-drum .wheel-item {
+      color: var(--muted-fg);
+    }
+
+    .wheel-band {
+      pointer-events: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 42px;
+      transform: translateY(-50%);
+      overflow: hidden;
+      border-radius: 8px;
+      background: var(--band-bg);
+      perspective: 1000px;
+      z-index: 2;
+    }
+
+    .wheel-band-drum .wheel-item {
+      color: var(--fg);
+    }
+
+    /* Reduced-motion scroll-snap fallback */
+    .wheel-col.is-reduced {
+      cursor: default;
+      touch-action: pan-y;
+      perspective: none;
+    }
+
+    .reduced-band {
+      pointer-events: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 42px;
+      transform: translateY(-50%);
+      border-radius: 8px;
+      background: var(--band-bg);
+      z-index: 1;
+    }
+
+    .reduced-list {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      margin: 0;
+      padding: 93.5px 0;
+      list-style: none;
+      overflow-y: auto;
+      scroll-snap-type: y mandatory;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+
+    .reduced-list::-webkit-scrollbar {
+      display: none;
+    }
+
+    .reduced-row {
+      scroll-snap-align: center;
+    }
+
+    .reduced-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      width: 100%;
+      height: 42px;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--muted-fg);
+      cursor: pointer;
+      outline: none;
+    }
+
+    .reduced-btn[aria-pressed="true"] {
+      color: var(--fg);
+    }
+
+    .reduced-btn:focus-visible {
+      box-shadow: inset 0 0 0 2px var(--border-strong);
+      border-radius: 8px;
+    }
+
+    /* Tick Sound Switch (scaled 0.85 matching upstream preview) */
+    .switch-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      transform: scale(0.85);
+      transform-origin: center;
+    }
+
+    .switch-track {
+      appearance: none;
+      border: 0;
+      width: 48px;
+      height: 28px;
+      border-radius: 9999px;
+      padding: 4px;
+      background: var(--switch-off);
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+      outline: none;
+      transition: background-color 200ms ease;
+    }
+
+    .switch-track[aria-checked="true"] {
+      background: var(--primary);
+    }
+
+    .switch-track:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .switch-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 9999px;
+      background: var(--bg);
+      box-shadow: 0 2px 6px rgb(0 0 0 / 0.20);
+      pointer-events: none;
+      transform: translateX(0) scale(1);
+      transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .switch-track[aria-checked="true"] .switch-thumb {
+      transform: translateX(20px) scale(1);
+    }
+
+    .switch-track.is-pressed .switch-thumb {
+      transform: translateX(0) scale(0.92);
+    }
+
+    .switch-track[aria-checked="true"].is-pressed .switch-thumb {
+      transform: translateX(20px) scale(0.92);
+    }
+
+    .switch-label {
+      font-size: 16.47px; /* 14px visually after 0.85 scale -> crisp ~14px label */
+      line-height: 1.3;
+      color: var(--fg);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .switch-track,
+      .switch-thumb {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="picker-stack">
+      <span class="readout">
+        Date <span class="date-value" id="date-readout">June 14, 2004</span>
+      </span>
+
+      <div class="picker-shell" role="group" aria-label="Date picker">
+        <div class="wheel-col col-month" id="wheel-month"></div>
+        <div class="wheel-col col-day" id="wheel-day"></div>
+        <div class="wheel-col col-year" id="wheel-year"></div>
+      </div>
+
+      <span class="switch-row">
+        <button
+          id="tick-switch"
+          class="switch-track"
+          type="button"
+          role="switch"
+          aria-checked="false"
+        >
+          <span class="switch-thumb" aria-hidden="true"></span>
+        </button>
+        <label for="tick-switch" class="switch-label">Tick sound</label>
+      </span>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const MONTHS = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'
+      ];
+      const YEARS = Array.from({ length: 60 }, (_, i) => String(1980 + i));
+
+      const DEG = Math.PI / 180;
+      const VISIBLE_COUNT = 7;
+      const ITEM_HEIGHT = 42;
+      const ROWS_EACH_SIDE = Math.floor(VISIBLE_COUNT / 2); // 3
+      const HIDE_BEYOND = ROWS_EACH_SIDE + 1; // 4
+      const ITEM_ANGLE = 90 / HIDE_BEYOND; // 22.5 deg
+      const RADIUS = ITEM_HEIGHT / Math.tan(ITEM_ANGLE * DEG); // ~101.397px
+
+      const DECELERATION = 0.00042;
+      const MAX_VELOCITY = 0.18;
+      const VELOCITY_WINDOW = 90;
+      const WHEEL_SENS = 0.012;
+      const WHEEL_SETTLE = 110;
+      const BACK = 1.35;
+
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+      const easeOutCubic = (p) => 1 - (1 - p) ** 3;
+      const easeOutBack = (p) => 1 + (BACK + 1) * (p - 1) ** 3 + BACK * (p - 1) ** 2;
+
+      function daysIn(monthIdx, yearNum) {
+        return new Date(yearNum, monthIdx + 1, 0).getDate();
+      }
+
+      // Synthesized Web Audio mechanical detent tick (exact upstream modes)
+      function createTickPlayer() {
+        let ctx = null;
+        let masterGain = null;
+        let clickBuffer = null;
+        let activeSource = null;
+
+        const DURATION = 0.016;
+        const MASTER_GAIN = 0.055;
+        const MODES = [
+          { frequency: 980, decay: 0.0038, gain: 0.5, phase: 0 },
+          { frequency: 1820, decay: 0.0024, gain: 0.3, phase: 0.65 },
+          { frequency: 3160, decay: 0.00115, gain: 0.12, phase: 1.3 }
+        ];
+
+        function buildBuffer(context) {
+          const sampleRate = context.sampleRate;
+          const length = Math.ceil(DURATION * sampleRate);
+          const buffer = context.createBuffer(1, length, sampleRate);
+          const data = buffer.getChannelData(0);
+
+          let peak = 0;
+          let prevNoise = 0;
+          for (let i = 0; i < length; i++) {
+            const t = i / sampleRate;
+            const attack = Math.min(1, t / 0.00012);
+            const fadeOut = Math.min(1, (DURATION - t) / 0.001);
+            let resonance = 0;
+            for (const mode of MODES) {
+              resonance +=
+                Math.sin(2 * Math.PI * mode.frequency * t + mode.phase) *
+                Math.exp(-t / mode.decay) *
+                mode.gain;
+            }
+            const noise = Math.random() * 2 - 1;
+            const transient = (noise - prevNoise) * Math.exp(-t / 0.00038) * 0.035;
+            prevNoise = noise;
+            data[i] = (resonance + transient) * attack * fadeOut;
+            peak = Math.max(peak, Math.abs(data[i]));
+          }
+          if (peak > 0) {
+            const norm = 0.9 / peak;
+            for (let i = 0; i < length; i++) data[i] *= norm;
+          }
+          return buffer;
+        }
+
+        function ensureContext() {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return false;
+          if (!ctx) {
+            ctx = new AudioCtx();
+            masterGain = ctx.createGain();
+            masterGain.gain.value = MASTER_GAIN;
+            masterGain.connect(ctx.destination);
+            clickBuffer = buildBuffer(ctx);
+          }
+          if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
+          return true;
+        }
+
+        return {
+          prepare() {
+            ensureContext();
+          },
+          play() {
+            if (!ensureContext() || !ctx || !clickBuffer || !masterGain) return;
+            if (activeSource) {
+              try { activeSource.stop(); } catch {}
+              activeSource = null;
+            }
+            const src = ctx.createBufferSource();
+            src.buffer = clickBuffer;
+            src.connect(masterGain);
+            src.onended = () => {
+              src.disconnect();
+              if (activeSource === src) activeSource = null;
+            };
+            activeSource = src;
+            src.start();
+          }
+        };
+      }
+
+      const tickPlayer = createTickPlayer();
+
+      // URL parameters
+      const params = new URLSearchParams(location.search);
+      let soundEnabled = params.get('sound') === '1' || params.get('sound') === 'true';
+      let currentMonth = 'June';
+      let currentYear = '2004';
+      let currentDay = '14';
+
+      const dateParam = params.get('date');
+      if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+        const [yStr, mStr, dStr] = dateParam.split('-');
+        const yNum = clamp(Number(yStr), 1980, 2039);
+        const mIdx = clamp(Number(mStr) - 1, 0, 11);
+        const maxD = daysIn(mIdx, yNum);
+        const dNum = clamp(Number(dStr), 1, maxD);
+        currentYear = String(yNum);
+        currentMonth = MONTHS[mIdx];
+        currentDay = String(dNum);
+      }
+
+      const readoutEl = document.getElementById('date-readout');
+      const switchBtn = document.getElementById('tick-switch');
+      const reduceMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let isReduced = reduceMQ.matches;
+
+      function updateReadout() {
+        readoutEl.textContent = `${currentMonth} ${currentDay}, ${currentYear}`;
+      }
+
+      // Switch setup
+      function syncSwitchUI() {
+        switchBtn.setAttribute('aria-checked', soundEnabled ? 'true' : 'false');
+      }
+      syncSwitchUI();
+
+      switchBtn.addEventListener('pointerdown', () => {
+        if (!isReduced) switchBtn.classList.add('is-pressed');
+      });
+      const clearPress = () => switchBtn.classList.remove('is-pressed');
+      switchBtn.addEventListener('pointerup', clearPress);
+      switchBtn.addEventListener('pointerleave', clearPress);
+      switchBtn.addEventListener('pointercancel', clearPress);
+      switchBtn.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        syncSwitchUI();
+        if (soundEnabled) {
+          tickPlayer.prepare();
+          tickPlayer.play();
+        }
+      });
+
+      // Reusable 3D Wheel Column Controller
+      function createWheel(el, { ariaLabel, initialOptions, initialValue, onChange }) {
+        let options = initialOptions.slice();
+        let selectedValue = initialValue;
+        const idx0 = Math.max(0, options.indexOf(selectedValue));
+        let scroll = idx0;
+        let lastTickRow = idx0;
+        let emittedValue = options[idx0];
+
+        let rafId = 0;
+        let dragRafId = 0;
+        let wheelTimer = null;
+        let dragState = null;
+        let latestDragY = 0;
+
+        let drumEl = null;
+        let bandDrumEl = null;
+        let reducedListEl = null;
+
+        function lastIdx() {
+          return Math.max(0, options.length - 1);
+        }
+
+        function updateAria() {
+          const idx = clamp(Math.round(scroll), 0, lastIdx());
+          if (isReduced) {
+            el.removeAttribute('role');
+            el.removeAttribute('tabindex');
+            el.removeAttribute('aria-valuemin');
+            el.removeAttribute('aria-valuemax');
+            el.removeAttribute('aria-valuenow');
+            el.removeAttribute('aria-valuetext');
+            el.removeAttribute('aria-label');
+          } else {
+            el.setAttribute('role', 'spinbutton');
+            el.setAttribute('aria-label', ariaLabel);
+            el.setAttribute('tabindex', '0');
+            el.setAttribute('aria-valuemin', '1');
+            el.setAttribute('aria-valuemax', String(options.length));
+            el.setAttribute('aria-valuenow', String(idx + 1));
+            el.setAttribute('aria-valuetext', options[idx] || '');
+          }
+        }
+
+        function paint3D(s) {
+          if (!drumEl || !bandDrumEl) return;
+          const tf = `translateZ(${-RADIUS.toFixed(3)}px) rotateX(${(ITEM_ANGLE * s).toFixed(3)}deg)`;
+          drumEl.style.transform = tf;
+          bandDrumEl.style.transform = tf;
+
+          const c1 = drumEl.children;
+          const c2 = bandDrumEl.children;
+          for (let i = 0; i < c1.length; i++) {
+            const want = Math.abs(i - s) > HIDE_BEYOND ? 'hidden' : 'visible';
+            if (c1[i].style.visibility !== want) c1[i].style.visibility = want;
+            if (c2[i].style.visibility !== want) c2[i].style.visibility = want;
+          }
+        }
+
+        function syncReducedSelection(scrollIntoCenter = false) {
+          if (!reducedListEl) return;
+          const idx = clamp(Math.round(scroll), 0, lastIdx());
+          const btns = reducedListEl.querySelectorAll('.reduced-btn');
+          btns.forEach((b, i) => {
+            b.setAttribute('aria-pressed', i === idx ? 'true' : 'false');
+          });
+          if (scrollIntoCenter) {
+            reducedListEl.scrollTop = idx * ITEM_HEIGHT;
+          }
+        }
+
+        function buildDOM() {
+          stopAnim();
+          el.innerHTML = '';
+          el.classList.toggle('is-reduced', isReduced);
+          el.classList.remove('is-grabbing');
+
+          if (isReduced) {
+            const band = document.createElement('div');
+            band.className = 'reduced-band';
+            band.setAttribute('aria-hidden', 'true');
+
+            reducedListEl = document.createElement('ul');
+            reducedListEl.className = 'reduced-list';
+            reducedListEl.setAttribute('aria-label', ariaLabel);
+
+            options.forEach((opt, i) => {
+              const li = document.createElement('li');
+              li.className = 'reduced-row';
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'reduced-btn';
+              btn.textContent = opt;
+              btn.addEventListener('click', () => {
+                scroll = i;
+                lastTickRow = i;
+                if (soundEnabled) {
+                  tickPlayer.prepare();
+                  tickPlayer.play();
+                }
+                emitIndex(i);
+                syncReducedSelection(true);
+              });
+              li.appendChild(btn);
+              reducedListEl.appendChild(li);
+            });
+
+            el.append(band, reducedListEl);
+            drumEl = null;
+            bandDrumEl = null;
+            updateAria();
+            syncReducedSelection(true);
+            return;
+          }
+
+          reducedListEl = null;
+          const drumClip = document.createElement('div');
+          drumClip.className = 'wheel-drum-clip';
+          drumClip.setAttribute('aria-hidden', 'true');
+
+          drumEl = document.createElement('ul');
+          drumEl.className = 'wheel-drum';
+          drumEl.setAttribute('aria-hidden', 'true');
+
+          const bandWrap = document.createElement('div');
+          bandWrap.className = 'wheel-band';
+          bandWrap.setAttribute('aria-hidden', 'true');
+
+          bandDrumEl = document.createElement('ul');
+          bandDrumEl.className = 'wheel-band-drum';
+          bandDrumEl.setAttribute('aria-hidden', 'true');
+
+          options.forEach((opt, i) => {
+            const itemTf = `rotateX(${(-ITEM_ANGLE * i).toFixed(3)}deg) translateZ(${RADIUS.toFixed(3)}px)`;
+
+            const li1 = document.createElement('li');
+            li1.className = 'wheel-item';
+            li1.dataset.index = String(i);
+            li1.style.transform = itemTf;
+            li1.textContent = opt;
+            drumEl.appendChild(li1);
+
+            const li2 = document.createElement('li');
+            li2.className = 'wheel-item';
+            li2.dataset.index = String(i);
+            li2.style.transform = itemTf;
+            li2.textContent = opt;
+            bandDrumEl.appendChild(li2);
+          });
+
+          drumClip.appendChild(drumEl);
+          bandWrap.appendChild(bandDrumEl);
+          el.append(drumClip, bandWrap);
+          updateAria();
+          paint3D(scroll);
+        }
+
+        function maybeTick(pos) {
+          const row = clamp(Math.round(pos), 0, lastIdx());
+          if (!soundEnabled || isReduced) {
+            lastTickRow = row;
+            return;
+          }
+          if (row === lastTickRow) return;
+          lastTickRow = row;
+          tickPlayer.play();
+        }
+
+        function emitIndex(i) {
+          const clamped = clamp(i, 0, lastIdx());
+          const val = options[clamped];
+          selectedValue = val;
+          updateAria();
+          if (val === emittedValue) return;
+          emittedValue = val;
+          onChange(val);
+        }
+
+        function stopAnim() {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        }
+
+        function glide(to, duration, easeFn = easeOutCubic) {
+          stopAnim();
+          const target = clamp(to, 0, lastIdx());
+          if (isReduced || duration <= 0 || Math.abs(target - scroll) < 0.0005) {
+            scroll = target;
+            if (isReduced) {
+              syncReducedSelection(true);
+            } else {
+              paint3D(target);
+              maybeTick(target);
+            }
+            emitIndex(target);
+            return;
+          }
+          const from = scroll;
+          const dist = target - from;
+          const start = performance.now();
+
+          const frame = (now) => {
+            const p = (now - start) / duration;
+            if (p >= 1) {
+              rafId = 0;
+              scroll = target;
+              paint3D(target);
+              maybeTick(target);
+              emitIndex(target);
+              return;
+            }
+            scroll = from + dist * easeFn(p);
+            paint3D(scroll);
+            maybeTick(scroll);
+            rafId = requestAnimationFrame(frame);
+          };
+          rafId = requestAnimationFrame(frame);
+        }
+
+        function step(by) {
+          const target = clamp(Math.round(scroll) + by, 0, lastIdx());
+          if (isReduced) {
+            if (soundEnabled && target !== Math.round(scroll)) {
+              tickPlayer.prepare();
+              tickPlayer.play();
+            }
+            glide(target, 0);
+          } else {
+            glide(target, 300, easeOutBack);
+          }
+        }
+
+        function fling(velocity) {
+          const last = lastIdx();
+          const from = scroll;
+          if (from < 0 || from > last) {
+            glide(clamp(Math.round(from), 0, last), 260, easeOutCubic);
+            return;
+          }
+          const dir = Math.sign(velocity);
+          const coast = ((velocity * velocity) / (2 * DECELERATION)) * dir;
+          const to = clamp(Math.round(from + coast), 0, last);
+          const duration = clamp(Math.sqrt(Math.abs(to - from)) * 300 + 240, 280, 1700);
+          glide(to, duration, easeOutBack);
+        }
+
+        // Unified drag handlers (mouse/pen + touch)
+        function beginDrag(y) {
+          stopAnim();
+          if (wheelTimer) {
+            clearTimeout(wheelTimer);
+            wheelTimer = null;
+          }
+          if (soundEnabled) tickPlayer.prepare();
+          el.classList.add('is-grabbing');
+          dragState = {
+            startY: y,
+            startScroll: scroll,
+            moved: false,
+            pts: [[y, performance.now()]]
+          };
+        }
+
+        function moveDrag(y) {
+          if (!dragState) return;
+          if (Math.abs(y - dragState.startY) >= 3) {
+            dragState.moved = true;
+          }
+          latestDragY = y;
+          dragState.pts.push([y, performance.now()]);
+          if (dragState.pts.length > 8) dragState.pts.shift();
+          if (dragRafId) return;
+
+          dragRafId = requestAnimationFrame(() => {
+            dragRafId = 0;
+            if (!dragState || !dragState.moved) return;
+            const last = lastIdx();
+            let next = dragState.startScroll + (dragState.startY - latestDragY) / ITEM_HEIGHT;
+            if (next < 0) next *= 0.3;
+            else if (next > last) next = last + (next - last) * 0.3;
+            scroll = next;
+            paint3D(next);
+            maybeTick(next);
+            emitIndex(Math.round(clamp(next, 0, last)));
+          });
+        }
+
+        function endDrag(clientY) {
+          const d = dragState;
+          if (!d) return;
+          if (dragRafId) {
+            cancelAnimationFrame(dragRafId);
+            dragRafId = 0;
+          }
+          dragState = null;
+          el.classList.remove('is-grabbing');
+
+          // Click-to-step if user tapped an offset row without dragging
+          if (!d.moved && typeof clientY === 'number') {
+            const rect = el.getBoundingClientRect();
+            const centerY = rect.top + rect.height / 2;
+            const offsetRows = Math.round((clientY - centerY) / ITEM_HEIGHT);
+            if (offsetRows !== 0) {
+              step(offsetRows);
+              return;
+            }
+          }
+
+          const pts = d.pts;
+          let v = 0;
+          if (pts.length > 1) {
+            const latest = pts[pts.length - 1];
+            let ref = pts[0];
+            for (const p of pts) {
+              if (latest[1] - p[1] <= VELOCITY_WINDOW) {
+                ref = p;
+                break;
+              }
+            }
+            const dt = latest[1] - ref[1];
+            if (dt > 0) {
+              const raw = (ref[0] - latest[0]) / ITEM_HEIGHT / dt;
+              v = clamp(raw, -MAX_VELOCITY, MAX_VELOCITY);
+            }
+          }
+          fling(v);
+        }
+
+        // Pointer events (mouse / pen)
+        el.addEventListener('pointerdown', (e) => {
+          if (isReduced || e.pointerType === 'touch' || e.button !== 0) return;
+          beginDrag(e.clientY);
+          try { el.setPointerCapture(e.pointerId); } catch {}
+        });
+
+        el.addEventListener('pointermove', (e) => {
+          if (e.pointerType === 'touch' || !dragState) return;
+          moveDrag(e.clientY);
+        });
+
+        const onPointerFinish = (e) => {
+          if (e.pointerType === 'touch' || !dragState) return;
+          try {
+            if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+          } catch {}
+          endDrag(e.type === 'pointerup' ? e.clientY : undefined);
+        };
+        el.addEventListener('pointerup', onPointerFinish);
+        el.addEventListener('pointercancel', onPointerFinish);
+
+        // Non-passive native touch events
+        let lastTouchY = undefined;
+        el.addEventListener('touchstart', (e) => {
+          if (isReduced) return;
+          const t = e.touches[0];
+          if (!t) return;
+          lastTouchY = t.clientY;
+          beginDrag(t.clientY);
+        }, { passive: true });
+
+        el.addEventListener('touchmove', (e) => {
+          if (isReduced || !dragState) return;
+          const t = e.touches[0];
+          if (!t) return;
+          e.preventDefault();
+          lastTouchY = t.clientY;
+          moveDrag(t.clientY);
+        }, { passive: false });
+
+        el.addEventListener('touchend', () => {
+          if (isReduced) return;
+          endDrag(lastTouchY);
+        });
+        el.addEventListener('touchcancel', () => {
+          if (isReduced) return;
+          endDrag(undefined);
+        });
+
+        // Non-passive mouse wheel
+        el.addEventListener('wheel', (e) => {
+          if (isReduced) return;
+          e.preventDefault();
+          if (soundEnabled) tickPlayer.prepare();
+          stopAnim();
+          const last = lastIdx();
+          const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+          const next = clamp(scroll + px * WHEEL_SENS, 0, last);
+          scroll = next;
+          paint3D(next);
+          maybeTick(next);
+          emitIndex(Math.round(next));
+          if (wheelTimer) clearTimeout(wheelTimer);
+          wheelTimer = setTimeout(() => {
+            glide(clamp(Math.round(scroll), 0, lastIdx()), 240, easeOutBack);
+          }, WHEEL_SETTLE);
+        }, { passive: false });
+
+        // Keyboard support (works in both 3D spinbutton and reduced-motion list)
+        el.addEventListener('keydown', (e) => {
+          const at = clamp(Math.round(scroll), 0, lastIdx());
+          const last = lastIdx();
+          const map = {
+            ArrowUp: -1,
+            ArrowDown: 1,
+            PageUp: -5,
+            PageDown: 5,
+            Home: -at,
+            End: last - at
+          };
+          if (e.key in map) {
+            e.preventDefault();
+            if (soundEnabled) tickPlayer.prepare();
+            step(map[e.key]);
+            if (isReduced && reducedListEl) {
+              const nextIdx = clamp(Math.round(scroll), 0, last);
+              const targetBtn = reducedListEl.querySelectorAll('.reduced-btn')[nextIdx];
+              if (targetBtn) targetBtn.focus();
+            }
+          }
+        });
+
+        buildDOM();
+
+        return {
+          setOptions(nextOptions, nextValue) {
+            const sameLen =
+              nextOptions.length === options.length &&
+              nextOptions[nextOptions.length - 1] === options[options.length - 1];
+            options = nextOptions.slice();
+            const targetIdx = clamp(
+              Math.max(0, options.indexOf(nextValue)),
+              0,
+              options.length - 1
+            );
+
+            if (!sameLen) {
+              const prevScroll = scroll;
+              buildDOM();
+              if (!isReduced && prevScroll > options.length - 1) {
+                scroll = Math.min(prevScroll, options.length - 0.15);
+                paint3D(scroll);
+                glide(targetIdx, 260, easeOutCubic);
+              } else {
+                scroll = targetIdx;
+                lastTickRow = targetIdx;
+                emittedValue = options[targetIdx];
+                if (isReduced) syncReducedSelection(true);
+                else paint3D(scroll);
+                updateAria();
+              }
+            } else if (Math.round(scroll) !== targetIdx && !dragState) {
+              glide(targetIdx, 260, easeOutCubic);
+            }
+          },
+          rebuildMode() {
+            scroll = clamp(Math.round(scroll), 0, lastIdx());
+            buildDOM();
+          }
+        };
+      }
+
+      function buildDaysArray() {
+        const mIdx = Math.max(0, MONTHS.indexOf(currentMonth));
+        const count = daysIn(mIdx, Number(currentYear));
+        return Array.from({ length: count }, (_, i) => String(i + 1));
+      }
+
+      let dayWheel = null;
+
+      function syncDayColumnForMonthYear() {
+        const validDays = buildDaysArray();
+        const maxDay = validDays.length;
+        if (Number(currentDay) > maxDay) {
+          currentDay = String(maxDay);
+        }
+        if (dayWheel) {
+          dayWheel.setOptions(validDays, currentDay);
+        }
+        updateReadout();
+      }
+
+      const monthWheel = createWheel(document.getElementById('wheel-month'), {
+        ariaLabel: 'Month',
+        initialOptions: MONTHS,
+        initialValue: currentMonth,
+        onChange(val) {
+          currentMonth = val;
+          syncDayColumnForMonthYear();
+        }
+      });
+
+      dayWheel = createWheel(document.getElementById('wheel-day'), {
+        ariaLabel: 'Day',
+        initialOptions: buildDaysArray(),
+        initialValue: currentDay,
+        onChange(val) {
+          currentDay = val;
+          updateReadout();
+        }
+      });
+
+      const yearWheel = createWheel(document.getElementById('wheel-year'), {
+        ariaLabel: 'Year',
+        initialOptions: YEARS,
+        initialValue: currentYear,
+        onChange(val) {
+          currentYear = val;
+          syncDayColumnForMonthYear();
+        }
+      });
+
+      updateReadout();
+
+      reduceMQ.addEventListener('change', (e) => {
+        isReduced = e.matches;
+        monthWheel.rebuildMode();
+        dayWheel.rebuildMode();
+        yearWheel.rebuildMode();
+      });
+    })();
+  </script>
+</body>
+</html>
