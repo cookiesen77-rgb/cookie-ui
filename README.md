@@ -76,6 +76,7 @@ scripts/install.sh
 | [oil-ux](https://ui.oiloil.org/ux/) | oil-oil | MIT |
 | [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)、[react-view-transitions](https://github.com/vercel-labs/agent-skills/tree/main/skills/react-view-transitions) | Vercel Labs | MIT |
 | [ui-skills](https://github.com/ibelick/ui-skills)、[skills](https://github.com/ibelick/skills) | ibelick | MIT |
+| [userinterface-wiki](https://github.com/raphaelsalaja/userinterface-wiki) | Raphael Salaja | MIT |
 | [frontend-design skill](https://github.com/anthropics/skills/tree/main/skills/frontend-design) | Anthropic | Apache-2.0 |
 | [impeccable](https://github.com/pbakaus/impeccable) | pbakaus | Apache-2.0 |
 | [skills](https://github.com/emilkowalski/skills)、[文章](https://emilkowal.ski/ui) | Emil Kowalski | skill MIT；文章未声明 |
@@ -165,6 +166,7 @@ Some criteria and values in this repository are distilled from the public materi
 | [oil-ux](https://ui.oiloil.org/ux/) | oil-oil | MIT |
 | [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines), [react-view-transitions](https://github.com/vercel-labs/agent-skills/tree/main/skills/react-view-transitions) | Vercel Labs | MIT |
 | [ui-skills](https://github.com/ibelick/ui-skills), [skills](https://github.com/ibelick/skills) | ibelick | MIT |
+| [userinterface-wiki](https://github.com/raphaelsalaja/userinterface-wiki) | Raphael Salaja | MIT |
 | [frontend-design skill](https://github.com/anthropics/skills/tree/main/skills/frontend-design) | Anthropic | Apache-2.0 |
 | [impeccable](https://github.com/pbakaus/impeccable) | pbakaus | Apache-2.0 |
 | [skills](https://github.com/emilkowalski/skills), [articles](https://emilkowal.ski/ui) | Emil Kowalski | skill MIT; articles none declared |

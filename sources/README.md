@@ -20,6 +20,7 @@
 | [oiloil / oil-ux](oiloil.md) | MIT | `ux-flow.md` |
 | [Vercel Web Interface Guidelines](vercel-web-interface-guidelines.md) | MIT | `principles.md`、`motion-and-polish.md` |
 | [ibelick ui-skills](ibelick.md) | MIT | `principles.md`、`component-recipes.md` |
+| [userinterface-wiki](userinterface-wiki.md) | MIT | `principles.md`、`motion-and-polish.md` |
 | [Anthropic frontend-design](anthropic-frontend-design.md) | Apache-2.0 | `anti-slop-checklist.md` |
 | [impeccable](impeccable.md) | Apache-2.0 | `anti-slop-checklist.md`、`principles.md` |
 | [Emil Kowalski](emil-kowalski.md) | skill：MIT；文章：未声明 | `motion-and-polish.md` |
