@@ -57,3 +57,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-asset-swap` | [Asset swap](https://bencho.dev/blocks/asset-swap) | 选币时本卡 116 → 235 长满（k210 / c26），另一张 scaleY 压到 0.02 贴边；内容先出后进，列表行随卡高均分；对调只换身份、箭头转 180° |
 | `bencho-ascii-wake` | [ASCII wake](https://bencho.dev/blocks/ascii-wake) | 划过处圆点按热量换成 ASCII 字符（半径 48px，时间常数 0.3s，约 750ms 退回点）；按下时周围格子按高斯衰减朝按点收拢，45ms 拉满、0.34s 松开 |
 | `bencho-action-node` | [Action node](https://bencho.dev/blocks/action-node) | 四颗按钮从卡角内侧 (−20, 20)、0.82 倍弹到卡角外的弧线上，k430 / c28.2、每颗晚 54ms，收起倒序；右上角 131px 透明感应区防断开，悬停按钮 1.12 倍 |
+| `bencho-drag-ball` | [Dragging ball](https://bencho.dev/blocks/drag-ball) | 56px 小球用 k360 / c22.8 弹簧追手、限制在 300×200 内；沿速度方向最多伸长 17%、另一轴收 0.65 倍，顶边往外拽时这一轴压扁、另一轴鼓出 |

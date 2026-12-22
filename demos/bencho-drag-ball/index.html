@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>果冻小球 · Dragging ball</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Dragging ball」（https://bencho.dev/blocks/drag-ball）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.well { position: relative; width: 300px; height: 200px; touch-action: none; }
+/* 外层只管位置（弹簧追手），内层只管形变，两者互不影响 */
+.ball { position: absolute; left: 122px; top: 72px; width: 56px; height: 56px; border-radius: 50%; cursor: grab; }
+.ball[data-held] { cursor: grabbing; }
+.ball:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px; }
+.ball > span { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--slab); }
+</style>
+</head>
+<body>
+<div class="well" id="well">
+  <div class="ball" id="ball" tabindex="0" role="application" aria-label="小球：拖动，或用方向键移动"><span id="skin"></span></div>
+</div>
+<script>
+const SIZE = 56
+const LIMIT = { x: (300 - SIZE) / 2, y: (200 - SIZE) / 2 } // 球心能走的范围（以正中为原点）
+const FOLLOW = { k: 360, c: 22.8 } // 位置追手：略欠阻尼，停手时会晃一下
+const SHAPE = { k: 520, c: 24 } // 拉伸与挤压
+const STRETCH = 0.17 // 速度拉到头时，沿运动方向最多长 17%
+const HOLD = 0.03 // 拿起时整体胀 3%
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const well = document.getElementById('well')
+const ball = document.getElementById('ball')
+const skin = document.getElementById('skin')
+const clamp = (v, m) => Math.max(-m, Math.min(m, v))
+
+const spring = (p) => ({ x: 0, v: 0, to: 0, p })
+const pos = { x: spring(FOLLOW), y: spring(FOLLOW) }
+// 形变写成 2×2 对称矩阵的三个分量：拉伸方向连续转动时不会跳
+const shape = { xx: spring(SHAPE), yy: spring(SHAPE), xy: spring(SHAPE) }
+const press = { x: 0, y: 0 } // 往边外还拽着多远
+let held = null
+
+function aim() {
+  const speed = Math.hypot(pos.x.v, pos.y.v)
+  const s = STRETCH * Math.tanh(speed / 420)
+  const [ux, uy] = speed > 1 ? [pos.x.v / speed, pos.y.v / speed] : [0, 0]
+  // 沿速度方向伸 s，垂直方向收 0.65s
+  const [a, b] = [s, -0.65 * s]
+  const base = held ? HOLD : 0
+  // 顶着边拽：这一轴压扁、另一轴鼓出来
+  const [px, py] = [press.x, press.y].map((d) => 0.115 * (1 - Math.exp(-Math.abs(d) / 35)))
+  shape.xx.to = base + a * ux * ux + b * uy * uy - px + py * 0.35
+  shape.yy.to = base + a * uy * uy + b * ux * ux - py + px * 0.35
+  shape.xy.to = (a - b) * ux * uy
+}
+function step(dt) {
+  let busy = false
+  for (let t = 0; t < dt - 1e-9; t += 1 / 240) {
+    aim()
+    busy = false
+    for (const s of [pos.x, pos.y, shape.xx, shape.yy, shape.xy]) {
+      s.v += (s.p.k * (s.to - s.x) - s.p.c * s.v) / 240
+      s.x += s.v / 240
+      const fine = s.p === FOLLOW ? 0.02 : 2e-4
+      if (Math.abs(s.to - s.x) > fine || Math.abs(s.v) > fine * 20) busy = true
+    }
+  }
+  return busy
+}
+function paint() {
+  ball.style.transform = `translate(${pos.x.x.toFixed(2)}px, ${pos.y.x.toFixed(2)}px)`
+  skin.style.transform = `matrix(${1 + shape.xx.x}, ${shape.xy.x}, ${shape.xy.x}, ${1 + shape.yy.x}, 0, 0)`
+}
+let raf = 0
+let last = null
+// 首帧没有上一帧可比，按 1/60s 走：rAF 时间戳可能早于触发时刻，相减得 0 或负数会被误判成已静止
+function tick(now) {
+  const busy = step(last === null ? 1 / 60 : Math.min(0.05, (now - last) / 1000))
+  last = now
+  paint()
+  raf = busy || held ? requestAnimationFrame(tick) : 0
+}
+function run() {
+  if (reduce.matches) {
+    aim()
+    pos.x.x = pos.x.to
+    pos.y.x = pos.y.to
+    paint()
+  } else if (!raf) { last = null; raf = requestAnimationFrame(tick) }
+}
+function moveTo(x, y) {
+  pos.x.to = clamp(x, LIMIT.x)
+  pos.y.to = clamp(y, LIMIT.y)
+  press.x = held ? x - pos.x.to : 0
+  press.y = held ? y - pos.y.to : 0
+  run()
+}
+
+ball.addEventListener('pointerdown', (e) => {
+  if (e.button) return
+  held = { id: e.pointerId, dx: pos.x.x - e.clientX, dy: pos.y.x - e.clientY }
+  ball.setPointerCapture(e.pointerId)
+  ball.dataset.held = ''
+  moveTo(pos.x.x, pos.y.x)
+})
+ball.addEventListener('pointermove', (e) => { if (held?.id === e.pointerId) moveTo(e.clientX + held.dx, e.clientY + held.dy) })
+const drop = (e) => {
+  if (held?.id !== e.pointerId) return
+  held = null
+  delete ball.dataset.held
+  moveTo(pos.x.to, pos.y.to)
+}
+ball.addEventListener('pointerup', drop)
+ball.addEventListener('pointercancel', drop)
+ball.addEventListener('keydown', (e) => {
+  const d = { ArrowLeft: [-32, 0], ArrowRight: [32, 0], ArrowUp: [0, -32], ArrowDown: [0, 32] }[e.key]
+  if (!d) return
+  e.preventDefault()
+  moveTo(pos.x.to + d[0], pos.y.to + d[1])
+})
+
+// 截图参数：?drag=120 从正中往右上甩出后第 120ms；?wall 顶着右边拽住的终态。都走真实弹簧
+const q = new URLSearchParams(location.search)
+const jump = (sec, keep) => { cancelAnimationFrame(raf); for (let t = 0; t < sec; t += 1 / 240) step(1 / 240); paint(); raf = keep ? 1 : 0 }
+if (q.has('drag')) { held = { id: -1 }; moveTo(110, -52); jump(+q.get('drag') / 1000, true) }
+if (q.has('wall')) { held = { id: -1 }; moveTo(LIMIT.x + 60, 0); jump(2, true) }
+</script>
+</body>
+</html>
