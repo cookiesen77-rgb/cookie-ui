@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>节点快捷动作 · Action node</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Action node」（https://bencho.dev/blocks/action-node）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.node { position: relative; width: 272px; }
+/* 感应区比卡片大一圈：右上角补一块 131 见方的透明区，鼠标从卡片移到按钮的路上不会断开；垫在按钮底下，不挡点击 */
+.reach { position: absolute; z-index: -2; right: -55px; top: -54px; width: 131px; height: 131px; pointer-events: none; }
+.node[data-open] .reach { pointer-events: auto; }
+.card { position: relative; padding: 20px; border-radius: 20px; background: var(--slab); transition: translate 0.22s cubic-bezier(0.24, 1.34, 0.38, 1); }
+.node[data-open] .card { translate: 0 -1px; }
+.top { display: flex; align-items: center; gap: 8px; }
+.mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9.4px; background: color-mix(in srgb, var(--on) 6%, transparent); }
+.name { margin: 0; font: 500 16px/24px Inter, system-ui, sans-serif; letter-spacing: -0.16px; }
+.say { margin: 13px 0 16px; font: 400 13px/19.5px Inter, system-ui, sans-serif; color: color-mix(in srgb, var(--on) 68%, var(--slab)); }
+.chain { display: flex; align-items: center; }
+.link { width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle closest-side, var(--a), var(--b) 45%, var(--c)); box-shadow: 0 0 0 2px var(--slab); }
+.link + .link { margin-left: -6px; }
+.more { margin-left: 8px; font: 500 11px/16.5px Inter, system-ui, sans-serif; color: color-mix(in srgb, var(--on) 60%, var(--slab)); }
+/* 按钮收起时藏在卡片右上角背后，展开时从角上弹出来 */
+.act {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  z-index: -1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--slab);
+  color: var(--on);
+  cursor: pointer;
+  visibility: hidden;
+}
+.node { isolation: isolate; }
+.act > span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; background: inherit; transition: scale 0.16s cubic-bezier(0.24, 1.34, 0.38, 1); }
+.act:hover > span { scale: 1.12; }
+.act:active > span { scale: 0.94; }
+.act:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.act::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .card, .act > span { transition: none; } }
+</style>
+</head>
+<body>
+<div class="node" id="node">
+  <span class="reach"></span>
+  <button class="act" type="button" aria-label="连接"><span><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg></span></button>
+  <button class="act" type="button" aria-label="加一步"><span><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></span></button>
+  <button class="act" type="button" aria-label="复制节点"><span><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4.5 15.5A1.5 1.5 0 0 1 3 14V5a2 2 0 0 1 2-2h9a1.5 1.5 0 0 1 1.5 1.5"/></svg></span></button>
+  <button class="act" type="button" aria-label="设置"><span><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 17H4M20 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></span></button>
+  <div class="card" id="card" tabindex="0" role="group" aria-label="Digest 03，聚焦或悬停显示快捷动作">
+    <div class="top">
+      <span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M3 12h6M15 12h6"/></svg></span>
+      <h3 class="name">Digest 03</h3>
+    </div>
+    <p class="say">Collects new issues, groups them by owner, and sends a digest every morning.</p>
+    <div class="chain" aria-label="5 个上游节点">
+      <span class="link" style="--a: #3557ea; --b: #4f86f2; --c: #7ed0f0"></span>
+      <span class="link" style="--a: #f0476a; --b: #fb7a74; --c: #f8bf98"></span>
+      <span class="link" style="--a: #b33df0; --b: #dd5fc4; --c: #f0a878"></span>
+      <span class="more">+2</span>
+    </div>
+  </div>
+  <span class="sr" id="said" aria-live="polite"></span>
+</div>
+<script>
+// 收起时四颗都在卡角内侧 (-20, 20)；展开后沿卡角外的弧线排开（按钮中心相对卡片右上角）
+const HOME = [-20, 20]
+const SPOTS = [[-52.7, -30], [-5, -27.7], [27.7, 5], [30, 52.7]]
+const SPRING = { k: 430, c: 28.2 } // 约 6% 过冲
+const LAG = 0.054 // 展开按顺序错峰，收起倒着来
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const node = document.getElementById('node')
+const card = document.getElementById('card')
+const said = document.getElementById('said')
+const acts = [...node.querySelectorAll('.act')].map((el) => ({ el, x: 0, v: 0, to: 0, wait: 0 }))
+
+let open = false
+let raf = 0
+let last = null
+function advance(dt) {
+  let busy = false
+  for (const a of acts) {
+    if (a.wait > 0) { a.wait -= dt; busy = true; continue }
+    for (let t = 0; t < dt - 1e-9; t += 1 / 240) {
+      a.v += (SPRING.k * (a.to - a.x) - SPRING.c * a.v) / 240
+      a.x += a.v / 240
+    }
+    // 收回到卡片背后就停，不往反方向弹出来
+    if (a.to === 0 && a.x <= 0) { a.x = 0; a.v = 0 }
+    if (Math.abs(a.to - a.x) < 1e-3 && Math.abs(a.v) < 1e-2) { a.x = a.to; a.v = 0 } else busy = true
+  }
+  return busy
+}
+function paint() {
+  acts.forEach((a, i) => {
+    const [x, y] = [0, 1].map((k) => HOME[k] + (SPOTS[i][k] - HOME[k]) * a.x)
+    a.el.style.translate = `${x}px ${y}px`
+    a.el.style.scale = String(0.82 + 0.18 * Math.min(1, a.x))
+    a.el.style.visibility = a.x > 0 || a.to ? 'visible' : 'hidden'
+  })
+}
+// 首帧没有上一帧可比，按 1/60s 走：rAF 时间戳可能早于触发时刻，相减得 0 或负数会被误判成已静止
+function tick(now) {
+  const busy = advance(last === null ? 1 / 60 : Math.min(0.05, (now - last) / 1000))
+  last = now
+  paint()
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+function set(on) {
+  if (on === open) return
+  open = on
+  node.toggleAttribute('data-open', on)
+  acts.forEach((a, i) => { a.to = on ? 1 : 0; a.wait = (on ? i : acts.length - 1 - i) * LAG })
+  if (reduce.matches) { for (const a of acts) Object.assign(a, { x: a.to, v: 0, wait: 0 }); paint() }
+  else if (!raf) { last = null; raf = requestAnimationFrame(tick) }
+}
+node.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') set(true) })
+node.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !node.contains(document.activeElement)) set(false) })
+// 触屏没有悬停：点卡片开合
+card.addEventListener('click', (e) => { if (e.pointerType !== 'mouse') set(!open) })
+node.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) set(true) })
+node.addEventListener('focusout', (e) => { if (!node.contains(e.relatedTarget) && !node.matches(':hover')) set(false) })
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { document.activeElement.blur(); set(false) } })
+addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !node.contains(e.target)) set(false) })
+for (const { el } of acts) {
+  el.addEventListener('click', () => {
+    said.textContent = `已触发：${el.getAttribute('aria-label')}`
+    if (reduce.matches) return
+    el.querySelector('svg').animate([{ scale: 1 }, { scale: 0.78, offset: 0.3 }, { scale: 1 }], { duration: 320, easing: 'cubic-bezier(0.24, 1.34, 0.38, 1)' })
+  })
+}
+paint()
+
+// 截图参数：?open 展开终态；?open=140 停在第 140ms。走真实弹簧，只是同步推进
+const q = new URLSearchParams(location.search)
+if (q.has('open')) {
+  set(true)
+  cancelAnimationFrame(raf)
+  const ms = q.get('open') ? +q.get('open') : 2000
+  for (let t = 0; t < ms; t += 5) advance(0.005)
+  paint()
+  raf = ms === 2000 ? 0 : 1
+}
+</script>
+</body>
+</html>

@@ -7,6 +7,7 @@
 
 | slug | 名称 / Title | 说明 | 标签 | 技法 | 出处 |
 |---|---|---|---|---|---|
+| [bencho-action-node](./bencho-action-node/) | 节点快捷动作 / Action node | 悬停流程节点卡时，四颗圆按钮从右上角背后依次弹出，沿卡角外侧排成弧；离开时倒序收回。透明感应区保证移向按钮时不会断开。 | card, workflow, quick-actions, hover, spring, motion | 弹簧 Spring、错峰出场 Stagger、可中断动画 Interruptible motion、悬停聚焦 Hover focus、减少动态降级 Reduced-motion fallback | [Bencho · Action node](https://bencho.dev/blocks/action-node) |
 | [bencho-ascii-wake](./bencho-ascii-wake/) | ASCII 尾迹 / ASCII wake | 圆点排成的立方体：指针划过处变成 ASCII 字符，越快越密，约 0.75 秒退回圆点；按下时周围的点阵朝按点收拢再松开。 | canvas, ascii, hover, interactive, motion | 按压反馈 Press feedback、可中断动画 Interruptible motion、减少动态降级 Reduced-motion fallback | [Bencho · ASCII wake](https://bencho.dev/blocks/ascii-wake) |
 | [bencho-asset-swap](./bencho-asset-swap/) | 币种兑换 / Asset swap | 付款卡和收款卡对调只换身份、箭头转半圈；点币种时这张卡在原地长满整块变成选币列表，另一张连字压扁到边上让位，选完原路收回。 | form, finance, picker, listbox, card, spring, motion | 共享元素过渡 Shared element、弹簧 Spring、可中断动画 Interruptible motion、减少动态降级 Reduced-motion fallback | [Bencho · Asset swap](https://bencho.dev/blocks/asset-swap) |
 | [bencho-budget-donut](./bencho-budget-donut/) | 预算圆环 / Budget donut | 立体圆环和平面圆环互相变形：厚度逐块塌掉，半径、俯仰和整圈旋转共用一根临界阻尼弹簧；悬停抬起、点选沿中线抽出并把其余扇区变灰，总数逐位模糊换字。 | chart, donut-chart, data-viz, dashboard, segmented-control, legend, spring, motion | 弹簧 Spring、可中断动画 Interruptible motion、错峰出场 Stagger、悬停聚焦 Hover focus、数字滚动 Number ticker、分段器 Segmented control、减少动态降级 Reduced-motion fallback | [Bencho · Budget donut](https://bencho.dev/blocks/budget-donut) |
