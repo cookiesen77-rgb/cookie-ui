@@ -1,0 +1,2161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;500&display=swap">
+<title>3D Gold Membership Coin</title>
+<!--
+  技法复刻：参考 Cue 组件 3D Gold Membership Coin（https://www.cuedesign.space/?c=cue402），代码自写，MIT。
+  技法：纯原生 WebGL 3D 圆柱倒角金属硬币网格 + 离屏 1024×1024 2D Canvas 浮雕高度图经 Float32 分离平滑与 Sobel 算子生成切线空间法线与凹槽 AO 贴图，配合虚拟摄影棚软箱反射、菲涅尔边缘高光与竖向滚花齿边；支持本地文件上传压印浮雕、3 套程序化预设徽章、实时编号重绘与惯性拖拽翻转。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #1a1a1a;
+  --close-bg: rgba(0, 0, 0, 0.05);
+  --close-hover: rgba(0, 0, 0, 0.10);
+  --close-fg: #666666;
+  --btn-primary-bg: #1a1a1a;
+  --btn-primary-fg: #ffffff;
+  --btn-sec-bg: rgba(0, 0, 0, 0.06);
+  --btn-sec-hover: rgba(0, 0, 0, 0.10);
+  --pill-bg: #ffffff;
+  --pill-hover: #f7f7f6;
+  --pill-border: rgba(0, 0, 0, 0.10);
+  --pill-fg: #333333;
+  --focus-ring: #9a6b16;
+  --font-ui: Inter, system-ui, -apple-system, sans-serif;
+  --font-coin: Cinzel, Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111113;
+    --fg: #f2f2f0;
+    --close-bg: rgba(255, 255, 255, 0.08);
+    --close-hover: rgba(255, 255, 255, 0.14);
+    --close-fg: #b8b8b4;
+    --btn-primary-bg: #f2f2f0;
+    --btn-primary-fg: #111113;
+    --btn-sec-bg: rgba(255, 255, 255, 0.10);
+    --btn-sec-hover: rgba(255, 255, 255, 0.16);
+    --pill-bg: #1c1c20;
+    --pill-hover: #25252b;
+    --pill-border: rgba(255, 255, 255, 0.14);
+    --pill-fg: #e4e4e0;
+    --focus-ring: #e6b84c;
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #1a1a1a;
+  --close-bg: rgba(0, 0, 0, 0.05);
+  --close-hover: rgba(0, 0, 0, 0.10);
+  --close-fg: #666666;
+  --btn-primary-bg: #1a1a1a;
+  --btn-primary-fg: #ffffff;
+  --btn-sec-bg: rgba(0, 0, 0, 0.06);
+  --btn-sec-hover: rgba(0, 0, 0, 0.10);
+  --pill-bg: #ffffff;
+  --pill-hover: #f7f7f6;
+  --pill-border: rgba(0, 0, 0, 0.10);
+  --pill-fg: #333333;
+  --focus-ring: #9a6b16;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111113;
+  --fg: #f2f2f0;
+  --close-bg: rgba(255, 255, 255, 0.08);
+  --close-hover: rgba(255, 255, 255, 0.14);
+  --close-fg: #b8b8b4;
+  --btn-primary-bg: #f2f2f0;
+  --btn-primary-fg: #111113;
+  --btn-sec-bg: rgba(255, 255, 255, 0.10);
+  --btn-sec-hover: rgba(255, 255, 255, 0.16);
+  --pill-bg: #1c1c20;
+  --pill-hover: #25252b;
+  --pill-border: rgba(255, 255, 255, 0.14);
+  --pill-fg: #e4e4e0;
+  --focus-ring: #e6b84c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-preload {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  font-family: var(--font-coin);
+  font-weight: 700;
+}
+
+.sr-only {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mcoin {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mcoin-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.mcoin-gl.is-dragging {
+  cursor: grabbing;
+}
+
+.mcoin-gl:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -6px;
+}
+
+.mcoin-close {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  background: var(--close-bg);
+  color: var(--close-fg);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 3;
+  transition: background-color 0.18s ease, transform 0.15s ease, opacity 0.25s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mcoin-close:hover {
+    background: var(--close-hover);
+  }
+}
+
+.mcoin-close:active {
+  transform: scale(0.93);
+}
+
+.mcoin-info {
+  position: absolute;
+  left: 50%;
+  top: 72%;
+  transform: translateX(-50%);
+  text-align: center;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.7s ease, transform 0.35s ease;
+}
+
+.mcoin-info.on {
+  opacity: 1;
+}
+
+.mcoin-info.instant {
+  transition: none;
+}
+
+.mcoin-info h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.mcoin-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 编号无冒号与逗号撑开 */
+  color: var(--fg);
+  opacity: 0.5;
+  white-space: nowrap;
+}
+
+.mcoin-share {
+  margin: 18px 0 0;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.mcoin-x,
+.mcoin-copy {
+  height: 34px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.mcoin-x {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+}
+
+.mcoin-copy {
+  background: var(--btn-sec-bg);
+  color: var(--fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mcoin-x:hover {
+    opacity: 0.88;
+  }
+  .mcoin-copy:hover {
+    background: var(--btn-sec-hover);
+  }
+}
+
+.mcoin-x:active,
+.mcoin-copy:active {
+  transform: scale(0.96);
+}
+
+.mcoin-controls {
+  position: absolute;
+  bottom: 24px;
+  left: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+  z-index: 3;
+}
+
+.mcoin-controls:hover,
+.mcoin-controls:focus-within {
+  opacity: 1;
+}
+
+.mcoin-pill {
+  position: relative;
+  height: 32.8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--pill-border);
+  background: var(--pill-bg);
+  color: var(--pill-fg);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mcoin-pill:hover {
+    background: var(--pill-hover);
+  }
+}
+
+button.mcoin-pill:active,
+label.mcoin-pill:not(.mcoin-num-pill):active {
+  transform: scale(0.96);
+}
+
+.mcoin-pill.is-flash {
+  border-color: var(--focus-ring);
+}
+
+.mcoin-num-pill {
+  cursor: text;
+}
+
+.mcoin-num-pill input {
+  width: 44px;
+  height: 16.8px;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  margin-left: 2px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 纯数字输入框无分隔符 */
+}
+
+.mcoin-close:focus-visible,
+.mcoin-x:focus-visible,
+.mcoin-copy:focus-visible,
+button.mcoin-pill:focus-visible,
+label.mcoin-pill:has(input:focus-visible),
+.mcoin-restore:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.mcoin-restore-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.mcoin-restore {
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--pill-border);
+  background: var(--pill-bg);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mcoin-restore:hover {
+    background: var(--pill-hover);
+  }
+}
+
+.mcoin-restore:active {
+  transform: scale(0.96);
+}
+
+.mcoin.is-closed .mcoin-gl {
+  opacity: 0;
+  transform: scale(0.88);
+  pointer-events: none;
+}
+
+.mcoin.is-closed .mcoin-info,
+.mcoin.is-closed .mcoin-controls,
+.mcoin.is-closed .mcoin-close {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mcoin.is-closed .mcoin-restore-wrap {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (max-width: 640px) {
+  .mcoin-info {
+    top: 66%;
+  }
+  .mcoin-controls {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    justify-content: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .mcoin-pill {
+    padding: 7px 10px;
+  }
+  .mcoin-num-pill input {
+    width: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcoin-gl,
+  .mcoin-info,
+  .mcoin-controls,
+  .mcoin-close,
+  .mcoin-x,
+  .mcoin-copy,
+  .mcoin-pill,
+  .mcoin-restore-wrap,
+  .mcoin-restore {
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<span class="font-preload" aria-hidden="true">LUX CHARTER MEMBER HOLDER NO. 0123456789</span>
+
+<main class="mcoin" id="stage">
+  <canvas
+    class="mcoin-gl"
+    id="coinCanvas"
+    width="0"
+    height="0"
+    tabindex="0"
+    role="img"
+    aria-label="Charter member, No. 001 of 100"
+  ></canvas>
+
+  <button type="button" class="mcoin-close" id="closeBtn" aria-label="Close">&#x2715;</button>
+
+  <section class="mcoin-info" id="infoBlock" aria-label="Membership details">
+    <h2>Charter member</h2>
+    <p class="mcoin-sub" id="editionSub">No. 001 of 100</p>
+    <div class="mcoin-share">
+      <button type="button" class="mcoin-x" id="shareBtn">Share pass</button>
+      <button type="button" class="mcoin-copy" id="copyBtn">Copy link</button>
+    </div>
+  </section>
+
+  <div class="mcoin-controls" id="controlsBar" role="toolbar" aria-label="Coin controls">
+    <button type="button" class="mcoin-pill" id="presetBtn">Use preset</button>
+    <label class="mcoin-pill" id="uploadLabel">Upload face<input type="file" accept="image/*" class="sr-only" id="uploadInput"></label>
+    <label class="mcoin-pill mcoin-num-pill">No.<input type="number" id="numInput" min="1" max="9999" value="1" aria-label="Edition number"></label>
+    <button type="button" class="mcoin-pill" id="flipBtn">Flip</button>
+  </div>
+
+  <div class="mcoin-restore-wrap" id="restoreWrap">
+    <button type="button" class="mcoin-restore" id="restoreBtn" tabindex="-1">Show coin</button>
+  </div>
+</main>
+
+<script>
+(() => {
+  const DEG = Math.PI / 180;
+  const params = new URLSearchParams(window.location.search);
+
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'dark' || urlTheme === 'light') {
+    document.documentElement.dataset.theme = urlTheme;
+  }
+
+  const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isStatic = params.get('static') === '1' || params.get('static') === 'true';
+
+  function clampInt(v, min, max, fallback) {
+    const n = parseInt(v, 10);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  let editionNo = clampInt(params.get('no'), 1, 9999, 1);
+  let presetIndex = clampInt(params.get('preset'), 0, 2, 0);
+  let uploadedBitmap = null;
+  let isClosed = params.get('closed') === '1';
+
+  // Parse initial angle: ?angle=yawDeg,pitchDeg or ?side=front|back
+  let hasExplicitAngle = false;
+  let initYawDeg = -26;
+  let initPitchDeg = 4;
+
+  const sideParam = (params.get('side') || '').toLowerCase();
+  if (sideParam === 'front') {
+    initYawDeg = 0;
+    initPitchDeg = 0;
+    hasExplicitAngle = true;
+  } else if (sideParam === 'back') {
+    initYawDeg = 180;
+    initPitchDeg = 0;
+    hasExplicitAngle = true;
+  }
+
+  if (params.has('angle')) {
+    const parts = (params.get('angle') || '').split(',').map((s) => parseFloat(s.trim()));
+    if (Number.isFinite(parts[0])) {
+      initYawDeg = parts[0];
+      initPitchDeg = Number.isFinite(parts[1]) ? parts[1] : 0;
+      hasExplicitAngle = true;
+    }
+  }
+
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('coinCanvas');
+  const closeBtn = document.getElementById('closeBtn');
+  const infoBlock = document.getElementById('infoBlock');
+  const editionSub = document.getElementById('editionSub');
+  const shareBtn = document.getElementById('shareBtn');
+  const copyBtn = document.getElementById('copyBtn');
+  const presetBtn = document.getElementById('presetBtn');
+  const uploadInput = document.getElementById('uploadInput');
+  const numInput = document.getElementById('numInput');
+  const flipBtn = document.getElementById('flipBtn');
+  const restoreBtn = document.getElementById('restoreBtn');
+
+  function formatEdition(n) {
+    return n < 1000 ? String(n).padStart(3, '0') : String(n);
+  }
+
+  function syncEditionLabels() {
+    const pad = formatEdition(editionNo);
+    const sub = `No. ${pad} of 100`;
+    editionSub.textContent = sub;
+    canvas.setAttribute('aria-label', `Charter member, ${sub}`);
+    if (document.activeElement !== numInput) {
+      numInput.value = String(editionNo);
+    }
+  }
+  numInput.value = String(editionNo);
+  syncEditionLabels();
+
+  if (isStatic || reduceQuery.matches) {
+    infoBlock.classList.add('instant', 'on');
+    requestAnimationFrame(() => infoBlock.classList.remove('instant'));
+  } else {
+    setTimeout(() => infoBlock.classList.add('on'), 350);
+  }
+
+  // ---------- Rotation & Motion State ----------
+  let yaw = initYawDeg * DEG;
+  let pitch = initPitchDeg * DEG;
+  let targetYaw = yaw;
+  let targetPitch = pitch;
+  let velYaw = 0;
+  let velPitch = 0;
+  let entryScale = 1.0;
+  let autoSpin = !isStatic && !reduceQuery.matches && !hasExplicitAngle;
+  let flipAnimActive = false;
+  let entranceTimer = 0;
+
+  if (!isStatic && !reduceQuery.matches && !hasExplicitAngle) {
+    // Smooth entrance spin settling into steady orbit
+    yaw = -215 * DEG;
+    pitch = 14 * DEG;
+    targetYaw = -26 * DEG;
+    targetPitch = 4 * DEG;
+    entryScale = 0.90;
+    entranceTimer = 1.25;
+  }
+
+  function setClosedState(nextClosed, focusTarget = true) {
+    isClosed = nextClosed;
+    stage.classList.toggle('is-closed', isClosed);
+    canvas.tabIndex = isClosed ? -1 : 0;
+    closeBtn.tabIndex = isClosed ? -1 : 0;
+    shareBtn.tabIndex = isClosed ? -1 : 0;
+    copyBtn.tabIndex = isClosed ? -1 : 0;
+    presetBtn.tabIndex = isClosed ? -1 : 0;
+    uploadInput.tabIndex = isClosed ? -1 : 0;
+    numInput.tabIndex = isClosed ? -1 : 0;
+    flipBtn.tabIndex = isClosed ? -1 : 0;
+    restoreBtn.tabIndex = isClosed ? 0 : -1;
+
+    if (focusTarget) {
+      if (isClosed) {
+        restoreBtn.focus();
+      } else {
+        canvas.focus();
+      }
+    }
+  }
+
+  if (isClosed) {
+    setClosedState(true, false);
+  }
+
+  // ---------- Procedural 1024x1024 Relief Heightmap & Normal/AO Generator ----------
+  const TEX_SIZE = 1024;
+  const reliefCanvas = document.createElement('canvas');
+  reliefCanvas.width = TEX_SIZE;
+  reliefCanvas.height = TEX_SIZE;
+  const rctx = reliefCanvas.getContext('2d', { willReadFrequently: true });
+
+  function gray(level) {
+    const v = Math.max(0, Math.min(255, Math.round(level * 255)));
+    return `rgb(${v},${v},${v})`;
+  }
+
+  function drawMintBorder(ctx) {
+    const C = TEX_SIZE / 2;
+    const R = TEX_SIZE / 2;
+
+    // Flat field base
+    ctx.fillStyle = gray(0.22);
+    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+
+    // Subtle field dish radial gradient for authentic mint luster curvature
+    const fieldGrad = ctx.createRadialGradient(C, C, R * 0.08, C, C, R * 0.92);
+    fieldGrad.addColorStop(0, gray(0.24));
+    fieldGrad.addColorStop(0.78, gray(0.215));
+    fieldGrad.addColorStop(0.95, gray(0.18));
+    fieldGrad.addColorStop(1, gray(0.16));
+    ctx.fillStyle = fieldGrad;
+    ctx.beginPath();
+    ctx.arc(C, C, R * 0.925, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Raised outer rim collar (0.925 .. 1.0)
+    const rimGrad = ctx.createRadialGradient(C, C, R * 0.916, C, C, R);
+    rimGrad.addColorStop(0.0, gray(0.13));
+    rimGrad.addColorStop(0.14, gray(0.78));
+    rimGrad.addColorStop(0.45, gray(0.84));
+    rimGrad.addColorStop(0.86, gray(0.78));
+    rimGrad.addColorStop(1.0, gray(0.55));
+    ctx.strokeStyle = rimGrad;
+    ctx.lineWidth = R * 0.082;
+    ctx.beginPath();
+    ctx.arc(C, C, R * 0.963, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 116 spherical pearl beads at r = 0.892 * R
+    const beadCount = 116;
+    const beadOrbit = R * 0.890;
+    const beadR = R * 0.0112;
+    for (let i = 0; i < beadCount; i++) {
+      const a = (i / beadCount) * Math.PI * 2;
+      const bx = C + Math.cos(a) * beadOrbit;
+      const by = C + Math.sin(a) * beadOrbit;
+      const bg = ctx.createRadialGradient(bx, by, 0, bx, by, beadR);
+      bg.addColorStop(0, gray(0.88));
+      bg.addColorStop(0.6, gray(0.68));
+      bg.addColorStop(1, gray(0.20));
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(bx, by, beadR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawRaisedDot(ctx, x, y, r) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, gray(0.90));
+    g.addColorStop(0.62, gray(0.70));
+    g.addColorStop(1, gray(0.21));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawEmbossedText(ctx, text, x, y, fontPx, trackingPx, heightPeak = 0.92, strokeShoulder = 1.6) {
+    ctx.save();
+    ctx.font = `700 ${fontPx}px Cinzel, Georgia, serif`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    const chars = Array.from(text);
+    const widths = chars.map((ch) => ctx.measureText(ch).width);
+    const totalW = widths.reduce((a, b) => a + b, 0) + Math.max(0, chars.length - 1) * trackingPx;
+
+    let cursor = x - totalW / 2;
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const cw = widths[i];
+      const cx = cursor + cw / 2;
+
+      if (strokeShoulder > 0.2) {
+        ctx.strokeStyle = gray(0.46);
+        ctx.lineWidth = strokeShoulder * 1.45;
+        ctx.strokeText(ch, cx, y);
+
+        ctx.strokeStyle = gray(0.70);
+        ctx.lineWidth = strokeShoulder * 0.72;
+        ctx.strokeText(ch, cx, y);
+      }
+
+      ctx.fillStyle = gray(heightPeak);
+      ctx.fillText(ch, cx, y);
+
+      cursor += cw + trackingPx;
+    }
+    ctx.restore();
+  }
+
+  function drawArcText(ctx, text, cx, cy, radius, centerAngleRad, fontPx, angularStepScale, flipBottom = false) {
+    ctx.save();
+    ctx.font = `700 ${fontPx}px Cinzel, Georgia, serif`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+
+    const chars = Array.from(text);
+    const charAngles = chars.map((ch) => ((ctx.measureText(ch).width + fontPx * 0.16) / radius) * angularStepScale);
+    const totalSpan = charAngles.reduce((a, b) => a + b, 0);
+
+    let angle = centerAngleRad + (flipBottom ? totalSpan / 2 : -totalSpan / 2);
+    for (let i = 0; i < chars.length; i++) {
+      const step = charAngles[i];
+      const midA = angle + (flipBottom ? -step / 2 : step / 2);
+      const px = cx + Math.cos(midA) * radius;
+      const py = cy + Math.sin(midA) * radius;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(flipBottom ? midA - Math.PI / 2 : midA + Math.PI / 2);
+
+      ctx.strokeStyle = gray(0.48);
+      ctx.lineWidth = 1.6;
+      ctx.strokeText(chars[i], 0, 0);
+
+      ctx.fillStyle = gray(0.90);
+      ctx.fillText(chars[i], 0, 0);
+      ctx.restore();
+
+      angle += flipBottom ? -step : step;
+    }
+    ctx.restore();
+  }
+
+  function renderObverseHeightmap() {
+    const C = TEX_SIZE / 2;
+    const R = TEX_SIZE / 2;
+    drawMintBorder(rctx);
+
+    // Outer ring: 6 groups of LUX separated by raised dots at radius 0.768 * R
+    const ringR = R * 0.768;
+    for (let k = 0; k < 6; k++) {
+      const wordAngle = (-120 + k * 60) * DEG;
+      drawArcText(rctx, 'LUX', C, C, ringR, wordAngle, 40, 1.24, false);
+
+      const dotAngle = (-90 + k * 60) * DEG;
+      drawRaisedDot(
+        rctx,
+        C + Math.cos(dotAngle) * ringR,
+        C + Math.sin(dotAngle) * ringR,
+        4.6
+      );
+    }
+
+    // Center typography (700 Cinzel) — airy tracking & crisp chiseled facets
+    drawEmbossedText(rctx, 'HOLDER NO.', C, TEX_SIZE * 0.326, 41, 7.5, 0.90, 1.1);
+
+    const numText = formatEdition(editionNo);
+    const numFontPx = numText.length >= 4 ? 192 : 246;
+    const numTrack = numText.length >= 4 ? 4 : 8;
+    drawEmbossedText(rctx, numText, C, TEX_SIZE * 0.506, numFontPx, numTrack, 0.98, 4.8);
+
+    drawEmbossedText(rctx, 'MINT 2026', C, TEX_SIZE * 0.696, 37, 7.2, 0.88, 1.0);
+  }
+
+  function drawStarEmblem(ctx, cx, cy, outerR, innerR, points, peakH) {
+    for (let i = 0; i < points * 2; i++) {
+      const a0 = (i * Math.PI) / points - Math.PI / 2;
+      const a1 = ((i + 1) * Math.PI) / points - Math.PI / 2;
+      const r0 = i % 2 === 0 ? outerR : innerR;
+      const r1 = i % 2 === 0 ? innerR : outerR;
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0);
+      ctx.lineTo(cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1);
+      ctx.closePath();
+      ctx.fillStyle = gray(i % 2 === 0 ? peakH : peakH * 0.66);
+      ctx.fill();
+    }
+  }
+
+  function drawPreset0SolarLaurel(ctx, C, R) {
+    // Subtle inner medallion ring
+    ctx.strokeStyle = gray(0.46);
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(C, C, R * 0.57, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Two curved laurel branches flanking center
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.strokeStyle = gray(0.68);
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let t = 0; t <= 1.001; t += 0.04) {
+        const ang = Math.PI * 0.5 + side * (0.20 + t * 1.98);
+        const rad = R * (0.455 - 0.03 * Math.sin(t * Math.PI));
+        const px = C + Math.cos(ang) * rad;
+        const py = C + Math.sin(ang) * rad;
+        if (t === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Sculpted laurel leaf pairs along stem
+      for (let k = 0; k < 8; k++) {
+        const t = 0.10 + (k / 7) * 0.82;
+        const ang = Math.PI * 0.5 + side * (0.20 + t * 1.98);
+        const rad = R * (0.455 - 0.03 * Math.sin(t * Math.PI));
+        for (const leafSide of [-1, 1]) {
+          if (k === 7 && leafSide === -1) continue;
+          const lr = rad + leafSide * 18;
+          const la = ang + side * 0.10;
+          const lx = C + Math.cos(la) * lr;
+          const ly = C + Math.sin(la) * lr;
+          const leafLen = 28 - k * 1.3;
+          const leafWid = 11.5 - k * 0.45;
+          const rot = ang + side * (Math.PI * 0.5 + leafSide * 0.46);
+
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(rot);
+          const lg = ctx.createLinearGradient(0, -leafWid, 0, leafWid);
+          lg.addColorStop(0, gray(0.54));
+          lg.addColorStop(0.48, gray(0.88));
+          lg.addColorStop(1, gray(0.46));
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, leafLen, leafWid, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Tied ribbon bow at bottom of laurel wreath
+    drawRaisedDot(ctx, C, C + R * 0.465, 11);
+
+    // Center multi-faceted solar burst crest
+    drawStarEmblem(ctx, C, C - 6, R * 0.25, R * 0.095, 8, 0.82);
+    rctx.save();
+    rctx.translate(C, C - 6);
+    rctx.rotate(Math.PI / 8);
+    drawStarEmblem(rctx, 0, 0, R * 0.185, R * 0.075, 8, 0.72);
+    rctx.restore();
+    drawStarEmblem(ctx, C, C - 6, R * 0.30, R * 0.078, 4, 0.96);
+    drawRaisedDot(ctx, C, C - 6, 18);
+  }
+
+  function drawPreset1EagleShield(ctx, C, R) {
+    // Sweeping layered heraldic wings
+    for (const side of [-1, 1]) {
+      for (let tier = 0; tier < 6; tier++) {
+        const yOff = -88 + tier * 30;
+        const span = 236 - tier * 24;
+        const h = 0.88 - tier * 0.06;
+        ctx.save();
+        ctx.translate(C, C + 12);
+        ctx.scale(side, 1);
+        const wg = ctx.createLinearGradient(34, yOff - 18, span, yOff + 26);
+        wg.addColorStop(0, gray(h * 0.72));
+        wg.addColorStop(0.55, gray(h));
+        wg.addColorStop(1, gray(0.36));
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.moveTo(32, yOff + 10);
+        ctx.quadraticCurveTo(span * 0.58, yOff - 32, span, yOff - 10);
+        ctx.quadraticCurveTo(span * 0.76, yOff + 24, 34, yOff + 30);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Central faceted shield
+    ctx.save();
+    ctx.translate(C, C + 16);
+    const sg = ctx.createLinearGradient(-92, -110, 92, 130);
+    sg.addColorStop(0, gray(0.90));
+    sg.addColorStop(0.5, gray(0.72));
+    sg.addColorStop(1, gray(0.52));
+    ctx.fillStyle = sg;
+    ctx.strokeStyle = gray(0.94);
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(0, -118);
+    ctx.lineTo(88, -88);
+    ctx.lineTo(78, 16);
+    ctx.quadraticCurveTo(56, 98, 0, 134);
+    ctx.quadraticCurveTo(-56, 98, -78, 16);
+    ctx.lineTo(-88, -88);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner relief chevron & crown star inside shield
+    ctx.strokeStyle = gray(0.95);
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-48, 28);
+    ctx.lineTo(0, -18);
+    ctx.lineTo(48, 28);
+    ctx.stroke();
+    ctx.restore();
+
+    drawStarEmblem(ctx, C, C - 48, 36, 13, 4, 0.96);
+    // Crown crest above shield
+    drawStarEmblem(ctx, C, C - 146, 38, 15, 5, 0.90);
+  }
+
+  function drawPreset2Astrolabe(ctx, C, R) {
+    // Outer & inner degree rings
+    for (const rad of [R * 0.56, R * 0.44, R * 0.27]) {
+      ctx.strokeStyle = gray(0.74);
+      ctx.lineWidth = rad === R * 0.56 ? 9 : 6;
+      ctx.beginPath();
+      ctx.arc(C, C, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 36 engraved compass degree ticks
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const major = i % 3 === 0;
+      const r0 = R * (major ? 0.46 : 0.49);
+      const r1 = R * 0.545;
+      ctx.strokeStyle = gray(major ? 0.86 : 0.62);
+      ctx.lineWidth = major ? 6 : 3.5;
+      ctx.beginPath();
+      ctx.moveTo(C + Math.cos(a) * r0, C + Math.sin(a) * r0);
+      ctx.lineTo(C + Math.cos(a) * r1, C + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+
+    // Armillary meridian ellipses
+    ctx.save();
+    ctx.translate(C, C);
+    for (const rot of [-0.45, 0.45]) {
+      ctx.save();
+      ctx.rotate(rot);
+      ctx.strokeStyle = gray(0.68);
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, R * 0.43, R * 0.19, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Ornate 4-cardinal + 4-ordinal compass rose needles
+    drawStarEmblem(ctx, C, C, R * 0.24, R * 0.075, 4, 0.84);
+    ctx.save();
+    ctx.translate(C, C);
+    ctx.rotate(Math.PI / 4);
+    drawStarEmblem(ctx, 0, 0, R * 0.35, R * 0.08, 4, 0.80);
+    ctx.restore();
+    drawStarEmblem(ctx, C, C, R * 0.46, R * 0.085, 4, 0.96);
+    drawRaisedDot(ctx, C, C, 22);
+  }
+
+  function drawUploadedRelief(ctx, bmp, C, R) {
+    const medR = Math.round(R * 0.57);
+    const size = medR * 2;
+    const tmp = document.createElement('canvas');
+    tmp.width = size;
+    tmp.height = size;
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
+
+    const side = Math.min(bmp.width, bmp.height);
+    const sx = (bmp.width - side) / 2;
+    const sy = (bmp.height - side) / 2;
+    tctx.drawImage(bmp, sx, sy, side, side, 0, 0, size, size);
+
+    const img = tctx.getImageData(0, 0, size, size);
+    const d = img.data;
+
+    // Auto-normalize luminance range so portraits & logos emboss cleanly
+    let lo = 255;
+    let hi = 0;
+    for (let y = 0; y < size; y += 2) {
+      for (let x = 0; x < size; x += 2) {
+        const dx = x - medR;
+        const dy = y - medR;
+        if (dx * dx + dy * dy > medR * medR * 0.85) continue;
+        const idx = (y * size + x) * 4;
+        if (d[idx + 3] < 24) continue;
+        const lum = 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+        if (lum < lo) lo = lum;
+        if (lum > hi) hi = lum;
+      }
+    }
+    const span = Math.max(40, hi - lo);
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = (x - medR) / medR;
+        const dy = (y - medR) / medR;
+        const dist = Math.hypot(dx, dy);
+        const idx = (y * size + x) * 4;
+        if (dist >= 1.0) {
+          d[idx + 3] = 0;
+          continue;
+        }
+        const alphaWeight = d[idx + 3] / 255;
+        const rawLum = 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+        let norm = Math.max(0, Math.min(1, (rawLum - lo) / span));
+        // Smooth S-curve relief sculpting
+        norm = norm * norm * (3 - 2 * norm);
+        const feather = dist < 0.82 ? 1.0 : 0.5 * (1 + Math.cos(((dist - 0.82) / 0.18) * Math.PI));
+        const h = 0.22 + (0.14 + norm * 0.58) * feather * alphaWeight;
+        const v = Math.round(h * 255);
+        d[idx] = v;
+        d[idx + 1] = v;
+        d[idx + 2] = v;
+        d[idx + 3] = Math.round(255 * Math.min(1, feather * 1.4));
+      }
+    }
+    tctx.putImageData(img, 0, 0);
+    ctx.drawImage(tmp, C - medR, C - medR);
+
+    // Subtle medallion framing ring
+    ctx.strokeStyle = gray(0.58);
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(C, C, medR, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  function renderReverseHeightmap() {
+    const C = TEX_SIZE / 2;
+    const R = TEX_SIZE / 2;
+    drawMintBorder(rctx);
+
+    const ringR = R * 0.770;
+    // Upper arc inscription: CHARTER MEMBER
+    drawArcText(rctx, 'CHARTER MEMBER', C, C, ringR, -62 * DEG, 39, 1.24, false);
+    // Lower-left symmetrical inscription: LUX
+    drawArcText(rctx, 'LUX', C, C, ringR, 152 * DEG, 39, 1.28, true);
+
+    // Separator dots + bottom faceted star mark (matching museum medal reverse)
+    drawRaisedDot(rctx, C + Math.cos(-176 * DEG) * ringR, C + Math.sin(-176 * DEG) * ringR, 4.8);
+    drawRaisedDot(rctx, C + Math.cos(34 * DEG) * ringR, C + Math.sin(34 * DEG) * ringR, 4.8);
+    drawStarEmblem(
+      rctx,
+      C + Math.cos(92 * DEG) * ringR,
+      C + Math.sin(92 * DEG) * ringR,
+      16,
+      5.5,
+      4,
+      0.90
+    );
+
+    if (uploadedBitmap) {
+      drawUploadedRelief(rctx, uploadedBitmap, C, R);
+    } else if (presetIndex === 1) {
+      drawPreset1EagleShield(rctx, C, R);
+    } else if (presetIndex === 2) {
+      drawPreset2Astrolabe(rctx, C, R);
+    } else {
+      drawPreset0SolarLaurel(rctx, C, R);
+    }
+  }
+
+  // Float32 separable box blur + Sobel normal + Cavity AO packing (zero 8-bit terracing!)
+  const hBufA = new Float32Array(TEX_SIZE * TEX_SIZE);
+  const hBufB = new Float32Array(TEX_SIZE * TEX_SIZE);
+  const hSmooth = new Float32Array(TEX_SIZE * TEX_SIZE);
+
+  function blurSeparable(src, tmp, dst, radius) {
+    const N = TEX_SIZE;
+    const inv = 1 / (radius * 2 + 1);
+
+    // Horizontal pass
+    for (let y = 0; y < N; y++) {
+      const row = y * N;
+      let sum = src[row] * (radius + 1);
+      for (let rx = 1; rx <= radius; rx++) sum += src[row + rx];
+      for (let x = 0; x < N; x++) {
+        tmp[row + x] = sum * inv;
+        const leftIdx = Math.max(0, x - radius);
+        const rightIdx = Math.min(N - 1, x + radius + 1);
+        sum += src[row + rightIdx] - src[row + leftIdx];
+      }
+    }
+
+    // Vertical pass
+    for (let x = 0; x < N; x++) {
+      let sum = tmp[x] * (radius + 1);
+      for (let ry = 1; ry <= radius; ry++) sum += tmp[ry * N + x];
+      for (let y = 0; y < N; y++) {
+        dst[y * N + x] = sum * inv;
+        const topIdx = Math.max(0, y - radius);
+        const botIdx = Math.min(N - 1, y + radius + 1);
+        sum += tmp[botIdx * N + x] - tmp[topIdx * N + x];
+      }
+    }
+  }
+
+  function buildNormalAoDataFromCanvas() {
+    const N = TEX_SIZE;
+    const raw = rctx.getImageData(0, 0, N, N).data;
+    const inv255 = 1 / 255;
+    for (let i = 0, p = 0; i < N * N; i++, p += 4) {
+      hBufA[i] = raw[p] * inv255;
+    }
+
+    // Two-pass float32 blur gives silky rounded bevels without stair-step contour rings
+    blurSeparable(hBufA, hBufB, hSmooth, 2);
+    blurSeparable(hSmooth, hBufB, hSmooth, 2);
+    // Blend 22% fine pass so crisp serif ridges stay sharp
+    for (let i = 0; i < N * N; i++) {
+      hSmooth[i] = hSmooth[i] * 0.78 + hBufA[i] * 0.22;
+    }
+
+    // Broad local average for recessed crevice Ambient Occlusion
+    blurSeparable(hSmooth, hBufB, hBufA, 5);
+
+    const out = new Uint8Array(N * N * 4);
+    const strength = 12.0;
+
+    for (let y = 0; y < N; y++) {
+      const ym = Math.max(0, y - 1) * N;
+      const y0 = y * N;
+      const yp = Math.min(N - 1, y + 1) * N;
+
+      for (let x = 0; x < N; x++) {
+        const xm = Math.max(0, x - 1);
+        const xp = Math.min(N - 1, x + 1);
+
+        const tl = hSmooth[ym + xm];
+        const tc = hSmooth[ym + x];
+        const tr = hSmooth[ym + xp];
+        const ml = hSmooth[y0 + xm];
+        const mc = hSmooth[y0 + x];
+        const mr = hSmooth[y0 + xp];
+        const bl = hSmooth[yp + xm];
+        const bc = hSmooth[yp + x];
+        const br = hSmooth[yp + xp];
+
+        // Sobel gradient: dH/du (+right), dH/dv (+down)
+        const dHdu = (tr + 2 * mr + br) - (tl + 2 * ml + bl);
+        const dHdv = (bl + 2 * bc + br) - (tl + 2 * tc + tr);
+
+        // Tangent space: T_u = +right, B_up = +up => slope facing up when dHdv > 0
+        let nx = -dHdu * strength;
+        let ny = dHdv * strength;
+        let nz = 1.0;
+        const invLen = 1 / Math.hypot(nx, ny, nz);
+        nx *= invLen;
+        ny *= invLen;
+        nz *= invLen;
+
+        // Clean tight crevice AO: sharp dark gold outlines right at relief base, clean flat field
+        const cavity = mc - hBufA[y0 + x];
+        const slopeMag = Math.min(1, Math.hypot(dHdu, dHdv) * 3.4);
+        let ao = 1.0 + Math.min(0, cavity * 1.85) - slopeMag * 0.10;
+        ao = Math.max(0.46, Math.min(1.0, ao));
+
+        const o = (y0 + x) * 4;
+        out[o] = Math.round((nx * 0.5 + 0.5) * 255);
+        out[o + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        out[o + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        out[o + 3] = Math.round(ao * 255);
+      }
+    }
+    return out;
+  }
+
+  // ---------- WebGL 3D Gold Coin Engine (+ 2D Canvas Fallback) ----------
+  let gl = null;
+  let prog = null;
+  let uniforms = null;
+  let obverseTex = null;
+  let reverseTex = null;
+  let indexCount = 0;
+  let indexType = 0;
+  let ctx2d = null;
+
+  function buildCoinGeometry() {
+    // Interleaved attributes: pos(3), normal(3), tangent(3), uv(2), part(1: 0=obverse, 1=reverse, 2=edge) => 12 floats
+    const SEGS = 128;
+    const halfT = 0.085; // total thickness T = 0.17 (8.5% of diameter 2.0)
+    const bevR = 0.024;
+    const flatR = 1.0 - bevR;
+    const zSide = halfT - bevR;
+
+    const verts = [];
+    const indices = [];
+
+    function pushVert(px, py, pz, nx, ny, nz, tx, ty, tz, u, v, part) {
+      const idx = verts.length / 12;
+      verts.push(px, py, pz, nx, ny, nz, tx, ty, tz, u, v, part);
+      return idx;
+    }
+
+    // 1. Obverse flat disc (z = +halfT)
+    const obvCenter = pushVert(0, 0, halfT, 0, 0, 1, 1, 0, 0, 0.5, 0.5, 0);
+    const obvRingStart = verts.length / 12;
+    for (let i = 0; i <= SEGS; i++) {
+      const th = (i / SEGS) * Math.PI * 2;
+      const cs = Math.cos(th);
+      const sn = Math.sin(th);
+      const x = cs * flatR;
+      const y = sn * flatR;
+      pushVert(x, y, halfT, 0, 0, 1, 1, 0, 0, 0.5 + 0.5 * x, 0.5 - 0.5 * y, 0);
+    }
+    for (let i = 0; i < SEGS; i++) {
+      indices.push(obvCenter, obvRingStart + i, obvRingStart + i + 1);
+    }
+
+    // 2. Rounded front bevel -> cylindrical side -> rounded back bevel profile
+    // Profile points (r, z, nr, nz, part)
+    const profile = [];
+    const BEV_STEPS = 5;
+    for (let s = 0; s <= BEV_STEPS; s++) {
+      const phi = (s / BEV_STEPS) * (Math.PI * 0.5); // 0 (+Z) -> pi/2 (+R)
+      const sn = Math.sin(phi);
+      const cs = Math.cos(phi);
+      profile.push({
+        r: flatR + bevR * sn,
+        z: zSide + bevR * cs,
+        nr: sn,
+        nz: cs,
+        part: s < 2 ? 0 : 2,
+      });
+    }
+    // Side cylinder bottom
+    for (let s = 0; s <= BEV_STEPS; s++) {
+      const phi = (s / BEV_STEPS) * (Math.PI * 0.5); // 0 (+R) -> pi/2 (-Z)
+      const cs = Math.cos(phi);
+      const sn = Math.sin(phi);
+      profile.push({
+        r: flatR + bevR * cs,
+        z: -zSide - bevR * sn,
+        nr: cs,
+        nz: -sn,
+        part: s > BEV_STEPS - 2 ? 1 : 2,
+      });
+    }
+
+    const ringStarts = [];
+    for (let p = 0; p < profile.length; p++) {
+      const pr = profile[p];
+      const start = verts.length / 12;
+      ringStarts.push(start);
+      for (let i = 0; i <= SEGS; i++) {
+        const uFrac = i / SEGS;
+        const th = uFrac * Math.PI * 2;
+        const cs = Math.cos(th);
+        const sn = Math.sin(th);
+        const px = cs * pr.r;
+        const py = sn * pr.r;
+        const nx = cs * pr.nr;
+        const ny = sn * pr.nr;
+        const nz = pr.nz;
+        // Circumferential tangent (-sin, cos, 0) for edge reeding
+        const tx = pr.part === 2 ? -sn : (pr.part === 0 ? 1 : -1);
+        const ty = pr.part === 2 ? cs : 0;
+        const u = pr.part === 2 ? uFrac : (pr.part === 0 ? 0.5 + 0.5 * px : 0.5 - 0.5 * px);
+        const v = pr.part === 2 ? (pr.z / halfT) * 0.5 + 0.5 : 0.5 - 0.5 * py;
+        pushVert(px, py, pr.z, nx, ny, nz, tx, ty, 0, u, v, pr.part);
+      }
+    }
+
+    for (let p = 0; p < profile.length - 1; p++) {
+      const r0 = ringStarts[p];
+      const r1 = ringStarts[p + 1];
+      for (let i = 0; i < SEGS; i++) {
+        indices.push(r0 + i, r1 + i, r0 + i + 1);
+        indices.push(r0 + i + 1, r1 + i, r1 + i + 1);
+      }
+    }
+
+    // 3. Reverse flat disc (z = -halfT), CCW seen from -Z
+    const revCenter = pushVert(0, 0, -halfT, 0, 0, -1, -1, 0, 0, 0.5, 0.5, 1);
+    const revRingStart = verts.length / 12;
+    for (let i = 0; i <= SEGS; i++) {
+      const th = (i / SEGS) * Math.PI * 2;
+      const cs = Math.cos(th);
+      const sn = Math.sin(th);
+      const x = cs * flatR;
+      const y = sn * flatR;
+      pushVert(x, y, -halfT, 0, 0, -1, -1, 0, 0, 0.5 - 0.5 * x, 0.5 - 0.5 * y, 1);
+    }
+    for (let i = 0; i < SEGS; i++) {
+      indices.push(revCenter, revRingStart + i + 1, revRingStart + i);
+    }
+
+    return {
+      vertices: new Float32Array(verts),
+      indices: new Uint16Array(indices),
+    };
+  }
+
+  function createReliefTexture(data) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, TEX_SIZE, TEX_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return tex;
+  }
+
+  function updateReliefTexture(tex, data) {
+    if (!gl || !tex) return;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, TEX_SIZE, TEX_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  }
+
+  function initWebGL() {
+    try {
+      gl = canvas.getContext('webgl', {
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: true,
+        depth: true,
+      });
+    } catch (_) {
+      gl = null;
+    }
+    if (!gl) return false;
+
+    const vsSrc = `
+      attribute vec3 a_pos;
+      attribute vec3 a_norm;
+      attribute vec3 a_tan;
+      attribute vec2 a_uv;
+      attribute float a_part;
+
+      uniform mat3 u_rot;
+      uniform float u_camZ;
+      uniform vec2 u_focal;
+      uniform vec2 u_ndcCenter;
+
+      varying vec3 v_worldPos;
+      varying vec3 v_worldNorm;
+      varying vec3 v_worldTan;
+      varying vec2 v_uv;
+      varying float v_part;
+
+      void main() {
+        vec3 wp = u_rot * a_pos;
+        v_worldPos = wp;
+        v_worldNorm = normalize(u_rot * a_norm);
+        v_worldTan = normalize(u_rot * a_tan);
+        v_uv = a_uv;
+        v_part = a_part;
+
+        float dist = max(0.35, u_camZ - wp.z);
+        // Depth mapped cleanly into [-0.8, 0.8] * dist
+        float zClip = ((u_camZ - wp.z) - u_camZ) * 0.65;
+        gl_Position = vec4(
+          wp.x * u_focal.x + u_ndcCenter.x * dist,
+          wp.y * u_focal.y + u_ndcCenter.y * dist,
+          zClip,
+          dist
+        );
+      }
+    `;
+
+    const fsSrc = `
+      precision highp float;
+
+      uniform sampler2D u_texObv;
+      uniform sampler2D u_texRev;
+      uniform float u_camZ;
+
+      varying vec3 v_worldPos;
+      varying vec3 v_worldNorm;
+      varying vec3 v_worldTan;
+      varying vec2 v_uv;
+      varying float v_part;
+
+      // Procedural photography studio environment map for realistic 24k gold sheen
+      vec3 sampleStudioEnv(vec3 r) {
+        vec3 baseGold  = vec3(0.76, 0.54, 0.17);
+        vec3 warmGold  = vec3(0.95, 0.77, 0.36);
+        vec3 deepUmber = vec3(0.24, 0.13, 0.02);
+        vec3 creamGlow = vec3(1.00, 0.96, 0.80);
+
+        // Studio vertical gradient + horizon metallic band
+        float upMix = smoothstep(-0.75, 0.85, r.y);
+        vec3 env = mix(deepUmber, warmGold, upMix);
+
+        // Studio dark contrast cards (essential for high-contrast bullion look)
+        float darkBandA = exp(-pow((r.y + 0.24) * 4.2, 2.0)) * smoothstep(-0.2, 0.75, r.x);
+        float darkBandB = exp(-pow((r.x + 0.42) * 3.8, 2.0)) * smoothstep(0.35, -0.55, r.y);
+        env = mix(env, deepUmber, clamp(darkBandA * 0.68 + darkBandB * 0.45, 0.0, 0.82));
+
+        // Main broad upper-left-front softbox (creates warm champagne sweep across tilted face)
+        float boxMain = max(0.0, dot(r, normalize(vec3(-0.34, 0.42, 0.84))));
+        env += mix(warmGold, creamGlow, 0.62) * pow(boxMain, 5.5) * 0.72;
+        env += creamGlow * pow(boxMain, 26.0) * 0.46;
+
+        // Sharp vertical side softbox on left (creates bright specular bar on left coin edge & bevel)
+        float boxLeft = max(0.0, dot(r, normalize(vec3(-0.86, 0.16, 0.48))));
+        env += creamGlow * pow(boxLeft, 12.0) * 0.82;
+
+        // Upper-right rim fill softbox
+        float boxRight = max(0.0, dot(r, normalize(vec3(0.66, 0.56, 0.50))));
+        env += mix(baseGold, creamGlow, 0.55) * pow(boxRight, 9.0) * 0.54;
+
+        // Warm lower bounce card
+        float bounce = max(0.0, dot(r, normalize(vec3(0.18, -0.82, 0.54))));
+        env += warmGold * pow(bounce, 6.0) * 0.34;
+
+        return env;
+      }
+
+      void main() {
+        vec3 N = normalize(v_worldNorm);
+        vec3 T = normalize(v_worldTan - N * dot(v_worldTan, N));
+        vec3 B = normalize(cross(N, T));
+        float ao = 1.0;
+
+        if (v_part < 0.5) {
+          vec4 s = texture2D(u_texObv, v_uv);
+          vec3 tn = s.xyz * 2.0 - 1.0;
+          N = normalize(T * tn.x + B * tn.y + N * tn.z);
+          ao = s.a;
+        } else if (v_part < 1.5) {
+          vec4 s = texture2D(u_texRev, v_uv);
+          vec3 tn = s.xyz * 2.0 - 1.0;
+          N = normalize(T * tn.x + B * tn.y + N * tn.z);
+          ao = s.a;
+        } else {
+          // Fine milled reeded edge around coin circumference
+          float reedAngle = v_uv.x * 6.2831853 * 185.0;
+          float reedSlope = cos(reedAngle) * 0.22;
+          float reedGroove = 0.88 + 0.12 * sin(reedAngle);
+          N = normalize(N + T * reedSlope);
+          ao = reedGroove;
+        }
+
+        vec3 V = normalize(vec3(0.0, 0.0, u_camZ) - v_worldPos);
+        float ndv = clamp(dot(N, V), 0.0, 1.0);
+
+        // Metallic gold reflectance palette
+        vec3 goldBase = vec3(0.86, 0.65, 0.22);
+        vec3 goldDeep = vec3(0.36, 0.21, 0.04);
+        vec3 goldPeak = vec3(1.00, 0.95, 0.74);
+
+        // Environment reflection
+        vec3 R = reflect(-V, N);
+        vec3 envCol = sampleStudioEnv(R);
+
+        // Direct key & fill studio lights for crisp embossed relief readability
+        vec3 L1 = normalize(vec3(-0.44, 0.54, 0.72));
+        vec3 H1 = normalize(L1 + V);
+        float diff1 = clamp(dot(N, L1) * 0.5 + 0.5, 0.0, 1.0);
+        float specSharp1 = pow(max(0.0, dot(N, H1)), 72.0);
+        float specBroad1 = pow(max(0.0, dot(N, H1)), 14.0);
+
+        vec3 L2 = normalize(vec3(0.52, -0.26, 0.81));
+        vec3 H2 = normalize(L2 + V);
+        float diff2 = clamp(dot(N, L2) * 0.5 + 0.5, 0.0, 1.0);
+        float specBroad2 = pow(max(0.0, dot(N, H2)), 20.0);
+
+        // Combine brushed metallic diffuse + mirror studio reflection (richer mirror sheen on side edge)
+        float envMix = v_part > 1.5 ? 0.78 : 0.60;
+        vec3 bodyGold = mix(goldDeep, goldBase, pow(diff1, 1.25) * 0.78 + diff2 * 0.22);
+        vec3 col = mix(bodyGold, envCol * vec3(1.05, 0.96, 0.78), envMix);
+
+        col += goldBase * specBroad1 * 0.36;
+        col += goldBase * specBroad2 * 0.16;
+        col += goldPeak * specSharp1 * (v_part > 1.5 ? 0.95 : 0.76);
+
+        // Schlick metallic Fresnel rim glow
+        float fresnel = pow(1.0 - ndv, 3.6);
+        col = mix(col, mix(goldBase, goldPeak, 0.65), fresnel * 0.42);
+
+        // Apply relief crevice ambient occlusion with warm bronze tint in cavities
+        vec3 aoTint = mix(goldDeep * 0.72, vec3(1.0), ao);
+        col *= mix(aoTint, vec3(ao), 0.55);
+
+        // Gentle filmic highlight compression so whites stay creamy gold
+        col = col / (vec3(1.0) + max(vec3(0.0), col - vec3(0.92)) * 0.55);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    function compile(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    }
+
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return false;
+
+    prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+
+    gl.useProgram(prog);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+
+    const mesh = buildCoinGeometry();
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
+
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+    indexCount = mesh.indices.length;
+    indexType = gl.UNSIGNED_SHORT;
+
+    const STRIDE = 12 * 4;
+    const bindAttr = (name, size, offsetFloats) => {
+      const loc = gl.getAttribLocation(prog, name);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE, offsetFloats * 4);
+    };
+    bindAttr('a_pos', 3, 0);
+    bindAttr('a_norm', 3, 3);
+    bindAttr('a_tan', 3, 6);
+    bindAttr('a_uv', 2, 9);
+    bindAttr('a_part', 1, 11);
+
+    uniforms = {
+      rot: gl.getUniformLocation(prog, 'u_rot'),
+      camZ: gl.getUniformLocation(prog, 'u_camZ'),
+      focal: gl.getUniformLocation(prog, 'u_focal'),
+      ndcCenter: gl.getUniformLocation(prog, 'u_ndcCenter'),
+      texObv: gl.getUniformLocation(prog, 'u_texObv'),
+      texRev: gl.getUniformLocation(prog, 'u_texRev'),
+    };
+
+    renderObverseHeightmap();
+    obverseTex = createReliefTexture(buildNormalAoDataFromCanvas());
+
+    renderReverseHeightmap();
+    reverseTex = createReliefTexture(buildNormalAoDataFromCanvas());
+
+    return true;
+  }
+
+  const hasWebGL = initWebGL();
+  if (!hasWebGL) {
+    ctx2d = canvas.getContext('2d');
+  }
+
+  function rebuildObverse() {
+    renderObverseHeightmap();
+    if (hasWebGL) {
+      updateReliefTexture(obverseTex, buildNormalAoDataFromCanvas());
+    }
+    requestRender();
+  }
+
+  function rebuildReverse() {
+    renderReverseHeightmap();
+    if (hasWebGL) {
+      updateReliefTexture(reverseTex, buildNormalAoDataFromCanvas());
+    }
+    requestRender();
+  }
+
+  // Ensure Cinzel 700 is genuinely loaded and redraw textures cleanly once ready
+  async function ensureFontsAndRedraw() {
+    if (!document.fonts) return;
+    try {
+      await Promise.all([
+        document.fonts.load('700 48px Cinzel'),
+        document.fonts.load('400 13px Inter'),
+        document.fonts.load('500 22px Inter'),
+        document.fonts.ready,
+      ]);
+    } catch (_) {}
+    rebuildObverse();
+    rebuildReverse();
+  }
+  ensureFontsAndRedraw();
+
+  // ---------- Canvas Sizing (cw=0, ch=0 initial rule for 1x/2x DPR) ----------
+  let cw = 0;
+  let ch = 0;
+  let cssW = 0;
+  let cssH = 0;
+
+  function syncCanvasSize() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const nextCssW = Math.max(1, rect.width);
+    const nextCssH = Math.max(1, rect.height);
+    const nextW = Math.max(1, Math.round(nextCssW * dpr));
+    const nextH = Math.max(1, Math.round(nextCssH * dpr));
+    cssW = nextCssW;
+    cssH = nextCssH;
+    if (cw !== nextW || ch !== nextH) {
+      cw = nextW;
+      ch = nextH;
+      canvas.width = cw;
+      canvas.height = ch;
+      if (hasWebGL) {
+        gl.viewport(0, 0, cw, ch);
+      }
+    }
+  }
+
+  function getCoinMetrics() {
+    // 1440x900 -> 352px at (50% W, 40.05% H); 390x844 -> 288px at (50% W, 41.4% H)
+    const diameter = Math.min(352, cssH * 0.3911, cssW * 0.7385) * entryScale;
+    const cx = cssW * 0.5;
+    const cy = cssH * (cssW <= 640 ? 0.414 : 0.4005);
+    return { diameter, cx, cy };
+  }
+
+  function computeRotationMat3(yawRad, pitchRad) {
+    // rotY = -yawRad so yaw=-26deg reveals left cylindrical gold edge matching reference
+    const ry = -yawRad;
+    const rx = pitchRad;
+    const cy = Math.cos(ry);
+    const sy = Math.sin(ry);
+    const cx = Math.cos(rx);
+    const sx = Math.sin(rx);
+
+    // R = Rx(rx) * Ry(ry), column-major for WebGL uniformMatrix3fv
+    return new Float32Array([
+      cy,       sx * sy,  -cx * sy,
+      0,        cx,        sx,
+      sy,      -sx * cy,   cx * cy,
+    ]);
+  }
+
+  function draw2DFallback() {
+    const dpr = cw / Math.max(1, cssW);
+    ctx2d.save();
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx2d.clearRect(0, 0, cssW, cssH);
+
+    const { diameter, cx, cy } = getCoinMetrics();
+    const r = diameter * 0.5;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(-yaw);
+    const rx = Math.max(6, Math.abs(cosY) * r);
+    const edgeShift = sinY * r * 0.17;
+
+    // Side edge thickness band
+    const edgeGrad = ctx2d.createLinearGradient(cx, cy - r, cx, cy + r);
+    edgeGrad.addColorStop(0, '#6a400a');
+    edgeGrad.addColorStop(0.38, '#fff2bd');
+    edgeGrad.addColorStop(0.65, '#c79128');
+    edgeGrad.addColorStop(1, '#583307');
+    ctx2d.fillStyle = edgeGrad;
+    ctx2d.beginPath();
+    ctx2d.ellipse(cx - edgeShift, cy, rx, r, 0, 0, Math.PI * 2);
+    ctx2d.fill();
+
+    // Main gold face
+    const faceGrad = ctx2d.createLinearGradient(cx - rx, cy - r, cx + rx, cy + r);
+    faceGrad.addColorStop(0, '#f8e49c');
+    faceGrad.addColorStop(0.5, '#d5a13b');
+    faceGrad.addColorStop(1, '#8c5c12');
+    ctx2d.fillStyle = faceGrad;
+    ctx2d.beginPath();
+    ctx2d.ellipse(cx, cy, rx, r, 0, 0, Math.PI * 2);
+    ctx2d.fill();
+
+    ctx2d.fillStyle = '#5a3608';
+    ctx2d.font = `700 ${Math.round(r * 0.44)}px Cinzel, serif`;
+    ctx2d.textAlign = 'center';
+    ctx2d.textBaseline = 'middle';
+    ctx2d.save();
+    ctx2d.translate(cx, cy);
+    ctx2d.scale(Math.max(0.08, Math.abs(cosY)), 1);
+    ctx2d.fillText(cosY >= 0 ? formatEdition(editionNo) : 'LUX', 0, 0);
+    ctx2d.restore();
+    ctx2d.restore();
+  }
+
+  function renderFrame() {
+    syncCanvasSize();
+    if (!hasWebGL) {
+      if (ctx2d) draw2DFallback();
+      return;
+    }
+
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(prog);
+
+    const { diameter, cx, cy } = getCoinMetrics();
+    const camZ = 3.1;
+    const radiusPx = diameter * 0.5;
+    // Exact screen diameter calibration at front bevel z = +0.061
+    const fY = (radiusPx / (cssH * 0.5)) * (camZ - 0.061);
+    const fX = fY * (cssH / cssW);
+    const ndcCx = (cx / cssW) * 2 - 1;
+    const ndcCy = 1 - (cy / cssH) * 2;
+
+    gl.uniformMatrix3fv(uniforms.rot, false, computeRotationMat3(yaw, pitch));
+    gl.uniform1f(uniforms.camZ, camZ);
+    gl.uniform2f(uniforms.focal, fX, fY);
+    gl.uniform2f(uniforms.ndcCenter, ndcCx, ndcCy);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, obverseTex);
+    gl.uniform1i(uniforms.texObv, 0);
+
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, reverseTex);
+    gl.uniform1i(uniforms.texRev, 1);
+
+    gl.drawElements(gl.TRIANGLES, indexCount, indexType, 0);
+  }
+
+  // ---------- Interactive Physics & Animation Loop ----------
+  let dragging = false;
+  let lastPtrX = 0;
+  let lastPtrY = 0;
+  let rafId = 0;
+  let lastFrameTs = performance.now();
+  let idleClock = 0;
+
+  function isShowingFront() {
+    const norm = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    return norm < Math.PI * 0.5 || norm > Math.PI * 1.5;
+  }
+
+  function stepAnimation(now) {
+    rafId = 0;
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTs) / 1000));
+    lastFrameTs = now;
+    let keepRunning = false;
+
+    if (!dragging) {
+      if (entranceTimer > 0) {
+        entranceTimer = Math.max(0, entranceTimer - dt);
+        const k = 1 - Math.exp(-dt * 4.8);
+        yaw += (targetYaw - yaw) * k;
+        pitch += (targetPitch - pitch) * k;
+        entryScale += (1.0 - entryScale) * k;
+        keepRunning = true;
+      } else if (flipAnimActive) {
+        const k = reduceQuery.matches ? 1 : 1 - Math.exp(-dt * 6.8);
+        yaw += (targetYaw - yaw) * k;
+        pitch += (targetPitch - pitch) * k;
+        entryScale += (1.0 - entryScale) * k;
+        if (Math.abs(targetYaw - yaw) < 0.0015 && Math.abs(targetPitch - pitch) < 0.0015) {
+          yaw = targetYaw;
+          pitch = targetPitch;
+          flipAnimActive = false;
+        } else {
+          keepRunning = true;
+        }
+      } else if (Math.abs(velYaw) > 0.0004 || Math.abs(velPitch) > 0.0004) {
+        yaw += velYaw;
+        pitch = Math.max(-68 * DEG, Math.min(68 * DEG, pitch + velPitch));
+        const damp = Math.pow(0.94, dt * 60);
+        velYaw *= damp;
+        velPitch *= damp;
+        targetYaw = yaw;
+        targetPitch = pitch;
+        keepRunning = true;
+      } else if (autoSpin && !reduceQuery.matches && !isClosed) {
+        idleClock += dt;
+        yaw -= 0.55 * dt;
+        pitch = 4 * DEG + Math.sin(idleClock * 0.85) * (5.5 * DEG);
+        targetYaw = yaw;
+        targetPitch = pitch;
+        keepRunning = true;
+      }
+    } else {
+      keepRunning = true;
+    }
+
+    renderFrame();
+
+    if (keepRunning && document.visibilityState !== 'hidden') {
+      rafId = requestAnimationFrame(stepAnimation);
+    }
+  }
+
+  function requestRender() {
+    renderFrame();
+    const needsLoop =
+      !isClosed &&
+      document.visibilityState !== 'hidden' &&
+      (dragging ||
+        entranceTimer > 0 ||
+        flipAnimActive ||
+        Math.abs(velYaw) > 0.0004 ||
+        Math.abs(velPitch) > 0.0004 ||
+        (autoSpin && !reduceQuery.matches));
+
+    if (needsLoop && !rafId) {
+      lastFrameTs = performance.now();
+      rafId = requestAnimationFrame(stepAnimation);
+    }
+  }
+
+  // Pointer drag rotation with inertia
+  canvas.addEventListener('pointerdown', (e) => {
+    if (isClosed) return;
+    dragging = true;
+    entranceTimer = 0;
+    flipAnimActive = false;
+    entryScale = 1.0;
+    velYaw = 0;
+    velPitch = 0;
+    lastPtrX = e.clientX;
+    lastPtrY = e.clientY;
+    canvas.classList.add('is-dragging');
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch (_) {}
+    requestRender();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastPtrX;
+    const dy = e.clientY - lastPtrY;
+    lastPtrX = e.clientX;
+    lastPtrY = e.clientY;
+
+    const dYaw = -dx * 0.0085;
+    const dPitch = dy * 0.0075;
+    yaw += dYaw;
+    pitch = Math.max(-68 * DEG, Math.min(68 * DEG, pitch + dPitch));
+    velYaw = dYaw * 0.85;
+    velPitch = dPitch * 0.85;
+    targetYaw = yaw;
+    targetPitch = pitch;
+    renderFrame();
+  });
+
+  function endDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    canvas.classList.remove('is-dragging');
+    try {
+      canvas.releasePointerCapture(e.pointerId);
+    } catch (_) {}
+    if (reduceQuery.matches || isStatic) {
+      velYaw = 0;
+      velPitch = 0;
+    }
+    requestRender();
+  }
+
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  // Flip coin 180deg
+  function triggerFlip() {
+    entranceTimer = 0;
+    entryScale = 1.0;
+    velYaw = 0;
+    velPitch = 0;
+    const base = flipAnimActive ? targetYaw : yaw;
+    targetYaw = base - Math.PI;
+    targetPitch = 4 * DEG;
+    if (reduceQuery.matches) {
+      yaw = targetYaw;
+      pitch = targetPitch;
+      flipAnimActive = false;
+      renderFrame();
+    } else {
+      flipAnimActive = true;
+      requestRender();
+    }
+  }
+
+  function flipToBackIfFront() {
+    if (isShowingFront()) {
+      triggerFlip();
+    }
+  }
+
+  function replayEntrance() {
+    velYaw = 0;
+    velPitch = 0;
+    flipAnimActive = false;
+    if (reduceQuery.matches) {
+      yaw = -26 * DEG;
+      pitch = 4 * DEG;
+      targetYaw = yaw;
+      targetPitch = pitch;
+      entryScale = 1.0;
+      renderFrame();
+    } else {
+      yaw = -215 * DEG;
+      pitch = 14 * DEG;
+      targetYaw = -26 * DEG;
+      targetPitch = 4 * DEG;
+      entryScale = 0.90;
+      entranceTimer = 1.25;
+      autoSpin = !isStatic;
+      requestRender();
+    }
+  }
+
+  flipBtn.addEventListener('click', triggerFlip);
+
+  // Cycle procedural presets
+  let presetFlashTimer = 0;
+  presetBtn.addEventListener('click', () => {
+    if (uploadedBitmap) {
+      uploadedBitmap = null;
+    } else {
+      presetIndex = (presetIndex + 1) % 3;
+    }
+    rebuildReverse();
+    presetBtn.classList.add('is-flash');
+    clearTimeout(presetFlashTimer);
+    presetFlashTimer = setTimeout(() => presetBtn.classList.remove('is-flash'), 420);
+    flipToBackIfFront();
+  });
+
+  // Local file upload -> embossed gold relief
+  uploadInput.addEventListener('change', async () => {
+    const file = uploadInput.files && uploadInput.files[0];
+    if (!file) return;
+    try {
+      let bmp = null;
+      if (typeof createImageBitmap === 'function') {
+        bmp = await createImageBitmap(file);
+      } else {
+        bmp = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = reject;
+            img.src = String(reader.result);
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+      uploadedBitmap = bmp;
+      rebuildReverse();
+      flipToBackIfFront();
+    } catch (_) {
+      // Ignore invalid non-image files cleanly
+    } finally {
+      uploadInput.value = '';
+    }
+  });
+
+  // Live edition number editing
+  function handleNumberChange() {
+    const raw = parseInt(numInput.value, 10);
+    if (!Number.isFinite(raw)) return;
+    const clamped = Math.max(1, Math.min(9999, raw));
+    if (clamped !== editionNo) {
+      editionNo = clamped;
+      syncEditionLabels();
+      rebuildObverse();
+    }
+  }
+  numInput.addEventListener('input', handleNumberChange);
+  numInput.addEventListener('blur', () => {
+    numInput.value = String(editionNo);
+  });
+
+  // Share & Copy feedback
+  let shareResetTimer = 0;
+  shareBtn.addEventListener('click', () => {
+    shareBtn.textContent = 'Shared';
+    clearTimeout(shareResetTimer);
+    shareResetTimer = setTimeout(() => {
+      shareBtn.textContent = 'Share pass';
+    }, 1800);
+  });
+
+  let copyResetTimer = 0;
+  copyBtn.addEventListener('click', async () => {
+    const shareUrl = window.location.href;
+    let ok = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        ok = true;
+      } catch (_) {}
+    }
+    if (!ok) {
+      const ta = document.createElement('textarea');
+      ta.value = shareUrl;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (_) {}
+      ta.remove();
+    }
+    copyBtn.textContent = 'Copied';
+    clearTimeout(copyResetTimer);
+    copyResetTimer = setTimeout(() => {
+      copyBtn.textContent = 'Copy link';
+    }, 2000);
+  });
+
+  // Close & Restore
+  closeBtn.addEventListener('click', () => setClosedState(true, true));
+  restoreBtn.addEventListener('click', () => {
+    setClosedState(false, true);
+    replayEntrance();
+  });
+
+  // Keyboard navigation on 3D Canvas & Global Escape
+  canvas.addEventListener('keydown', (e) => {
+    if (isClosed) return;
+    const step = 12 * DEG;
+    switch (e.key) {
+      case 'ArrowLeft':
+        e.preventDefault();
+        entranceTimer = 0;
+        flipAnimActive = false;
+        yaw += step;
+        targetYaw = yaw;
+        renderFrame();
+        break;
+      case 'ArrowRight':
+        e.preventDefault();
+        entranceTimer = 0;
+        flipAnimActive = false;
+        yaw -= step;
+        targetYaw = yaw;
+        renderFrame();
+        break;
+      case 'ArrowUp':
+        e.preventDefault();
+        entranceTimer = 0;
+        flipAnimActive = false;
+        pitch = Math.max(-68 * DEG, pitch - 8 * DEG);
+        targetPitch = pitch;
+        renderFrame();
+        break;
+      case 'ArrowDown':
+        e.preventDefault();
+        entranceTimer = 0;
+        flipAnimActive = false;
+        pitch = Math.min(68 * DEG, pitch + 8 * DEG);
+        targetPitch = pitch;
+        renderFrame();
+        break;
+      case ' ':
+      case 'Enter':
+      case 'f':
+      case 'F':
+        e.preventDefault();
+        triggerFlip();
+        break;
+      case 'r':
+      case 'R':
+        e.preventDefault();
+        replayEntrance();
+        break;
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape' && !isClosed) {
+      e.preventDefault();
+      setClosedState(true, true);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    renderFrame();
+  });
+
+  reduceQuery.addEventListener('change', () => {
+    if (reduceQuery.matches) {
+      autoSpin = false;
+      entranceTimer = 0;
+      flipAnimActive = false;
+      velYaw = 0;
+      velPitch = 0;
+      entryScale = 1.0;
+      infoBlock.classList.add('on');
+    } else if (!isStatic && !hasExplicitAngle) {
+      autoSpin = true;
+    }
+    requestRender();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    } else {
+      requestRender();
+    }
+  });
+
+  requestRender();
+})();
+</script>
+</body>
+</html>
