@@ -1,0 +1,1952 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto-Buy · 自然语言定投形变卡片</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Auto-Buy」（原设计 Bleap，https://bencho.dev/finds/bleap-auto-buy），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f4;
+  --surface: #ffffff;
+  --surface-elevated: #f6f7f9;
+  --fg: #16161a;
+  --fg-rgb: 22, 22, 26;
+  --muted: #5c5f68;
+  --muted-word: #686b75;
+  --border: rgba(22, 22, 26, 0.08);
+  --accent: #2340f2;
+  --accent-hover: #1c35d4;
+  --accent-fg: #ffffff;
+  --token-hover: #f1f2f5;
+  --cta-bg: #ffffff;
+  --cta-hover: #f8f9fb;
+  --cta-shadow: inset 0 0 0 1px rgba(22, 22, 26, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04);
+  --sheet-shadow: inset 0 0 0 1px rgba(22, 22, 26, 0.06), 0 12px 32px rgba(0, 0, 0, 0.07), 0 2px 6px rgba(0, 0, 0, 0.03);
+  --keypad-bg: #e6e7ec;
+  --key-bg: #ffffff;
+  --key-hover: #f7f8fa;
+  --key-shadow: 0 1px 0 rgba(22, 22, 26, 0.14);
+  --day-selected-bg: #27272a;
+  --day-selected-fg: #ffffff;
+  --day-disabled: rgba(22, 22, 26, 0.24);
+  --status-emerald: #16a34a;
+  --focus: #2340f2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113;
+    --surface: #1c1d22;
+    --surface-elevated: #25272f;
+    --fg: #f4f4f6;
+    --fg-rgb: 244, 244, 246;
+    --muted: #9ca0ac;
+    --muted-word: #9498a6;
+    --border: rgba(255, 255, 255, 0.09);
+    --accent: #4460ff;
+    --accent-hover: #5670ff;
+    --accent-fg: #ffffff;
+    --token-hover: #292b33;
+    --cta-bg: #262830;
+    --cta-hover: #2e303a;
+    --cta-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09), 0 2px 8px rgba(0, 0, 0, 0.30);
+    --sheet-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 40px rgba(0, 0, 0, 0.52);
+    --keypad-bg: #16171c;
+    --key-bg: #262830;
+    --key-hover: #30333d;
+    --key-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+    --day-selected-bg: #f4f4f6;
+    --day-selected-fg: #141519;
+    --day-disabled: rgba(244, 244, 246, 0.24);
+    --status-emerald: #22c55e;
+    --focus: #8f98ff;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 12px 16px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.autobuy-stage {
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  user-select: none;
+}
+
+/* 状态 0：底部收起操作栏 (bar) */
+.bar-row {
+  width: 100%;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: opacity 180ms ease, filter 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bar-row[hidden] {
+  display: none;
+}
+
+.bar-row.is-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.btn-recurring {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--sheet-shadow);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 130ms ease, background-color 150ms ease;
+}
+
+@media (hover: hover) {
+  .btn-recurring:hover {
+    background: var(--cta-hover);
+  }
+}
+
+.btn-recurring:active {
+  transform: scale(0.94);
+}
+
+.recurring-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--status-emerald);
+  box-shadow: 0 0 0 2px var(--bg);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.btn-recurring[data-scheduled="true"] .recurring-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.btn-primary {
+  flex: 1;
+  height: 52px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(35, 64, 242, 0.24);
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: var(--accent-hover);
+  }
+}
+
+.btn-primary:active {
+  transform: scale(0.985);
+}
+
+/* 共享弹簧形变卡片 (.sheet) */
+.sheet-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.sheet-wrap[hidden] {
+  display: none;
+}
+
+.sheet {
+  position: relative;
+  width: 100%;
+  height: 242px;
+  border-radius: 30px;
+  background: var(--surface);
+  box-shadow: var(--sheet-shadow);
+  overflow: hidden;
+  transform-origin: 26px calc(100% - 26px);
+  will-change: width, height, border-radius;
+}
+
+.sheet-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 26px 24px 20px;
+}
+
+.sheet[data-view="amount"] .sheet-body {
+  padding: 20px 22px 16px;
+}
+
+.sheet[data-view="asset"] .sheet-body {
+  padding: 16px 18px 14px;
+}
+
+.sheet[data-view="date"] .sheet-body {
+  padding: 16px 18px 14px;
+}
+
+.view-pane {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.view-pane.is-active {
+  display: flex;
+  animation: paneEnter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes paneEnter {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(3px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 状态 1：自然语言三行句式 (summary) */
+.sentence {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 4px 0;
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1.42;
+  letter-spacing: -0.025em;
+}
+
+.sentence-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.muted-word {
+  color: var(--muted-word);
+  font-weight: 600;
+}
+
+.token-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1.38;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 22px 金额与日期无冒号逗号异常字距 */
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+
+@media (hover: hover) {
+  .token-btn:hover {
+    background: var(--token-hover);
+  }
+}
+
+.token-btn:active {
+  transform: scale(0.96);
+}
+
+.inline-asset-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.inline-glyph {
+  width: 20px;
+  height: 20px;
+  display: block;
+  color: var(--fg);
+  flex-shrink: 0;
+}
+
+/* 共享卡片底部主按钮 (.sheet-cta) */
+.sheet-cta-slot {
+  flex-shrink: 0;
+  margin-top: 12px;
+}
+
+.sheet[data-view="asset"] .sheet-cta-slot {
+  display: none;
+}
+
+.sheet-cta {
+  position: relative;
+  width: 100%;
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cta-bg);
+  color: var(--fg);
+  box-shadow: var(--cta-shadow);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 120ms ease, opacity 160ms ease;
+}
+
+.sheet[data-view="amount"] .sheet-cta,
+.sheet[data-view="date"] .sheet-cta {
+  height: 44px;
+}
+
+@media (hover: hover) {
+  .sheet-cta:hover:not(:disabled) {
+    background: var(--cta-hover);
+  }
+}
+
+.sheet-cta:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.sheet-cta:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.cta-layer {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 140ms ease, transform 180ms ease, filter 160ms ease;
+}
+
+.cta-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(var(--fg-rgb), 0.18);
+  border-top-color: var(--fg);
+  opacity: 0;
+  transform: scale(0.75);
+  pointer-events: none;
+}
+
+.sheet-cta[data-phase="submitting"] .cta-label {
+  opacity: 0;
+  filter: blur(3px);
+  transform: scale(0.92);
+}
+
+.sheet-cta[data-phase="submitting"] .cta-spinner {
+  opacity: 1;
+  transform: scale(1);
+  animation: ctaSpin 520ms linear infinite;
+}
+
+@keyframes ctaSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cta-check {
+  width: 20px;
+  height: 20px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cta-check path {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  transition: stroke-dashoffset 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sheet-cta[data-phase="done"] .cta-label,
+.sheet-cta[data-phase="done"] .cta-spinner {
+  opacity: 0;
+  filter: blur(3px);
+}
+
+.sheet-cta[data-phase="done"] .cta-check {
+  opacity: 1;
+}
+
+.sheet-cta[data-phase="done"] .cta-check path {
+  stroke-dashoffset: 0;
+}
+
+/* 状态 2：金额显示与数字键盘 (amount) */
+.amount-pane {
+  align-items: center;
+  justify-content: center;
+}
+
+.amount-display {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 44px;
+  line-height: 52px;
+  letter-spacing: -0.03em;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 44px 千位逗号字距目检正常 */
+}
+
+.amount-digit {
+  display: inline-block;
+  animation: digitPop 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes digitPop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.keypad-shell {
+  width: 100%;
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  margin-top: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: max-height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 180ms ease,
+              margin-top 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.keypad-shell.is-open {
+  max-height: 196px;
+  opacity: 1;
+  margin-top: 8px;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.keypad {
+  width: 100%;
+  border-radius: 22px;
+  background: var(--keypad-bg);
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.key-btn {
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--key-bg);
+  color: var(--fg);
+  box-shadow: var(--key-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 110ms ease, transform 90ms ease;
+}
+
+@media (hover: hover) {
+  .key-btn:hover {
+    background: var(--key-hover);
+  }
+}
+
+.key-btn:active {
+  transform: scale(0.95);
+}
+
+.key-btn--ghost {
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .key-btn--ghost:hover {
+    background: rgba(var(--fg-rgb), 0.06);
+  }
+}
+
+.key-num {
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 17px;
+}
+
+.key-sub {
+  font-weight: 600;
+  font-size: 7.5px;
+  line-height: 9px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin-top: 1px;
+}
+
+.key-spacer {
+  height: 36px;
+}
+
+/* 状态 3：资产选择列表 (asset) */
+.asset-header {
+  display: grid;
+  grid-template-columns: 32px 1fr 32px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.circle-icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--cta-bg);
+  color: var(--fg);
+  box-shadow: var(--cta-shadow);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 110ms ease;
+}
+
+@media (hover: hover) {
+  .circle-icon-btn:hover {
+    background: var(--token-hover);
+  }
+}
+
+.circle-icon-btn:active {
+  transform: scale(0.93);
+}
+
+.asset-title-group {
+  text-align: center;
+  min-width: 0;
+}
+
+.asset-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 17px;
+  color: var(--fg);
+}
+
+.asset-subtitle {
+  margin: 1px 0 0;
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 11.5px 冒号与千位逗号字距目检正常 */
+}
+
+.asset-search-wrap {
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+
+.asset-search-wrap[hidden] {
+  display: none;
+}
+
+.asset-search-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--fg);
+  font-size: 12.5px;
+}
+
+.asset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.asset-row {
+  width: 100%;
+  height: 46px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--fg);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 130ms ease, transform 110ms ease;
+}
+
+@media (hover: hover) {
+  .asset-row:hover {
+    background: var(--token-hover);
+  }
+}
+
+.asset-row:active {
+  transform: scale(0.985);
+}
+
+.asset-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.asset-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.asset-name {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 17px;
+  color: var(--fg);
+}
+
+.asset-balance {
+  display: block;
+  margin-top: 1px;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 12px 金额小数点字距正常 */
+}
+
+.asset-check {
+  width: 16px;
+  height: 16px;
+  color: var(--fg);
+  opacity: 0;
+  flex-shrink: 0;
+}
+
+.asset-row[data-selected="true"] .asset-check {
+  opacity: 1;
+}
+
+.asset-empty {
+  margin: 18px 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* 状态 4：周期居中垂直滚轮 (cadence) */
+.cadence-pane {
+  align-items: center;
+  justify-content: center;
+}
+
+.cadence-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 118px;
+}
+
+.cadence-prefix {
+  font-weight: 600;
+  font-size: 27px;
+  line-height: 36px;
+  letter-spacing: -0.025em;
+  color: var(--muted-word);
+}
+
+.wheel-viewport {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 24%, #000 76%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 24%, #000 76%, transparent 100%);
+}
+
+.wheel-viewport:active {
+  cursor: grabbing;
+}
+
+.wheel-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 40px;
+  will-change: transform;
+}
+
+.wheel-item {
+  width: 100%;
+  height: 38px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 27px;
+  line-height: 38px;
+  letter-spacing: -0.025em;
+  text-align: left;
+  display: block;
+  cursor: pointer;
+  transform-origin: left center;
+}
+
+/* 状态 5：起始日迷你月历 (date) */
+.cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding: 0 4px;
+  flex-shrink: 0;
+}
+
+.cal-month-label {
+  margin: 0;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.015em;
+  color: var(--fg);
+}
+
+.cal-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cal-nav-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 130ms ease, opacity 130ms ease;
+}
+
+@media (hover: hover) {
+  .cal-nav-btn:hover:not(:disabled) {
+    background: var(--token-hover);
+  }
+}
+
+.cal-nav-btn:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  margin-bottom: 4px;
+}
+
+.cal-weekdays span {
+  font-weight: 600;
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 2px;
+  justify-items: center;
+}
+
+.cal-day {
+  width: 30px;
+  height: 29px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 29px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 13px 纯数字无分隔符 */
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease, transform 110ms ease;
+}
+
+@media (hover: hover) {
+  .cal-day:hover:not(:disabled):not([data-selected="true"]) {
+    background: var(--token-hover);
+  }
+}
+
+.cal-day:disabled {
+  color: var(--day-disabled);
+  cursor: not-allowed;
+}
+
+.cal-day[data-selected="true"] {
+  background: var(--day-selected-bg);
+  color: var(--day-selected-fg);
+  font-weight: 600;
+}
+
+.cal-empty {
+  width: 30px;
+  height: 29px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="autobuy-stage" id="autobuyStage">
+  <!-- 状态 0：收起底部操作栏 -->
+  <div class="bar-row" id="barRow" hidden>
+    <button type="button" class="btn-recurring" id="btnRecurring" data-scheduled="false" aria-label="Configure recurring auto-buy">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+        <path d="M11 3.6A7.4 7.4 0 1 0 18.15 9.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        <path d="M10.2 1.7L12.6 3.6L10.3 5.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M11 8.3V13.7M8.3 11H13.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+      <span class="recurring-dot" aria-hidden="true"></span>
+    </button>
+    <button type="button" class="btn-primary" id="btnInvest">Invest</button>
+  </div>
+
+  <!-- 状态 1–6：共享弹簧形变卡片与外部数字键盘 -->
+  <div class="sheet-wrap" id="sheetWrap">
+    <section class="sheet" id="sheetCard" data-view="summary" aria-label="Recurring auto-buy planner">
+      <div class="sheet-body">
+        <!-- 1. 自然语言定投总览 -->
+        <div class="view-pane is-active" id="paneSummary">
+          <div class="sentence">
+            <div class="sentence-line">
+              <span class="muted-word">Buy</span>
+              <button type="button" class="token-btn" id="tokAmount" aria-label="Change recurring purchase amount">
+                <span id="tokAmountLabel">$150</span>
+              </button>
+              <span class="muted-word">of</span>
+              <button type="button" class="token-btn" id="tokAsset" aria-label="Select target asset">
+                <span class="inline-asset-badge" id="tokAssetBadge" aria-hidden="true"></span>
+                <span id="tokAssetTicker">AURA</span>
+              </button>
+            </div>
+            <div class="sentence-line">
+              <span class="muted-word">every</span>
+              <button type="button" class="token-btn" id="tokCadence" aria-label="Change recurring frequency">
+                <svg class="inline-glyph" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+                  <path d="M11 3.6A7.4 7.4 0 1 0 18.15 9.1" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" />
+                  <path d="M10.2 1.7L12.6 3.6L10.3 5.6" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M11 8.3V13.7M8.3 11H13.7" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" />
+                </svg>
+                <span id="tokCadenceLabel">week</span>
+              </button>
+            </div>
+            <div class="sentence-line">
+              <span class="muted-word">starting</span>
+              <button type="button" class="token-btn" id="tokDate" aria-label="Change start date">
+                <svg class="inline-glyph" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <rect x="2.6" y="3.8" width="14.8" height="13.6" rx="3.2" stroke="currentColor" stroke-width="1.7" />
+                  <path d="M2.8 7.5H17.2V6.6C17.2 5.1 16.0 3.9 14.5 3.9H5.5C4.0 3.9 2.8 5.1 2.8 6.6V7.5Z" fill="currentColor" />
+                  <path d="M6.6 2.2V4.5M13.4 2.2V4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                  <circle cx="6.7" cy="10.8" r="1" fill="currentColor" />
+                  <circle cx="10" cy="10.8" r="1" fill="currentColor" />
+                  <circle cx="13.3" cy="10.8" r="1" fill="currentColor" />
+                  <circle cx="6.7" cy="14" r="1" fill="currentColor" />
+                  <circle cx="10" cy="14" r="1" fill="currentColor" />
+                  <circle cx="13.3" cy="14" r="1" fill="currentColor" />
+                </svg>
+                <span id="tokDateLabel">today</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 金额输入 -->
+        <div class="view-pane amount-pane" id="paneAmount">
+          <div class="amount-display" id="amountDisplay" aria-live="polite">$150</div>
+        </div>
+
+        <!-- 3. 资产列表 -->
+        <div class="view-pane" id="paneAsset">
+          <div class="asset-header">
+            <button type="button" class="circle-icon-btn" id="btnAssetBack" aria-label="Back to summary">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M9.8 3.5L5.3 8L9.8 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <div class="asset-title-group">
+              <h2 class="asset-title">Select asset</h2>
+              <p class="asset-subtitle">Total: $2,130.90</p>
+            </div>
+            <button type="button" class="circle-icon-btn" id="btnAssetSearch" aria-label="Toggle asset search">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7.2" cy="7.2" r="4.6" stroke="currentColor" stroke-width="1.7" />
+                <path d="M10.7 10.7L13.6 13.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+          <div class="asset-search-wrap" id="assetSearchWrap" hidden>
+            <input type="text" class="asset-search-input" id="assetSearchInput" placeholder="Filter assets..." aria-label="Filter assets">
+          </div>
+          <div class="asset-list" id="assetList"></div>
+        </div>
+
+        <!-- 4. 频率垂直滚轮 -->
+        <div class="view-pane cadence-pane" id="paneCadence">
+          <div class="cadence-stage">
+            <span class="cadence-prefix">every</span>
+            <div class="wheel-viewport" id="wheelViewport" role="listbox" aria-label="Recurring cadence">
+              <div class="wheel-track" id="wheelTrack"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. 起始日迷你月历 -->
+        <div class="view-pane" id="paneDate">
+          <div class="cal-header">
+            <h2 class="cal-month-label" id="calMonthLabel">November 2026</h2>
+            <div class="cal-nav">
+              <button type="button" class="cal-nav-btn" id="btnPrevMonth" aria-label="Previous month">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M9.8 3.6L5.4 8L9.8 12.4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <button type="button" class="cal-nav-btn" id="btnNextMonth" aria-label="Next month">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M6.2 3.6L10.6 8L6.2 12.4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="cal-weekdays" aria-hidden="true">
+            <span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>
+          </div>
+          <div class="cal-grid" id="calGrid"></div>
+        </div>
+
+        <!-- 共享底部操作按钮 -->
+        <div class="sheet-cta-slot">
+          <button type="button" class="sheet-cta" id="sheetCta" data-phase="idle">
+            <span class="cta-layer cta-label" id="sheetCtaLabel">Continue</span>
+            <span class="cta-layer cta-spinner" aria-hidden="true"></span>
+            <svg class="cta-layer cta-check" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M4.3 10.4L8.3 14.3L15.9 6.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 紧凑数字键盘（仅 amount 态展开） -->
+    <div class="keypad-shell" id="keypadShell" aria-label="Amount numeric keypad">
+      <div class="keypad" id="keypadGrid"></div>
+    </div>
+  </div>
+
+  <div class="sr-only" id="liveAnnouncer" aria-live="polite" aria-atomic="true"></div>
+</main>
+
+<script>
+(() => {
+  // 5 枚原创虚构资产与几何矢量徽标
+  const ASSETS = [
+    {
+      ticker: 'AURA',
+      name: 'Aura Cloud',
+      balance: '840.20',
+      color: '#e59b1a',
+      svg: '<path d="M8 2.1L10.2 5.8L13.9 8L10.2 10.2L8 13.9L5.8 10.2L2.1 8L5.8 5.8L8 2.1ZM8 6.1L6.1 8L8 9.9L9.9 8L8 6.1Z" fill="#ffffff" fill-rule="evenodd" clip-rule="evenodd"/>'
+    },
+    {
+      ticker: 'KOVA',
+      name: 'Kova Energy',
+      balance: '512.60',
+      color: '#dc2658',
+      svg: '<path d="M3.1 5.1L7.5 8L3.1 10.9V8.6L5.1 8L3.1 7.4V5.1ZM12.9 5.1L8.5 8L12.9 10.9V8.6L10.9 8L12.9 7.4V5.1ZM8 3.2L9.3 5.7L8 7.1L6.7 5.7L8 3.2Z" fill="#ffffff"/>'
+    },
+    {
+      ticker: 'VEXL',
+      name: 'Vexl Compute',
+      balance: '394.80',
+      color: '#16a34a',
+      svg: '<path d="M8 2.3L13 5.2V10.8L8 13.7L3 10.8V5.2L8 2.3ZM8 4.6L5 6.3V9.7L8 11.4L11 9.7V6.3L8 4.6Z" fill="#ffffff" fill-rule="evenodd" clip-rule="evenodd"/><circle cx="8" cy="8" r="1.45" fill="#ffffff"/>'
+    },
+    {
+      ticker: 'NORD',
+      name: 'Nord Robotics',
+      balance: '218.40',
+      color: '#4b5563',
+      svg: '<polygon points="8,2.5 12.7,5.25 12.7,10.75 8,13.5 3.3,10.75 3.3,5.25" stroke="#ffffff" stroke-width="1.55" fill="none"/><circle cx="8" cy="8" r="1.8" fill="#ffffff"/>'
+    },
+    {
+      ticker: 'SOLX',
+      name: 'Solx Index',
+      balance: '164.90',
+      color: '#0f766e',
+      svg: '<path d="M2.8 6.4C4.3 4.6 6.1 4.6 7.8 6.4C9.5 8.2 11.3 8.2 13.2 6.4" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" fill="none"/><path d="M2.8 9.9C4.3 8.1 6.1 8.1 7.8 9.9C9.5 11.7 11.3 11.7 13.2 9.9" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" fill="none"/>'
+    }
+  ];
+
+  const CADENCES = ['day', 'week', 'month', 'quarter'];
+  const WHEEL_ITEM_H = 38;
+
+  // 以 Nov 19, 2026 为基准 today
+  const TODAY = { year: 2026, month: 10, day: 19 }; // month 为 0-indexed (10 = November)
+  const MONTH_NAMES = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+  const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  const HEIGHT_BY_VIEW = {
+    summary: 242,
+    amount: 174,
+    asset: 326,
+    cadence: 242,
+    date: 334
+  };
+
+  const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let prefersReduced = reduceQuery.matches;
+  reduceQuery.addEventListener('change', (e) => {
+    prefersReduced = e.matches;
+  });
+
+  // DOM 引用
+  const stageEl = document.getElementById('autobuyStage');
+  const barRow = document.getElementById('barRow');
+  const btnRecurring = document.getElementById('btnRecurring');
+  const btnInvest = document.getElementById('btnInvest');
+  const sheetWrap = document.getElementById('sheetWrap');
+  const sheetCard = document.getElementById('sheetCard');
+  const sheetCta = document.getElementById('sheetCta');
+  const sheetCtaLabel = document.getElementById('sheetCtaLabel');
+  const keypadShell = document.getElementById('keypadShell');
+  const keypadGrid = document.getElementById('keypadGrid');
+  const liveAnnouncer = document.getElementById('liveAnnouncer');
+
+  const panes = {
+    summary: document.getElementById('paneSummary'),
+    amount: document.getElementById('paneAmount'),
+    asset: document.getElementById('paneAsset'),
+    cadence: document.getElementById('paneCadence'),
+    date: document.getElementById('paneDate')
+  };
+
+  const tokAmount = document.getElementById('tokAmount');
+  const tokAmountLabel = document.getElementById('tokAmountLabel');
+  const tokAsset = document.getElementById('tokAsset');
+  const tokAssetBadge = document.getElementById('tokAssetBadge');
+  const tokAssetTicker = document.getElementById('tokAssetTicker');
+  const tokCadence = document.getElementById('tokCadence');
+  const tokCadenceLabel = document.getElementById('tokCadenceLabel');
+  const tokDate = document.getElementById('tokDate');
+  const tokDateLabel = document.getElementById('tokDateLabel');
+
+  const amountDisplay = document.getElementById('amountDisplay');
+  const btnAssetBack = document.getElementById('btnAssetBack');
+  const btnAssetSearch = document.getElementById('btnAssetSearch');
+  const assetSearchWrap = document.getElementById('assetSearchWrap');
+  const assetSearchInput = document.getElementById('assetSearchInput');
+  const assetList = document.getElementById('assetList');
+
+  const wheelViewport = document.getElementById('wheelViewport');
+  const wheelTrack = document.getElementById('wheelTrack');
+
+  const calMonthLabel = document.getElementById('calMonthLabel');
+  const btnPrevMonth = document.getElementById('btnPrevMonth');
+  const btnNextMonth = document.getElementById('btnNextMonth');
+  const calGrid = document.getElementById('calGrid');
+
+  // 业务状态
+  let amountStr = '150';
+  let draftAmountStr = '150';
+  let freshAmountEntry = false;
+  let assetIndex = 0;
+  let cadenceIndex = 1; // week
+  let selectedDate = { year: 2026, month: 10, day: 19 };
+  let draftDate = { year: 2026, month: 10, day: 19 };
+  let viewingYear = 2026;
+  let viewingMonth = 10;
+
+  // 视图与动画状态
+  const params = new URLSearchParams(window.location.search);
+  const rawState = (params.get('state') || 'summary').toLowerCase();
+  const VALID_STATES = new Set(['bar', 'summary', 'amount', 'asset', 'cadence', 'date', 'done']);
+  const initialUrlState = VALID_STATES.has(rawState) ? rawState : 'summary';
+
+  if (initialUrlState === 'date') {
+    draftDate = { year: 2026, month: 10, day: 20 };
+    selectedDate = { year: 2026, month: 10, day: 20 };
+  }
+
+  let currentView = 'summary';
+  let isBarCollapsed = false;
+  let submitTimerA = 0;
+  let submitTimerB = 0;
+
+  // 固定步长二阶弹簧 (dt = 1 / 240)
+  const STEP_DT = 1 / 240;
+  let accum = 0;
+  let rafId = 0;
+  let lastNow = 0;
+
+  let cardH = HEIGHT_BY_VIEW.summary;
+  let cardHVel = 0;
+  let targetCardH = HEIGHT_BY_VIEW.summary;
+
+  let morphP = 1; // 0 = 52x52 bar circle, 1 = full sheet
+  let morphVel = 0;
+  let targetMorphP = 1;
+  let isMorphingCollapse = false;
+
+  let wheelPos = cadenceIndex;
+  let wheelVel = 0;
+  let targetWheelPos = cadenceIndex;
+  let wheelDragging = false;
+  let dragStartY = 0;
+  let dragStartPos = 0;
+  let lastDragY = 0;
+  let lastDragT = 0;
+  let dragMoved = false;
+
+  function announce(msg) {
+    liveAnnouncer.textContent = msg;
+  }
+
+  function formatNumberWithCommas(str) {
+    return str.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function formatDateToken(d) {
+    if (d.year === TODAY.year && d.month === TODAY.month && d.day === TODAY.day) {
+      return 'today';
+    }
+    if (d.year === TODAY.year && d.month === TODAY.month && d.day === TODAY.day + 1) {
+      return 'tomorrow';
+    }
+    if (d.year !== TODAY.year) {
+      return `${MONTH_SHORT[d.month]} ${d.day}, ${d.year}`;
+    }
+    return `${MONTH_SHORT[d.month]} ${d.day}`;
+  }
+
+  function renderSummaryTokens() {
+    const asset = ASSETS[assetIndex];
+    tokAmountLabel.textContent = `$${formatNumberWithCommas(amountStr)}`;
+    tokAssetBadge.style.background = asset.color;
+    tokAssetBadge.innerHTML = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none">${asset.svg}</svg>`;
+    tokAssetTicker.textContent = asset.ticker;
+    tokCadenceLabel.textContent = CADENCES[cadenceIndex];
+    tokDateLabel.textContent = formatDateToken(selectedDate);
+  }
+
+  function renderAmountDisplay(animateLast) {
+    const formatted = `$${formatNumberWithCommas(draftAmountStr || '0')}`;
+    amountDisplay.innerHTML = '';
+    for (let i = 0; i < formatted.length; i++) {
+      const span = document.createElement('span');
+      span.textContent = formatted[i];
+      if (animateLast && i === formatted.length - 1 && !prefersReduced) {
+        span.className = 'amount-digit';
+      }
+      amountDisplay.appendChild(span);
+    }
+    if (currentView === 'amount') {
+      const numeric = Number(draftAmountStr || '0');
+      sheetCta.disabled = numeric <= 0;
+    }
+  }
+
+  // 构建数字键盘
+  function buildKeypad() {
+    const keys = [
+      { d: '1', sub: '' },
+      { d: '2', sub: 'ABC' },
+      { d: '3', sub: 'DEF' },
+      { d: '4', sub: 'GHI' },
+      { d: '5', sub: 'JKL' },
+      { d: '6', sub: 'MNO' },
+      { d: '7', sub: 'PQRS' },
+      { d: '8', sub: 'TUV' },
+      { d: '9', sub: 'WXYZ' }
+    ];
+    keypadGrid.innerHTML = '';
+    for (const k of keys) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'key-btn';
+      btn.setAttribute('aria-label', `Digit ${k.d}`);
+      btn.innerHTML = `<span class="key-num">${k.d}</span>${k.sub ? `<span class="key-sub">${k.sub}</span>` : '<span class="key-sub">&nbsp;</span>'}`;
+      btn.addEventListener('click', () => pushDigit(k.d));
+      keypadGrid.appendChild(btn);
+    }
+    const spacer = document.createElement('div');
+    spacer.className = 'key-spacer';
+    keypadGrid.appendChild(spacer);
+
+    const zeroBtn = document.createElement('button');
+    zeroBtn.type = 'button';
+    zeroBtn.className = 'key-btn';
+    zeroBtn.setAttribute('aria-label', 'Digit 0');
+    zeroBtn.innerHTML = '<span class="key-num">0</span>';
+    zeroBtn.addEventListener('click', () => pushDigit('0'));
+    keypadGrid.appendChild(zeroBtn);
+
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'key-btn key-btn--ghost';
+    backBtn.setAttribute('aria-label', 'Backspace');
+    backBtn.innerHTML = `
+      <svg width="20" height="16" viewBox="0 0 22 16" fill="none" aria-hidden="true">
+        <path d="M7.4 1.8H18.5C19.6 1.8 20.5 2.7 20.5 3.8V12.2C20.5 13.3 19.6 14.2 18.5 14.2H7.4L2.1 8L7.4 1.8Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <path d="M10.8 5.6L15.2 10.4M15.2 5.6L10.8 10.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+      </svg>
+    `;
+    backBtn.addEventListener('click', popDigit);
+    keypadGrid.appendChild(backBtn);
+  }
+
+  function pushDigit(d) {
+    if (freshAmountEntry) {
+      draftAmountStr = d === '0' ? '0' : d;
+      freshAmountEntry = false;
+    } else if (draftAmountStr === '0') {
+      draftAmountStr = d;
+    } else if (draftAmountStr.length < 6) {
+      draftAmountStr += d;
+    }
+    renderAmountDisplay(true);
+  }
+
+  function popDigit() {
+    freshAmountEntry = false;
+    if (draftAmountStr.length <= 1) {
+      draftAmountStr = '0';
+    } else {
+      draftAmountStr = draftAmountStr.slice(0, -1);
+    }
+    renderAmountDisplay(false);
+  }
+
+  // 构建资产列表
+  function renderAssetList() {
+    const q = assetSearchInput.value.trim().toLowerCase();
+    assetList.innerHTML = '';
+    let shown = 0;
+    ASSETS.forEach((item, idx) => {
+      if (q && !item.name.toLowerCase().includes(q) && !item.ticker.toLowerCase().includes(q)) {
+        return;
+      }
+      shown++;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'asset-row';
+      btn.dataset.selected = String(idx === assetIndex);
+      btn.setAttribute('aria-label', `Select ${item.name} (${item.ticker}), balance $${item.balance}`);
+      btn.innerHTML = `
+        <span class="asset-badge" style="background:${item.color}" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="none">${item.svg}</svg>
+        </span>
+        <span class="asset-meta">
+          <span class="asset-name">${item.name}</span>
+          <span class="asset-balance">Balance $${item.balance}</span>
+        </span>
+        <svg class="asset-check" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3.4 8.3L6.6 11.4L12.7 4.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      `;
+      btn.addEventListener('click', () => {
+        assetIndex = idx;
+        renderSummaryTokens();
+        announce(`Selected asset ${item.name}`);
+        switchView('summary');
+      });
+      assetList.appendChild(btn);
+    });
+    if (shown === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'asset-empty';
+      empty.textContent = 'No matching assets';
+      assetList.appendChild(empty);
+    }
+  }
+
+  // 构建垂直频率滚轮
+  const wheelButtons = [];
+  function buildWheel() {
+    wheelTrack.innerHTML = '';
+    CADENCES.forEach((label, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wheel-item';
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', String(idx === cadenceIndex));
+      btn.textContent = label;
+      btn.addEventListener('click', () => {
+        if (dragMoved) return;
+        targetWheelPos = idx;
+        ensureSpringLoop();
+      });
+      wheelTrack.appendChild(btn);
+      wheelButtons.push(btn);
+    });
+    updateWheelVisual();
+  }
+
+  function updateWheelVisual() {
+    const offsetPx = -wheelPos * WHEEL_ITEM_H;
+    wheelTrack.style.transform = `translate3d(0, ${offsetPx.toFixed(2)}px, 0)`;
+    const activeIdx = Math.max(0, Math.min(CADENCES.length - 1, Math.round(wheelPos)));
+    wheelButtons.forEach((btn, idx) => {
+      const dist = Math.abs(idx - wheelPos);
+      const op = Math.max(0.22, 1 - dist * 0.46);
+      const sc = Math.max(0.86, 1 - dist * 0.08);
+      btn.style.opacity = op.toFixed(3);
+      btn.style.transform = `scale(${sc.toFixed(3)})`;
+      btn.setAttribute('aria-selected', String(idx === activeIdx));
+    });
+  }
+
+  wheelViewport.addEventListener('pointerdown', (e) => {
+    wheelDragging = true;
+    dragMoved = false;
+    dragStartY = e.clientY;
+    dragStartPos = wheelPos;
+    lastDragY = e.clientY;
+    lastDragT = performance.now();
+    wheelVel = 0;
+    wheelViewport.setPointerCapture(e.pointerId);
+  });
+
+  wheelViewport.addEventListener('pointermove', (e) => {
+    if (!wheelDragging) return;
+    const dy = e.clientY - dragStartY;
+    if (Math.abs(dy) > 4) dragMoved = true;
+    let raw = dragStartPos - dy / 40;
+    const maxIdx = CADENCES.length - 1;
+    if (raw < 0) raw = raw * 0.35;
+    if (raw > maxIdx) raw = maxIdx + (raw - maxIdx) * 0.35;
+    wheelPos = raw;
+    targetWheelPos = raw;
+
+    const now = performance.now();
+    const dt = Math.max(1, now - lastDragT) / 1000;
+    wheelVel = -((e.clientY - lastDragY) / 40) / dt * 0.35;
+    lastDragY = e.clientY;
+    lastDragT = now;
+    updateWheelVisual();
+  });
+
+  function finishWheelDrag() {
+    if (!wheelDragging) return;
+    wheelDragging = false;
+    const projected = wheelPos + wheelVel * 0.08;
+    targetWheelPos = Math.max(0, Math.min(CADENCES.length - 1, Math.round(projected)));
+    ensureSpringLoop();
+    setTimeout(() => {
+      dragMoved = false;
+    }, 40);
+  }
+
+  wheelViewport.addEventListener('pointerup', finishWheelDrag);
+  wheelViewport.addEventListener('pointercancel', finishWheelDrag);
+
+  wheelViewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const step = e.deltaY > 0 ? 1 : -1;
+    targetWheelPos = Math.max(0, Math.min(CADENCES.length - 1, Math.round(targetWheelPos) + step));
+    ensureSpringLoop();
+  }, { passive: false });
+
+  // 构建迷你月历
+  function isBeforeToday(y, m, d) {
+    if (y !== TODAY.year) return y < TODAY.year;
+    if (m !== TODAY.month) return m < TODAY.month;
+    return d < TODAY.day;
+  }
+
+  function renderCalendar() {
+    calMonthLabel.textContent = `${MONTH_NAMES[viewingMonth]} ${viewingYear}`;
+    const atMinMonth = viewingYear === TODAY.year && viewingMonth === TODAY.month;
+    btnPrevMonth.disabled = atMinMonth;
+
+    calGrid.innerHTML = '';
+    const firstJsDay = new Date(viewingYear, viewingMonth, 1).getDay(); // 0=Sun..6=Sat
+    const mondayOffset = (firstJsDay + 6) % 7;
+    const daysInMonth = new Date(viewingYear, viewingMonth + 1, 0).getDate();
+
+    for (let i = 0; i < mondayOffset; i++) {
+      const pad = document.createElement('span');
+      pad.className = 'cal-empty';
+      pad.setAttribute('aria-hidden', 'true');
+      calGrid.appendChild(pad);
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cal-day';
+      btn.textContent = String(day);
+      const disabled = isBeforeToday(viewingYear, viewingMonth, day);
+      btn.disabled = disabled;
+      const isSelected =
+        draftDate.year === viewingYear &&
+        draftDate.month === viewingMonth &&
+        draftDate.day === day;
+      btn.dataset.selected = String(isSelected);
+      btn.setAttribute('aria-label', `${MONTH_NAMES[viewingMonth]} ${day}, ${viewingYear}`);
+      btn.addEventListener('click', () => {
+        draftDate = { year: viewingYear, month: viewingMonth, day };
+        renderCalendar();
+      });
+      calGrid.appendChild(btn);
+    }
+  }
+
+  btnPrevMonth.addEventListener('click', () => {
+    if (viewingYear === TODAY.year && viewingMonth === TODAY.month) return;
+    viewingMonth--;
+    if (viewingMonth < 0) {
+      viewingMonth = 11;
+      viewingYear--;
+    }
+    renderCalendar();
+  });
+
+  btnNextMonth.addEventListener('click', () => {
+    viewingMonth++;
+    if (viewingMonth > 11) {
+      viewingMonth = 0;
+      viewingYear++;
+    }
+    renderCalendar();
+  });
+
+  // 视图切换与共享弹簧控制
+  function clearSubmitTimers() {
+    if (submitTimerA) {
+      clearTimeout(submitTimerA);
+      submitTimerA = 0;
+    }
+    if (submitTimerB) {
+      clearTimeout(submitTimerB);
+      submitTimerB = 0;
+    }
+  }
+
+  function applyMorphStyles() {
+    const fullW = stageEl.clientWidth || 340;
+    if (prefersReduced) {
+      sheetCard.style.width = '100%';
+      sheetCard.style.height = `${targetCardH}px`;
+      sheetCard.style.borderRadius = '30px';
+      sheetCard.style.opacity = '1';
+      return;
+    }
+
+    const p = Math.max(0, Math.min(1.06, morphP));
+    if (isMorphingCollapse || p < 0.999) {
+      const clamped = Math.max(0, Math.min(1, p));
+      const w = 52 + (fullW - 52) * p;
+      const h = 52 + (cardH - 52) * p;
+      const r = 26 + (30 - 26) * clamped;
+      sheetCard.style.width = `${Math.max(52, w).toFixed(1)}px`;
+      sheetCard.style.height = `${Math.max(52, h).toFixed(1)}px`;
+      sheetCard.style.borderRadius = `${r.toFixed(1)}px`;
+      sheetCard.querySelector('.sheet-body').style.opacity = Math.max(0, Math.min(1, (clamped - 0.32) / 0.68)).toFixed(3);
+
+      if (!barRow.hidden) {
+        const barOp = Math.max(0, Math.min(1, 1 - clamped * 1.35));
+        barRow.style.opacity = barOp.toFixed(3);
+        barRow.style.filter = `blur(${((1 - barOp) * 4).toFixed(2)}px)`;
+      }
+    } else {
+      sheetCard.style.width = '100%';
+      sheetCard.style.height = `${Math.max(140, cardH).toFixed(1)}px`;
+      sheetCard.style.borderRadius = '30px';
+      sheetCard.querySelector('.sheet-body').style.opacity = '1';
+    }
+  }
+
+  function switchView(nextView, immediate = false) {
+    clearSubmitTimers();
+    sheetCta.dataset.phase = 'idle';
+    sheetCta.disabled = false;
+
+    currentView = nextView;
+    sheetCard.dataset.view = nextView;
+
+    Object.entries(panes).forEach(([key, el]) => {
+      el.classList.toggle('is-active', key === nextView);
+    });
+
+    if (nextView === 'summary') {
+      sheetCtaLabel.textContent = 'Continue';
+    } else {
+      sheetCtaLabel.textContent = 'Confirm';
+    }
+
+    if (nextView === 'amount') {
+      draftAmountStr = amountStr;
+      freshAmountEntry = true;
+      renderAmountDisplay(false);
+      keypadShell.classList.add('is-open');
+    } else {
+      keypadShell.classList.remove('is-open');
+    }
+
+    if (nextView === 'asset') {
+      assetSearchWrap.hidden = true;
+      assetSearchInput.value = '';
+      renderAssetList();
+    }
+
+    if (nextView === 'cadence') {
+      wheelPos = cadenceIndex;
+      targetWheelPos = cadenceIndex;
+      wheelVel = 0;
+      updateWheelVisual();
+    }
+
+    if (nextView === 'date') {
+      draftDate = { ...selectedDate };
+      viewingYear = draftDate.year;
+      viewingMonth = draftDate.month;
+      renderCalendar();
+    }
+
+    targetCardH = HEIGHT_BY_VIEW[nextView] || 242;
+    if (immediate || prefersReduced) {
+      cardH = targetCardH;
+      cardHVel = 0;
+      applyMorphStyles();
+    } else {
+      ensureSpringLoop();
+    }
+  }
+
+  function openSheetFromBar() {
+    if (!isBarCollapsed && !isMorphingCollapse) return;
+    isBarCollapsed = false;
+    sheetWrap.hidden = false;
+    switchView('summary', true);
+
+    if (prefersReduced) {
+      barRow.hidden = true;
+      barRow.classList.remove('is-ghost');
+      morphP = 1;
+      targetMorphP = 1;
+      isMorphingCollapse = false;
+      applyMorphStyles();
+      tokAmount.focus();
+      return;
+    }
+
+    barRow.hidden = false;
+    barRow.classList.add('is-ghost');
+    isMorphingCollapse = true;
+    morphP = 0;
+    morphVel = 0;
+    targetMorphP = 1;
+    applyMorphStyles();
+    ensureSpringLoop();
+  }
+
+  function collapseSheetToBar(immediate = false) {
+    clearSubmitTimers();
+    keypadShell.classList.remove('is-open');
+
+    if (immediate || prefersReduced) {
+      isBarCollapsed = true;
+      isMorphingCollapse = false;
+      sheetWrap.hidden = true;
+      barRow.hidden = false;
+      barRow.classList.remove('is-ghost');
+      barRow.style.opacity = '1';
+      barRow.style.filter = 'none';
+      morphP = 0;
+      targetMorphP = 0;
+      return;
+    }
+
+    barRow.hidden = false;
+    barRow.classList.add('is-ghost');
+    isMorphingCollapse = true;
+    targetMorphP = 0;
+    ensureSpringLoop();
+  }
+
+  function triggerSubmitSequence() {
+    clearSubmitTimers();
+    if (prefersReduced) {
+      sheetCta.dataset.phase = 'done';
+      btnRecurring.dataset.scheduled = 'true';
+      announce(`Recurring auto-buy scheduled: $${amountStr} of ${ASSETS[assetIndex].ticker} every ${CADENCES[cadenceIndex]} starting ${formatDateToken(selectedDate)}`);
+      submitTimerB = window.setTimeout(() => {
+        sheetCta.dataset.phase = 'idle';
+        collapseSheetToBar(true);
+      }, 650);
+      return;
+    }
+
+    sheetCta.dataset.phase = 'submitting';
+    submitTimerA = window.setTimeout(() => {
+      sheetCta.dataset.phase = 'done';
+      btnRecurring.dataset.scheduled = 'true';
+      announce(`Recurring auto-buy scheduled: $${amountStr} of ${ASSETS[assetIndex].ticker} every ${CADENCES[cadenceIndex]} starting ${formatDateToken(selectedDate)}`);
+      submitTimerB = window.setTimeout(() => {
+        collapseSheetToBar(false);
+      }, 950);
+    }, 420);
+  }
+
+  function stepSprings(dt) {
+    accum += Math.min(dt, 0.064);
+    while (accum >= STEP_DT) {
+      // 卡片高度弹簧 (k = 320, c = 30)
+      const ah = 320 * (targetCardH - cardH) - 30 * cardHVel;
+      cardHVel += ah * STEP_DT;
+      cardH += cardHVel * STEP_DT;
+
+      // 打开 / 收起形变弹簧 (k = 340, c = 30)
+      const am = 340 * (targetMorphP - morphP) - 30 * morphVel;
+      morphVel += am * STEP_DT;
+      morphP += morphVel * STEP_DT;
+
+      // 滚轮吸附弹簧 (k = 320, c = 28)
+      if (!wheelDragging) {
+        const aw = 320 * (targetWheelPos - wheelPos) - 28 * wheelVel;
+        wheelVel += aw * STEP_DT;
+        wheelPos += wheelVel * STEP_DT;
+      }
+
+      accum -= STEP_DT;
+    }
+
+    updateWheelVisual();
+    applyMorphStyles();
+
+    if (isMorphingCollapse) {
+      if (targetMorphP === 1 && Math.abs(1 - morphP) < 0.004 && Math.abs(morphVel) < 0.02) {
+        morphP = 1;
+        morphVel = 0;
+        isMorphingCollapse = false;
+        barRow.hidden = true;
+        barRow.classList.remove('is-ghost');
+        applyMorphStyles();
+      } else if (targetMorphP === 0 && Math.abs(morphP) < 0.006 && Math.abs(morphVel) < 0.02) {
+        morphP = 0;
+        morphVel = 0;
+        isMorphingCollapse = false;
+        isBarCollapsed = true;
+        sheetWrap.hidden = true;
+        sheetCta.dataset.phase = 'idle';
+        barRow.hidden = false;
+        barRow.classList.remove('is-ghost');
+        barRow.style.opacity = '1';
+        barRow.style.filter = 'none';
+      }
+    }
+  }
+
+  function hasActiveMotion() {
+    if (wheelDragging) return true;
+    if (Math.abs(targetCardH - cardH) > 0.25 || Math.abs(cardHVel) > 0.6) return true;
+    if (Math.abs(targetMorphP - morphP) > 0.002 || Math.abs(morphVel) > 0.01) return true;
+    if (Math.abs(targetWheelPos - wheelPos) > 0.002 || Math.abs(wheelVel) > 0.01) return true;
+    return false;
+  }
+
+  function tick(now) {
+    const dt = lastNow ? (now - lastNow) / 1000 : 1 / 60;
+    lastNow = now;
+    stepSprings(dt);
+    if (hasActiveMotion()) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      cardH = targetCardH;
+      wheelPos = targetWheelPos;
+      updateWheelVisual();
+      applyMorphStyles();
+      rafId = 0;
+      lastNow = 0;
+    }
+  }
+
+  function ensureSpringLoop() {
+    if (prefersReduced) {
+      cardH = targetCardH;
+      morphP = targetMorphP;
+      wheelPos = targetWheelPos;
+      updateWheelVisual();
+      applyMorphStyles();
+      return;
+    }
+    if (!rafId) {
+      lastNow = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  // 事件绑定
+  btnRecurring.addEventListener('click', openSheetFromBar);
+  btnInvest.addEventListener('click', openSheetFromBar);
+
+  tokAmount.addEventListener('click', () => switchView('amount'));
+  tokAsset.addEventListener('click', () => switchView('asset'));
+  tokCadence.addEventListener('click', () => switchView('cadence'));
+  tokDate.addEventListener('click', () => switchView('date'));
+
+  btnAssetBack.addEventListener('click', () => switchView('summary'));
+  btnAssetSearch.addEventListener('click', () => {
+    assetSearchWrap.hidden = !assetSearchWrap.hidden;
+    if (!assetSearchWrap.hidden) {
+      assetSearchInput.focus();
+    } else {
+      assetSearchInput.value = '';
+      renderAssetList();
+    }
+  });
+  assetSearchInput.addEventListener('input', renderAssetList);
+
+  sheetCta.addEventListener('click', () => {
+    if (sheetCta.dataset.phase !== 'idle') {
+      if (sheetCta.dataset.phase === 'done') {
+        collapseSheetToBar(false);
+      }
+      return;
+    }
+    if (currentView === 'summary') {
+      triggerSubmitSequence();
+    } else if (currentView === 'amount') {
+      const n = Number(draftAmountStr || '0');
+      if (n > 0) {
+        amountStr = String(n);
+        renderSummaryTokens();
+        announce(`Amount updated to $${amountStr}`);
+        switchView('summary');
+      }
+    } else if (currentView === 'cadence') {
+      cadenceIndex = Math.max(0, Math.min(CADENCES.length - 1, Math.round(targetWheelPos)));
+      renderSummaryTokens();
+      announce(`Frequency updated to every ${CADENCES[cadenceIndex]}`);
+      switchView('summary');
+    } else if (currentView === 'date') {
+      selectedDate = { ...draftDate };
+      renderSummaryTokens();
+      announce(`Start date updated to ${formatDateToken(selectedDate)}`);
+      switchView('summary');
+    }
+  });
+
+  // 实体键盘支持
+  window.addEventListener('keydown', (e) => {
+    if (isBarCollapsed) return;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (currentView !== 'summary') {
+        switchView('summary');
+      } else {
+        collapseSheetToBar(false);
+      }
+      return;
+    }
+
+    if (currentView === 'amount') {
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        pushDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        popDigit();
+      } else if (e.key === 'Enter' && document.activeElement !== sheetCta) {
+        e.preventDefault();
+        sheetCta.click();
+      }
+    } else if (currentView === 'cadence') {
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        targetWheelPos = Math.max(0, Math.round(targetWheelPos) - 1);
+        ensureSpringLoop();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        targetWheelPos = Math.min(CADENCES.length - 1, Math.round(targetWheelPos) + 1);
+        ensureSpringLoop();
+      } else if (e.key === 'Enter' && document.activeElement !== sheetCta) {
+        e.preventDefault();
+        sheetCta.click();
+      }
+    }
+  });
+
+  // 初始化构建与 URL ?state=... 精确落地
+  buildKeypad();
+  buildWheel();
+  renderSummaryTokens();
+  renderAssetList();
+  renderCalendar();
+
+  if (initialUrlState === 'bar') {
+    collapseSheetToBar(true);
+  } else if (initialUrlState === 'done') {
+    switchView('summary', true);
+    sheetCta.dataset.phase = 'done';
+    btnRecurring.dataset.scheduled = 'true';
+  } else {
+    switchView(initialUrlState, true);
+  }
+})();
+</script>
+</body>
+</html>
