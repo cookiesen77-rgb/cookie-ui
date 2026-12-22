@@ -32,6 +32,7 @@
 
 ## 无障碍与降级
 - 外层是一个 `<button>`，`aria-label` 写当前图形名，回车 / 空格换形；`touch-action: pan-y`。
+- 画布颜色取按钮的 `color`；按钮挂 `transition: color 1ms`，收到 `transitionend` 就重画，切深浅时跟着变。
 - 减少动态：不避让、不炸开，点按直接换图形。
 
 ## 截图参数
