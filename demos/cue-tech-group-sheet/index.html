@@ -1,0 +1,1503 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Group Sheet · 响应式群组管理弹层</title>
+<!--
+  技法复刻：参考 Cue 组件 Group Sheet（https://www.cuedesign.space/?c=cue377），代码自写，MIT。
+  技法：同一套群组管理与通知分享容器在桌面端表现为居中弹性模态卡片，在窄屏端自动切换为带顶部抓手、
+  支持跟手下滑关闭的悬浮底部抽屉；内部承载就地重命名、行内折叠成员操作（grid 0fr→1fr）与邀请/退出子视图无缝切换。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --page-bg: #f2f2f4;
+  --surface: #ffffff;
+  --surface-border: transparent;
+  --btn-bg: #f2f2f4;
+  --btn-hover: #e7e7ec;
+  --list-bg: #f7f7f8;
+  --row-sep: rgba(17, 17, 20, 0.06);
+  --card-act-bg: #ffffff;
+  --card-act-hover: #f0f0f3;
+  --avatar-bg: #e4e4e8;
+  --grab: #dcdce0;
+  --scrim: rgba(17, 17, 20, 0.32);
+  --ink: #111114;
+  --muted: #8a8a90;
+  --empty-muted: #77777f;
+  --notice-muted: #55555c;
+  --title-hover: rgba(17, 17, 20, 0.05);
+  --input-line: rgba(17, 17, 20, 0.16);
+  --primary-btn-bg: #111114;
+  --primary-btn-fg: #ffffff;
+  --danger: #e5484d;
+  --dot-pending: #f79009;
+  --dot-joined: #12b76a;
+  --dot-admin: #4f5ee8;
+  --ring: #4f5ee8;
+  --font: Inter, system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page-bg: #101013;
+    --surface: #1c1c20;
+    --surface-border: rgba(255, 255, 255, 0.08);
+    --btn-bg: #27272c;
+    --btn-hover: #323238;
+    --list-bg: #232328;
+    --row-sep: rgba(255, 255, 255, 0.07);
+    --card-act-bg: #2e2e34;
+    --card-act-hover: #383840;
+    --avatar-bg: #323238;
+    --grab: #45454d;
+    --scrim: rgba(0, 0, 0, 0.56);
+    --ink: #f3f3f6;
+    --muted: #9696a0;
+    --empty-muted: #9696a0;
+    --notice-muted: #a4a4ae;
+    --title-hover: rgba(255, 255, 255, 0.07);
+    --input-line: rgba(255, 255, 255, 0.22);
+    --primary-btn-bg: #f3f3f6;
+    --primary-btn-fg: #111114;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #101013;
+  --surface: #1c1c20;
+  --surface-border: rgba(255, 255, 255, 0.08);
+  --btn-bg: #27272c;
+  --btn-hover: #323238;
+  --list-bg: #232328;
+  --row-sep: rgba(255, 255, 255, 0.07);
+  --card-act-bg: #2e2e34;
+  --card-act-hover: #383840;
+  --avatar-bg: #323238;
+  --grab: #45454d;
+  --scrim: rgba(0, 0, 0, 0.56);
+  --ink: #f3f3f6;
+  --muted: #9696a0;
+  --empty-muted: #9696a0;
+  --notice-muted: #a4a4ae;
+  --title-hover: rgba(255, 255, 255, 0.07);
+  --input-line: rgba(255, 255, 255, 0.22);
+  --primary-btn-bg: #f3f3f6;
+  --primary-btn-fg: #111114;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--page-bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  margin: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.gsw {
+  min-height: 100dvh;
+  background: var(--page-bg);
+}
+
+.gsw-app {
+  min-height: 100dvh;
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.gsw-top {
+  width: min(760px, 100%);
+  height: 48px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gsw-icon {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--empty-muted);
+  flex-shrink: 0;
+}
+
+.gsw-icon svg {
+  width: 23px;
+  height: 23px;
+  display: block;
+}
+
+.gsw-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+}
+
+.gsw-dots i {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+.gsw-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.18px;
+  color: var(--ink);
+  transition: background-color 0.15s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gsw-title:hover {
+    background: var(--title-hover);
+  }
+}
+
+.gsw-title svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  color: var(--empty-muted);
+}
+
+.gsw-notice {
+  margin-top: 18px;
+  width: min(560px, calc(100% - 32px));
+  height: 52px;
+  padding: 0 14px 0 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--surface-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--ink);
+  transition: transform 0.15s, background-color 0.15s;
+}
+
+.gsw-notice:active {
+  transform: scale(0.992);
+}
+
+.gsw-notice-r {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--notice-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gsw-notice-r .ic-bell {
+  width: 15px;
+  height: 15px;
+  display: block;
+  color: var(--empty-muted);
+}
+
+.gsw-notice-r .ic-chev {
+  width: 13px;
+  height: 13px;
+  display: block;
+  color: var(--muted);
+}
+
+.gsw-empty {
+  margin-top: 226px;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.gsw-empty-t {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.18px;
+  color: var(--ink);
+}
+
+.gsw-empty-b {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  font-weight: 400;
+  line-height: 21px;
+  color: var(--empty-muted);
+}
+
+.gsw-rejoin {
+  margin-top: 16px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--surface-border);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* 遮罩与自适应弹层 */
+.gsw-dim {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.26s ease;
+  z-index: 20;
+}
+
+.gsw-dim.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.gsw-sheet {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 420px;
+  border-radius: 28px;
+  padding: 10px 16px 18px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--surface-border);
+  z-index: 30;
+  transform: translate(-50%, -44%) scale(0.95);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.42s cubic-bezier(0.2, 0.95, 0.25, 1.02),
+    opacity 0.25s ease;
+}
+
+.gsw-sheet.is-open {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.gsw-grab {
+  width: 38px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--grab);
+  margin: 0 auto 18px;
+  opacity: 0;
+}
+
+/* 弹层头部（群组/邀请/离开共用） */
+.gsw-photo {
+  width: 76px;
+  height: 76px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: var(--avatar-bg);
+}
+
+.gsw-name {
+  margin-top: 12px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.gsw-name-t {
+  font-size: 26px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.624px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 310px;
+}
+
+.gsw-pencil {
+  width: 29px;
+  height: 29px;
+  padding: 6px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  transition: background-color 0.15s, color 0.15s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gsw-pencil:hover {
+    background: var(--btn-bg);
+    color: var(--ink);
+  }
+}
+
+.gsw-pencil svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.gsw-input {
+  width: 220px;
+  height: 35px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--input-line);
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+  font-family: inherit;
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: -0.624px;
+  color: var(--ink);
+}
+
+.gsw-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--ring);
+}
+
+/* 默认群组视图 */
+.gsw-row {
+  margin-top: 20px;
+  display: flex;
+  gap: 8px;
+  height: 48px;
+}
+
+.gsw-btn {
+  flex: 1;
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--btn-bg);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+  transition: background-color 0.15s, transform 0.12s;
+}
+
+.gsw-btn svg,
+.gsw-sq svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.gsw-sq {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: var(--btn-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  transition: background-color 0.15s, transform 0.12s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gsw-btn:hover,
+  .gsw-sq:hover {
+    background: var(--btn-hover);
+  }
+}
+
+.gsw-btn:active,
+.gsw-sq:active {
+  transform: scale(0.97);
+}
+
+.gsw-list {
+  margin-top: 10px;
+  padding: 0 14px;
+  border-radius: 20px;
+  background: var(--list-bg);
+}
+
+.gsw-mwrap + .gsw-mwrap {
+  border-top: 1px solid var(--row-sep);
+}
+
+.gsw-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+}
+
+.gsw-av {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--avatar-bg);
+  flex-shrink: 0;
+}
+
+.gsw-mtext {
+  flex: 1;
+  min-width: 0;
+}
+
+.gsw-mname {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gsw-mstatus {
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 17px;
+  color: var(--muted);
+}
+
+.gsw-mstatus i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.gsw-more {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.15s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gsw-more:hover {
+    background: var(--title-hover);
+  }
+}
+
+.gsw-more[aria-expanded="true"] .gsw-dots i {
+  background: var(--ink);
+}
+
+/* 成员行内折叠操作区 */
+.gsw-mfold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.22s ease;
+}
+
+.gsw-mfold.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.gsw-mfold-in {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.gsw-mbtns {
+  padding: 0 0 12px 52px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gsw-mbtn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--card-act-bg);
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--ink);
+  transition: background-color 0.15s, transform 0.12s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gsw-mbtn:hover {
+    background: var(--card-act-hover);
+  }
+}
+
+.gsw-mbtn:active {
+  transform: scale(0.97);
+}
+
+.gsw-mbtn.is-danger {
+  color: var(--danger);
+}
+
+.gsw-list-empty {
+  padding: 18px 4px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* 邀请与离开子面板 */
+.gsw-panel {
+  margin-top: 20px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--list-bg);
+}
+
+.gsw-ptitle {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--ink);
+}
+
+.gsw-pbody {
+  margin-top: 4px;
+  font-size: 14.5px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.gsw-link {
+  margin-top: 14px;
+  height: 50px;
+  padding: 0 6px 0 14px;
+  border-radius: 14px;
+  background: var(--card-act-bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gsw-link span {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gsw-pill {
+  min-width: 84px;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 19px;
+  background: var(--primary-btn-bg);
+  color: var(--primary-btn-fg);
+  font-size: 15px;
+  font-weight: 500;
+  flex-shrink: 0;
+  transition: opacity 0.15s, transform 0.12s;
+}
+
+.gsw-pill:active {
+  transform: scale(0.96);
+}
+
+.gsw-back {
+  margin-top: 14px;
+  padding: 4px 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+  border-radius: 6px;
+  transition: color 0.15s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gsw-back:hover {
+    color: var(--ink);
+  }
+}
+
+.gsw-back svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.gsw-acts {
+  margin-top: 16px;
+  display: flex;
+  gap: 8px;
+  height: 46px;
+}
+
+.gsw-act {
+  flex: 1;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--card-act-bg);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+  transition: background-color 0.15s, filter 0.15s, transform 0.12s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gsw-act:not(.is-danger):hover {
+    background: var(--card-act-hover);
+  }
+  .gsw-act.is-danger:hover {
+    filter: brightness(0.94);
+  }
+}
+
+.gsw-act:active {
+  transform: scale(0.97);
+}
+
+.gsw-act.is-danger {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+/* 通知分享弹层视图 */
+.gsw-art {
+  width: 104px;
+  height: 104px;
+  margin: 2px auto 0;
+  border-radius: 18px;
+  background: var(--avatar-bg);
+}
+
+.gsw-ttitle {
+  margin-top: 16px;
+  padding: 0 16px;
+  text-align: center;
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 26px;
+  letter-spacing: -0.294px;
+  color: var(--ink);
+}
+
+.gsw-tartist {
+  margin-top: 5px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.gsw-share {
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 46px;
+}
+
+.gsw-b2 {
+  height: 46px;
+  padding: 0 24px;
+  border-radius: 23px;
+  background: var(--btn-bg);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+  transition: background-color 0.15s, opacity 0.15s, transform 0.12s;
+}
+
+.gsw-b2.is-dark {
+  min-width: 100px;
+  background: var(--primary-btn-bg);
+  color: var(--primary-btn-fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gsw-b2:not(.is-dark):hover {
+    background: var(--btn-hover);
+  }
+  .gsw-b2.is-dark:hover {
+    opacity: 0.88;
+  }
+}
+
+.gsw-b2:active {
+  transform: scale(0.97);
+}
+
+/* 手机端悬浮底部抽屉（≤ 640px） */
+@media (max-width: 640px) {
+  .gsw-sheet {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    top: auto;
+    width: auto;
+    border-radius: 34px;
+    padding: 9px 14px 24px;
+    transform: translateY(104%);
+    opacity: 1;
+    transition: transform 0.42s cubic-bezier(0.2, 0.95, 0.25, 1.02);
+  }
+
+  .gsw-sheet.is-open {
+    transform: translateY(0);
+    opacity: 1;
+  }
+
+  .gsw-sheet:not(.is-open) {
+    visibility: hidden;
+    transition:
+      transform 0.34s cubic-bezier(0.32, 0.72, 0, 1),
+      visibility 0s linear 0.34s;
+  }
+
+  .gsw-grab {
+    opacity: 1;
+  }
+
+  .gsw-sheet.is-dragging {
+    transition: none !important;
+  }
+}
+
+.gsw-no-anim,
+.gsw-no-anim *,
+.gsw-no-anim *::before,
+.gsw-no-anim *::after {
+  transition: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gsw-dim,
+  .gsw-sheet,
+  .gsw-title svg,
+  .gsw-mfold {
+    transition: opacity 0.15s linear;
+  }
+  .gsw-sheet {
+    transform: translate(-50%, -50%);
+  }
+  .gsw-sheet.is-open {
+    transform: translate(-50%, -50%);
+  }
+  @media (max-width: 640px) {
+    .gsw-sheet,
+    .gsw-sheet.is-open {
+      transform: translateY(0);
+      opacity: 0;
+    }
+    .gsw-sheet.is-open {
+      opacity: 1;
+    }
+  }
+}
+</style>
+</head>
+<body>
+<div class="gsw" id="rootWrap">
+  <main class="gsw-app" id="appShell">
+    <header class="gsw-top">
+      <span class="gsw-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9.5"/>
+          <circle cx="12" cy="9.5" r="3.1"/>
+          <path d="M6.8 18.7a6.4 6.4 0 0 1 10.4 0"/>
+        </svg>
+      </span>
+
+      <button type="button" class="gsw-title" id="btnGroupTrigger" aria-haspopup="dialog" aria-expanded="false">
+        <span id="topGroupName">Design club</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </button>
+
+      <span class="gsw-icon" aria-hidden="true">
+        <span class="gsw-dots"><i></i><i></i><i></i></span>
+      </span>
+    </header>
+
+    <button type="button" class="gsw-notice" id="btnNotifTrigger" aria-haspopup="dialog" aria-expanded="false">
+      <span>You have new updates</span>
+      <span class="gsw-notice-r">
+        <svg class="ic-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span id="notifCount">3</span>
+        <svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m9 18 6-6-6-6"/>
+        </svg>
+      </span>
+    </button>
+
+    <section class="gsw-empty" aria-live="polite">
+      <h2 class="gsw-empty-t" id="emptyTitle">Nothing posted just yet</h2>
+      <p class="gsw-empty-b" id="emptyBody">Check back soon for fresh drops<br>or nudge your circle</p>
+      <button type="button" class="gsw-rejoin" id="btnRejoin" hidden>Rejoin Design club</button>
+    </section>
+  </main>
+
+  <div class="gsw-dim" id="scrim" aria-hidden="true"></div>
+
+  <section class="gsw-sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetGroupName" aria-hidden="true">
+    <div class="gsw-grab" id="grabBar" aria-hidden="true"></div>
+
+    <!-- 群组头部（group / invite / leave 共用） -->
+    <div id="groupHeader">
+      <div class="gsw-photo" aria-hidden="true"></div>
+      <div class="gsw-name">
+        <span class="gsw-name-t" id="sheetGroupName">Design club</span>
+        <button type="button" class="gsw-pencil" id="btnRename" aria-label="Rename group" title="Rename group">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+          </svg>
+        </button>
+        <input type="text" class="gsw-input" id="renameInput" maxlength="28" aria-label="Group name" hidden>
+      </div>
+    </div>
+
+    <!-- 子视图 A：群组成员管理 -->
+    <div id="viewGroup">
+      <div class="gsw-row">
+        <button type="button" class="gsw-btn" id="btnInviteView">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <line x1="19" y1="8" x2="19" y2="14"/>
+            <line x1="22" y1="11" x2="16" y2="11"/>
+          </svg>
+          <span>Invite friends</span>
+        </button>
+        <button type="button" class="gsw-sq" id="btnLeaveView" aria-label="Leave" title="Leave">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="gsw-list" id="memberList"></div>
+    </div>
+
+    <!-- 子视图 B：链接邀请 -->
+    <div class="gsw-panel" id="viewInvite" hidden>
+      <div class="gsw-ptitle">Invite with a link</div>
+      <div class="gsw-pbody">Anyone with this link can join the group.</div>
+      <div class="gsw-link">
+        <span id="inviteUrl">join.app/design-club</span>
+        <button type="button" class="gsw-pill" id="btnCopyLink">Copy</button>
+      </div>
+      <button type="button" class="gsw-back" id="btnInviteBack">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m15 18-6-6 6-6"/>
+        </svg>
+        <span>Back</span>
+      </button>
+    </div>
+
+    <!-- 子视图 C：离开确认 -->
+    <div class="gsw-panel" id="viewLeave" hidden>
+      <div class="gsw-ptitle">Leave this group?</div>
+      <div class="gsw-pbody">You won't see new posts until someone invites you again.</div>
+      <div class="gsw-acts">
+        <button type="button" class="gsw-act" id="btnStay">Stay</button>
+        <button type="button" class="gsw-act is-danger" id="btnConfirmLeave">Leave</button>
+      </div>
+    </div>
+
+    <!-- 子视图 D：通知分享弹层 -->
+    <div id="viewNotif" hidden>
+      <div class="gsw-art" aria-hidden="true"></div>
+      <div class="gsw-ttitle" id="notifSheetTitle">Midnight Sun Loop</div>
+      <div class="gsw-tartist">Harbor Pines</div>
+      <div class="gsw-share">
+        <button type="button" class="gsw-b2" id="btnNotifCancel">Cancel</button>
+        <button type="button" class="gsw-b2 is-dark" id="btnNotifShare">Share</button>
+      </div>
+    </div>
+  </section>
+
+  <p class="sr-only" id="liveAnnounce" role="status" aria-live="polite"></p>
+</div>
+
+<script>
+(() => {
+  const INITIAL_MEMBERS = [
+    { id: 'clara', name: 'Clara Vance', role: 'pending', baseStatus: 'Pending sign up', baseDot: 'var(--dot-pending)' },
+    { id: 'miles', name: 'Miles Cho',   role: 'member',  baseStatus: 'Joined 2 days ago', baseDot: 'var(--dot-joined)' },
+    { id: 'nadia', name: 'Nadia Park',  role: 'admin',   baseStatus: 'Joined 5 days ago', baseDot: 'var(--dot-joined)' },
+  ];
+
+  const rootWrap = document.getElementById('rootWrap');
+  const appShell = document.getElementById('appShell');
+  const btnGroupTrigger = document.getElementById('btnGroupTrigger');
+  const btnNotifTrigger = document.getElementById('btnNotifTrigger');
+  const topGroupName = document.getElementById('topGroupName');
+  const notifCountEl = document.getElementById('notifCount');
+  const emptyTitle = document.getElementById('emptyTitle');
+  const emptyBody = document.getElementById('emptyBody');
+  const btnRejoin = document.getElementById('btnRejoin');
+
+  const scrim = document.getElementById('scrim');
+  const sheet = document.getElementById('sheet');
+  const groupHeader = document.getElementById('groupHeader');
+  const sheetGroupName = document.getElementById('sheetGroupName');
+  const btnRename = document.getElementById('btnRename');
+  const renameInput = document.getElementById('renameInput');
+
+  const viewGroup = document.getElementById('viewGroup');
+  const viewInvite = document.getElementById('viewInvite');
+  const viewLeave = document.getElementById('viewLeave');
+  const viewNotif = document.getElementById('viewNotif');
+  const memberList = document.getElementById('memberList');
+
+  const btnInviteView = document.getElementById('btnInviteView');
+  const btnLeaveView = document.getElementById('btnLeaveView');
+  const inviteUrl = document.getElementById('inviteUrl');
+  const btnCopyLink = document.getElementById('btnCopyLink');
+  const btnInviteBack = document.getElementById('btnInviteBack');
+  const btnStay = document.getElementById('btnStay');
+  const btnConfirmLeave = document.getElementById('btnConfirmLeave');
+  const btnNotifCancel = document.getElementById('btnNotifCancel');
+  const btnNotifShare = document.getElementById('btnNotifShare');
+  const liveAnnounce = document.getElementById('liveAnnounce');
+
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'dark' || urlTheme === 'light') {
+    document.documentElement.dataset.theme = urlTheme;
+  }
+
+  let groupName = 'Design club';
+  let members = INITIAL_MEMBERS.map((m) => ({ ...m }));
+  let expandedMemberId = null;
+  let openMode = 'closed'; // 'closed' | 'group' | 'invite' | 'leave' | 'notif'
+  let renaming = false;
+  let notifCount = 3;
+  let copyTimer = 0;
+  let shareCloseTimer = 0;
+  let lastTriggerEl = null;
+
+  const toSlug = (str) =>
+    str
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'group';
+
+  const announce = (msg) => {
+    liveAnnounce.textContent = msg;
+  };
+
+  function syncGroupNameUI() {
+    topGroupName.textContent = groupName;
+    sheetGroupName.textContent = groupName;
+    inviteUrl.textContent = `join.app/${toSlug(groupName)}`;
+    btnRejoin.textContent = `Rejoin ${groupName}`;
+  }
+
+  function renderMembers() {
+    memberList.innerHTML = '';
+    if (!members.length) {
+      const empty = document.createElement('div');
+      empty.className = 'gsw-list-empty';
+      empty.textContent = 'No other members in this group yet.';
+      memberList.appendChild(empty);
+      return;
+    }
+
+    for (const m of members) {
+      const isAdmin = m.role === 'admin';
+      const statusText = isAdmin ? 'Admin' : m.baseStatus;
+      const dotColor = isAdmin ? 'var(--dot-admin)' : m.baseDot;
+      const isExp = expandedMemberId === m.id;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'gsw-mwrap';
+
+      const row = document.createElement('div');
+      row.className = 'gsw-member';
+      row.innerHTML = `
+        <div class="gsw-av" aria-hidden="true"></div>
+        <div class="gsw-mtext">
+          <div class="gsw-mname"></div>
+          <div class="gsw-mstatus"><i style="background:${dotColor}"></i><span></span></div>
+        </div>
+        <button type="button" class="gsw-more" aria-expanded="${isExp}">
+          <span class="gsw-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
+      `;
+      row.querySelector('.gsw-mname').textContent = m.name;
+      row.querySelector('.gsw-mstatus span').textContent = statusText;
+      const moreBtn = row.querySelector('.gsw-more');
+      moreBtn.setAttribute('aria-label', `Actions for ${m.name}`);
+      moreBtn.title = `Actions for ${m.name}`;
+
+      const fold = document.createElement('div');
+      fold.className = `gsw-mfold${isExp ? ' is-open' : ''}`;
+      fold.inert = !isExp;
+      fold.innerHTML = `
+        <div class="gsw-mfold-in">
+          <div class="gsw-mbtns">
+            <button type="button" class="gsw-mbtn js-admin"></button>
+            <button type="button" class="gsw-mbtn is-danger js-remove">Remove</button>
+          </div>
+        </div>
+      `;
+      const adminBtn = fold.querySelector('.js-admin');
+      adminBtn.textContent = isAdmin ? 'Remove admin' : 'Make admin';
+
+      moreBtn.addEventListener('click', () => {
+        expandedMemberId = expandedMemberId === m.id ? null : m.id;
+        renderMembers();
+      });
+
+      adminBtn.addEventListener('click', () => {
+        m.role = m.role === 'admin' ? 'member' : 'admin';
+        announce(`${m.name} is ${m.role === 'admin' ? 'now an admin' : 'no longer an admin'}`);
+        renderMembers();
+      });
+
+      fold.querySelector('.js-remove').addEventListener('click', () => {
+        members = members.filter((x) => x.id !== m.id);
+        if (expandedMemberId === m.id) expandedMemberId = null;
+        announce(`${m.name} removed from ${groupName}`);
+        renderMembers();
+      });
+
+      wrap.appendChild(row);
+      wrap.appendChild(fold);
+      memberList.appendChild(wrap);
+    }
+  }
+
+  function exitRename(save) {
+    if (!renaming) return;
+    if (save) {
+      const next = renameInput.value.trim();
+      if (next) {
+        groupName = next;
+        syncGroupNameUI();
+        announce(`Group renamed to ${groupName}`);
+      }
+    }
+    renaming = false;
+    renameInput.hidden = true;
+    sheetGroupName.hidden = false;
+    btnRename.hidden = false;
+  }
+
+  function startRename() {
+    renaming = true;
+    sheetGroupName.hidden = true;
+    btnRename.hidden = true;
+    renameInput.hidden = false;
+    renameInput.value = groupName;
+    renameInput.focus();
+    renameInput.select();
+  }
+
+  btnRename.addEventListener('click', startRename);
+  renameInput.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      exitRename(true);
+      btnRename.focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      exitRename(false);
+      btnRename.focus();
+    }
+  });
+  renameInput.addEventListener('blur', () => {
+    if (renaming) exitRename(true);
+  });
+
+  function setSheetView(mode, restoreFocus = true) {
+    clearTimeout(shareCloseTimer);
+    if (renaming) exitRename(false);
+    openMode = mode;
+
+    const isOpen = mode !== 'closed';
+    scrim.classList.toggle('is-open', isOpen);
+    sheet.classList.toggle('is-open', isOpen);
+    sheet.style.transform = '';
+    sheet.setAttribute('aria-hidden', String(!isOpen));
+    appShell.inert = isOpen;
+
+    btnGroupTrigger.setAttribute('aria-expanded', String(mode === 'group' || mode === 'invite' || mode === 'leave'));
+    btnNotifTrigger.setAttribute('aria-expanded', String(mode === 'notif'));
+
+    if (!isOpen) {
+      if (restoreFocus && lastTriggerEl) {
+        lastTriggerEl.focus();
+      }
+      return;
+    }
+
+    const isNotif = mode === 'notif';
+    groupHeader.hidden = isNotif;
+    viewGroup.hidden = mode !== 'group';
+    viewInvite.hidden = mode !== 'invite';
+    viewLeave.hidden = mode !== 'leave';
+    viewNotif.hidden = !isNotif;
+    sheet.setAttribute('aria-labelledby', isNotif ? 'notifSheetTitle' : 'sheetGroupName');
+
+    if (mode === 'notif') {
+      btnNotifShare.textContent = 'Share';
+      btnNotifShare.disabled = false;
+    } else if (mode === 'invite') {
+      clearTimeout(copyTimer);
+      btnCopyLink.textContent = 'Copy';
+    }
+  }
+
+  btnGroupTrigger.addEventListener('click', () => {
+    if (openMode !== 'closed') {
+      setSheetView('closed');
+    } else {
+      lastTriggerEl = btnGroupTrigger;
+      setSheetView('group');
+      btnInviteView.focus();
+    }
+  });
+
+  btnNotifTrigger.addEventListener('click', () => {
+    if (openMode === 'notif') {
+      setSheetView('closed');
+    } else {
+      lastTriggerEl = btnNotifTrigger;
+      setSheetView('notif');
+      btnNotifShare.focus();
+    }
+  });
+
+  btnInviteView.addEventListener('click', () => {
+    setSheetView('invite', false);
+    btnCopyLink.focus();
+  });
+
+  btnInviteBack.addEventListener('click', () => {
+    setSheetView('group', false);
+    btnInviteView.focus();
+  });
+
+  btnLeaveView.addEventListener('click', () => {
+    setSheetView('leave', false);
+    btnStay.focus();
+  });
+
+  btnStay.addEventListener('click', () => {
+    setSheetView('group', false);
+    btnLeaveView.focus();
+  });
+
+  btnConfirmLeave.addEventListener('click', () => {
+    setSheetView('closed', false);
+    emptyTitle.textContent = `You left ${groupName}`;
+    emptyBody.innerHTML = 'Ask a member for a fresh invite link<br>whenever you want to jump back in';
+    btnRejoin.hidden = false;
+    btnRejoin.focus();
+    announce(`Left ${groupName}`);
+  });
+
+  btnRejoin.addEventListener('click', () => {
+    members = INITIAL_MEMBERS.map((m) => ({ ...m }));
+    expandedMemberId = null;
+    renderMembers();
+    emptyTitle.textContent = 'Nothing posted just yet';
+    emptyBody.innerHTML = 'Check back soon for fresh drops<br>or nudge your circle';
+    btnRejoin.hidden = true;
+    btnGroupTrigger.focus();
+    announce(`Rejoined ${groupName}`);
+  });
+
+  // 复制邀请链接（带降级与重入防抖）
+  async function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {}
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (_) {}
+    ta.remove();
+    return ok;
+  }
+
+  btnCopyLink.addEventListener('click', async () => {
+    clearTimeout(copyTimer);
+    const fullUrl = `https://${inviteUrl.textContent}`;
+    await copyText(fullUrl);
+    btnCopyLink.textContent = 'Copied';
+    announce('Invite link copied');
+    copyTimer = setTimeout(() => {
+      btnCopyLink.textContent = 'Copy';
+    }, 2000);
+  });
+
+  btnNotifCancel.addEventListener('click', () => {
+    setSheetView('closed');
+  });
+
+  btnNotifShare.addEventListener('click', () => {
+    if (btnNotifShare.textContent === 'Shared') return;
+    btnNotifShare.textContent = 'Shared';
+    notifCount = Math.max(0, notifCount - 1);
+    notifCountEl.textContent = String(notifCount);
+    announce('Shared Midnight Sun Loop to group');
+    clearTimeout(shareCloseTimer);
+    shareCloseTimer = setTimeout(() => {
+      if (openMode === 'notif') setSheetView('closed');
+    }, 550);
+  });
+
+  // ---------- 遮罩防拖拽误关 ----------
+  let scrimDown = false;
+  let scrimDownX = 0;
+  let scrimDownY = 0;
+  scrim.addEventListener('pointerdown', (e) => {
+    if (e.target === scrim) {
+      scrimDown = true;
+      scrimDownX = e.clientX;
+      scrimDownY = e.clientY;
+    } else {
+      scrimDown = false;
+    }
+  });
+  scrim.addEventListener('pointerup', (e) => {
+    if (
+      scrimDown &&
+      e.target === scrim &&
+      Math.hypot(e.clientX - scrimDownX, e.clientY - scrimDownY) <= 6
+    ) {
+      setSheetView('closed');
+    }
+    scrimDown = false;
+  });
+
+  // ---------- Esc 逐层关闭与焦点环陷阱 ----------
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (openMode === 'closed') return;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (renaming) {
+        exitRename(false);
+        btnRename.focus();
+      } else if (openMode === 'invite') {
+        setSheetView('group', false);
+        btnInviteView.focus();
+      } else if (openMode === 'leave') {
+        setSheetView('group', false);
+        btnLeaveView.focus();
+      } else if (openMode === 'group' && expandedMemberId !== null) {
+        expandedMemberId = null;
+        renderMembers();
+      } else {
+        setSheetView('closed');
+      }
+      return;
+    }
+
+    if (e.key === 'Tab') {
+      const focusables = Array.from(
+        sheet.querySelectorAll('button:not([hidden]):not([disabled]), input:not([hidden]):not([disabled])')
+      ).filter((el) => !el.closest('[hidden]') && !el.closest('[inert]'));
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  // ---------- 移动端底部抽屉向下跟手拖拽关闭（阈值 72px） ----------
+  let sheetDragId = null;
+  let sheetStartY = 0;
+  let sheetOffsetY = 0;
+
+  sheet.addEventListener('pointerdown', (e) => {
+    if (window.innerWidth > 640 || openMode === 'closed') return;
+    if (e.target.closest('button, input')) return;
+    sheetDragId = e.pointerId;
+    sheetStartY = e.clientY;
+    sheetOffsetY = 0;
+    sheet.setPointerCapture(e.pointerId);
+    sheet.classList.add('is-dragging');
+  });
+
+  sheet.addEventListener('pointermove', (e) => {
+    if (sheetDragId === null || e.pointerId !== sheetDragId) return;
+    const dy = e.clientY - sheetStartY;
+    sheetOffsetY = dy > 0 ? dy : dy * 0.18;
+    sheet.style.transform = `translateY(${sheetOffsetY.toFixed(1)}px)`;
+    const sheetH = Math.max(240, sheet.offsetHeight);
+    scrim.style.opacity = String(Math.max(0, 1 - Math.max(0, sheetOffsetY) / sheetH));
+  });
+
+  function endSheetDrag(e, canceled = false) {
+    if (sheetDragId === null || (e && e.pointerId !== sheetDragId)) return;
+    try {
+      if (sheet.hasPointerCapture(sheetDragId)) sheet.releasePointerCapture(sheetDragId);
+    } catch (_) {}
+    sheetDragId = null;
+    sheet.classList.remove('is-dragging');
+    scrim.style.opacity = '';
+
+    if (!canceled && sheetOffsetY > 72) {
+      sheet.style.transform = '';
+      setSheetView('closed');
+    } else {
+      sheet.style.transform = '';
+    }
+    sheetOffsetY = 0;
+  }
+
+  sheet.addEventListener('pointerup', (e) => endSheetDrag(e, false));
+  sheet.addEventListener('pointercancel', (e) => endSheetDrag(e, true));
+  sheet.addEventListener('lostpointercapture', (e) => endSheetDrag(e, true));
+
+  // ---------- 初始化与 URL 截图参数 ?sheet=closed|group|member|invite|leave|notif ----------
+  function init() {
+    rootWrap.classList.add('gsw-no-anim');
+    syncGroupNameUI();
+
+    const preset = (params.get('sheet') || 'closed').toLowerCase();
+    if (preset === 'member') {
+      expandedMemberId = members[0].id;
+    }
+    renderMembers();
+
+    if (preset === 'group' || preset === 'member') {
+      lastTriggerEl = btnGroupTrigger;
+      setSheetView('group', false);
+    } else if (preset === 'invite') {
+      lastTriggerEl = btnGroupTrigger;
+      setSheetView('invite', false);
+    } else if (preset === 'leave') {
+      lastTriggerEl = btnGroupTrigger;
+      setSheetView('leave', false);
+    } else if (preset === 'notif') {
+      lastTriggerEl = btnNotifTrigger;
+      setSheetView('notif', false);
+    } else {
+      setSheetView('closed', false);
+    }
+
+    void rootWrap.offsetHeight;
+    requestAnimationFrame(() => {
+      rootWrap.classList.remove('gsw-no-anim');
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
