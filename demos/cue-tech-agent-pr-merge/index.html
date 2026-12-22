@@ -1,0 +1,1647 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<title>智能体 PR 冲突合并 · Agent Pull Request Merge</title>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const theme = params.get('theme');
+  if (theme === 'dark' || theme === 'light') {
+    document.documentElement.dataset.theme = theme;
+  }
+  if (params.get('static') === '1') {
+    document.documentElement.dataset.static = '1';
+  }
+})();
+</script>
+<style>
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #000000;
+  --card: #0d0d0d;
+  --raised: #141414;
+  --rim: #1d1d1d;
+  --bubble: #161616;
+  --text: #ededed;
+  --body: #e6e6e6;
+  --soft: #bdbdbd;
+  --dim: #6a6a6a;
+  --faint: #4f4f4f;
+  --muted-num: #5e5e5e;
+  --amber: #d9a95b;
+  --amber-text: #e0b46a;
+  --amber-why: #8a6a33;
+  --amber-fg: #1a1206;
+  --lane-main: #8a8a8a;
+  --lane-feat: #6b8cff;
+  --lane-side: #3ccfa0;
+  --lane-dashed: #5a5a5a;
+  --ours-bg: rgba(107, 140, 255, 0.07);
+  --theirs-bg: rgba(217, 169, 91, 0.07);
+  --res-bg: rgba(237, 237, 237, 0.06);
+  --foot-line: #191919;
+  --meter-track: #262626;
+  --btn2-rim: #262626;
+  --btn2-hover: #1a1a1a;
+  --btn1-fg: #0a0a0a;
+  --code-inline-bg: #161616;
+  --lineno: #3e3e3e;
+  --input-ph: #555555;
+  --block-off: #333333;
+  --focus-ring: #6b8cff;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --page: #f6f6f7;
+    --card: #ffffff;
+    --raised: #f4f4f6;
+    --rim: #e4e4e7;
+    --bubble: #ececef;
+    --text: #111113;
+    --body: #18181b;
+    --soft: #4b4b52;
+    --dim: #6e6e76;
+    --faint: #8e8e96;
+    --muted-num: #71717a;
+    --amber: #c27d16;
+    --amber-text: #9a5f0a;
+    --amber-why: #a16207;
+    --amber-fg: #ffffff;
+    --lane-main: #8e8e96;
+    --lane-feat: #3b6cf6;
+    --lane-side: #109e74;
+    --lane-dashed: #b4b4bc;
+    --ours-bg: rgba(59, 108, 246, 0.08);
+    --theirs-bg: rgba(194, 125, 22, 0.09);
+    --res-bg: rgba(17, 17, 19, 0.05);
+    --foot-line: #ececef;
+    --meter-track: #e4e4e7;
+    --btn2-rim: #dcdce0;
+    --btn2-hover: #ececef;
+    --btn1-fg: #ffffff;
+    --code-inline-bg: #ececef;
+    --lineno: #a1a1aa;
+    --input-ph: #8e8e96;
+    --block-off: #d4d4d8;
+    --focus-ring: #3b6cf6;
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --page: #f6f6f7;
+  --card: #ffffff;
+  --raised: #f4f4f6;
+  --rim: #e4e4e7;
+  --bubble: #ececef;
+  --text: #111113;
+  --body: #18181b;
+  --soft: #4b4b52;
+  --dim: #6e6e76;
+  --faint: #8e8e96;
+  --muted-num: #71717a;
+  --amber: #c27d16;
+  --amber-text: #9a5f0a;
+  --amber-why: #a16207;
+  --amber-fg: #ffffff;
+  --lane-main: #8e8e96;
+  --lane-feat: #3b6cf6;
+  --lane-side: #109e74;
+  --lane-dashed: #b4b4bc;
+  --ours-bg: rgba(59, 108, 246, 0.08);
+  --theirs-bg: rgba(194, 125, 22, 0.09);
+  --res-bg: rgba(17, 17, 19, 0.05);
+  --foot-line: #ececef;
+  --meter-track: #e4e4e7;
+  --btn2-rim: #dcdce0;
+  --btn2-hover: #ececef;
+  --btn1-fg: #ffffff;
+  --code-inline-bg: #ececef;
+  --lineno: #a1a1aa;
+  --input-ph: #8e8e96;
+  --block-off: #d4d4d8;
+  --focus-ring: #3b6cf6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font-family: inherit;
+}
+
+.stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--page);
+  color: var(--text);
+  padding: 40px 16px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+@media (max-height: 820px) {
+  .stage {
+    padding: 20px 16px;
+  }
+}
+
+.chat {
+  width: 100%;
+  max-width: 640px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 1. User message bubble */
+.msg-user {
+  align-self: flex-end;
+  max-width: 76%;
+  background: var(--bubble);
+  color: var(--body);
+  border-radius: 18px 18px 6px 18px;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .msg-user {
+    max-width: 88%;
+  }
+}
+
+/* 2. Thinking timer row */
+.think-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--dim);
+}
+
+.think-row svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
+.think-time {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 秒数仅含数字与 s，无冒号或逗号撑开 */
+}
+
+.think-shimmer {
+  background: linear-gradient(90deg, var(--dim) 20%, var(--text) 50%, var(--dim) 80%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: prm-shimmer 1.5s linear infinite;
+}
+
+@keyframes prm-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* 3. PR Merge Card */
+.pr-card {
+  min-width: 0;
+  background: var(--card);
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--rim);
+  padding: 16px 16px 14px;
+}
+
+.pr-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 0 2px;
+  min-width: 0;
+}
+
+.pr-title {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pr-title span {
+  font-weight: 400;
+  color: var(--dim);
+  margin-left: 5px;
+}
+
+.pr-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pr-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pr-status.warn {
+  color: var(--amber);
+}
+
+.pr-status.ok {
+  color: var(--text);
+}
+
+/* 3-Lane Git Graph */
+.graph-wrap {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.graph-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 56px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.svg-spin {
+  transform-origin: 14px 14px;
+  animation: prm-spin 0.85s linear infinite;
+}
+
+@keyframes prm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.commits-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.commit-row {
+  height: 28px;
+  padding-left: 52px;
+  padding-right: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--body);
+  min-width: 0;
+}
+
+.commit-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.commit-msg {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.commit-row.hot .commit-msg {
+  color: var(--amber-text);
+}
+
+.commit-row.dim .commit-msg {
+  color: var(--dim);
+}
+
+.commit-row.new {
+  animation: prm-row-in 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes prm-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.why {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--amber-why);
+  flex-shrink: 0;
+}
+
+.tag {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+.tag.feat {
+  color: var(--lane-feat);
+}
+
+.tag.main {
+  color: var(--dim);
+}
+
+.tag.side {
+  color: var(--lane-side);
+}
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.meta code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted-num);
+}
+
+.row-state {
+  font-size: 12.5px;
+  color: var(--dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter N/38 计数无冒号或逗号撑开 */
+}
+
+.row-state.warn {
+  color: var(--amber);
+}
+
+.row-state.ok {
+  color: var(--text);
+}
+
+/* Inline Conflict Diff Box */
+.peek {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin: 0;
+  min-width: 0;
+  transition:
+    grid-template-rows 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    margin 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.peek.open {
+  grid-template-rows: 1fr;
+  margin: 12px 0 2px;
+}
+
+.peek-inner {
+  overflow: hidden;
+  min-width: 0;
+}
+
+.diff-box {
+  min-width: 0;
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.diff-hd {
+  height: 32px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--dim);
+  border-bottom: 1px solid var(--rim);
+  min-width: 0;
+}
+
+.diff-hd-left {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diff-hd-left b {
+  color: var(--body);
+  font-weight: 500;
+}
+
+.diff-hd-right {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.diff-hd-right.ok {
+  color: var(--body);
+}
+
+.ctx-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-width: 0;
+  transition: grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ctx-wrap.open {
+  grid-template-rows: 1fr;
+}
+
+.ctx-inner {
+  overflow: hidden;
+  min-width: 0;
+}
+
+.diff-line {
+  height: 28px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+  transition: height 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+}
+
+.diff-line.gone {
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.diff-line.ours {
+  background: var(--ours-bg);
+  box-shadow: inset 2px 0 0 var(--lane-feat);
+  color: var(--body);
+}
+
+.diff-line.theirs {
+  background: var(--theirs-bg);
+  box-shadow: inset 2px 0 0 var(--amber);
+  color: var(--body);
+}
+
+.diff-line.res {
+  background: var(--res-bg);
+  box-shadow: inset 2px 0 0 var(--text);
+  color: var(--text);
+}
+
+.lineno {
+  width: 18px;
+  flex-shrink: 0;
+  color: var(--lineno);
+  user-select: none;
+}
+
+.code-txt {
+  flex: 1;
+  min-width: 0;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.who {
+  flex-shrink: 0;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+/* Card Footer */
+.card-foot {
+  min-height: 41px;
+  margin-top: 12px;
+  padding: 12px 2px 0;
+  border-top: 1px solid var(--foot-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--soft);
+  min-width: 0;
+}
+
+.foot-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.foot-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.meter {
+  width: 72px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--meter-track);
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 3px;
+  background: var(--text);
+  transition: width 0.14s linear;
+}
+
+.spin-ring {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--meter-track);
+  border-top-color: var(--soft);
+  flex-shrink: 0;
+  animation: prm-spin 0.8s linear infinite;
+}
+
+.spin-ring.dark-on-light {
+  border-color: rgba(128, 128, 128, 0.35);
+  border-top-color: currentColor;
+}
+
+.spin-ring.sm {
+  width: 12px;
+  height: 12px;
+}
+
+.spin-ring.idle {
+  animation: none;
+  border-top-color: var(--dim);
+}
+
+.badge-warn {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--amber);
+  color: var(--amber-fg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.badge-ok {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--card);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.badge-ok.sm {
+  width: 14px;
+  height: 14px;
+}
+
+/* 4. Agent streaming message */
+.agent-say {
+  margin: 2px 2px 0;
+  font-size: 14.5px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--body);
+  min-width: 0;
+}
+
+.agent-say b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.agent-say code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--code-inline-bg);
+  color: var(--text);
+}
+
+.word-tok {
+  opacity: 0;
+  animation: prm-word-in 0.24s ease forwards;
+}
+
+@keyframes prm-word-in {
+  to {
+    opacity: 1;
+  }
+}
+
+/* 5. Action bar */
+.acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.acts.centered {
+  justify-content: center;
+}
+
+.btn-primary,
+.btn-secondary {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: opacity 0.2s ease, background-color 0.16s ease, transform 0.12s ease;
+}
+
+.btn-primary {
+  border: 0;
+  background: var(--text);
+  color: var(--btn1-fg);
+  font-weight: 500;
+}
+
+.btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.btn-primary:disabled {
+  cursor: default;
+  opacity: 0.88;
+}
+
+.btn-secondary {
+  border: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--btn2-rim);
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--btn2-hover);
+  color: var(--text);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.replay-btn {
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--dim);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.replay-btn:hover {
+  color: var(--text);
+}
+
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.replay-btn:focus-visible,
+.send-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 6. Bottom Composer */
+.composer {
+  margin-top: 6px;
+  background: var(--card);
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px var(--rim);
+  padding: 12px 12px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+.chip-diff {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.diff-plus {
+  color: var(--text);
+}
+
+.diff-minus {
+  color: var(--dim);
+}
+
+.diff-blocks {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 2px;
+}
+
+.diff-blocks i {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--soft);
+}
+
+.diff-blocks i.off {
+  background: var(--block-off);
+}
+
+.comp-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.comp-input {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--input-ph);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.send-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  background: var(--text);
+  color: var(--btn1-fg);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Font preload guard so all declared Inter weights (400/500/600/700) & JetBrains Mono 400 load on every stage */
+.font-guard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+@media (max-width: 560px) {
+  .commit-row .meta code,
+  .commit-row .why,
+  .commit-row .tag {
+    display: none;
+  }
+  .diff-line {
+    gap: 8px;
+    padding: 0 10px;
+  }
+  .who {
+    font-size: 10.5px;
+  }
+  .foot-text {
+    white-space: normal;
+    line-height: 1.35;
+  }
+}
+
+html[data-static="1"] .graph-wrap,
+html[data-static="1"] .peek,
+html[data-static="1"] .ctx-wrap,
+html[data-static="1"] .diff-line {
+  transition: none !important;
+}
+
+html[data-static="1"] .svg-spin,
+html[data-static="1"] .spin-ring,
+html[data-static="1"] .think-shimmer {
+  animation-play-state: paused !important;
+}
+
+html[data-static="1"] .word-tok {
+  opacity: 1 !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-wrap,
+  .peek,
+  .ctx-wrap,
+  .diff-line,
+  .meter-fill,
+  .btn-primary,
+  .btn-secondary {
+    transition-duration: 0.01s !important;
+  }
+  .svg-spin,
+  .spin-ring,
+  .think-shimmer,
+  .commit-row.new {
+    animation: none !important;
+  }
+  .word-tok {
+    opacity: 1 !important;
+    animation: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="font-guard" aria-hidden="true">
+  <span style="font-weight:400">a</span>
+  <span style="font-weight:500">b</span>
+  <span style="font-weight:600">c</span>
+  <span style="font-weight:700">!</span>
+  <span style="font-family:var(--font-mono);font-weight:400">0</span>
+</div>
+
+<main class="stage">
+  <div class="chat">
+    <div class="sr-only js-live" aria-live="polite"></div>
+
+    <!-- 1. User prompt bubble -->
+    <div class="msg-user">Open a PR for the token cache refactor and merge it once it's green.</div>
+
+    <!-- 2. Thinking timer row -->
+    <div class="think-row">
+      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4.2 2.5L7.8 6L4.2 9.5"/>
+      </svg>
+      <span class="js-think-label">Worked for <span class="think-time">2s</span></span>
+    </div>
+
+    <!-- 3. PR Merge Card -->
+    <section class="pr-card" aria-label="Pull Request #214">
+      <header class="pr-hd">
+        <h2 class="pr-title">Cache signing keys in the edge proxy<span>#214</span></h2>
+        <span class="pr-status js-pr-status">Checking</span>
+      </header>
+
+      <div class="graph-wrap js-graph-wrap">
+        <svg class="graph-svg js-graph-svg" width="56" height="224" viewBox="0 0 56 224" aria-hidden="true"></svg>
+        <div class="commits-list js-commits-list"></div>
+      </div>
+
+      <div class="peek js-peek">
+        <div class="peek-inner">
+          <div class="diff-box">
+            <div class="diff-hd">
+              <span class="diff-hd-left js-diff-hd-left"><b>proxy.ts</b> · line 58, changed on both sides</span>
+              <span class="diff-hd-right js-diff-hd-right">1 conflict</span>
+            </div>
+
+            <div class="ctx-wrap js-ctx-top">
+              <div class="ctx-inner">
+                <div class="diff-line"><span class="lineno">56</span><span class="code-txt">export async function lookup(req: Request) {</span></div>
+                <div class="diff-line"><span class="lineno">57</span><span class="code-txt">  if (!cache.isStale(req.keyId)) return cache.get(req.keyId)</span></div>
+              </div>
+            </div>
+
+            <div class="diff-line ours js-line-ours">
+              <span class="lineno">58</span>
+              <span class="code-txt">const ttl = cache.extend(15 * MIN)</span>
+              <span class="who">You · 25m</span>
+            </div>
+            <div class="diff-line theirs js-line-theirs">
+              <span class="lineno">58</span>
+              <span class="code-txt">const ring = keyring.active(req.kid)</span>
+              <span class="who">Maya · 18m</span>
+            </div>
+            <div class="diff-line res gone js-line-res">
+              <span class="lineno">58</span>
+              <span class="code-txt">const ttl = cache.extend(15 * MIN, keyring.active(req.kid))</span>
+              <span class="who">both</span>
+            </div>
+
+            <div class="ctx-wrap js-ctx-bot">
+              <div class="ctx-inner">
+                <div class="diff-line"><span class="lineno">59</span><span class="code-txt">  return cache.write({ ttl })</span></div>
+                <div class="diff-line"><span class="lineno">60</span><span class="code-txt">}</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="card-foot">
+        <div class="foot-left js-foot-left"></div>
+        <div class="foot-right js-foot-right"></div>
+      </footer>
+    </section>
+
+    <!-- 4. Agent streaming reply -->
+    <p class="agent-say js-agent-say hidden"></p>
+
+    <!-- 5. Human confirmation action bar -->
+    <div class="acts js-acts hidden"></div>
+
+    <!-- 6. Bottom Agent Composer -->
+    <div class="composer">
+      <div class="chips">
+        <span class="chip js-chip-status"></span>
+        <span class="chip chip-diff">
+          <span class="diff-plus js-diff-plus">+418</span>
+          <span class="diff-minus js-diff-minus">&minus;29</span>
+          <span class="diff-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i><i class="off"></i></span>
+        </span>
+      </div>
+      <div class="comp-bar">
+        <span class="comp-input">Ask anything, or type / for skills</span>
+        <button type="button" class="send-btn" aria-label="Send prompt">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 11.2V3.2M3.6 6.4L7 3L10.4 6.4"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const TOTAL_CHECKS = 38;
+  const BASE_COMMITS = [
+    { msg: 'Add key cache expiry tests', tag: 'feat/key-cache', tagCls: 'feat', lane: 28, hash: 'e41b92', who: 'You · now' },
+    { msg: 'Verify tokens with active keyring', why: 'proxy.ts', tag: 'main', tagCls: 'main', lane: 14, hash: '8ad14c', who: 'Maya · 6m', conflictHot: true },
+    { msg: 'Rotate proxy signing keys', why: 'proxy.ts', lane: 14, hash: 'c2e80a', who: 'Maya · 18m', conflictHot: true },
+    { msg: 'Refresh cache entries near TTL', lane: 28, hash: 'f90b31', who: 'You · 25m' },
+    { msg: 'Add webhook retry backoff', tag: 'feat/billing-hooks', tagCls: 'side', lane: 42, hash: 'a74d18', who: 'Owen · 32m', dim: true },
+    { msg: 'Parse key expiry from header', lane: 28, hash: '3b6e20', who: 'You · 40m' },
+    { msg: 'Bump vite to 6.2', lane: 14, hash: '5d1f8c', who: 'Owen · 3h' },
+  ];
+
+  const MERGE_COMMIT = {
+    msg: 'Merge main into feat/key-cache',
+    lane: 28,
+    hash: '7c4a19',
+    who: 'You · now',
+    isMergeNode: true,
+  };
+
+  const CONFLICT_SAY_TOKENS = [
+    'PR ', '<b>#214</b> ', 'is ', 'open, ', 'but ', '<code>main</code> ', 'moved ', 'on: ',
+    "Maya's ", 'change ', 'touched ', 'the ', 'same ', 'lines ', 'in ', '<code>proxy.ts</code>. ',
+    'I ', 'can ', 'merge ', '<code>main</code> ', 'in ', 'and ', 'keep ', 'both.',
+  ];
+
+  const MERGED_SAY_TOKENS = [
+    'Merged ', '<b>#214</b> ', 'into ', '<code>main</code>. ', 'Both ', 'changes ', 'are ', 'in: ',
+    'cache ', 'now ', 'extends ', 'with ', 'the ', 'active ', 'keyring, ', 'and ', 'all ', '38 ', 'checks ', 'passed.',
+  ];
+
+  const CHECK_ICON_SM = `<svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.3L5 8.8L9.6 3.7"/></svg>`;
+  const CHECK_ICON_MD = `<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.3L5 8.8L9.6 3.7"/></svg>`;
+
+  const params = new URLSearchParams(location.search);
+  const isStatic = params.get('static') === '1';
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const stageParam = params.get('stage');
+
+  const liveEl = document.querySelector('.js-live');
+  const thinkLabelEl = document.querySelector('.js-think-label');
+  const prStatusEl = document.querySelector('.js-pr-status');
+  const graphWrapEl = document.querySelector('.js-graph-wrap');
+  const graphSvgEl = document.querySelector('.js-graph-svg');
+  const commitsListEl = document.querySelector('.js-commits-list');
+  const peekEl = document.querySelector('.js-peek');
+  const diffHdLeftEl = document.querySelector('.js-diff-hd-left');
+  const diffHdRightEl = document.querySelector('.js-diff-hd-right');
+  const ctxTopEl = document.querySelector('.js-ctx-top');
+  const ctxBotEl = document.querySelector('.js-ctx-bot');
+  const lineOursEl = document.querySelector('.js-line-ours');
+  const lineTheirsEl = document.querySelector('.js-line-theirs');
+  const lineResEl = document.querySelector('.js-line-res');
+  const footLeftEl = document.querySelector('.js-foot-left');
+  const footRightEl = document.querySelector('.js-foot-right');
+  const agentSayEl = document.querySelector('.js-agent-say');
+  const actsEl = document.querySelector('.js-acts');
+  const chipStatusEl = document.querySelector('.js-chip-status');
+  const diffPlusEl = document.querySelector('.js-diff-plus');
+  const diffMinusEl = document.querySelector('.js-diff-minus');
+
+  let stage = 'checking';
+  let visibleRows = 8;
+  let diffOpen = false;
+  let checksDone = 0;
+  let sayPhase = 'none'; // 'none' | 'conflict' | 'merged'
+  let actsVisible = false;
+  let timers = [];
+  let testRaf = 0;
+
+  function clearTimers() {
+    for (const id of timers) clearTimeout(id);
+    timers = [];
+    if (testRaf) {
+      cancelAnimationFrame(testRaf);
+      testRaf = 0;
+    }
+  }
+
+  function later(ms, fn) {
+    const id = window.setTimeout(fn, ms);
+    timers.push(id);
+    return id;
+  }
+
+  function renderSay(phase, instant = false) {
+    if (phase === 'none') {
+      agentSayEl.classList.add('hidden');
+      agentSayEl.innerHTML = '';
+      sayPhase = 'none';
+      return;
+    }
+    if (sayPhase === phase && !instant) return;
+    sayPhase = phase;
+    const tokens = phase === 'merged' ? MERGED_SAY_TOKENS : CONFLICT_SAY_TOKENS;
+    agentSayEl.classList.remove('hidden');
+    if (instant || isStatic || reduceMotion.matches) {
+      agentSayEl.innerHTML = tokens.join('');
+    } else {
+      agentSayEl.innerHTML = tokens
+        .map((tok, i) => `<span class="word-tok" style="animation-delay:${i * 22}ms">${tok}</span>`)
+        .join('');
+    }
+  }
+
+  function renderGraph() {
+    const hasMergeNode = stage === 'resolving' || stage === 'testing' || stage === 'merged';
+    const isConflict = stage === 'conflict' || stage === 'diff';
+    const rows = hasMergeNode ? [MERGE_COMMIT, ...BASE_COMMITS] : BASE_COMMITS;
+    const totalRows = 1 + rows.length; // Row 0 is "Merge into main"
+    const shownCount = Math.min(visibleRows, totalRows);
+    const h = shownCount * 28;
+    const fullH = totalRows * 28;
+
+    graphWrapEl.style.height = `${h}px`;
+    graphSvgEl.setAttribute('height', String(fullH));
+    graphSvgEl.setAttribute('viewBox', `0 0 56 ${fullH}`);
+
+    // Right status word on Row 0
+    let topWord = 'checking';
+    let topCls = '';
+    if (isConflict) {
+      topWord = 'conflict';
+      topCls = ' warn';
+    } else if (stage === 'resolving') {
+      topWord = 'resolving';
+      topCls = ' warn';
+    } else if (stage === 'testing') {
+      topWord = `${checksDone}/${TOTAL_CHECKS}`;
+    } else if (stage === 'merged') {
+      topWord = 'merged';
+      topCls = ' ok';
+    }
+
+    let html = `
+      <div class="commit-row">
+        <div class="commit-main"><span class="commit-msg">Merge into main</span></div>
+        <span class="row-state${topCls} js-top-row-state">${topWord}</span>
+      </div>
+    `;
+
+    rows.forEach((c) => {
+      const hot = isConflict && c.conflictHot;
+      const cls = [
+        'commit-row',
+        hot ? 'hot' : '',
+        c.dim ? 'dim' : '',
+        c.isMergeNode && !isStatic ? 'new' : '',
+      ].filter(Boolean).join(' ');
+
+      const whyHtml = hot && c.why ? `<span class="why">${c.why}</span>` : '';
+      const tagHtml = c.tag ? `<span class="tag ${c.tagCls}">${c.tag}</span>` : '';
+
+      html += `
+        <div class="${cls}">
+          <div class="commit-main">
+            <span class="commit-msg">${c.msg}</span>
+            ${whyHtml}
+            ${tagHtml}
+          </div>
+          <span class="meta"><code>${c.hash}</code><span>${c.who}</span></span>
+        </div>
+      `;
+    });
+
+    commitsListEl.innerHTML = html;
+
+    // SVG Lanes & Nodes
+    const shift = hasMergeNode ? 28 : 0;
+    const lastMainY = 210 + shift;
+    const lastFeatY = 182 + shift;
+    const sideY = 154 + shift;
+
+    const topDashColor = isConflict ? 'var(--amber)' : 'var(--lane-dashed)';
+    const topMergeCurve = stage === 'merged'
+      ? `<path d="M28 42 C28 28, 14 28, 14 21" fill="none" stroke="var(--text)" stroke-width="1.5" opacity="0.9"/>`
+      : `<path d="M28 42 C28 28, 14 28, 14 21" fill="none" stroke="${topDashColor}" stroke-width="1.5" stroke-dasharray="2 3"/>`;
+
+    const mainToFeatCurve = hasMergeNode
+      ? `<path d="M14 98 C14 70, 28 70, 28 42" fill="none" stroke="var(--lane-feat)" stroke-width="1.5" opacity="0.8"/>`
+      : '';
+
+    let topNodeSvg = '';
+    if (isConflict) {
+      topNodeSvg = `
+        <circle cx="14" cy="14" r="7" fill="var(--card)" stroke="var(--amber)" stroke-width="1.5"/>
+        <path d="M14 10.6V14.2" stroke="var(--amber)" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="14" cy="16.5" r="0.85" fill="var(--amber)"/>
+      `;
+    } else if (stage === 'merged') {
+      topNodeSvg = `
+        <circle cx="14" cy="14" r="8" fill="var(--text)"/>
+        <path d="M10.6 14.2 l2.4 2.4 l4.6 -4.8" fill="none" stroke="var(--card)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      `;
+    } else {
+      topNodeSvg = `
+        <circle cx="14" cy="14" r="7" fill="var(--card)" stroke="var(--faint)" stroke-width="1.5"/>
+        <circle class="svg-spin" cx="14" cy="14" r="7" fill="none" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="12 34" stroke-linecap="round"/>
+      `;
+    }
+
+    let dotsSvg = '';
+    rows.forEach((c, idx) => {
+      const cy = (idx + 1) * 28 + 14;
+      if (c.isMergeNode) {
+        dotsSvg += `
+          <circle cx="28" cy="${cy}" r="6.5" fill="var(--card)" stroke="var(--lane-feat)" stroke-width="1.5"/>
+          <circle cx="28" cy="${cy}" r="2.6" fill="var(--lane-feat)"/>
+        `;
+      } else {
+        let color = 'var(--lane-main)';
+        let op = '1';
+        if (c.lane === 28) color = 'var(--lane-feat)';
+        if (c.lane === 42) {
+          color = 'var(--lane-side)';
+          op = '0.75';
+        }
+        if (isConflict && c.conflictHot) color = 'var(--amber)';
+        dotsSvg += `<circle cx="${c.lane}" cy="${cy}" r="3.4" fill="${color}" opacity="${op}"/>`;
+      }
+    });
+
+    graphSvgEl.innerHTML = `
+      <path d="M14 21 V${lastMainY + 10}" fill="none" stroke="var(--lane-main)" stroke-width="1.5" opacity="0.75"/>
+      <path d="M14 ${lastMainY} C14 ${sideY + 32}, 42 ${sideY + 24}, 42 ${sideY} C42 ${sideY - 24}, 14 ${sideY - 30}, 14 ${sideY - 50}" fill="none" stroke="var(--lane-side)" stroke-width="1.5" opacity="0.45"/>
+      <path d="M14 ${lastMainY + 6} C14 ${lastFeatY + 16}, 28 ${lastFeatY + 16}, 28 ${lastFeatY} V42" fill="none" stroke="var(--lane-feat)" stroke-width="1.5" opacity="0.75"/>
+      ${mainToFeatCurve}
+      ${topMergeCurve}
+      ${dotsSvg}
+      ${topNodeSvg}
+    `;
+  }
+
+  function renderActions() {
+    if (!actsVisible) {
+      actsEl.classList.add('hidden');
+      actsEl.innerHTML = '';
+      return;
+    }
+    actsEl.classList.remove('hidden');
+
+    if (stage === 'merged') {
+      actsEl.className = 'acts js-acts centered';
+      actsEl.innerHTML = `<button type="button" class="replay-btn js-replay">Replay</button>`;
+      actsEl.querySelector('.js-replay').addEventListener('click', () => {
+        runAutoTimeline(true);
+      });
+      return;
+    }
+
+    actsEl.className = 'acts js-acts';
+    const isBusy = stage === 'resolving' || stage === 'testing';
+    const priLabel = stage === 'resolving'
+      ? `<span class="spin-ring sm dark-on-light" aria-hidden="true"></span><span>Resolving</span>`
+      : stage === 'testing'
+        ? `<span class="spin-ring sm dark-on-light" aria-hidden="true"></span><span>Running tests</span>`
+        : `<span>Merge main in and resolve</span>`;
+
+    const secLabel = diffOpen ? 'Hide the diff' : 'Show me the diff';
+    actsEl.innerHTML = `
+      <button type="button" class="btn-primary js-resolve-btn"${isBusy ? ' disabled' : ''}>${priLabel}</button>
+      <button type="button" class="btn-secondary js-diff-btn"${stage === 'testing' ? ' disabled' : ''}>${secLabel}</button>
+    `;
+
+    const resolveBtn = actsEl.querySelector('.js-resolve-btn');
+    const diffBtn = actsEl.querySelector('.js-diff-btn');
+    if (resolveBtn && !isBusy) {
+      resolveBtn.addEventListener('click', () => {
+        startResolveSequence();
+      });
+    }
+    if (diffBtn && stage !== 'testing') {
+      diffBtn.addEventListener('click', () => {
+        diffOpen = !diffOpen;
+        ctxTopEl.classList.toggle('open', diffOpen);
+        ctxBotEl.classList.toggle('open', diffOpen);
+        diffBtn.textContent = diffOpen ? 'Hide the diff' : 'Show me the diff';
+      });
+    }
+  }
+
+  function updateTestingNumbers() {
+    const topState = commitsListEl.querySelector('.js-top-row-state');
+    if (topState && stage === 'testing') {
+      topState.textContent = `${checksDone}/${TOTAL_CHECKS}`;
+    }
+    const numEl = footRightEl.querySelector('.js-test-count');
+    const barEl = footRightEl.querySelector('.js-meter-fill');
+    if (numEl) numEl.textContent = `${checksDone}/${TOTAL_CHECKS}`;
+    if (barEl) barEl.style.width = `${(checksDone / TOTAL_CHECKS) * 100}%`;
+  }
+
+  function renderUI(instantSay = false) {
+    const isConflict = stage === 'conflict' || stage === 'diff';
+    const isResolved = stage === 'resolving' || stage === 'testing' || stage === 'merged';
+
+    // Thinking row
+    if (stage === 'checking' && visibleRows < 8 && !isStatic) {
+      thinkLabelEl.innerHTML = `<span class="think-shimmer">Working</span>`;
+    } else {
+      thinkLabelEl.innerHTML = `Worked for <span class="think-time">2s</span>`;
+    }
+
+    // Header status
+    if (stage === 'checking' || stage === 'testing') {
+      prStatusEl.className = 'pr-status js-pr-status';
+      prStatusEl.textContent = 'Checking';
+    } else if (isConflict) {
+      prStatusEl.className = 'pr-status js-pr-status warn';
+      prStatusEl.textContent = "Can't merge cleanly";
+    } else if (stage === 'resolving') {
+      prStatusEl.className = 'pr-status js-pr-status warn';
+      prStatusEl.textContent = 'Resolving';
+    } else if (stage === 'merged') {
+      prStatusEl.className = 'pr-status js-pr-status ok';
+      prStatusEl.textContent = 'Merged';
+    }
+
+    renderGraph();
+
+    // Conflict peek box
+    const showPeek = stage !== 'checking';
+    peekEl.classList.toggle('open', showPeek);
+    ctxTopEl.classList.toggle('open', diffOpen);
+    ctxBotEl.classList.toggle('open', diffOpen);
+
+    if (isResolved) {
+      diffHdLeftEl.innerHTML = `<b>proxy.ts</b> · line 58`;
+      diffHdRightEl.className = 'diff-hd-right js-diff-hd-right ok';
+      diffHdRightEl.textContent = 'resolved, both kept';
+    } else {
+      diffHdLeftEl.innerHTML = `<b>proxy.ts</b> · line 58, changed on both sides`;
+      diffHdRightEl.className = 'diff-hd-right js-diff-hd-right';
+      diffHdRightEl.textContent = '1 conflict';
+    }
+
+    lineOursEl.classList.toggle('gone', isResolved);
+    lineTheirsEl.classList.toggle('gone', isResolved);
+    lineResEl.classList.toggle('gone', !isResolved);
+
+    // Card Footer
+    if (stage === 'checking') {
+      footLeftEl.innerHTML = `<span class="spin-ring" aria-hidden="true"></span><span class="foot-text">Checking it merges cleanly</span>`;
+      footRightEl.innerHTML = '';
+    } else if (isConflict) {
+      footLeftEl.innerHTML = `<span class="badge-warn" aria-hidden="true">!</span><span class="foot-text" style="color:var(--body)">main moved on while I worked: 2 commits touch the same lines</span>`;
+      footRightEl.innerHTML = '';
+    } else if (stage === 'resolving') {
+      footLeftEl.innerHTML = `<span class="spin-ring" aria-hidden="true"></span><span class="foot-text">Merging main in, keeping both changes</span>`;
+      footRightEl.innerHTML = '';
+    } else if (stage === 'testing') {
+      const pct = (checksDone / TOTAL_CHECKS) * 100;
+      footLeftEl.innerHTML = `<span class="spin-ring" aria-hidden="true"></span><span class="foot-text">Running tests</span>`;
+      footRightEl.innerHTML = `<span class="js-test-count">${checksDone}/${TOTAL_CHECKS}</span><span class="meter" aria-hidden="true"><span class="meter-fill js-meter-fill" style="width:${pct}%"></span></span>`;
+    } else if (stage === 'merged') {
+      footLeftEl.innerHTML = `<span class="badge-ok" aria-hidden="true">${CHECK_ICON_MD}</span><span class="foot-text" style="color:var(--body)">Merged into main</span>`;
+      footRightEl.innerHTML = `<span>${TOTAL_CHECKS} checks passed</span>`;
+    }
+
+    // Composer chips
+    if (stage === 'checking') {
+      chipStatusEl.innerHTML = `<span class="spin-ring sm" aria-hidden="true"></span><span>Creating PR</span>`;
+    } else if (isConflict) {
+      chipStatusEl.innerHTML = `<span class="spin-ring sm idle" aria-hidden="true"></span><span>PR #214 · waiting on you</span>`;
+    } else if (stage === 'resolving') {
+      chipStatusEl.innerHTML = `<span class="spin-ring sm" aria-hidden="true"></span><span>Resolving</span>`;
+    } else if (stage === 'testing') {
+      chipStatusEl.innerHTML = `<span class="spin-ring sm" aria-hidden="true"></span><span>Running tests</span>`;
+    } else if (stage === 'merged') {
+      chipStatusEl.innerHTML = `<span class="badge-ok sm" aria-hidden="true">${CHECK_ICON_SM}</span><span>PR #214 merged</span>`;
+    }
+
+    if (isResolved) {
+      diffPlusEl.textContent = '+424';
+      diffMinusEl.textContent = '\u221231';
+    } else {
+      diffPlusEl.textContent = '+418';
+      diffMinusEl.textContent = '\u221229';
+    }
+
+    if (stage === 'checking') {
+      renderSay('none');
+    } else if (stage === 'merged') {
+      renderSay('merged', instantSay);
+    } else if (actsVisible || isStatic) {
+      renderSay('conflict', instantSay);
+    }
+
+    renderActions();
+    liveEl.textContent = `PR #214 status: ${prStatusEl.textContent}`;
+  }
+
+  function startResolveSequence() {
+    clearTimers();
+    stage = 'resolving';
+    visibleRows = 9;
+    actsVisible = true;
+    renderUI(true);
+
+    if (isStatic) return;
+
+    const toTestDelay = reduceMotion.matches ? 250 : 1300;
+    const testDuration = reduceMotion.matches ? 350 : 2400;
+
+    later(toTestDelay, () => {
+      stage = 'testing';
+      checksDone = 0;
+      renderUI(true);
+
+      const start = performance.now();
+      const tick = (now) => {
+        const t = Math.min(1, (now - start) / testDuration);
+        checksDone = Math.round(t * TOTAL_CHECKS);
+        updateTestingNumbers();
+        if (t < 1) {
+          testRaf = requestAnimationFrame(tick);
+        } else {
+          testRaf = 0;
+        }
+      };
+      testRaf = requestAnimationFrame(tick);
+    });
+
+    later(toTestDelay + testDuration + 200, () => {
+      stage = 'merged';
+      checksDone = TOTAL_CHECKS;
+      renderUI(false);
+      const replayBtn = actsEl.querySelector('.js-replay');
+      if (replayBtn) replayBtn.focus({ preventScroll: true });
+    });
+  }
+
+  function jumpToStage(targetStage) {
+    clearTimers();
+    diffOpen = targetStage === 'diff';
+    if (targetStage === 'checking') {
+      stage = 'checking';
+      visibleRows = 8;
+      actsVisible = false;
+      renderUI(true);
+      return;
+    }
+    if (targetStage === 'conflict' || targetStage === 'diff') {
+      stage = targetStage;
+      visibleRows = 8;
+      actsVisible = true;
+      renderUI(true);
+      return;
+    }
+    if (targetStage === 'resolving') {
+      stage = 'resolving';
+      visibleRows = 9;
+      actsVisible = true;
+      renderUI(true);
+      return;
+    }
+    if (targetStage === 'testing') {
+      stage = 'testing';
+      visibleRows = 9;
+      checksDone = 16;
+      actsVisible = true;
+      renderUI(true);
+      return;
+    }
+    if (targetStage === 'merged') {
+      stage = 'merged';
+      visibleRows = 9;
+      checksDone = TOTAL_CHECKS;
+      actsVisible = true;
+      renderUI(true);
+    }
+  }
+
+  function runAutoTimeline(focusPrimary = false) {
+    clearTimers();
+    diffOpen = false;
+    checksDone = 0;
+    sayPhase = 'none';
+
+    if (isStatic || reduceMotion.matches) {
+      jumpToStage('conflict');
+      if (focusPrimary) {
+        const pri = actsEl.querySelector('.js-resolve-btn');
+        if (pri) pri.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    stage = 'checking';
+    visibleRows = 5;
+    actsVisible = false;
+    renderUI(true);
+
+    later(850, () => {
+      visibleRows = 8;
+      renderUI(true);
+    });
+
+    later(1900, () => {
+      stage = 'conflict';
+      renderUI(true);
+    });
+
+    later(2500, () => {
+      renderSay('conflict', false);
+      later(320, () => {
+        actsVisible = true;
+        renderActions();
+        if (focusPrimary) {
+          const pri = actsEl.querySelector('.js-resolve-btn');
+          if (pri) pri.focus({ preventScroll: true });
+        }
+      });
+    });
+  }
+
+  const validStages = ['checking', 'conflict', 'diff', 'resolving', 'testing', 'merged'];
+  if (validStages.includes(stageParam)) {
+    jumpToStage(stageParam);
+    if (!isStatic && stageParam === 'resolving') {
+      startResolveSequence();
+    }
+  } else {
+    runAutoTimeline(false);
+  }
+})();
+</script>
+</body>
+</html>
