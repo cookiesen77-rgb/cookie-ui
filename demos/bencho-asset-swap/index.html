@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>币种兑换 · Asset swap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Asset swap」（https://bencho.dev/blocks/asset-swap）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.swap { position: relative; width: 300px; height: 235px; border-radius: 20px; overflow: hidden; font: 400 13px/19.5px Inter, system-ui, sans-serif; }
+.card { position: absolute; left: 0; width: 100%; height: 116px; border-radius: 20px; background: var(--slab); overflow: hidden; }
+.card[data-side="top"] { top: 0; transform-origin: 50% 0; }
+.card[data-side="bottom"] { bottom: 0; transform-origin: 50% 100%; }
+.face { position: absolute; left: 0; width: 100%; height: 116px; padding: 0 16px 16px; display: flex; flex-direction: column; justify-content: flex-end; }
+.card[data-side="top"] .face { top: 0; }
+.card[data-side="bottom"] .face { bottom: 0; }
+.dim { color: color-mix(in srgb, var(--on) 60%, var(--slab)); }
+.label { position: absolute; left: 16px; top: 16px; }
+.amount { margin-bottom: 2px; font-weight: 500; font-size: 26px; line-height: 30px; }
+.fiat { font-variant-numeric: tabular-nums; }
+.coin {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--on) 6%, transparent);
+  color: var(--on);
+  font: 500 13px/19.5px Inter, system-ui, sans-serif;
+  cursor: pointer;
+  transition: background 0.16s, scale 0.16s;
+}
+.coin:hover { background: color-mix(in srgb, var(--on) 10%, transparent); }
+.coin:active { scale: 0.96; }
+/* 币种圆标：底色加一个货币符号，自绘；底色按 4.5:1 挑，白字可读 */
+.logo { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff; font: 500 12px/1 Inter, system-ui, sans-serif; } /* theme: fixed */
+.flip {
+  position: absolute;
+  left: 130px;
+  top: 97.5px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--on) 6%, var(--slab));
+  color: var(--on);
+  cursor: pointer;
+}
+.flip:hover { background: color-mix(in srgb, var(--on) 9%, var(--slab)); }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* 选币面板：行高 flex 均分，卡片长高时行自己撑开 */
+.pick { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 12px; }
+.pick-head { display: flex; flex: none; align-items: center; justify-content: space-between; height: 32px; margin-bottom: 2px; padding-left: 12px; font-size: 12px; line-height: 18px; }
+.close { position: relative; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.close:hover { background: color-mix(in srgb, var(--on) 6%, transparent); color: var(--on); }
+.row { display: flex; flex: 1; align-items: center; gap: 12px; min-height: 0; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--on); font: 400 13px/19.5px Inter, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.row:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--on) 6%, transparent); }
+.row .logo { width: 24px; height: 24px; }
+.row b { font: 500 14px/21px Inter, system-ui, sans-serif; letter-spacing: -0.14px; }
+.row .dim { translate: 0 0.4px; } /* 13px 与 14px 字对齐基线 */
+.row svg { margin-left: auto; visibility: hidden; }
+.row[aria-selected="true"] svg { visibility: visible; }
+:is(.coin, .flip, .close):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="swap" id="swap">
+  <div class="card" data-side="top"></div>
+  <div class="card" data-side="bottom"></div>
+  <button class="flip" id="flip" type="button"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></button>
+  <span class="sr" id="said" aria-live="polite"></span>
+</div>
+<script>
+// 示意汇率：1 单位折合多少美元；pay 是该币种作为付款方时的默认数额
+const COINS = [
+  { code: 'EUR', name: 'Euro', sign: '€', color: '#2456d6', usd: 1.08, pay: 500, digits: 2 },
+  { code: 'GBP', name: 'British pound', sign: '£', color: '#7a3fc4', usd: 1.27, pay: 400, digits: 2 },
+  { code: 'JPY', name: 'Japanese yen', sign: '¥', color: '#cf3346', usd: 0.0067, pay: 80000, digits: 0 },
+  { code: 'CHF', name: 'Swiss franc', sign: '₣', color: '#0f7a55', usd: 1.12, pay: 450, digits: 2 },
+  { code: 'KRW', name: 'Korean won', sign: '₩', color: '#a85400', usd: 0.00073, pay: 700000, digits: 0 },
+]
+const FEE = 0.003
+const REST = 116
+const FULL = 235
+const SPRING = { k: 210, c: 26 } // ζ≈0.9：卡片长高和箭头转半圈共用
+const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const $ = (id) => document.getElementById(id)
+const swap = $('swap')
+const flip = $('flip')
+const arrow = flip.firstElementChild
+const cards = [...swap.querySelectorAll('.card')].map((el, i) => {
+  el.innerHTML = `<div class="face"><span class="label dim"></span><span class="amount"></span><span class="fiat dim"></span><button class="coin" type="button" aria-haspopup="listbox"></button></div>`
+  const q = (s) => el.querySelector(s)
+  return { i, el, face: q('.face'), label: q('.label'), amount: q('.amount'), fiat: q('.fiat'), coin: q('.coin'), code: i ? 'JPY' : 'EUR' }
+})
+const byCode = (code) => COINS.find((c) => c.code === code)
+const num = (v, d) => v.toLocaleString('en-US', { minimumFractionDigits: d && v % 1 ? d : 0, maximumFractionDigits: d })
+const logo = (c) => `<span class="logo" style="--c: ${c.color}" aria-hidden="true">${c.sign}</span>`
+
+let payer = 0 // 哪张卡是付款方；对调只换身份，卡片不动
+function fill() {
+  const from = byCode(cards[payer].code)
+  const usd = from.pay * from.usd
+  for (const c of cards) {
+    const coin = byCode(c.code)
+    const paying = c.i === payer
+    const got = usd * (1 - FEE)
+    c.label.textContent = paying ? 'You pay' : 'You receive'
+    c.amount.textContent = num(paying ? coin.pay : got / coin.usd, coin.digits)
+    c.fiat.textContent = `$${(paying ? usd : got).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    c.coin.innerHTML = `${logo(coin)}${coin.code}`
+    c.coin.setAttribute('aria-label', `${c.label.textContent}：${coin.name}，点按更换币种`)
+  }
+  flip.setAttribute('aria-label', `用 ${cards[payer].code} 换 ${cards[1 - payer].code}，点按对调`)
+}
+
+// —— 两根弹簧：open 选币面板展开量，turn 箭头转过的半圈数 ——
+const open = { x: 0, v: 0, to: 0 }
+const turn = { x: 0, v: 0, to: 0 }
+let active = null
+let raf = 0
+let last = 0
+const clamp = (n) => Math.min(1, Math.max(0, n))
+function advance(s, dt) {
+  s.v += (SPRING.k * (s.to - s.x) - SPRING.c * s.v) * dt
+  s.x += s.v * dt
+  if (Math.abs(s.to - s.x) < 1e-4 && Math.abs(s.v) < 1e-3) { s.x = s.to; s.v = 0; return false }
+  return true
+}
+function paint() {
+  arrow.style.rotate = `${turn.x * 180}deg`
+  if (active === null) return
+  const e = open.x
+  const main = cards[active]
+  const side = cards[1 - active]
+  main.el.style.height = `${REST + (FULL - REST) * e}px`
+  // 让位的那张连字一起压扁到外侧边，压到一半以后才淡掉
+  side.el.style.transform = `scaleY(${1 - 0.98 * e})`
+  side.el.style.opacity = String(1 - clamp((e - 0.4) / 0.45))
+  main.face.style.opacity = String(1 - clamp(e / 0.55))
+  main.pick.style.opacity = String(clamp((e - 0.42) / 0.55))
+  flip.style.opacity = String(1 - clamp(e / 0.35))
+  flip.style.scale = String(1 - 0.5 * clamp(e / 0.6))
+  if (open.to === 0 && e <= 0.001) finish()
+}
+function finish() {
+  const c = cards[active]
+  c.pick.remove()
+  c.pick = null
+  for (const el of [c.el, cards[1 - active].el, c.face, flip]) el.removeAttribute('style')
+  arrow.style.rotate = `${turn.x * 180}deg`
+  c.el.style.zIndex = ''
+  active = null
+}
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000)
+  last = now
+  let busy = false
+  for (let t = 0; t < dt; t += 1 / 240) { busy = advance(open, 1 / 240); busy = advance(turn, 1 / 240) || busy }
+  paint()
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+function run() {
+  if (reduce.matches) { for (const s of [open, turn]) { s.x = s.to; s.v = 0 } paint() }
+  else if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick) }
+}
+
+function pickCoin(i) {
+  if (active !== null) return
+  active = i
+  const c = cards[i]
+  c.el.style.zIndex = 3
+  const p = document.createElement('div')
+  p.className = 'pick'
+  p.setAttribute('role', 'dialog')
+  p.setAttribute('aria-label', `${c.label.textContent}：选择币种`)
+  p.style.opacity = 0
+  p.innerHTML = `<div class="pick-head dim"><span>${c.label.textContent}</span><button class="close" type="button" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div><div role="listbox" aria-label="币种" style="display: contents">${
+    COINS.map((o) => `<button class="row" type="button" role="option" data-code="${o.code}" aria-selected="${o.code === c.code}">${logo(o)}<b>${o.code}</b><span class="dim">${o.name}</span>${CHECK}</button>`).join('')}</div>`
+  c.pick = p
+  c.el.append(p)
+  c.face.inert = cards[1 - i].el.inert = flip.inert = true
+  const rows = [...p.querySelectorAll('.row')]
+  p.querySelector('.close').addEventListener('click', shut)
+  rows.forEach((r) => r.addEventListener('click', () => choose(r.dataset.code)))
+  p.addEventListener('keydown', (e) => {
+    const n = rows.indexOf(document.activeElement)
+    const next = { ArrowDown: n + 1, ArrowUp: n - 1, Home: 0, End: rows.length - 1 }[e.key]
+    if (next !== undefined) { e.preventDefault(); rows[(next + rows.length) % rows.length].focus() }
+  })
+  open.to = 1
+  run()
+  rows.find((r) => r.dataset.code === c.code).focus({ preventScroll: true })
+}
+function shut() {
+  const c = cards[active]
+  c.face.inert = cards[1 - active].el.inert = flip.inert = false
+  c.coin.focus({ preventScroll: true })
+  c.pick.inert = true
+  open.to = 0
+  run()
+}
+function choose(code) {
+  const c = cards[active]
+  const other = cards[1 - active]
+  if (code === other.code) other.code = c.code // 选了对面那种就互换，不会出现同币种兑换
+  c.code = code
+  fill()
+  $('said').textContent = `${c.label.textContent} ${c.amount.textContent} ${code}`
+  shut()
+}
+cards.forEach((c) => c.coin.addEventListener('click', () => pickCoin(c.i)))
+flip.addEventListener('click', () => {
+  payer = 1 - payer
+  turn.to += 1
+  fill()
+  $('said').textContent = `${cards[payer].amount.textContent} ${cards[payer].code} 换 ${cards[1 - payer].amount.textContent} ${cards[1 - payer].code}`
+  run()
+})
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && active !== null && open.to) shut() })
+addEventListener('pointerdown', (e) => { if (active !== null && open.to && !swap.contains(e.target)) shut() })
+fill()
+
+// 截图参数：?pick=0 展开第 0 张卡的选币面板；?at=150 停在展开后第 150ms；?flip 对调一次。都走真实弹簧
+const q = new URLSearchParams(location.search)
+const jump = (sec, hold) => { cancelAnimationFrame(raf); for (let t = 0; t < sec; t += 1 / 240) { advance(open, 1 / 240); advance(turn, 1 / 240) } paint(); raf = hold ? 1 : 0 }
+if (q.has('flip')) { flip.click(); jump(3) }
+if (q.has('pick')) { pickCoin(+q.get('pick')); document.activeElement.blur(); jump(q.has('at') ? +q.get('at') / 1000 : 3, q.has('at')) }
+</script>
+</body>
+</html>
