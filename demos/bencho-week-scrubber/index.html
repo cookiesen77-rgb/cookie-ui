@@ -1,0 +1,1096 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week Scrubber · 周历进度拨条</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Week scrubber」（原设计 Dominik Tyka，https://bencho.dev/finds/tykadominik-week-scrubber），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --card-bg: radial-gradient(115% 110% at 18% -12%, rgba(249, 115, 22, 0.16) 0%, rgba(249, 115, 22, 0.05) 44%, rgba(255, 255, 255, 0) 76%), #ffffff;
+  --card-border: rgba(124, 45, 18, 0.10);
+  --card-shadow: 0 1px 2px rgba(23, 24, 26, 0.04), 0 12px 32px rgba(124, 45, 18, 0.07);
+  --on: #1c1410;
+  --muted: #6b5344;
+  --divider: rgba(124, 45, 18, 0.09);
+  --pill-bg: rgba(234, 88, 12, 0.10);
+  --pill-bg-hover: rgba(234, 88, 12, 0.16);
+  --pill-border: rgba(234, 88, 12, 0.22);
+  --pill-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  --pill-ink: #9a3412;
+  --pill-icon: #c2410c;
+  --ring-track: rgba(124, 45, 18, 0.14);
+  --ring-arc: #ea580c;
+  --ring-hover: rgba(234, 88, 12, 0.07);
+  --sel-fill: rgba(234, 88, 12, 0.12);
+  --sel-halo: 0 0 0 2px rgba(234, 88, 12, 0.22);
+  --nav-bg: rgba(124, 45, 18, 0.06);
+  --nav-bg-hover: rgba(124, 45, 18, 0.12);
+  --nav-border: rgba(124, 45, 18, 0.12);
+  --focus: #2231dd;
+  --rail-gap: 28px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --card-bg: radial-gradient(115% 118% at 22% -16%, #8f3506 0%, #4d1b04 42%, #190b04 82%), #190b04;
+    --card-border: rgba(255, 160, 82, 0.20);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 18px 44px rgba(0, 0, 0, 0.55);
+    --on: #faf5f0;
+    --muted: #c9a48c;
+    --divider: rgba(255, 188, 130, 0.12);
+    --pill-bg: rgba(255, 138, 43, 0.18);
+    --pill-bg-hover: rgba(255, 138, 43, 0.26);
+    --pill-border: rgba(255, 168, 92, 0.30);
+    --pill-highlight: inset 0 1px 0 rgba(255, 220, 186, 0.14);
+    --pill-ink: #fff6ee;
+    --pill-icon: #ffb374;
+    --ring-track: rgba(255, 224, 198, 0.18);
+    --ring-arc: #ff7a1a;
+    --ring-hover: rgba(255, 138, 43, 0.11);
+    --sel-fill: rgba(255, 122, 26, 0.20);
+    --sel-halo: 0 0 0 2px rgba(255, 146, 64, 0.32);
+    --nav-bg: rgba(255, 188, 130, 0.08);
+    --nav-bg-hover: rgba(255, 188, 130, 0.16);
+    --nav-border: rgba(255, 188, 130, 0.16);
+    --focus: #8f98ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.scrubber-card {
+  width: min(420px, calc(100vw - 28px));
+  border-radius: 26px;
+  padding: 20px 0 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+  user-select: none;
+}
+
+.card-header {
+  padding: 0 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.card-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.025em;
+  color: var(--on);
+}
+
+.month-pill {
+  height: 36px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  box-shadow: var(--pill-highlight);
+  color: var(--pill-ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+@media (hover: hover) {
+  .month-pill:hover {
+    background: var(--pill-bg-hover);
+  }
+}
+
+.month-pill:active {
+  transform: scale(0.97);
+}
+
+.cal-icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--pill-icon);
+}
+
+.month-window {
+  position: relative;
+  width: 35px;
+  height: 32px;
+  overflow: hidden;
+  display: inline-block;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+
+.month-curr,
+.month-next {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  margin-top: -10px;
+  height: 20px;
+  text-align: center;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 20px;
+  letter-spacing: 0.04em;
+  color: var(--pill-ink);
+  will-change: transform, opacity, filter;
+  pointer-events: none;
+}
+
+.month-next {
+  opacity: 0;
+}
+
+.track-viewport {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+.track-viewport.is-dragging {
+  cursor: grabbing;
+}
+
+.weeks-rail {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--rail-gap);
+  padding: 3px 0 4px;
+  will-change: transform;
+}
+
+.week-page {
+  flex: 0 0 100%;
+  width: 100%;
+  padding: 0 20px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.day-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dow-label {
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+
+.day-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+  transition: background-color 0.16s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+
+@media (hover: hover) {
+  .day-btn:hover:not(.is-selected) {
+    background: var(--ring-hover);
+  }
+}
+
+.day-btn:active {
+  transform: scale(0.95);
+}
+
+.day-btn.is-selected {
+  background: var(--sel-fill);
+  box-shadow: var(--sel-halo);
+}
+
+.ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.ring-track {
+  stroke: var(--ring-track);
+}
+
+.ring-arc {
+  stroke: var(--ring-arc);
+  transition: stroke-dashoffset 0.24s ease;
+}
+
+.day-num {
+  position: relative;
+  z-index: 1;
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--on);
+  letter-spacing: -0.01em;
+}
+
+.day-btn.is-selected .day-num {
+  font-weight: 700;
+}
+
+.card-footer {
+  margin: 13px 22px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.summary-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.summary-date {
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--on);
+}
+
+.summary-dot {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.summary-load {
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.footer-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.score-readout {
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: 纯小数与斜杠无冒号逗号 */
+  color: var(--on);
+  white-space: nowrap;
+}
+
+.score-max {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.week-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--nav-border);
+  background: var(--nav-bg);
+  color: var(--on);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease, transform 0.12s ease;
+}
+
+@media (hover: hover) {
+  .nav-btn:hover:not(:disabled) {
+    background: var(--nav-bg-hover);
+  }
+}
+
+.nav-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.nav-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.month-pill:focus-visible,
+.day-btn:focus-visible,
+.nav-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 420px) {
+  .card-header {
+    padding: 0 18px;
+  }
+
+  .week-page {
+    padding: 0 14px;
+    gap: 3px;
+  }
+
+  .day-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .day-num {
+    font-size: 13.5px;
+  }
+
+  .card-footer {
+    margin: 13px 18px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .month-pill,
+  .day-btn,
+  .ring-arc,
+  .nav-btn {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<section class="scrubber-card" aria-label="Weekly Effort Scrubber">
+  <header class="card-header">
+    <h1 class="card-title">Effort</h1>
+    <button type="button" class="month-pill" id="monthPill" aria-label="Current month OCT. Activate to jump to next month">
+      <svg class="cal-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <rect x="2" y="2.5" width="12" height="11.5" rx="2.5" stroke="currentColor" stroke-width="1.35"/>
+        <path d="M2 5.6H14" stroke="currentColor" stroke-width="1.35"/>
+        <path d="M2.6 3.8C2.6 3.1 3.1 2.6 3.8 2.6H12.2C12.9 2.6 13.4 3.1 13.4 3.8V5.5H2.6V3.8Z" fill="currentColor" fill-opacity="0.28"/>
+        <circle cx="5.3" cy="8.3" r="0.85" fill="currentColor"/>
+        <circle cx="8" cy="8.3" r="0.85" fill="currentColor"/>
+        <circle cx="10.7" cy="8.3" r="0.85" fill="currentColor"/>
+        <circle cx="5.3" cy="11" r="0.85" fill="currentColor"/>
+        <circle cx="8" cy="11" r="0.85" fill="currentColor"/>
+        <circle cx="10.7" cy="11" r="0.85" fill="currentColor"/>
+      </svg>
+      <span class="month-window" aria-hidden="true">
+        <span class="month-curr" id="monthCurr">OCT</span>
+        <span class="month-next" id="monthNext">NOV</span>
+      </span>
+    </button>
+  </header>
+
+  <div class="track-viewport" id="trackViewport" role="region" aria-label="7-week effort timeline">
+    <div class="weeks-rail" id="weeksRail"></div>
+  </div>
+
+  <footer class="card-footer">
+    <div class="summary-meta">
+      <span class="summary-date" id="summaryDate">Fri, Oct 30</span>
+      <span class="summary-dot" aria-hidden="true">&middot;</span>
+      <span class="summary-load" id="summaryLoad">Moderate load</span>
+    </div>
+    <div class="footer-right">
+      <span class="score-readout" id="scoreReadout">12.2 <span class="score-max">/ 21</span></span>
+      <div class="week-nav">
+        <button type="button" class="nav-btn" id="prevWeekBtn" aria-label="Previous week">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+            <path d="M8 2.75L4.25 6.5L8 10.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button type="button" class="nav-btn" id="nextWeekBtn" aria-label="Next week">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+            <path d="M5 2.75L8.75 6.5L5 10.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <div class="sr-only" id="liveAnnounce" aria-live="polite" aria-atomic="true"></div>
+</section>
+
+<script>
+(() => {
+  const RAIL_GAP = 28;
+  const RING_R = 18.2;
+  const RING_CIRC = 2 * Math.PI * RING_R;
+  const DOW_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const DOW_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const MONTH_TITLE = { OCT: 'Oct', NOV: 'Nov', DEC: 'Dec' };
+
+  const WEEKS_SPEC = [
+    { start: [2026, 10, 19], month: 'OCT', pcts: [0.52, 0.64, 0.42, 0.78, 0.70, 0.44, 0.36] },
+    { start: [2026, 10, 26], month: 'OCT', pcts: [0.56, 0.74, 0.68, 0.62, 0.58, 0.54, 0.60] },
+    { start: [2026, 11, 2],  month: 'NOV', pcts: [0.48, 0.72, 0.84, 0.66, 0.80, 0.56, 0.72] },
+    { start: [2026, 11, 9],  month: 'NOV', pcts: [0.62, 0.50, 0.76, 0.82, 0.58, 0.40, 0.46] },
+    { start: [2026, 11, 16], month: 'NOV', pcts: [0.54, 0.68, 0.74, 0.60, 0.86, 0.52, 0.34] },
+    { start: [2026, 11, 23], month: 'NOV', pcts: [0.46, 0.64, 0.70, 0.78, 0.66, 0.42, 0.50] },
+    { start: [2026, 11, 30], month: 'DEC', pcts: [0.60, 0.76, 0.88, 0.64, 0.72, 0.54, 0.42] },
+  ];
+
+  const MONTH_CODES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const smoothstep = (a, b, x) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+
+  function classifyLoad(pct) {
+    if (pct < 0.45) return 'Light load';
+    if (pct < 0.75) return 'Moderate load';
+    return 'Peak load';
+  }
+
+  const allDays = [];
+  const weeks = WEEKS_SPEC.map((w, weekIndex) => {
+    const [y, m, d] = w.start;
+    const days = w.pcts.map((pct, dow) => {
+      const dt = new Date(Date.UTC(y, m - 1, d + dow));
+      const yy = dt.getUTCFullYear();
+      const mm = dt.getUTCMonth() + 1;
+      const dd = dt.getUTCDate();
+      const monthCode = MONTH_CODES[mm - 1];
+      const iso = `${yy}-${pad2(mm)}-${pad2(dd)}`;
+      const score = (pct * 21).toFixed(1);
+      const load = classifyLoad(pct);
+      const item = {
+        globalIndex: allDays.length,
+        weekIndex,
+        dow,
+        iso,
+        dayNum: dd,
+        dowLetter: DOW_LETTERS[dow],
+        dowShort: DOW_SHORT[dow],
+        monthCode,
+        monthShort: MONTH_TITLE[monthCode] || monthCode,
+        pct,
+        score,
+        load,
+        btn: null,
+      };
+      allDays.push(item);
+      return item;
+    });
+    return { index: weekIndex, month: w.month, days };
+  });
+
+  const viewport = document.getElementById('trackViewport');
+  const rail = document.getElementById('weeksRail');
+  const monthPill = document.getElementById('monthPill');
+  const monthCurr = document.getElementById('monthCurr');
+  const monthNext = document.getElementById('monthNext');
+  const summaryDate = document.getElementById('summaryDate');
+  const summaryLoad = document.getElementById('summaryLoad');
+  const scoreReadout = document.getElementById('scoreReadout');
+  const prevWeekBtn = document.getElementById('prevWeekBtn');
+  const nextWeekBtn = document.getElementById('nextWeekBtn');
+  const liveAnnounce = document.getElementById('liveAnnounce');
+
+  const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedMotion = reduceMotionQuery.matches;
+  reduceMotionQuery.addEventListener('change', (e) => {
+    reducedMotion = e.matches;
+    renderAtScroll();
+  });
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all(['400', '500', '600', '700'].map((w) => document.fonts.load(`${w} 14px Inter`))).catch(() => {});
+  }
+
+  // Build DOM for 7 weeks
+  const frag = document.createDocumentFragment();
+  for (const week of weeks) {
+    const pageEl = document.createElement('div');
+    pageEl.className = 'week-page';
+    pageEl.dataset.week = String(week.index);
+
+    for (const day of week.days) {
+      const cell = document.createElement('div');
+      cell.className = 'day-cell';
+
+      const dowEl = document.createElement('span');
+      dowEl.className = 'dow-label';
+      dowEl.setAttribute('aria-hidden', 'true');
+      dowEl.textContent = day.dowLetter;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'day-btn';
+      btn.dataset.iso = day.iso;
+      btn.dataset.idx = String(day.globalIndex);
+      btn.tabIndex = -1;
+      btn.setAttribute(
+        'aria-label',
+        `${day.dowShort}, ${day.monthShort} ${day.dayNum} — Effort ${day.score} of 21, ${day.load}`
+      );
+      btn.setAttribute('aria-pressed', 'false');
+
+      const dashOffset = (RING_CIRC * (1 - day.pct)).toFixed(2);
+      btn.innerHTML =
+        `<svg class="ring-svg" viewBox="0 0 42 42" fill="none" aria-hidden="true">` +
+        `<circle class="ring-track" cx="21" cy="21" r="${RING_R}" stroke-width="2.6"/>` +
+        `<circle class="ring-arc" cx="21" cy="21" r="${RING_R}" stroke-width="2.6" stroke-linecap="round" ` +
+        `stroke-dasharray="${RING_CIRC.toFixed(2)}" stroke-dashoffset="${dashOffset}"/>` +
+        `</svg>` +
+        `<span class="day-num">${day.dayNum}</span>`;
+
+      day.btn = btn;
+      cell.appendChild(dowEl);
+      cell.appendChild(btn);
+      pageEl.appendChild(cell);
+    }
+    frag.appendChild(pageEl);
+  }
+  rail.appendChild(frag);
+
+  // Prevent browser native horizontal focus scroll inside overflow:hidden viewport
+  viewport.addEventListener('scroll', () => {
+    if (viewport.scrollLeft !== 0) viewport.scrollLeft = 0;
+  });
+
+  // State
+  let viewportWidth = viewport.clientWidth || 418;
+  const getStride = () => viewportWidth + RAIL_GAP;
+
+  let activeWeek = 1;
+  let selectedIdx = allDays.findIndex((d) => d.iso === '2026-10-30');
+  if (selectedIdx < 0) selectedIdx = 11;
+
+  let frozenPos = null; // non-null when ?scrub=<float> is active prior to interaction
+  let scrollX = 0;
+  let velocityX = 0;
+  let targetX = 0;
+  let rafId = 0;
+  let lastTick = 0;
+
+  // Parse URL query parameters
+  const params = new URLSearchParams(window.location.search);
+  const stateParam = params.get('state');
+  const dayParam = params.get('day');
+  const weekParam = params.get('week');
+  const scrubParam = params.get('scrub');
+
+  if (dayParam) {
+    const found = allDays.findIndex((d) => d.iso === dayParam);
+    if (found >= 0) {
+      selectedIdx = found;
+      activeWeek = allDays[found].weekIndex;
+    }
+  }
+
+  if (weekParam !== null && weekParam !== '') {
+    const w = parseInt(weekParam, 10);
+    if (Number.isFinite(w)) {
+      activeWeek = clamp(w, 0, weeks.length - 1);
+      if (!dayParam) {
+        const curDow = allDays[selectedIdx].dow;
+        selectedIdx = weeks[activeWeek].days[curDow].globalIndex;
+      }
+    }
+  } else if (stateParam === 'nov') {
+    activeWeek = 2;
+    if (!dayParam) selectedIdx = weeks[2].days[4].globalIndex;
+  } else if (stateParam === 'dec') {
+    activeWeek = 6;
+    if (!dayParam) selectedIdx = weeks[6].days[4].globalIndex;
+  }
+
+  if (scrubParam !== null && scrubParam !== '') {
+    const posVal = parseFloat(scrubParam);
+    if (Number.isFinite(posVal)) {
+      frozenPos = clamp(posVal, 0, weeks.length - 1);
+      activeWeek = Math.round(frozenPos);
+    }
+  } else if (stateParam === 'scrub') {
+    frozenPos = 1.48;
+    activeWeek = 1;
+  }
+
+  function applySelection(nextIdx, { focusBtn = false, announce = false } = {}) {
+    nextIdx = clamp(nextIdx, 0, allDays.length - 1);
+    const prevDay = allDays[selectedIdx];
+    if (prevDay && prevDay.btn) {
+      prevDay.btn.classList.remove('is-selected');
+      prevDay.btn.setAttribute('aria-pressed', 'false');
+      prevDay.btn.tabIndex = -1;
+    }
+
+    selectedIdx = nextIdx;
+    const day = allDays[selectedIdx];
+    if (day.btn) {
+      day.btn.classList.add('is-selected');
+      day.btn.setAttribute('aria-pressed', 'true');
+      day.btn.tabIndex = 0;
+      if (focusBtn) {
+        day.btn.focus({ preventScroll: true });
+      }
+    }
+
+    summaryDate.textContent = `${day.dowShort}, ${day.monthShort} ${day.dayNum}`;
+    summaryLoad.textContent = day.load;
+    scoreReadout.innerHTML = `${day.score} <span class="score-max">/ 21</span>`;
+
+    if (announce) {
+      liveAnnounce.textContent = `${day.dowShort}, ${day.monthShort} ${day.dayNum}, ${day.load}, ${day.score} of 21`;
+    }
+  }
+
+  function updateNavButtons(pos) {
+    const nearest = Math.round(clamp(pos, 0, weeks.length - 1));
+    prevWeekBtn.disabled = nearest <= 0 && frozenPos === null;
+    nextWeekBtn.disabled = nearest >= weeks.length - 1 && frozenPos === null;
+  }
+
+  function updateMonthPill(pos) {
+    const maxIdx = weeks.length - 1;
+    const clampedPos = clamp(pos, 0, maxIdx);
+    const i = clamp(Math.floor(clampedPos), 0, maxIdx);
+    const u = clamp(clampedPos - i, 0, 1);
+    const crossing = i + 1 < weeks.length && weeks[i].month !== weeks[i + 1].month;
+
+    if (reducedMotion) {
+      const m = weeks[Math.round(clampedPos)].month;
+      monthCurr.textContent = m;
+      monthCurr.style.transform = 'translate3d(0, 0, 0)';
+      monthCurr.style.opacity = '1';
+      monthCurr.style.filter = 'none';
+      monthNext.style.opacity = '0';
+      monthNext.style.filter = 'none';
+      monthPill.setAttribute('aria-label', `Current month ${m}. Activate to jump to next month`);
+      return;
+    }
+
+    if (crossing) {
+      const p = smoothstep(0.26, 0.74, u);
+      const currM = weeks[i].month;
+      const nextM = weeks[i + 1].month;
+      monthCurr.textContent = currM;
+      monthNext.textContent = nextM;
+
+      monthCurr.style.transform = `translate3d(0, ${(-p * 17).toFixed(2)}px, 0)`;
+      monthCurr.style.opacity = (1 - p).toFixed(3);
+      monthCurr.style.filter = `blur(${(p * 1.2).toFixed(2)}px)`;
+
+      monthNext.style.transform = `translate3d(0, ${((1 - p) * 17).toFixed(2)}px, 0)`;
+      monthNext.style.opacity = p.toFixed(3);
+      monthNext.style.filter = `blur(${((1 - p) * 1.2).toFixed(2)}px)`;
+
+      const domM = p >= 0.5 ? nextM : currM;
+      monthPill.setAttribute('aria-label', `Current month ${domM}. Activate to jump to next month`);
+    } else {
+      const m = weeks[Math.round(clampedPos)].month;
+      monthCurr.textContent = m;
+      monthCurr.style.transform = 'translate3d(0, 0, 0)';
+      monthCurr.style.opacity = '1';
+      monthCurr.style.filter = 'none';
+
+      monthNext.style.opacity = '0';
+      monthNext.style.transform = 'translate3d(0, 17px, 0)';
+      monthNext.style.filter = 'none';
+      monthPill.setAttribute('aria-label', `Current month ${m}. Activate to jump to next month`);
+    }
+  }
+
+  function renderAtScroll() {
+    const stride = getStride();
+    const pos = stride > 0 ? scrollX / stride : activeWeek;
+    rail.style.transform = `translate3d(${(-scrollX).toFixed(2)}px, 0, 0)`;
+    updateMonthPill(pos);
+    updateNavButtons(pos);
+  }
+
+  function stopSpring() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    lastTick = 0;
+  }
+
+  function stepSpring(now) {
+    if (!lastTick) lastTick = now;
+    const elapsed = Math.min((now - lastTick) / 1000, 0.064);
+    lastTick = now;
+
+    // Fixed sub-steps for deterministic stability (k = 320, c = 32)
+    const K = 320;
+    const C = 32;
+    const STEP = 1 / 240;
+    let rem = elapsed;
+    while (rem > 0) {
+      const dt = Math.min(rem, STEP);
+      const a = K * (targetX - scrollX) - C * velocityX;
+      velocityX += a * dt;
+      scrollX += velocityX * dt;
+      rem -= dt;
+    }
+
+    if (Math.abs(targetX - scrollX) < 0.25 && Math.abs(velocityX) < 1.5) {
+      scrollX = targetX;
+      velocityX = 0;
+      renderAtScroll();
+      rafId = 0;
+      lastTick = 0;
+      return;
+    }
+
+    renderAtScroll();
+    rafId = requestAnimationFrame(stepSpring);
+  }
+
+  function snapToWeek(nextWeek, { syncDay = true, initialVel = null, announce = false, focusDay = false } = {}) {
+    frozenPos = null;
+    const clampedWeek = clamp(nextWeek, 0, weeks.length - 1);
+    const weekChanged = clampedWeek !== activeWeek || allDays[selectedIdx].weekIndex !== clampedWeek;
+    activeWeek = clampedWeek;
+
+    if (syncDay && weekChanged) {
+      const dow = allDays[selectedIdx].dow;
+      const targetDay = weeks[activeWeek].days[dow] || weeks[activeWeek].days[0];
+      applySelection(targetDay.globalIndex, { focusBtn: focusDay, announce });
+    } else if (announce) {
+      applySelection(selectedIdx, { focusBtn: focusDay, announce: true });
+    }
+
+    targetX = activeWeek * getStride();
+
+    if (reducedMotion) {
+      stopSpring();
+      scrollX = targetX;
+      velocityX = 0;
+      renderAtScroll();
+      return;
+    }
+
+    if (initialVel !== null) {
+      velocityX = initialVel;
+    }
+    if (!rafId) {
+      lastTick = 0;
+      rafId = requestAnimationFrame(stepSpring);
+    }
+  }
+
+  // Pointer drag / flick interaction state (declared before syncLayout)
+  const pointerState = {
+    active: false,
+    dragging: false,
+    suppressClick: false,
+    pointerId: null,
+    startX: 0,
+    startScroll: 0,
+    lastX: 0,
+    lastTime: 0,
+    vx: 0, // scrollX px / ms
+  };
+
+  // Initial sync
+  function syncLayout() {
+    viewportWidth = viewport.clientWidth || 418;
+    const stride = getStride();
+    if (frozenPos !== null) {
+      scrollX = frozenPos * stride;
+      targetX = scrollX;
+    } else if (!rafId && !pointerState.active) {
+      scrollX = activeWeek * stride;
+      targetX = scrollX;
+    } else {
+      targetX = activeWeek * stride;
+    }
+    renderAtScroll();
+  }
+
+  applySelection(selectedIdx);
+  syncLayout();
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => syncLayout());
+    ro.observe(viewport);
+  } else {
+    window.addEventListener('resize', syncLayout);
+  }
+
+  function rubberBand(rawScroll) {
+    const maxScroll = (weeks.length - 1) * getStride();
+    if (rawScroll < 0) return rawScroll * 0.28;
+    if (rawScroll > maxScroll) return maxScroll + (rawScroll - maxScroll) * 0.28;
+    return rawScroll;
+  }
+
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    stopSpring();
+    pointerState.active = true;
+    pointerState.dragging = false;
+    pointerState.pointerId = e.pointerId;
+    pointerState.startX = e.clientX;
+    pointerState.startScroll = scrollX;
+    pointerState.lastX = e.clientX;
+    pointerState.lastTime = performance.now();
+    pointerState.vx = 0;
+  });
+
+  viewport.addEventListener('pointermove', (e) => {
+    if (!pointerState.active || e.pointerId !== pointerState.pointerId) return;
+    const dx = e.clientX - pointerState.startX;
+
+    if (!pointerState.dragging && Math.abs(dx) > 5) {
+      pointerState.dragging = true;
+      pointerState.suppressClick = true;
+      frozenPos = null;
+      viewport.classList.add('is-dragging');
+      try {
+        viewport.setPointerCapture(e.pointerId);
+      } catch {}
+    }
+
+    if (!pointerState.dragging) return;
+
+    const now = performance.now();
+    const dt = now - pointerState.lastTime;
+    if (dt > 0) {
+      const instVx = (pointerState.lastX - e.clientX) / dt; // positive when dragging left (increasing scrollX)
+      pointerState.vx = pointerState.vx * 0.4 + instVx * 0.6;
+      pointerState.lastX = e.clientX;
+      pointerState.lastTime = now;
+    }
+
+    const raw = pointerState.startScroll - dx;
+    scrollX = rubberBand(raw);
+    renderAtScroll();
+  });
+
+  function finishPointer(e) {
+    if (!pointerState.active || (e && e.pointerId !== pointerState.pointerId)) return;
+    const wasDragging = pointerState.dragging;
+    pointerState.active = false;
+    pointerState.dragging = false;
+    viewport.classList.remove('is-dragging');
+
+    if (wasDragging) {
+      try {
+        viewport.releasePointerCapture(pointerState.pointerId);
+      } catch {}
+
+      const now = performance.now();
+      const stale = now - pointerState.lastTime > 80;
+      const vxMs = stale ? 0 : pointerState.vx; // scrollX px / ms
+      const stride = getStride();
+      const projected = scrollX + vxMs * 140;
+      const targetWeek = clamp(Math.round(projected / stride), 0, weeks.length - 1);
+
+      snapToWeek(targetWeek, {
+        syncDay: true,
+        initialVel: vxMs * 1000,
+        announce: true,
+      });
+
+      setTimeout(() => {
+        pointerState.suppressClick = false;
+      }, 40);
+    }
+  }
+
+  viewport.addEventListener('pointerup', finishPointer);
+  viewport.addEventListener('pointercancel', finishPointer);
+
+  // Suppress accidental day-button click right after a drag release
+  viewport.addEventListener(
+    'click',
+    (e) => {
+      if (pointerState.suppressClick) {
+        e.stopPropagation();
+        e.preventDefault();
+        pointerState.suppressClick = false;
+        return;
+      }
+      const btn = e.target.closest('.day-btn');
+      if (!btn) return;
+      const idx = parseInt(btn.dataset.idx, 10);
+      if (!Number.isFinite(idx)) return;
+      const day = allDays[idx];
+      applySelection(idx, { announce: true });
+      if (frozenPos !== null || day.weekIndex !== activeWeek) {
+        snapToWeek(day.weekIndex, { syncDay: false });
+      }
+    },
+    true
+  );
+
+  // Horizontal trackpad wheel scrubbing
+  let wheelTimer = 0;
+  viewport.addEventListener(
+    'wheel',
+    (e) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      stopSpring();
+      frozenPos = null;
+      scrollX = rubberBand(scrollX + e.deltaX);
+      renderAtScroll();
+
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => {
+        const targetWeek = clamp(Math.round(scrollX / getStride()), 0, weeks.length - 1);
+        snapToWeek(targetWeek, { syncDay: true, announce: true });
+      }, 120);
+    },
+    { passive: false }
+  );
+
+  // Month pill jumps to first week of next month (cycles OCT -> NOV -> DEC -> OCT)
+  const MONTH_START_WEEK = { OCT: 0, NOV: 2, DEC: 6 };
+  const MONTH_ORDER = ['OCT', 'NOV', 'DEC'];
+
+  monthPill.addEventListener('click', () => {
+    const stride = getStride();
+    const curPos = stride > 0 ? clamp(scrollX / stride, 0, weeks.length - 1) : activeWeek;
+    const curMonth = weeks[Math.round(curPos)].month;
+    const nextMonth = MONTH_ORDER[(MONTH_ORDER.indexOf(curMonth) + 1) % MONTH_ORDER.length];
+    const targetWeek = MONTH_START_WEEK[nextMonth];
+
+    // Pick matching weekday in target week (or first day that actually belongs to nextMonth)
+    const curDow = allDays[selectedIdx].dow;
+    let candidate = weeks[targetWeek].days[curDow];
+    if (candidate.monthCode !== nextMonth) {
+      candidate = weeks[targetWeek].days.find((d) => d.monthCode === nextMonth) || candidate;
+    }
+    applySelection(candidate.globalIndex, { announce: true });
+    snapToWeek(targetWeek, { syncDay: false });
+  });
+
+  // Footer week buttons
+  prevWeekBtn.addEventListener('click', () => {
+    const base = frozenPos !== null ? Math.floor(frozenPos) : activeWeek - 1;
+    snapToWeek(clamp(base, 0, weeks.length - 1), { syncDay: true, announce: true });
+  });
+
+  nextWeekBtn.addEventListener('click', () => {
+    const base = frozenPos !== null ? Math.ceil(frozenPos) : activeWeek + 1;
+    snapToWeek(clamp(base, 0, weeks.length - 1), { syncDay: true, announce: true });
+  });
+
+  // Keyboard navigation across days & weeks
+  viewport.addEventListener('keydown', (e) => {
+    let nextIdx = null;
+    if (e.key === 'ArrowLeft') {
+      nextIdx = clamp(selectedIdx - 1, 0, allDays.length - 1);
+    } else if (e.key === 'ArrowRight') {
+      nextIdx = clamp(selectedIdx + 1, 0, allDays.length - 1);
+    } else if (e.key === 'Home') {
+      nextIdx = weeks[allDays[selectedIdx].weekIndex].days[0].globalIndex;
+    } else if (e.key === 'End') {
+      nextIdx = weeks[allDays[selectedIdx].weekIndex].days[6].globalIndex;
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      const targetWeek = clamp(allDays[selectedIdx].weekIndex - 1, 0, weeks.length - 1);
+      snapToWeek(targetWeek, { syncDay: true, announce: true, focusDay: true });
+      return;
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      const targetWeek = clamp(allDays[selectedIdx].weekIndex + 1, 0, weeks.length - 1);
+      snapToWeek(targetWeek, { syncDay: true, announce: true, focusDay: true });
+      return;
+    }
+
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const targetDay = allDays[nextIdx];
+      applySelection(nextIdx, { focusBtn: true, announce: true });
+      if (frozenPos !== null || targetDay.weekIndex !== activeWeek) {
+        snapToWeek(targetDay.weekIndex, { syncDay: false });
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>
