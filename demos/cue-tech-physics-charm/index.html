@@ -1,0 +1,1424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Dot Matrix Charm Reveal</title>
+<!--
+  技法复刻：参考 Cue 组件 Dot Matrix Charm Reveal（https://www.cuedesign.space/?c=cue370），代码自写，MIT。
+  技法：四阶段程序化点阵显影（等宽数字矩阵扫描 → 白紫等离子辉光 → 12px 确定性网格方块翻转显影 3D 双层倒角枪灰钛金属月牙 → 镜头拉远与紫罗兰地平线升起）+ 双悬链 Verlet 物理约束与刚体摆角模拟，支持指针悬停推力、拖拽绷链回荡、滚轮冲量与键盘操控。
+-->
+<style>
+:root {
+  color-scheme: dark;
+  --stage-bg: #000000;
+  --horizon-end-r: 120;
+  --horizon-end-g: 72;
+  --horizon-end-b: 204;
+  --ui-fg: rgba(255, 255, 255, 0.62);
+  --ui-fg-hover: #ffffff;
+  --focus-ring: #c4a1ff;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --horizon-end-r: 106;
+    --horizon-end-g: 62;
+    --horizon-end-b: 192;
+  }
+}
+
+html[data-theme="light"] {
+  --horizon-end-r: 120;
+  --horizon-end-g: 72;
+  --horizon-end-b: 204;
+}
+
+html[data-theme="dark"],
+html.dark {
+  --horizon-end-r: 106;
+  --horizon-end-g: 62;
+  --horizon-end-b: 192;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--stage-bg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+.charm-stage {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--stage-bg);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.charm-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.charm-canvas:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+
+.charm-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 28px;
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.003em;
+  color: var(--ui-fg); /* theme: fixed — theatrical obsidian & violet horizon stage */
+  pointer-events: none;
+  z-index: 2;
+  opacity: 1;
+  transition: opacity 0.6s ease;
+}
+
+.charm-hint.is-hidden {
+  opacity: 0;
+}
+
+.charm-replay {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  height: 28px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-fg); /* theme: fixed */
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: -0.003em;
+  cursor: pointer;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s ease, color 0.18s ease, transform 0.14s ease;
+}
+
+.charm-replay.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .charm-replay:hover {
+    color: var(--ui-fg-hover);
+  }
+}
+
+.charm-replay:active {
+  transform: scale(0.95);
+}
+
+.charm-replay:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+@media (max-width: 480px) {
+  .charm-hint {
+    bottom: 20px;
+  }
+  .charm-replay {
+    left: 16px;
+    bottom: 16px;
+  }
+}
+
+.charm-instant,
+.charm-instant * {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .charm-hint,
+  .charm-replay {
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="charm-stage" id="stage">
+  <canvas
+    class="charm-canvas"
+    id="charmCanvas"
+    width="0"
+    height="0"
+    tabindex="0"
+    role="img"
+    aria-label="A brushed metal crescent pendant on a chain, revealed from a matrix of glowing digits"
+  ></canvas>
+  <button type="button" class="charm-replay" id="replayBtn">Replay</button>
+  <p class="charm-hint" id="hintText">Hover or drag the pendant</p>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'dark' || urlTheme === 'light') {
+    document.documentElement.dataset.theme = urlTheme;
+  }
+
+  const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isStatic = params.get('static') === '1' || params.get('static') === 'true';
+  const phaseParam = (params.get('phase') || '').toLowerCase();
+  const dragParam = (params.get('drag') || '').toLowerCase();
+
+  const PHASE_TIMES = {
+    matrix: 1.2,
+    flare: 2.2,
+    reveal: 3.5,
+    settled: 7.0,
+  };
+
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('charmCanvas');
+  const replayBtn = document.getElementById('replayBtn');
+  const hintText = document.getElementById('hintText');
+  const ctx = canvas.getContext('2d');
+
+  // Offscreen buffers (initialized from 0)
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = 0;
+  maskCanvas.height = 0;
+  const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
+
+  const metalCanvas = document.createElement('canvas');
+  metalCanvas.width = 0;
+  metalCanvas.height = 0;
+  const metalCtx = metalCanvas.getContext('2d');
+
+  const spriteCanvas = document.createElement('canvas');
+  spriteCanvas.width = 0;
+  spriteCanvas.height = 0;
+  const spriteCtx = spriteCanvas.getContext('2d');
+
+  let cw = 0;
+  let ch = 0;
+  let cssW = 0;
+  let cssH = 0;
+  let dpr = 1;
+
+  // Deterministic PRNG
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function next() {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hash2D(ix, iy, seed = 3701) {
+    let h = Math.imul(ix + 374761, 668265263) ^ Math.imul(iy + 127412, 2147483647) ^ seed;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  // ---------- Crescent mathematical geometry ----------
+  // Outer circle: center (0, 0), radius R
+  // Inner subtracting circle: center (INNER_DX * R, INNER_DY * R), radius INNER_R * R
+  const INNER_DX = 0.58;
+  const INNER_DY = -0.08;
+  const INNER_R = 0.79;
+  // Bail attachment in local crescent coords (near top-right horn tip)
+  const BAIL_LOCAL_X = 0.525;
+  const BAIL_LOCAL_Y = -0.915;
+  // Center of mass in local crescent coords (shifted left of center)
+  const COM_LOCAL_X = -0.28;
+  const COM_LOCAL_Y = 0.04;
+  // Natural rest angle so bail sits directly above center of mass + chain balance
+  const REST_ANGLE = -0.085;
+
+  function computeCrescentIntersections(R1, R2, dx, dy) {
+    const d = Math.hypot(dx, dy);
+    if (d <= 1e-6 || d >= R1 + R2 || d <= Math.abs(R1 - R2)) return null;
+    const a = (R1 * R1 - R2 * R2 + d * d) / (2 * d);
+    const hSq = Math.max(0, R1 * R1 - a * a);
+    const h = Math.sqrt(hSq);
+    const ux = dx / d;
+    const uy = dy / d;
+    const vx = -uy; // (-dy/d, dx/d) -> when dy < 0, vx > 0, vy > 0 (points down-right)
+    const vy = ux;
+    // Top intersection (smaller y) and Bottom intersection (larger y)
+    const pA = { x: a * ux - h * vx, y: a * uy - h * vy };
+    const pB = { x: a * ux + h * vx, y: a * uy + h * vy };
+    const top = pA.y < pB.y ? pA : pB;
+    const bot = pA.y < pB.y ? pB : pA;
+    return {
+      top,
+      bot,
+      outerTopAng: Math.atan2(top.y, top.x),
+      outerBotAng: Math.atan2(bot.y, bot.x),
+      innerTopAng: Math.atan2(top.y - dy, top.x - dx),
+      innerBotAng: Math.atan2(bot.y - dy, bot.x - dx),
+    };
+  }
+
+  function traceCrescent(c, R, inset = 0) {
+    const rOuter = R - inset;
+    const rInner = R * INNER_R + inset * 1.02;
+    const dx = R * INNER_DX;
+    const dy = R * INNER_DY;
+    const hit = computeCrescentIntersections(rOuter, rInner, dx, dy);
+    if (!hit) return null;
+    c.beginPath();
+    // Trace outer arc counter-clockwise from top horn around left side (-PI) down to bottom horn
+    c.arc(0, 0, rOuter, hit.outerTopAng, hit.outerBotAng, true);
+    // Trace inner concave arc clockwise from bottom horn back up to top horn
+    c.arc(dx, dy, rInner, hit.innerBotAng, hit.innerTopAng, false);
+    c.closePath();
+    return hit;
+  }
+
+  let cachedSpriteR = 0;
+  let spriteHalf = 0;
+
+  function buildPendantSprite(R) {
+    const targetPx = Math.max(64, Math.round(R * dpr * 2.5));
+    if (Math.abs(targetPx - cachedSpriteR) < 2 && spriteCanvas.width > 0) return;
+    cachedSpriteR = targetPx;
+    const pad = Math.ceil(R * 0.45);
+    const half = Math.ceil(R + pad);
+    spriteHalf = half;
+    const pixelSide = Math.round(half * 2 * dpr * 1.6);
+    const scale = pixelSide / (half * 2);
+
+    spriteCanvas.width = pixelSide;
+    spriteCanvas.height = pixelSide;
+    const c = spriteCtx;
+    c.save();
+    c.setTransform(scale, 0, 0, scale, pixelSide * 0.5, pixelSide * 0.5);
+    c.clearRect(-half, -half, half * 2, half * 2);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+
+    // 1. Bail connector ring at top horn
+    const bx = BAIL_LOCAL_X * R;
+    const by = BAIL_LOCAL_Y * R;
+    c.save();
+    c.translate(bx, by);
+    c.rotate(0.06);
+    // Bail shadow & body
+    c.beginPath();
+    c.ellipse(0, 2, R * 0.032, R * 0.082, 0, 0, Math.PI * 2);
+    c.lineWidth = R * 0.038;
+    c.strokeStyle = '#232733';
+    c.stroke();
+    // Bail metallic highlight ridge
+    c.beginPath();
+    c.ellipse(-R * 0.005, 1.5, R * 0.028, R * 0.078, 0, -Math.PI * 0.85, Math.PI * 0.55);
+    c.lineWidth = R * 0.015;
+    c.strokeStyle = '#bfc8dc';
+    c.stroke();
+    c.restore();
+
+    // 2. Outer beveled body silhouette
+    const outerHit = traceCrescent(c, R, 0);
+    const bodyGrad = c.createLinearGradient(-R, -R * 0.85, R * 0.75, R * 0.95);
+    bodyGrad.addColorStop(0, '#505666');
+    bodyGrad.addColorStop(0.36, '#393e4c');
+    bodyGrad.addColorStop(0.76, '#282c38');
+    bodyGrad.addColorStop(1, '#39364c');
+    c.fillStyle = bodyGrad;
+    c.fill();
+
+    // Crisp outer contour rim
+    c.lineWidth = Math.max(1, R * 0.015);
+    c.strokeStyle = '#181b24';
+    c.stroke();
+
+    // Outer top-left silver rim catchlight + bottom purple horizon reflection
+    c.save();
+    traceCrescent(c, R, 0);
+    c.clip();
+
+    c.beginPath();
+    c.arc(0, 0, R - R * 0.008, -Math.PI * 0.22, -Math.PI * 1.15, true);
+    c.lineWidth = R * 0.022;
+    const topSpec = c.createLinearGradient(-R, -R, R * 0.6, 0);
+    topSpec.addColorStop(0, '#6e7689');
+    topSpec.addColorStop(0.45, '#a4aec2');
+    topSpec.addColorStop(1, 'rgba(150, 160, 182, 0.12)');
+    c.strokeStyle = topSpec;
+    c.stroke();
+
+    // Subtle violet reflection along lower outer rim
+    c.beginPath();
+    c.arc(0, 0, R - R * 0.012, Math.PI * 0.18, Math.PI * 0.84, false);
+    c.lineWidth = R * 0.036;
+    c.strokeStyle = 'rgba(155, 116, 226, 0.34)';
+    c.stroke();
+
+    // 3. Bevel step dark groove
+    const grooveInset = R * 0.074;
+    traceCrescent(c, R, grooveInset);
+    c.lineWidth = R * 0.024;
+    c.strokeStyle = '#1e222c';
+    c.stroke();
+
+    // 4. Inner recessed satin titanium plateau
+    const plateauInset = R * 0.090;
+    const innerHit = traceCrescent(c, R, plateauInset);
+    const satinGrad = c.createLinearGradient(-R * 0.85, -R * 0.78, R * 0.55, R * 0.88);
+    satinGrad.addColorStop(0, '#7d8496');
+    satinGrad.addColorStop(0.32, '#656c7c');
+    satinGrad.addColorStop(0.72, '#535867');
+    satinGrad.addColorStop(1, '#58576b');
+    c.fillStyle = satinGrad;
+    c.fill();
+
+    // Subtle brushed titanium micro-grain inside plateau
+    c.save();
+    traceCrescent(c, R, plateauInset);
+    c.clip();
+    const grainRng = mulberry32(37099);
+    c.lineWidth = R * 0.006;
+    for (let i = 0; i < 95; i++) {
+      const gy = (grainRng() * 2 - 1) * R * 0.92;
+      const gx = (grainRng() * 1.4 - 1.0) * R;
+      const gw = (0.18 + grainRng() * 0.45) * R;
+      const bright = grainRng() > 0.5;
+      c.strokeStyle = bright ? 'rgba(225, 232, 248, 0.045)' : 'rgba(16, 18, 26, 0.055)';
+      c.beginPath();
+      c.moveTo(gx, gy);
+      c.lineTo(gx + gw, gy + (grainRng() - 0.5) * R * 0.04);
+      c.stroke();
+    }
+    c.restore();
+
+    // Bright bevel ridge highlight around inner plateau
+    if (innerHit) {
+      traceCrescent(c, R, plateauInset);
+      const ridgeGrad = c.createLinearGradient(-R * 0.9, -R * 0.85, R * 0.65, R * 0.85);
+      ridgeGrad.addColorStop(0, '#ced6e8');
+      ridgeGrad.addColorStop(0.38, '#b5bfd4');
+      ridgeGrad.addColorStop(0.72, '#788094');
+      ridgeGrad.addColorStop(1, '#9b96b5');
+      c.lineWidth = R * 0.016;
+      c.strokeStyle = ridgeGrad;
+      c.stroke();
+
+      // Subtle violet glint along inner concave arc
+      const dx = R * INNER_DX;
+      const dy = R * INNER_DY;
+      const rIn = R * INNER_R + plateauInset * 1.02;
+      c.beginPath();
+      c.arc(dx, dy, rIn + R * 0.014, innerHit.innerTopAng + 0.35, innerHit.innerBotAng - 0.35, true);
+      c.lineWidth = R * 0.013;
+      c.strokeStyle = 'rgba(176, 142, 242, 0.36)';
+      c.stroke();
+
+      // Miter bevel ridges connecting horn tips to inner plateau tips
+      if (outerHit) {
+        c.strokeStyle = 'rgba(202, 210, 230, 0.52)';
+        c.lineWidth = R * 0.012;
+        c.beginPath();
+        c.moveTo(innerHit.top.x, innerHit.top.y);
+        c.lineTo(outerHit.top.x, outerHit.top.y);
+        c.moveTo(innerHit.bot.x, innerHit.bot.y);
+        c.lineTo(outerHit.bot.x, outerHit.bot.y);
+        c.stroke();
+      }
+    }
+
+    c.restore();
+    c.restore();
+  }
+
+  // ---------- Verlet Chain + Pendant Physics ----------
+  const LINKS_PER_SIDE = 44;
+  let baseR = 122;
+  let bailRestX = 780;
+  let bailRestY = 362;
+  let leftAnchor = { x: 456, y: -12 };
+  let rightAnchor = { x: 1111, y: -12 };
+  let leftChain = [];
+  let rightChain = [];
+  let leftSegLen = 18;
+  let rightSegLen = 18;
+
+  const bailNode = { x: 780, y: 362, px: 780, py: 362 };
+  let pendantAngle = REST_ANGLE;
+  let pendantOmega = 0;
+
+  let isDragging = false;
+  let activePointerId = -1;
+  let dragTargetX = 0;
+  let dragTargetY = 0;
+  let dragOffsetX = 0;
+  let dragOffsetY = 0;
+  let pointerX = -9999;
+  let pointerY = -9999;
+  let pointerInside = false;
+  let physicsPaused = false;
+  let hasDraggedOnce = false;
+
+  function computeLayoutMetrics() {
+    baseR = Math.min(cssW * 0.272, cssH * 0.136);
+    bailRestX = cssW * 0.5 + baseR * 0.49;
+    bailRestY = cssH * 0.402;
+    leftAnchor = {
+      x: bailRestX - baseR * 2.65,
+      y: -12,
+    };
+    rightAnchor = {
+      x: bailRestX + baseR * 2.71,
+      y: -12,
+    };
+  }
+
+  function initChains() {
+    computeLayoutMetrics();
+    const distL = Math.hypot(bailRestX - leftAnchor.x, bailRestY - leftAnchor.y);
+    const distR = Math.hypot(rightAnchor.x - bailRestX, bailRestY - rightAnchor.y);
+    leftSegLen = (distL * 1.042) / LINKS_PER_SIDE;
+    rightSegLen = (distR * 1.052) / LINKS_PER_SIDE;
+
+    leftChain = [];
+    rightChain = [];
+    for (let i = 0; i <= LINKS_PER_SIDE; i++) {
+      const u = i / LINKS_PER_SIDE;
+      const sag = Math.sin(u * Math.PI) * baseR * 0.24;
+      const lx = leftAnchor.x + (bailRestX - leftAnchor.x) * u;
+      const ly = leftAnchor.y + (bailRestY - leftAnchor.y) * u + sag;
+      leftChain.push({ x: lx, y: ly, px: lx, py: ly });
+
+      const rx = rightAnchor.x + (bailRestX - rightAnchor.x) * u;
+      const ry = rightAnchor.y + (bailRestY - rightAnchor.y) * u + sag;
+      rightChain.push({ x: rx, y: ry, px: rx, py: ry });
+    }
+
+    bailNode.x = bailRestX;
+    bailNode.y = bailRestY;
+    bailNode.px = bailRestX;
+    bailNode.py = bailRestY;
+    pendantAngle = REST_ANGLE;
+    pendantOmega = 0;
+
+    // Pre-relax so static equilibrium is 100% settled with natural catenary curve
+    for (let k = 0; k < 260; k++) {
+      stepPhysics(false);
+    }
+
+    if (dragParam === 'right') {
+      const startX = bailNode.x;
+      const startY = bailNode.y;
+      const targetX = bailRestX + baseR * 1.18;
+      const targetY = bailRestY - baseR * 0.30;
+      for (let k = 1; k <= 180; k++) {
+        const p = easeInOutCubic(clamp(k / 90, 0, 1));
+        const curX = startX + (targetX - startX) * p;
+        const curY = startY + (targetY - startY) * p;
+        for (let s = 0; s < 2; s++) {
+          const chain = s === 0 ? leftChain : rightChain;
+          for (let i = 1; i < LINKS_PER_SIDE; i++) {
+            const n = chain[i];
+            const vx = (n.x - n.px) * 0.95;
+            const vy = (n.y - n.py) * 0.95;
+            n.px = n.x;
+            n.py = n.y;
+            n.x += vx;
+            n.y += vy + 0.28;
+          }
+        }
+        bailNode.x = curX;
+        bailNode.y = curY;
+        bailNode.px = curX;
+        bailNode.py = curY;
+        relaxConstraints(true);
+      }
+      pendantAngle = REST_ANGLE - 0.08;
+      pendantOmega = 0;
+    }
+  }
+
+  function relaxConstraints(pinBail = false) {
+    const iters = 12;
+    const pendantWeightRatio = 0.08; // heavy pendant pulls chain nodes more than chain pulls pendant
+
+    for (let iter = 0; iter < iters; iter++) {
+      leftChain[0].x = leftAnchor.x;
+      leftChain[0].y = leftAnchor.y;
+      rightChain[0].x = rightAnchor.x;
+      rightChain[0].y = rightAnchor.y;
+
+      leftChain[LINKS_PER_SIDE].x = bailNode.x;
+      leftChain[LINKS_PER_SIDE].y = bailNode.y;
+      rightChain[LINKS_PER_SIDE].x = bailNode.x;
+      rightChain[LINKS_PER_SIDE].y = bailNode.y;
+
+      for (let s = 0; s < 2; s++) {
+        const chain = s === 0 ? leftChain : rightChain;
+        const segLen = s === 0 ? leftSegLen : rightSegLen;
+        for (let i = 0; i < LINKS_PER_SIDE; i++) {
+          const a = chain[i];
+          const b = chain[i + 1];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const d = Math.hypot(dx, dy) || 0.0001;
+          const diff = (d - segLen) / d;
+
+          if (i === 0) {
+            b.x -= dx * diff;
+            b.y -= dy * diff;
+          } else if (i === LINKS_PER_SIDE - 1) {
+            if (pinBail) {
+              a.x += dx * diff;
+              a.y += dy * diff;
+            } else {
+              a.x += dx * diff * (1 - pendantWeightRatio);
+              a.y += dy * diff * (1 - pendantWeightRatio);
+              bailNode.x -= dx * diff * pendantWeightRatio;
+              bailNode.y -= dy * diff * pendantWeightRatio;
+              b.x = bailNode.x;
+              b.y = bailNode.y;
+            }
+          } else {
+            const hx = dx * diff * 0.5;
+            const hy = dy * diff * 0.5;
+            a.x += hx;
+            a.y += hy;
+            b.x -= hx;
+            b.y -= hy;
+          }
+        }
+      }
+    }
+  }
+
+  function stepPhysics(allowHoverForce = true) {
+    const damping = 0.984;
+    const chainGravity = 0.24;
+    const bailGravity = 0.76;
+
+    for (let s = 0; s < 2; s++) {
+      const chain = s === 0 ? leftChain : rightChain;
+      for (let i = 1; i < LINKS_PER_SIDE; i++) {
+        const n = chain[i];
+        const vx = (n.x - n.px) * damping;
+        const vy = (n.y - n.py) * damping;
+        n.px = n.x;
+        n.py = n.y;
+        n.x += vx;
+        n.y += vy + chainGravity;
+      }
+    }
+
+    const oldBailVx = bailNode.x - bailNode.px;
+    if (isDragging) {
+      const nx = bailNode.x + (dragTargetX - bailNode.x) * 0.42;
+      const ny = bailNode.y + (dragTargetY - bailNode.y) * 0.42;
+      bailNode.px = bailNode.x;
+      bailNode.py = bailNode.y;
+      bailNode.x = nx;
+      bailNode.y = ny;
+    } else {
+      let fx = 0;
+      let fy = bailGravity;
+
+      // Subtle hover magnetic nudge when pointer hovers near pendant
+      if (allowHoverForce && pointerInside && !isStatic) {
+        const worldPos = screenToWorld(pointerX, pointerY);
+        const pCenter = getPendantCenter();
+        const dx = pCenter.x - worldPos.x;
+        const dy = pCenter.y - worldPos.y;
+        const dist = Math.hypot(dx, dy);
+        const reach = baseR * 1.45;
+        if (dist > 1 && dist < reach) {
+          const push = Math.pow(1 - dist / reach, 2) * 0.36;
+          fx += (dx / dist) * push;
+          fy += (dy / dist) * push * 0.5;
+        }
+      }
+
+      const bvx = (bailNode.x - bailNode.px) * 0.985;
+      const bvy = (bailNode.y - bailNode.py) * 0.985;
+      bailNode.px = bailNode.x;
+      bailNode.py = bailNode.y;
+      bailNode.x += bvx + fx;
+      bailNode.y += bvy + fy;
+    }
+
+    relaxConstraints(isDragging);
+
+    // Rigid body angular response from horizontal acceleration & chain tension difference
+    const newBailVx = bailNode.x - bailNode.px;
+    const accelX = newBailVx - oldBailVx;
+    const leftLast = leftChain[LINKS_PER_SIDE - 1];
+    const rightLast = rightChain[LINKS_PER_SIDE - 1];
+    const pullDiff = ((rightLast.y - bailNode.y) - (leftLast.y - bailNode.y)) * 0.0008;
+    const targetAng = REST_ANGLE + clamp(-accelX * 0.025 + pullDiff, -0.55, 0.55);
+    const angForce = (targetAng - pendantAngle) * 0.065 - newBailVx * 0.0014;
+    pendantOmega = (pendantOmega + angForce) * 0.91;
+    pendantAngle += pendantOmega;
+  }
+
+  function getPendantCenter() {
+    // Bail is at local (BAIL_LOCAL_X * baseR, BAIL_LOCAL_Y * baseR), so center (0, 0) in world is:
+    const cos = Math.cos(pendantAngle);
+    const sin = Math.sin(pendantAngle);
+    const lx = BAIL_LOCAL_X * baseR;
+    const ly = BAIL_LOCAL_Y * baseR;
+    return {
+      x: bailNode.x - (lx * cos - ly * sin),
+      y: bailNode.y - (lx * sin + ly * cos),
+    };
+  }
+
+  // ---------- Timeline & Camera ----------
+  let elapsedSec = 7.0;
+  let lastFrameTs = 0;
+
+  function getCameraState(tSec) {
+    const isPortrait = cssW < cssH * 0.75;
+    const startZoom = isPortrait ? 1.48 : 1.94;
+    let zoom = 1.0;
+    if (tSec <= 2.3) {
+      const p = clamp(tSec / 2.3, 0, 1);
+      zoom = startZoom - p * (startZoom - (isPortrait ? 1.44 : 1.91));
+    } else if (tSec < 6.0) {
+      const p = easeInOutCubic(clamp((tSec - 2.3) / 3.7, 0, 1));
+      const zFrom = isPortrait ? 1.44 : 1.91;
+      zoom = zFrom + (1.0 - zFrom) * p;
+    } else {
+      zoom = 1.0;
+    }
+
+    const horizonAlpha = tSec <= 2.5 ? 0 : easeInOutCubic(clamp((tSec - 2.5) / 3.5, 0, 1));
+
+    // Focus camera on pendant center during closeup, blending smoothly to full viewport center at zoom=1
+    const zoomBlend = startZoom > 1.001 ? clamp((zoom - 1.0) / (startZoom - 1.0), 0, 1) : 0;
+    const restCenterX = bailRestX - (BAIL_LOCAL_X * Math.cos(REST_ANGLE) - BAIL_LOCAL_Y * Math.sin(REST_ANGLE)) * baseR;
+    const restCenterY = bailRestY - (BAIL_LOCAL_X * Math.sin(REST_ANGLE) + BAIL_LOCAL_Y * Math.cos(REST_ANGLE)) * baseR;
+    const focusX = cssW * 0.5 + (restCenterX - cssW * 0.5) * zoomBlend * 0.92;
+    const focusY = cssH * 0.5 + (restCenterY - cssH * 0.54) * zoomBlend * 0.95;
+
+    return { zoom, horizonAlpha, focusX, focusY };
+  }
+
+  let currentCam = { zoom: 1, horizonAlpha: 1, focusX: 640, focusY: 400 };
+
+  function screenToWorld(sx, sy) {
+    const { zoom, focusX, focusY } = currentCam;
+    return {
+      x: (sx - cssW * 0.5) / zoom + focusX,
+      y: (sy - cssH * 0.5) / zoom + focusY,
+    };
+  }
+
+  // ---------- Rendering ----------
+  function drawHorizonBackground(targetCtx, alpha) {
+    targetCtx.save();
+    targetCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    targetCtx.fillStyle = '#000000';
+    targetCtx.fillRect(0, 0, cssW, cssH);
+
+    if (alpha > 0.002) {
+      const style = getComputedStyle(document.documentElement);
+      const endR = Number(style.getPropertyValue('--horizon-end-r').trim()) || 120;
+      const endG = Number(style.getPropertyValue('--horizon-end-g').trim()) || 72;
+      const endB = Number(style.getPropertyValue('--horizon-end-b').trim()) || 204;
+
+      const grad = targetCtx.createLinearGradient(0, 0, 0, cssH);
+      grad.addColorStop(0.0, 'rgba(0, 0, 0, 0)');
+      grad.addColorStop(0.56, 'rgba(0, 0, 0, 0)');
+      grad.addColorStop(0.667, `rgba(8, 4, 19, ${alpha.toFixed(3)})`);
+      grad.addColorStop(0.756, `rgba(23, 13, 54, ${alpha.toFixed(3)})`);
+      grad.addColorStop(0.833, `rgba(37, 20, 86, ${alpha.toFixed(3)})`);
+      grad.addColorStop(0.889, `rgba(48, 26, 110, ${alpha.toFixed(3)})`);
+      grad.addColorStop(0.944, `rgba(80, 46, 157, ${alpha.toFixed(3)})`);
+      grad.addColorStop(1.0, `rgba(${endR}, ${endG}, ${endB}, ${alpha.toFixed(3)})`);
+      targetCtx.fillStyle = grad;
+      targetCtx.fillRect(0, Math.floor(cssH * 0.54), cssW, Math.ceil(cssH * 0.47));
+    }
+    targetCtx.restore();
+  }
+
+  function applyCameraTransform(c, scaleFactor) {
+    const { zoom, focusX, focusY } = currentCam;
+    c.setTransform(scaleFactor, 0, 0, scaleFactor, 0, 0);
+    c.translate(cssW * 0.5, cssH * 0.5);
+    c.scale(zoom, zoom);
+    c.translate(-focusX, -focusY);
+  }
+
+  function drawChainLinks(c, maskOnly = false) {
+    const avgSeg = (leftSegLen + rightSegLen) * 0.5;
+    const linkRx = Math.max(4.5, avgSeg * 0.64);
+    const linkRy = Math.max(2.35, avgSeg * 0.32);
+    const strokeW = Math.max(1.4, baseR * 0.0155);
+
+    for (let pass = 0; pass < 2; pass++) {
+      // Pass 0: hollow oval face-on links; Pass 1: interlocking side connector links
+      for (let s = 0; s < 2; s++) {
+        const chain = s === 0 ? leftChain : rightChain;
+        for (let i = 0; i < LINKS_PER_SIDE; i++) {
+          if (i % 2 !== pass) continue;
+          const a = chain[i];
+          const b = chain[i + 1];
+          const mx = (a.x + b.x) * 0.5;
+          const my = (a.y + b.y) * 0.5;
+          const ang = Math.atan2(b.y - a.y, b.x - a.x);
+
+          c.save();
+          c.translate(mx, my);
+          c.rotate(ang);
+
+          if (maskOnly) {
+            c.fillStyle = '#ffffff';
+            c.beginPath();
+            c.ellipse(0, 0, linkRx * 1.18, linkRy * 1.25, 0, 0, Math.PI * 2);
+            c.fill();
+            c.restore();
+            continue;
+          }
+
+          if (pass === 0) {
+            // Outer dark titanium oval ring
+            c.beginPath();
+            c.ellipse(0, 0, linkRx, linkRy, 0, 0, Math.PI * 2);
+            c.lineWidth = strokeW;
+            c.strokeStyle = '#252a36';
+            c.stroke();
+
+            // Upper metallic catchlight arc
+            c.beginPath();
+            c.ellipse(0, -strokeW * 0.18, linkRx * 0.94, linkRy * 0.88, 0, -Math.PI * 0.88, -Math.PI * 0.12);
+            c.lineWidth = strokeW * 0.45;
+            c.strokeStyle = '#7e889e';
+            c.stroke();
+          } else {
+            // Interlocking side-profile link bar
+            const barHalf = linkRx * 0.92;
+            const barThick = strokeW * 1.18;
+            c.lineCap = 'round';
+            c.beginPath();
+            c.moveTo(-barHalf, 0);
+            c.lineTo(barHalf, 0);
+            c.lineWidth = barThick;
+            c.strokeStyle = '#1b1f29';
+            c.stroke();
+
+            c.beginPath();
+            c.moveTo(-barHalf * 0.82, -barThick * 0.14);
+            c.lineTo(barHalf * 0.82, -barThick * 0.14);
+            c.lineWidth = barThick * 0.42;
+            c.strokeStyle = '#8b95ab';
+            c.stroke();
+          }
+
+          c.restore();
+        }
+      }
+    }
+  }
+
+  function drawPendantMetal(c, maskOnly = false) {
+    const center = getPendantCenter();
+    c.save();
+    c.translate(center.x, center.y);
+    c.rotate(pendantAngle);
+
+    if (maskOnly) {
+      c.fillStyle = '#ffffff';
+      traceCrescent(c, baseR * 1.01, 0);
+      c.fill();
+      c.beginPath();
+      c.ellipse(BAIL_LOCAL_X * baseR, BAIL_LOCAL_Y * baseR, baseR * 0.055, baseR * 0.10, 0, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+      return;
+    }
+
+    buildPendantSprite(baseR);
+    c.drawImage(spriteCanvas, -spriteHalf, -spriteHalf, spriteHalf * 2, spriteHalf * 2);
+
+    // Dynamic pointer sheen across satin face when hovering
+    if (pointerInside && !isStatic) {
+      const wp = screenToWorld(pointerX, pointerY);
+      const lx = wp.x - center.x;
+      const ly = wp.y - center.y;
+      c.save();
+      traceCrescent(c, baseR, baseR * 0.09);
+      c.clip();
+      const sheen = c.createRadialGradient(lx * 0.45, ly * 0.45, 0, lx * 0.45, ly * 0.45, baseR * 1.15);
+      sheen.addColorStop(0, 'rgba(226, 234, 255, 0.16)');
+      sheen.addColorStop(0.55, 'rgba(182, 165, 245, 0.06)');
+      sheen.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      c.fillStyle = sheen;
+      c.fillRect(-baseR * 1.2, -baseR * 1.2, baseR * 2.4, baseR * 2.4);
+      c.restore();
+    }
+
+    c.restore();
+  }
+
+  function renderMetalScene(targetCtx) {
+    targetCtx.save();
+    applyCameraTransform(targetCtx, dpr);
+    drawChainLinks(targetCtx, false);
+    drawPendantMetal(targetCtx, false);
+    targetCtx.restore();
+  }
+
+  function renderRevealStages(tSec) {
+    // Ensure offscreen buffers match size
+    if (maskCanvas.width !== cssW || maskCanvas.height !== cssH) {
+      maskCanvas.width = cssW;
+      maskCanvas.height = cssH;
+    }
+    if (metalCanvas.width !== cw || metalCanvas.height !== ch) {
+      metalCanvas.width = cw;
+      metalCanvas.height = ch;
+    }
+
+    // 1. Render crisp silhouette mask at 1x CSS px
+    maskCtx.save();
+    maskCtx.setTransform(1, 0, 0, 1, 0, 0);
+    maskCtx.clearRect(0, 0, cssW, cssH);
+    applyCameraTransform(maskCtx, 1);
+    drawChainLinks(maskCtx, true);
+    drawPendantMetal(maskCtx, true);
+    maskCtx.restore();
+
+    const maskData = maskCtx.getImageData(0, 0, cssW, cssH).data;
+
+    // 2. If in flare/block-flip stage (t >= 1.85s), pre-render 3D metal scene to metalCanvas
+    const hasMetalBlocks = tSec >= 1.85;
+    if (hasMetalBlocks) {
+      metalCtx.save();
+      metalCtx.setTransform(1, 0, 0, 1, 0, 0);
+      metalCtx.clearRect(0, 0, cw, ch);
+      metalCtx.restore();
+      renderMetalScene(metalCtx);
+    }
+
+    // 3. Soft plasma lavender/white bloom behind matrix (ramps up 0.6s -> peaks 2.2s -> fades 3.45s)
+    const flareIn = clamp((tSec - 0.35) / 1.65, 0, 1);
+    const flarePeak = tSec < 2.25
+      ? Math.pow(flareIn, 1.5)
+      : 1 - easeInOutCubic(clamp((tSec - 2.25) / 1.25, 0, 1));
+
+    if (flarePeak > 0.01) {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Outer lavender halo + bright plasma core from mask
+      ctx.filter = `blur(${(16 + flarePeak * 14).toFixed(1)}px)`;
+      ctx.globalAlpha = clamp(0.32 + flarePeak * 0.68, 0, 1);
+      ctx.drawImage(maskCanvas, 0, 0, cssW, cssH);
+
+      // Tint bloom lavender-violet
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.filter = 'none';
+      ctx.fillStyle = tSec > 1.55 ? '#cda0ff' : '#8b6cc4';
+      ctx.fillRect(0, 0, cssW, cssH);
+      ctx.restore();
+
+      // Re-composite horizon background under bloom cleanly by redrawing background then additive bloom
+      // Wait: source-atop affected main canvas! Instead, draw bloom using shadowColor on maskCanvas!
+    }
+  }
+
+  // Clean offscreen glow helper so main canvas composite stays untouched
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = 0;
+  glowCanvas.height = 0;
+  const glowCtx = glowCanvas.getContext('2d');
+
+  function renderFrame(tSec) {
+    if (cssW <= 0 || cssH <= 0) return;
+    currentCam = getCameraState(tSec);
+
+    // 1. Background + violet horizon
+    drawHorizonBackground(ctx, currentCam.horizonAlpha);
+
+    // Fast path once metal reveal is complete (t >= 3.48s)
+    if (tSec >= 3.48) {
+      renderMetalScene(ctx);
+      return;
+    }
+
+    // Reveal choreography path (0 .. 3.48s)
+    if (maskCanvas.width !== cssW || maskCanvas.height !== cssH) {
+      maskCanvas.width = cssW;
+      maskCanvas.height = cssH;
+    }
+    const gw = Math.max(1, Math.round(cssW * 0.5));
+    const gh = Math.max(1, Math.round(cssH * 0.5));
+    if (glowCanvas.width !== gw || glowCanvas.height !== gh) {
+      glowCanvas.width = gw;
+      glowCanvas.height = gh;
+    }
+
+    // Render silhouette mask
+    maskCtx.save();
+    maskCtx.setTransform(1, 0, 0, 1, 0, 0);
+    maskCtx.clearRect(0, 0, cssW, cssH);
+    applyCameraTransform(maskCtx, 1);
+    drawChainLinks(maskCtx, true);
+    drawPendantMetal(maskCtx, true);
+    maskCtx.restore();
+
+    const maskPixels = maskCtx.getImageData(0, 0, cssW, cssH).data;
+
+    // Compute vertical bounds of silhouette on screen for normalized sweep progress
+    let minMaskY = cssH;
+    let maxMaskY = 0;
+    for (let y = 0; y < cssH; y += 4) {
+      const rowOff = y * cssW * 4;
+      for (let x = 0; x < cssW; x += 6) {
+        if (maskPixels[rowOff + x * 4 + 3] > 80) {
+          if (y < minMaskY) minMaskY = y;
+          if (y > maxMaskY) maxMaskY = y;
+          break;
+        }
+      }
+    }
+    if (maxMaskY <= minMaskY) {
+      minMaskY = Math.round(cssH * 0.15);
+      maxMaskY = Math.round(cssH * 0.85);
+    }
+    const spanY = Math.max(1, maxMaskY - minMaskY);
+
+    // Stage 2 plasma bloom intensity
+    const plasmaAmt = tSec < 1.35
+      ? clamp((tSec - 0.3) / 1.05, 0, 1) * 0.28
+      : tSec < 2.25
+        ? 0.28 + easeInOutCubic(clamp((tSec - 1.35) / 0.9, 0, 1)) * 0.72
+        : 1.0 - easeInOutCubic(clamp((tSec - 2.25) / 1.18, 0, 1));
+
+    if (plasmaAmt > 0.015) {
+      glowCtx.save();
+      glowCtx.setTransform(1, 0, 0, 1, 0, 0);
+      glowCtx.clearRect(0, 0, gw, gh);
+      glowCtx.filter = `blur(${(8 + plasmaAmt * 9).toFixed(1)}px)`;
+      glowCtx.drawImage(maskCanvas, 0, 0, gw, gh);
+      glowCtx.filter = 'none';
+      glowCtx.globalCompositeOperation = 'source-in';
+      glowCtx.fillStyle = plasmaAmt > 0.55 ? '#d6a8ff' : '#9678cf';
+      glowCtx.fillRect(0, 0, gw, gh);
+      glowCtx.restore();
+
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = clamp(plasmaAmt * 0.95, 0, 1);
+      ctx.drawImage(glowCanvas, 0, 0, cssW, cssH);
+      if (plasmaAmt > 0.45) {
+        // Inner white-violet hot core during flare peak
+        ctx.globalAlpha = clamp((plasmaAmt - 0.45) * 1.45, 0, 0.88);
+        ctx.drawImage(glowCanvas, 0, 0, cssW, cssH);
+      }
+      ctx.restore();
+    }
+
+    // Pre-render 3D metal layer when block-flip begins (t >= 1.9s)
+    const flipProgress = clamp((tSec - 1.92) / 1.50, 0, 1);
+    if (flipProgress > 0) {
+      if (metalCanvas.width !== cw || metalCanvas.height !== ch) {
+        metalCanvas.width = cw;
+        metalCanvas.height = ch;
+      }
+      metalCtx.save();
+      metalCtx.setTransform(1, 0, 0, 1, 0, 0);
+      metalCtx.clearRect(0, 0, cw, ch);
+      metalCtx.restore();
+      renderMetalScene(metalCtx);
+    }
+
+    // Stage 1 & 2: Draw 6x7px dot-matrix digits across unflipped silhouette cells
+    const cellW = 6;
+    const cellH = 7;
+    const blockSize = 12;
+    const scanProgress = clamp(tSec / 1.25, 0, 1.35);
+    const tickBucket = isStatic ? 12 : Math.floor(tSec * 18);
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = '500 6.4px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Upper chain materializes slightly ahead of pendant blocks (as seen in t-2200.png)
+    const pendantTopScreenY = minMaskY + spanY * 0.27;
+
+    for (let gy = Math.floor(minMaskY / cellH) * cellH; gy <= maxMaskY; gy += cellH) {
+      const py = Math.min(cssH - 1, gy + 3);
+      // Scan sweeps upward from bottom to top during 0..1.25s
+      const fromBottom = 1 - clamp((py - minMaskY) / spanY, 0, 1);
+      if (fromBottom > scanProgress + 0.12) continue;
+
+      const rowInd = py * cssW * 4;
+      const by = Math.floor(gy / blockSize);
+      const normFromTop = clamp((py - pendantTopScreenY) / Math.max(1, maxMaskY - pendantTopScreenY), -0.35, 1);
+
+      for (let gx = 0; gx < cssW; gx += cellW) {
+        const px = Math.min(cssW - 1, gx + 3);
+        const a = maskPixels[rowInd + px * 4 + 3];
+        if (a < 75) continue;
+
+        const bx = Math.floor(gx / blockSize);
+        const jitter = hash2D(bx, by, 7370);
+        if (fromBottom > scanProgress + jitter * 0.12) continue;
+
+        // Check if this 12x12 block has already flipped to dark 3D titanium metal
+        const blockThreshold = normFromTop * 0.72 + jitter * 0.36;
+        if (flipProgress > 0 && flipProgress * 1.12 > blockThreshold) {
+          continue;
+        }
+
+        // Edge detection on mask for crisp rim digits during white-hot flare
+        const leftA = px >= 5 ? maskPixels[rowInd + (px - 5) * 4 + 3] : 0;
+        const rightA = px + 5 < cssW ? maskPixels[rowInd + (px + 5) * 4 + 3] : 0;
+        const isInterior = a > 220 && leftA > 200 && rightA > 200;
+
+        // Color progression: #5c4d75 -> #b8a3e0 -> #ffffff hot core
+        const localScan = clamp((scanProgress - fromBottom) * 3.2, 0, 1);
+        const digitIdx = Math.floor(hash2D(gx, gy, tickBucket * 97 + 13) * 10) % 10;
+
+        if (plasmaAmt > 0.58 && isInterior) {
+          ctx.fillStyle = plasmaAmt > 0.82 ? '#fffaff' : '#f1e0ff';
+        } else if (plasmaAmt > 0.25) {
+          ctx.fillStyle = isInterior ? '#e5ceff' : '#c7abef';
+        } else {
+          const lum = 0.42 + localScan * 0.46 + (jitter - 0.5) * 0.12;
+          const r = Math.round(92 + lum * 104);
+          const g = Math.round(76 + lum * 92);
+          const b = Math.round(122 + lum * 112);
+          ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        }
+
+        ctx.fillText(String(digitIdx), px, py);
+      }
+    }
+
+    // Smooth hot plasma core inside silhouette during peak flare (no 12px staircase on outer boundary)
+    if (plasmaAmt > 0.58) {
+      glowCtx.save();
+      glowCtx.setTransform(1, 0, 0, 1, 0, 0);
+      glowCtx.clearRect(0, 0, gw, gh);
+      glowCtx.filter = 'blur(2.2px)';
+      glowCtx.drawImage(maskCanvas, 0, 0, gw, gh);
+      glowCtx.filter = 'none';
+      glowCtx.globalCompositeOperation = 'source-in';
+      glowCtx.fillStyle = '#faefff';
+      glowCtx.fillRect(0, 0, gw, gh);
+      glowCtx.restore();
+
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = clamp((plasmaAmt - 0.58) * 1.9, 0, 0.86);
+      ctx.drawImage(glowCanvas, 0, 0, cssW, cssH);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Stage 3: Composite flipped 12x12px 3D metal blocks from metalCanvas
+    if (flipProgress > 0) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      for (let by = Math.floor(minMaskY / blockSize); by <= Math.ceil(maxMaskY / blockSize); by++) {
+        const gy = by * blockSize;
+        const py = Math.min(cssH - 1, gy + 6);
+        const normFromTop = clamp((py - pendantTopScreenY) / Math.max(1, maxMaskY - pendantTopScreenY), -0.35, 1);
+
+        for (let bx = 0; bx <= Math.ceil(cssW / blockSize); bx++) {
+          const gx = bx * blockSize;
+          const px = Math.min(cssW - 1, gx + 6);
+          // Quick occupancy check across block corners + center
+          const midA = maskPixels[py * cssW * 4 + px * 4 + 3];
+          const tlA = maskPixels[Math.min(cssH - 1, gy + 1) * cssW * 4 + Math.min(cssW - 1, gx + 1) * 4 + 3];
+          const brA = maskPixels[Math.min(cssH - 1, gy + 10) * cssW * 4 + Math.min(cssW - 1, gx + 10) * 4 + 3];
+          if (midA < 20 && tlA < 20 && brA < 20) continue;
+
+          const jitter = hash2D(bx, by, 7370);
+          const blockThreshold = normFromTop * 0.72 + jitter * 0.36;
+          if (flipProgress * 1.12 > blockThreshold) {
+            const sx = Math.round(gx * dpr);
+            const sy = Math.round(gy * dpr);
+            const sw = Math.round((gx + blockSize) * dpr) - sx;
+            const sh = Math.round((gy + blockSize) * dpr) - sy;
+            if (sw > 0 && sh > 0) {
+              ctx.drawImage(metalCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
+            }
+          }
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  // ---------- Resize & DPR Sync (0-initialized rule) ----------
+  function syncCanvasSize() {
+    const rect = canvas.getBoundingClientRect();
+    const nextDpr = window.devicePixelRatio || 1;
+    const nextCw = Math.max(1, Math.round(rect.width * nextDpr));
+    const nextCh = Math.max(1, Math.round(rect.height * nextDpr));
+    if (nextCw === cw && nextCh === ch && Math.abs(rect.width - cssW) < 0.5) {
+      return false;
+    }
+    cw = nextCw;
+    ch = nextCh;
+    cssW = rect.width;
+    cssH = rect.height;
+    dpr = nextDpr;
+    canvas.width = cw;
+    canvas.height = ch;
+    cachedSpriteR = 0;
+    initChains();
+    return true;
+  }
+
+  function syncUiForTime(tSec) {
+    const showReplay = tSec >= 5.2 || reduceQuery.matches;
+    replayBtn.classList.toggle('is-visible', showReplay);
+    if (dragParam === 'right') {
+      hintText.classList.add('is-hidden');
+    }
+  }
+
+  // ---------- Initial State ----------
+  stage.classList.add('charm-instant');
+
+  if (PHASE_TIMES[phaseParam] !== undefined) {
+    elapsedSec = PHASE_TIMES[phaseParam];
+  } else if (isStatic || reduceQuery.matches || dragParam === 'right') {
+    elapsedSec = 7.0;
+  } else {
+    elapsedSec = 0;
+  }
+
+  syncCanvasSize();
+  syncUiForTime(elapsedSec);
+  renderFrame(elapsedSec);
+
+  void stage.offsetHeight;
+  requestAnimationFrame(() => {
+    stage.classList.remove('charm-instant');
+  });
+
+  // ---------- Animation Loop ----------
+  let rafId = 0;
+  function tick(ts) {
+    if (isStatic) return;
+    if (!lastFrameTs) lastFrameTs = ts;
+    const dt = Math.min(0.05, (ts - lastFrameTs) / 1000);
+    lastFrameTs = ts;
+
+    if (!reduceQuery.matches && elapsedSec < 7.5) {
+      elapsedSec += dt;
+      syncUiForTime(elapsedSec);
+    }
+
+    if (!physicsPaused && elapsedSec >= 3.4) {
+      stepPhysics(true);
+    }
+
+    renderFrame(elapsedSec);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  if (!isStatic) {
+    rafId = requestAnimationFrame(tick);
+  }
+
+  // ---------- Replay & Interactions ----------
+  function triggerReplay() {
+    if (reduceQuery.matches) {
+      initChains();
+      elapsedSec = 7.0;
+      syncUiForTime(elapsedSec);
+      renderFrame(elapsedSec);
+      return;
+    }
+    isDragging = false;
+    initChains();
+    elapsedSec = 0;
+    lastFrameTs = 0;
+    syncUiForTime(0);
+    if (!hasDraggedOnce) {
+      hintText.classList.remove('is-hidden');
+    }
+    renderFrame(0);
+    if (!rafId && !isStatic) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  replayBtn.addEventListener('click', triggerReplay);
+
+  function hitTestPendant(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const wp = screenToWorld(sx, sy);
+    const pc = getPendantCenter();
+    const dist = Math.hypot(wp.x - pc.x, wp.y - pc.y);
+    const bailDist = Math.hypot(wp.x - bailNode.x, wp.y - bailNode.y);
+    return dist <= baseR * 1.28 || bailDist <= baseR * 0.55;
+  }
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    pointerX = e.clientX - rect.left;
+    pointerY = e.clientY - rect.top;
+    pointerInside = true;
+
+    if (isDragging && e.pointerId === activePointerId) {
+      const wp = screenToWorld(pointerX, pointerY);
+      dragTargetX = clamp(wp.x + dragOffsetX, -cssW * 0.1, cssW * 1.1);
+      dragTargetY = clamp(wp.y + dragOffsetY, 24, cssH * 0.92);
+      if (isStatic || reduceQuery.matches) {
+        for (let k = 0; k < 6; k++) stepPhysics(false);
+        renderFrame(elapsedSec);
+      }
+      return;
+    }
+
+    if (elapsedSec >= 3.4 && hitTestPendant(e.clientX, e.clientY)) {
+      canvas.style.cursor = 'grab';
+    } else {
+      canvas.style.cursor = 'default';
+    }
+  });
+
+  canvas.addEventListener('pointerleave', () => {
+    pointerInside = false;
+    if (!isDragging) canvas.style.cursor = 'default';
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (elapsedSec < 3.0) return;
+    if (!hitTestPendant(e.clientX, e.clientY)) return;
+    const rect = canvas.getBoundingClientRect();
+    pointerX = e.clientX - rect.left;
+    pointerY = e.clientY - rect.top;
+    const wp = screenToWorld(pointerX, pointerY);
+
+    isDragging = true;
+    activePointerId = e.pointerId;
+    dragOffsetX = bailNode.x - wp.x;
+    dragOffsetY = bailNode.y - wp.y;
+    dragTargetX = bailNode.x;
+    dragTargetY = bailNode.y;
+    canvas.style.cursor = 'grabbing';
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {}
+
+    hasDraggedOnce = true;
+    hintText.classList.add('is-hidden');
+  });
+
+  function endDrag(e) {
+    if (!isDragging || (e && e.pointerId !== activePointerId)) return;
+    isDragging = false;
+    try {
+      if (e) canvas.releasePointerCapture(e.pointerId);
+    } catch {}
+    activePointerId = -1;
+    canvas.style.cursor = pointerInside && hitTestPendant(e.clientX, e.clientY) ? 'grab' : 'default';
+    if (reduceQuery.matches) {
+      for (let k = 0; k < 80; k++) stepPhysics(false);
+      renderFrame(elapsedSec);
+    }
+  }
+
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  window.addEventListener('wheel', (e) => {
+    if (isStatic || elapsedSec < 3.4) return;
+    const impulse = clamp(e.deltaY * 0.045, -7, 7);
+    bailNode.px -= impulse * 0.45;
+    pendantOmega += impulse * 0.004;
+    if (reduceQuery.matches) {
+      stepPhysics(false);
+      renderFrame(elapsedSec);
+    }
+  }, { passive: true });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      triggerReplay();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      bailNode.px += 6.5;
+      pendantOmega += 0.045;
+      hasDraggedOnce = true;
+      hintText.classList.add('is-hidden');
+      if (isStatic || reduceQuery.matches) {
+        for (let k = 0; k < 6; k++) stepPhysics(false);
+        renderFrame(elapsedSec);
+      }
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      bailNode.px -= 6.5;
+      pendantOmega -= 0.045;
+      hasDraggedOnce = true;
+      hintText.classList.add('is-hidden');
+      if (isStatic || reduceQuery.matches) {
+        for (let k = 0; k < 6; k++) stepPhysics(false);
+        renderFrame(elapsedSec);
+      }
+    } else if (e.key === ' ' && document.activeElement !== replayBtn) {
+      e.preventDefault();
+      physicsPaused = !physicsPaused;
+    }
+  });
+
+  const ro = new ResizeObserver(() => {
+    if (syncCanvasSize()) {
+      renderFrame(elapsedSec);
+    }
+  });
+  ro.observe(stage);
+})();
+</script>
+</body>
+</html>
