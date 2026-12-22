@@ -1,0 +1,1719 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stream Text · 五态流式文本实验台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Stream Text」（原设计 枯白 Kubai，https://bencho.dev/finds/kubai087-stream-text），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f4;
+  --surface: #ffffff;
+  --fg: #16161a;
+  --fg-rgb: 22, 22, 26;
+  --muted: #5e616a;
+  --border: rgba(20, 21, 24, 0.08);
+  --card-shadow: 0 10px 28px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.03);
+  --bubble-bg: #f0f0f3;
+  --composer-bg: #f4f4f6;
+  --lang-pill: #ffffff;
+  --lang-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --stop-bg: #16161a;
+  --stop-fg: #ffffff;
+  --send-idle-bg: rgba(22, 22, 26, 0.16);
+  --send-idle-fg: #ffffff;
+  --deck-bg: #151619;
+  --deck-border: rgba(255, 255, 255, 0.08);
+  --deck-shadow: 0 14px 32px rgba(0, 0, 0, 0.14);
+  --deck-fg: #f4f4f6;
+  --deck-muted: #a1a4b0;
+  --tab-well: #1d1e23;
+  --tab-active: #2f3139;
+  --track-bg: #23242b;
+  --track-fill: #3d3f49;
+  --thumb-bg: #ffffff;
+  --focus: #4f46e5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113;
+    --surface: #1b1c21;
+    --fg: #f3f4f6;
+    --fg-rgb: 243, 244, 246;
+    --muted: #9fa3af;
+    --border: rgba(255, 255, 255, 0.09);
+    --card-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+    --bubble-bg: #262830;
+    --composer-bg: #23252d;
+    --lang-pill: #323540;
+    --lang-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+    --stop-bg: #f3f4f6;
+    --stop-fg: #151619;
+    --send-idle-bg: rgba(243, 244, 246, 0.18);
+    --send-idle-fg: #f3f4f6;
+    --deck-bg: #16171c;
+    --deck-border: rgba(255, 255, 255, 0.08);
+    --deck-shadow: 0 16px 38px rgba(0, 0, 0, 0.52);
+    --deck-fg: #f4f4f6;
+    --deck-muted: #a4a8b4;
+    --tab-well: #1e2027;
+    --tab-active: #30333d;
+    --track-bg: #25272f;
+    --track-fill: #424552;
+    --thumb-bg: #f4f4f6;
+    --focus: #8f98ff;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 14px 16px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.studio-stack {
+  width: min(620px, calc(100vw - 32px));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 上半区：对话输出卡片 (.chat-card) */
+.chat-card {
+  position: relative;
+  min-height: 222px;
+  border-radius: 20px;
+  padding: 13px 18px 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chat-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bubble-bg);
+}
+
+.lang-btn {
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 22px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.lang-btn[aria-pressed="true"] {
+  background: var(--lang-pill);
+  color: var(--fg);
+  box-shadow: var(--lang-shadow);
+}
+
+.chat-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.user-bubble {
+  align-self: flex-end;
+  max-width: 86%;
+  padding: 7px 13px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--bubble-bg);
+  color: var(--fg);
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 1.4;
+  letter-spacing: -0.008em;
+}
+
+.stream-stage {
+  position: relative;
+  margin-top: 11px;
+  min-height: 76px;
+}
+
+.stream-output {
+  margin: 0;
+  font-weight: 400;
+  font-size: 14.5px;
+  line-height: 1.62;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  word-break: break-word;
+}
+
+.stream-unit {
+  display: inline;
+}
+
+.stream-unit--block {
+  display: inline-block;
+  white-space: pre-wrap;
+  will-change: transform, opacity, filter;
+}
+
+.stream-ch {
+  display: inline;
+}
+
+.pixel-overlay {
+  position: absolute;
+  top: -16px;
+  left: -6px;
+  width: calc(100% + 12px);
+  height: calc(100% + 22px);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 底部跟进输入栏 (.composer) */
+.composer {
+  height: 40px;
+  padding: 0 5px 0 12px;
+  border-radius: 999px;
+  background: var(--composer-bg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.composer-plus {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.composer-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  outline: none;
+}
+
+.composer-input::placeholder {
+  color: var(--muted);
+}
+
+.composer:has(.composer-input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.composer-input:focus-visible {
+  outline: none;
+}
+
+.composer-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--send-idle-bg);
+  color: var(--send-idle-fg);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, transform 110ms ease;
+}
+
+.composer-btn[data-streaming="true"],
+.composer-btn[data-ready="true"] {
+  background: var(--stop-bg);
+  color: var(--stop-fg);
+}
+
+.composer-btn:active {
+  transform: scale(0.92);
+}
+
+.icon-stop,
+.icon-send {
+  grid-area: 1 / 1;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.composer-btn[data-streaming="true"] .icon-send {
+  opacity: 0;
+  transform: scale(0.7);
+}
+
+.composer-btn[data-streaming="false"] .icon-stop {
+  opacity: 0;
+  transform: scale(0.7);
+}
+
+/* 下半区：深色参数控制舱 (.control-deck) */
+.control-deck {
+  border-radius: 20px;
+  padding: 13px 16px 15px;
+  background: var(--deck-bg);
+  border: 1px solid var(--deck-border);
+  box-shadow: var(--deck-shadow);
+  color: var(--deck-fg);
+}
+
+.mode-tabs {
+  position: relative;
+  height: 34px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--tab-well);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.mode-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 5);
+  border-radius: 7px;
+  background: var(--tab-active);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.28);
+  transform: translate3d(calc(var(--tab-idx, 0) * 100%), 0, 0);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.mode-tab {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--deck-muted);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 26px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.mode-tab[aria-selected="true"] {
+  color: var(--deck-fg);
+}
+
+.deck-grid {
+  margin-top: 13px;
+  display: grid;
+  grid-template-columns: 186px 1fr;
+  gap: 18px;
+  min-height: 152px;
+}
+
+.deck-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mode-heading {
+  margin: 0;
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--deck-fg);
+}
+
+.mode-desc {
+  margin: 6px 0 0;
+  font-weight: 400;
+  font-size: 12.2px;
+  line-height: 1.44;
+  color: var(--deck-muted);
+}
+
+.deck-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-replay {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--deck-fg);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 110ms ease;
+}
+
+@media (hover: hover) {
+  .btn-replay:hover,
+  .btn-reset:hover {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.20);
+  }
+}
+
+.btn-replay:active,
+.btn-reset:active {
+  transform: scale(0.95);
+}
+
+.btn-reset {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--deck-muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, transform 110ms ease;
+}
+
+/* 右列：宽轨竖条滑块与粒度切换 */
+.param-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.param-row {
+  display: grid;
+  grid-template-columns: 58px 1fr 56px;
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+}
+
+.param-label {
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 1;
+  color: var(--deck-muted);
+  white-space: nowrap;
+}
+
+.wide-slider {
+  position: relative;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--track-bg);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+}
+
+.wide-slider:has(.wide-slider-input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.wide-slider-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--pct, 0.5) * 100%);
+  border-radius: 5px 0 0 5px;
+  background: var(--track-fill);
+  pointer-events: none;
+}
+
+.wide-slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: clamp(3px, calc(var(--pct, 0.5) * 100%), calc(100% - 3px));
+  width: 6px;
+  height: 23px;
+  border-radius: 3px;
+  background: var(--thumb-bg);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.wide-slider-input {
+  position: absolute;
+  inset: -3px 0;
+  width: 100%;
+  height: calc(100% + 6px);
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+
+.wide-slider-input:focus-visible {
+  outline: none;
+}
+
+.param-val {
+  text-align: right;
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 1;
+  color: var(--deck-fg);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 11.5px 读数仅含数字与单位无分隔符异常 */
+}
+
+.unit-group {
+  grid-column: 2 / 4;
+  height: 22px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--track-bg);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+
+.unit-btn {
+  height: 16px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--deck-muted);
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.unit-btn[aria-pressed="true"] {
+  background: var(--track-fill);
+  color: var(--deck-fg);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 560px) {
+  .deck-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    min-height: 0;
+  }
+
+  .mode-tab {
+    font-size: 11px;
+  }
+
+  .chat-card {
+    padding: 12px 14px;
+  }
+
+  .control-deck {
+    padding: 12px 13px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-indicator,
+  .lang-btn,
+  .composer-btn,
+  .btn-replay,
+  .btn-reset,
+  .unit-btn {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<main class="studio-stack">
+  <!-- 上半区：对话输出卡片 -->
+  <section class="chat-card" aria-label="Streaming response preview">
+    <div class="chat-topbar">
+      <div class="lang-switch" role="group" aria-label="Sample language">
+        <button type="button" class="lang-btn" id="btnLangEn" aria-pressed="true">EN</button>
+        <button type="button" class="lang-btn" id="btnLangZh" aria-pressed="false">中文</button>
+      </div>
+    </div>
+
+    <div class="chat-body">
+      <div class="user-bubble" id="userBubble">
+        Describe the moment an old observatory dome opens before dawn.
+      </div>
+      <div class="stream-stage" id="streamStage">
+        <p class="stream-output" id="streamOutput"></p>
+        <canvas class="pixel-overlay" id="pixelOverlay" width="0" height="0" aria-hidden="true"></canvas>
+      </div>
+    </div>
+
+    <form class="composer" id="composerForm" autocomplete="off">
+      <svg class="composer-plus" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 3.2V12.8M3.2 8H12.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+      </svg>
+      <input
+        type="text"
+        class="composer-input"
+        id="composerInput"
+        placeholder="Ask a follow-up"
+        aria-label="Ask a follow-up"
+      >
+      <button
+        type="submit"
+        class="composer-btn"
+        id="composerBtn"
+        data-streaming="true"
+        data-ready="false"
+        aria-label="Stop streaming"
+      >
+        <svg class="icon-stop" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+          <rect x="1.2" y="1.2" width="7.6" height="7.6" rx="1.8" fill="currentColor" />
+        </svg>
+        <svg class="icon-send" width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <path d="M7 11.4V2.8M7 2.8L3.5 6.3M7 2.8L10.5 6.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </form>
+  </section>
+
+  <!-- 下半区：五模式实时参数实验控制台 -->
+  <section class="control-deck" aria-label="Stream text parameters">
+    <div class="mode-tabs" id="modeTablist" role="tablist" aria-label="Streaming effect mode">
+      <div class="mode-indicator" id="modeIndicator" aria-hidden="true"></div>
+      <button type="button" class="mode-tab" role="tab" data-mode="soft-edge" aria-selected="true" tabindex="0">Soft edge</button>
+      <button type="button" class="mode-tab" role="tab" data-mode="decode" aria-selected="false" tabindex="-1">Decode</button>
+      <button type="button" class="mode-tab" role="tab" data-mode="pixel-trail" aria-selected="false" tabindex="-1">Pixel trail</button>
+      <button type="button" class="mode-tab" role="tab" data-mode="blur-in" aria-selected="false" tabindex="-1">Blur in</button>
+      <button type="button" class="mode-tab" role="tab" data-mode="rise" aria-selected="false" tabindex="-1">Rise</button>
+    </div>
+
+    <div class="deck-grid">
+      <div class="deck-info">
+        <div>
+          <h2 class="mode-heading" id="modeHeading">Soft edge</h2>
+          <p class="mode-desc" id="modeDesc">A tinted spectral ramp leads the front edge so new words melt in softly.</p>
+        </div>
+        <div class="deck-actions">
+          <button type="button" class="btn-replay" id="btnReplay">
+            <svg width="10" height="11" viewBox="0 0 10 11" fill="none" aria-hidden="true">
+              <path d="M2.1 1.8L8.4 5.5L2.1 9.2V1.8Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+            </svg>
+            <span>Replay</span>
+          </button>
+          <button type="button" class="btn-reset" id="btnReset" aria-label="Reset current mode defaults">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.4 6.2A5.1 5.1 0 1 1 3.7 10.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              <path d="M3.2 3.3V6.5H6.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="param-list" id="paramList"></div>
+    </div>
+  </section>
+
+  <div class="sr-only" id="liveAnnounce" aria-live="polite" aria-atomic="true"></div>
+</main>
+
+<script>
+(() => {
+  // 原创双语对话与追问回复池
+  const DIALOGUES = {
+    en: {
+      prompt: 'Describe the moment an old observatory dome opens before dawn.',
+      reply: 'Before the horizon warmed, the brass gears groaned awake and parted the iron shutter. Dust motes drifted through the first cobalt ribbon of twilight while the mirror caught a single fading comet, holding its pale arc until morning arrived.',
+      followups: [
+        'Cold mountain air rushed across the stone floor, carrying pine resin and frost. The astronomer adjusted the vernier dial by lantern light and logged the final coordinates before sunrise washed the slate sky clean.',
+        'High in the rafters, copper counterweights settled into silence. Only the steady tick of the sidereal clock remained, pacing the slow turn of constellations above the ridge.'
+      ]
+    },
+    zh: {
+      prompt: '描述一座山顶旧天文台在黎明前打开穹顶的瞬间。',
+      reply: '天际尚未泛白，黄铜齿轮低鸣着缓缓推开铁穹。细尘在第一缕钴蓝晨光中浮游，主镜捕捉到一颗将熄彗星的尾迹，在黎明真正降临前静静留住了那道淡银弧光。',
+      followups: [
+        '凛冽的山风裹着松脂与薄霜掠过石砖地面。观测员借着微弱提灯校准游标刻度，在朝霞洗亮整片岩灰天空前记下了最后一组赤纬坐标。',
+        '高耸穹梁下的紫铜配重渐渐归于寂静，只剩恒星时摆钟规律的滴答声，伴随山脊上方缓缓西沉的星群一同呼吸。'
+      ]
+    }
+  };
+
+  const MODE_ORDER = ['soft-edge', 'decode', 'pixel-trail', 'blur-in', 'rise'];
+
+  const MODE_META = {
+    'soft-edge': {
+      title: 'Soft edge',
+      desc: 'A tinted spectral ramp leads the front edge so new words melt in softly.',
+      defaultUnit: 'letter',
+      defaultSpeed: 110,
+      sliders: [
+        { key: 'edge', label: 'Edge', min: 4, max: 36, step: 1, def: 18, fmt: (v) => `${v} chars` },
+        { key: 'tint', label: 'Tint', min: 0, max: 100, step: 1, def: 85, fmt: (v) => `${v}%` },
+        { key: 'colours', label: 'Colours', min: 0, max: 360, step: 1, def: 140, fmt: (v) => `${v}°` }
+      ]
+    },
+    'decode': {
+      title: 'Decode',
+      desc: 'Trailing glyphs cycle through tinted stand-ins before locking cleanly.',
+      defaultUnit: 'letter',
+      defaultSpeed: 110,
+      sliders: [
+        { key: 'tail', label: 'Tail', min: 2, max: 16, step: 1, def: 7, fmt: (v) => `${v} chars` },
+        { key: 'flicker', label: 'Flicker', min: 20, max: 120, step: 1, def: 55, fmt: (v) => `${v} ms` },
+        { key: 'strength', label: 'Strength', min: 10, max: 100, step: 1, def: 55, fmt: (v) => `${v}%` }
+      ]
+    },
+    'pixel-trail': {
+      title: 'Pixel trail',
+      desc: 'Arriving characters condense from crisp pixel blocks and shed light sparks.',
+      defaultUnit: 'letter',
+      defaultSpeed: 110,
+      sliders: [
+        { key: 'width', label: 'Width', min: 2, max: 16, step: 1, def: 8, fmt: (v) => `${v} chars` },
+        { key: 'pixel', label: 'Pixel', min: 1, max: 6, step: 1, def: 3, fmt: (v) => `${v} px` },
+        { key: 'tone', label: 'Tone', min: 10, max: 100, step: 1, def: 45, fmt: (v) => `${v}%` },
+        { key: 'particles', label: 'Particles', min: 0, max: 6, step: 1, def: 2, fmt: (v) => `${v} each` }
+      ]
+    },
+    'blur-in': {
+      title: 'Blur in',
+      desc: 'Each incoming unit sharpens quietly into focus right where it lands.',
+      defaultUnit: 'letter',
+      defaultSpeed: 110,
+      sliders: [
+        { key: 'duration', label: 'Duration', min: 120, max: 900, step: 10, def: 400, fmt: (v) => `${v} ms` },
+        { key: 'blur', label: 'Blur', min: 0.5, max: 6.0, step: 0.1, def: 1.5, fmt: (v) => `${Number(v).toFixed(1)} px` }
+      ]
+    },
+    'rise': {
+      title: 'Rise',
+      desc: 'Words lift smoothly into place with a whisper of vertical motion and blur.',
+      defaultUnit: 'phrase',
+      defaultSpeed: 110,
+      sliders: [
+        { key: 'duration', label: 'Duration', min: 150, max: 900, step: 10, def: 500, fmt: (v) => `${v} ms` },
+        { key: 'distance', label: 'Distance', min: 1, max: 12, step: 1, def: 2, fmt: (v) => `${v} px` }
+      ]
+    }
+  };
+
+  const DECODE_GLYPHS = '0123456789abcdefghijklmnopqrstuvwxyz+#%&*';
+
+  const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let prefersReduced = reduceQuery.matches;
+  reduceQuery.addEventListener('change', (e) => {
+    prefersReduced = e.matches;
+    renderStreamFrame();
+  });
+
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  let isDarkScheme = darkQuery.matches;
+  darkQuery.addEventListener('change', (e) => {
+    isDarkScheme = e.matches;
+    renderStreamFrame();
+  });
+
+  // 解析 URL ?mode=...&progress=...&lang=...&unit=...
+  const urlParams = new URLSearchParams(window.location.search);
+  const rawMode = (urlParams.get('mode') || 'soft-edge').toLowerCase();
+  const rawLang = (urlParams.get('lang') || 'en').toLowerCase();
+  const rawUnit = (urlParams.get('unit') || '').toLowerCase();
+  const rawProgress = urlParams.get('progress');
+
+  let currentMode = MODE_ORDER.includes(rawMode) ? rawMode : 'soft-edge';
+  let currentLang = rawLang === 'zh' ? 'zh' : 'en';
+
+  // 每种模式独立保存参数字典
+  const modeState = {};
+  for (const m of MODE_ORDER) {
+    const cfg = MODE_META[m];
+    const obj = {
+      unit: cfg.defaultUnit,
+      speed: cfg.defaultSpeed
+    };
+    for (const s of cfg.sliders) {
+      obj[s.key] = s.def;
+    }
+    modeState[m] = obj;
+  }
+
+  if (['letter', 'word', 'phrase'].includes(rawUnit)) {
+    modeState[currentMode].unit = rawUnit;
+  }
+
+  const hasPinnedProgress = rawProgress !== null && rawProgress !== '' && Number.isFinite(Number(rawProgress));
+  const pinnedRatio = hasPinnedProgress ? Math.max(0, Math.min(1, Number(rawProgress))) : null;
+
+  // DOM 引用
+  const btnLangEn = document.getElementById('btnLangEn');
+  const btnLangZh = document.getElementById('btnLangZh');
+  const userBubble = document.getElementById('userBubble');
+  const streamStage = document.getElementById('streamStage');
+  const streamOutput = document.getElementById('streamOutput');
+  const pixelCanvas = document.getElementById('pixelOverlay');
+  const pixelCtx = pixelCanvas.getContext('2d');
+  const composerForm = document.getElementById('composerForm');
+  const composerInput = document.getElementById('composerInput');
+  const composerBtn = document.getElementById('composerBtn');
+  const modeTabs = Array.from(document.querySelectorAll('.mode-tab'));
+  const modeIndicator = document.getElementById('modeIndicator');
+  const modeHeading = document.getElementById('modeHeading');
+  const modeDesc = document.getElementById('modeDesc');
+  const btnReplay = document.getElementById('btnReplay');
+  const btnReset = document.getElementById('btnReset');
+  const paramList = document.getElementById('paramList');
+  const liveAnnounce = document.getElementById('liveAnnounce');
+
+  // 离屏字形采样画布（供 Pixel trail 使用，初始 0 起算）
+  const glyphSampleCanvas = document.createElement('canvas');
+  glyphSampleCanvas.width = 0;
+  glyphSampleCanvas.height = 0;
+  const glyphSampleCtx = glyphSampleCanvas.getContext('2d', { willReadFrequently: true });
+
+  // 流式文本状态
+  let activePromptText = DIALOGUES[currentLang].prompt;
+  let activeReplyText = DIALOGUES[currentLang].reply;
+  let followupCursor = 0;
+  let chars = [];
+  let units = [];
+  let charSpans = [];
+  let unitEls = [];
+
+  let cursor = 0;
+  let isStreaming = true;
+  let isFrozenByUrl = hasPinnedProgress;
+  let elapsedMs = 935;
+  let rafId = 0;
+  let lastNow = 0;
+
+  // Canvas 尺寸追踪（从 0 起算，防 1x DPR 跳过）
+  let overlayBackW = 0;
+  let overlayBackH = 0;
+  let overlayCssW = 0;
+  let overlayCssH = 0;
+  let overlayDpr = 0;
+
+  function syncOverlayCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = pixelCanvas.getBoundingClientRect();
+    const cssW = Math.max(1, Math.round(rect.width));
+    const cssH = Math.max(1, Math.round(rect.height));
+    const backW = Math.max(1, Math.round(cssW * dpr));
+    const backH = Math.max(1, Math.round(cssH * dpr));
+
+    if (backW !== overlayBackW || backH !== overlayBackH || dpr !== overlayDpr) {
+      overlayCssW = cssW;
+      overlayCssH = cssH;
+      overlayBackW = backW;
+      overlayBackH = backH;
+      overlayDpr = dpr;
+      pixelCanvas.width = backW;
+      pixelCanvas.height = backH;
+    }
+  }
+
+  // 分词与 DOM 构建
+  function buildUnits(charArr, unitType, lang) {
+    const list = [];
+    const n = charArr.length;
+    if (n === 0) return list;
+
+    if (unitType === 'letter') {
+      for (let i = 0; i < n; i++) {
+        list.push({ start: i, end: i + 1, text: charArr[i] });
+      }
+      return list;
+    }
+
+    if (unitType === 'word') {
+      if (lang === 'zh') {
+        let i = 0;
+        while (i < n) {
+          let step = Math.min(2, n - i);
+          if (i + step < n && /[，。、；：！？,.!?]/.test(charArr[i + step])) {
+            step += 1;
+          }
+          list.push({ start: i, end: i + step, text: charArr.slice(i, i + step).join('') });
+          i += step;
+        }
+      } else {
+        let i = 0;
+        while (i < n) {
+          let j = i;
+          while (j < n && !/\s/.test(charArr[j])) j++;
+          while (j < n && /\s/.test(charArr[j])) j++;
+          if (j === i) j = i + 1;
+          list.push({ start: i, end: j, text: charArr.slice(i, j).join('') });
+          i = j;
+        }
+      }
+      return list;
+    }
+
+    // phrase 粒度：按标点子句切分（过长子句在约 28 字符空白处温和分段）
+    let start = 0;
+    for (let i = 0; i < n; i++) {
+      const ch = charArr[i];
+      const isPunct = /[,.;:!?，。；：！？、]/.test(ch);
+      const len = i - start + 1;
+      if (isPunct) {
+        let end = i + 1;
+        while (end < n && /\s/.test(charArr[end])) end++;
+        list.push({ start, end, text: charArr.slice(start, end).join('') });
+        start = end;
+        i = end - 1;
+      } else if (lang === 'en' && len >= 30 && /\s/.test(ch)) {
+        const end = i + 1;
+        list.push({ start, end, text: charArr.slice(start, end).join('') });
+        start = end;
+      } else if (lang === 'zh' && len >= 14) {
+        const end = i + 1;
+        list.push({ start, end, text: charArr.slice(start, end).join('') });
+        start = end;
+      }
+    }
+    if (start < n) {
+      list.push({ start, end: n, text: charArr.slice(start, n).join('') });
+    }
+    return list;
+  }
+
+  function rebuildStreamDom() {
+    userBubble.textContent = activePromptText;
+    chars = Array.from(activeReplyText);
+    const st = modeState[currentMode];
+    units = buildUnits(chars, st.unit, currentLang);
+
+    streamOutput.innerHTML = '';
+    charSpans = new Array(chars.length);
+    unitEls = new Array(units.length);
+
+    const needsUnitBlock = currentMode === 'rise' && st.unit !== 'letter';
+
+    units.forEach((u, uIdx) => {
+      const uSpan = document.createElement('span');
+      uSpan.className = needsUnitBlock ? 'stream-unit stream-unit--block' : 'stream-unit';
+      for (let i = u.start; i < u.end; i++) {
+        const cSpan = document.createElement('span');
+        cSpan.className = 'stream-ch';
+        cSpan.textContent = chars[i];
+        if (currentMode === 'rise' && st.unit === 'letter' && !/\s/.test(chars[i])) {
+          cSpan.style.display = 'inline-block';
+        }
+        uSpan.appendChild(cSpan);
+        charSpans[i] = cSpan;
+      }
+      streamOutput.appendChild(uSpan);
+      unitEls[uIdx] = uSpan;
+    });
+  }
+
+  function getTailMarginChars() {
+    const st = modeState[currentMode];
+    if (prefersReduced) return 10;
+    if (currentMode === 'soft-edge') return st.edge + 2;
+    if (currentMode === 'decode') return st.tail + 2;
+    if (currentMode === 'pixel-trail') return st.width + 2;
+    if (currentMode === 'blur-in') return (st.duration / 1000) * st.speed + 4;
+    if (currentMode === 'rise') return (st.duration / 1000) * st.speed + 6;
+    return 12;
+  }
+
+  function smoothstep(e0, e1, x) {
+    const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function easeOutCubic(x) {
+    const t = Math.max(0, Math.min(1, x));
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function hslToRgb(h, s, l) {
+    const hue = ((h % 360) + 360) % 360 / 360;
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const hue2rgb = (t) => {
+      let tt = t;
+      if (tt < 0) tt += 1;
+      if (tt > 1) tt -= 1;
+      if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+      if (tt < 1 / 2) return q;
+      if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+      return p;
+    };
+    return [
+      Math.round(hue2rgb(hue + 1 / 3) * 255),
+      Math.round(hue2rgb(hue) * 255),
+      Math.round(hue2rgb(hue - 1 / 3) * 255)
+    ];
+  }
+
+  function getFgRgb() {
+    return isDarkScheme ? [243, 244, 246] : [22, 22, 26];
+  }
+
+  function hash01(seed) {
+    const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function drawPixelTrailGlyphs(frontierItems, st) {
+    syncOverlayCanvas();
+    pixelCtx.setTransform(overlayDpr, 0, 0, overlayDpr, 0, 0);
+    pixelCtx.clearRect(0, 0, overlayCssW, overlayCssH);
+    if (!frontierItems.length) return;
+
+    const overlayRect = pixelCanvas.getBoundingClientRect();
+    const step = Math.max(1, Number(st.pixel) || 3);
+    const toneRatio = (Number(st.tone) || 45) / 100;
+    const sparkCount = Number(st.particles) || 0;
+    const fg = getFgRgb();
+
+    const sampleSide = 28;
+    if (glyphSampleCanvas.width !== sampleSide || glyphSampleCanvas.height !== sampleSide) {
+      glyphSampleCanvas.width = sampleSide;
+      glyphSampleCanvas.height = sampleSide;
+    }
+
+    const computedStyle = window.getComputedStyle(streamOutput);
+    const fontSpec = `${computedStyle.fontWeight} ${computedStyle.fontSize} ${computedStyle.fontFamily}`;
+
+    for (const item of frontierItems) {
+      const { idx, ch, span, p } = item;
+      if (/\s/.test(ch)) continue;
+      const r = span.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+
+      const gx = r.left - overlayRect.left;
+      const gy = r.top - overlayRect.top;
+      const gw = Math.min(sampleSide, Math.ceil(r.width) + 2);
+      const gh = Math.min(sampleSide, Math.ceil(r.height) + 2);
+
+      glyphSampleCtx.clearRect(0, 0, gw, gh);
+      glyphSampleCtx.font = fontSpec;
+      glyphSampleCtx.textBaseline = 'top';
+      glyphSampleCtx.fillStyle = '#000000';
+      glyphSampleCtx.fillText(ch, 0, 2);
+
+      const img = glyphSampleCtx.getImageData(0, 0, gw, gh).data;
+      const blockSize = Math.max(1, step - (step >= 3 ? 0.35 : 0.15));
+
+      for (let py = 0; py < gh; py += step) {
+        for (let px = 0; px < gw; px += step) {
+          let maxA = 0;
+          for (let sy = py; sy < Math.min(gh, py + step); sy++) {
+            for (let sx = px; sx < Math.min(gw, px + step); sx++) {
+              const a = img[(sy * gw + sx) * 4 + 3];
+              if (a > maxA) maxA = a;
+            }
+          }
+          if (maxA < 38) continue;
+
+          const cellSeed = hash01(idx * 97 + px * 13 + py * 29);
+          // 最前沿像素块渐次凝聚
+          if (p < 0.32 && cellSeed > p * 2.6 + 0.18) continue;
+
+          const baseAlpha = (maxA / 255) * (0.20 + 0.72 * smoothstep(0.0, 1.0, p)) * (0.48 + 0.75 * toneRatio);
+          const jitterY = (1 - p) * (cellSeed - 0.5) * 3.2;
+          pixelCtx.fillStyle = `rgba(${fg[0]}, ${fg[1]}, ${fg[2]}, ${Math.min(0.95, baseAlpha).toFixed(3)})`;
+          pixelCtx.fillRect(
+            Math.round(gx + px),
+            Math.round(gy + py + jitterY),
+            blockSize,
+            blockSize
+          );
+        }
+      }
+
+      // 向上轻飘的确定性像素微粒
+      for (let k = 0; k < sparkCount; k++) {
+        const s1 = hash01(idx * 53 + k * 19 + 3);
+        const s2 = hash01(idx * 71 + k * 37 + 11);
+        const lift = (4 + s2 * 14) * Math.pow(p, 0.78);
+        const sx = gx + s1 * Math.max(4, r.width - 2);
+        const sy = gy + 3 - lift;
+        const sparkAlpha = Math.sin(Math.min(1, p) * Math.PI) * (0.24 + 0.56 * toneRatio);
+        if (sparkAlpha <= 0.02) continue;
+        const sz = Math.max(1.6, Math.min(3.2, step * 0.78));
+        pixelCtx.fillStyle = `rgba(${fg[0]}, ${fg[1]}, ${fg[2]}, ${Math.min(0.85, sparkAlpha).toFixed(3)})`;
+        pixelCtx.fillRect(Math.round(sx), Math.round(sy), sz, sz);
+      }
+    }
+  }
+
+  function clearPixelCanvas() {
+    if (overlayBackW > 0 && overlayBackH > 0) {
+      pixelCtx.setTransform(1, 0, 0, 1, 0, 0);
+      pixelCtx.clearRect(0, 0, overlayBackW, overlayBackH);
+    }
+  }
+
+  function syncComposerButtonState() {
+    const hasInput = composerInput.value.trim().length > 0;
+    composerBtn.dataset.streaming = String(isStreaming);
+    composerBtn.dataset.ready = String(!isStreaming && hasInput);
+    composerBtn.setAttribute('aria-label', isStreaming ? 'Stop streaming' : 'Send follow-up');
+  }
+
+  function renderStreamFrame() {
+    const st = modeState[currentMode];
+    const fg = getFgRgb();
+
+    if (currentMode !== 'pixel-trail' || prefersReduced) {
+      clearPixelCanvas();
+    }
+
+    // 减少动态模式：所有模式统一退化为平稳纯透明度渐入
+    if (prefersReduced) {
+      units.forEach((u, uIdx) => {
+        const uEl = unitEls[uIdx];
+        uEl.style.opacity = '';
+        uEl.style.filter = '';
+        uEl.style.transform = '';
+        const dist = cursor - u.start;
+        for (let i = u.start; i < u.end; i++) {
+          const sp = charSpans[i];
+          if (sp.textContent !== chars[i]) sp.textContent = chars[i];
+          sp.style.filter = '';
+          sp.style.transform = '';
+          sp.style.color = '';
+          if (dist <= 0) {
+            sp.style.opacity = '0';
+          } else if (dist < 8) {
+            sp.style.opacity = smoothstep(0, 8, dist).toFixed(3);
+          } else {
+            sp.style.opacity = '1';
+          }
+        }
+      });
+      return;
+    }
+
+    if (currentMode === 'soft-edge') {
+      const edge = Math.max(1, Number(st.edge) || 18);
+      const tint = (Number(st.tint) ?? 85) / 100;
+      const baseHue = (Number(st.colours) + 108) % 360;
+
+      units.forEach((u, uIdx) => {
+        const uEl = unitEls[uIdx];
+        uEl.style.opacity = '';
+        uEl.style.filter = '';
+        uEl.style.transform = '';
+
+        for (let i = u.start; i < u.end; i++) {
+          const sp = charSpans[i];
+          if (sp.textContent !== chars[i]) sp.textContent = chars[i];
+          sp.style.filter = '';
+          sp.style.transform = '';
+          const effIndex = st.unit === 'letter' ? i : u.start + (i - u.start) * 0.35;
+          const dist = cursor - effIndex;
+
+          if (dist <= 0) {
+            sp.style.opacity = '0';
+            sp.style.color = '';
+          } else if (dist < edge) {
+            const p = dist / edge;
+            const op = smoothstep(0.02, 1.0, p);
+            const hue = (baseHue + (1 - p) * 72) % 360;
+            const light = isDarkScheme ? 0.74 : 0.47;
+            const sat = isDarkScheme ? 0.78 : 0.60;
+            const rgb = hslToRgb(hue, sat, light);
+            const mixAmt = Math.pow(1 - p, 0.85) * tint;
+            const r = Math.round(fg[0] * (1 - mixAmt) + rgb[0] * mixAmt);
+            const g = Math.round(fg[1] * (1 - mixAmt) + rgb[1] * mixAmt);
+            const b = Math.round(fg[2] * (1 - mixAmt) + rgb[2] * mixAmt);
+            sp.style.opacity = op.toFixed(3);
+            sp.style.color = `rgb(${r}, ${g}, ${b})`;
+          } else {
+            sp.style.opacity = '1';
+            sp.style.color = '';
+          }
+        }
+      });
+    } else if (currentMode === 'decode') {
+      const tail = Math.max(1, Number(st.tail) || 7);
+      const flicker = Math.max(16, Number(st.flicker) || 55);
+      const strength = (Number(st.strength) ?? 55) / 100;
+      const tickSeed = isFrozenByUrl ? 19 : Math.floor(elapsedMs / flicker);
+
+      units.forEach((u, uIdx) => {
+        const uEl = unitEls[uIdx];
+        uEl.style.opacity = '';
+        uEl.style.filter = '';
+        uEl.style.transform = '';
+
+        for (let i = u.start; i < u.end; i++) {
+          const sp = charSpans[i];
+          sp.style.filter = '';
+          sp.style.transform = '';
+          const effIndex = st.unit === 'letter' ? i : u.start + (i - u.start) * 0.4;
+          const dist = cursor - effIndex;
+
+          if (dist <= 0) {
+            if (sp.textContent !== chars[i]) sp.textContent = chars[i];
+            sp.style.opacity = '0';
+            sp.style.color = '';
+          } else if (dist < tail) {
+            const p = dist / tail;
+            if (/\s/.test(chars[i])) {
+              sp.textContent = chars[i];
+            } else {
+              const gIdx = Math.abs((i * 73 + tickSeed * 41 + 11) % DECODE_GLYPHS.length);
+              sp.textContent = DECODE_GLYPHS[gIdx];
+            }
+            const hue = 236 + ((i * 29 + tickSeed * 17) % 78);
+            const rgb = hslToRgb(hue, isDarkScheme ? 0.72 : 0.56, isDarkScheme ? 0.75 : 0.52);
+            const mixAmt = strength * (0.55 + 0.45 * (1 - p));
+            const r = Math.round(fg[0] * (1 - mixAmt) + rgb[0] * mixAmt);
+            const g = Math.round(fg[1] * (1 - mixAmt) + rgb[1] * mixAmt);
+            const b = Math.round(fg[2] * (1 - mixAmt) + rgb[2] * mixAmt);
+            sp.style.opacity = (0.34 + 0.58 * p).toFixed(3);
+            sp.style.color = `rgb(${r}, ${g}, ${b})`;
+          } else {
+            if (sp.textContent !== chars[i]) sp.textContent = chars[i];
+            sp.style.opacity = '1';
+            sp.style.color = '';
+          }
+        }
+      });
+    } else if (currentMode === 'pixel-trail') {
+      const widthChars = Math.max(1, Number(st.width) || 8);
+      const frontier = [];
+
+      units.forEach((u, uIdx) => {
+        const uEl = unitEls[uIdx];
+        uEl.style.opacity = '';
+        uEl.style.filter = '';
+        uEl.style.transform = '';
+
+        for (let i = u.start; i < u.end; i++) {
+          const sp = charSpans[i];
+          if (sp.textContent !== chars[i]) sp.textContent = chars[i];
+          sp.style.filter = '';
+          sp.style.transform = '';
+          const effIndex = st.unit === 'letter' ? i : u.start + (i - u.start) * 0.45;
+          const dist = cursor - effIndex;
+
+          if (dist <= 0) {
+            sp.style.opacity = '0';
+            sp.style.color = '';
+          } else if (dist < widthChars) {
+            sp.style.opacity = '1';
+            sp.style.color = 'transparent';
+            frontier.push({ idx: i, ch: chars[i], span: sp, p: dist / widthChars });
+          } else {
+            sp.style.opacity = '1';
+            sp.style.color = '';
+          }
+        }
+      });
+
+      drawPixelTrailGlyphs(frontier, st);
+    } else if (currentMode === 'blur-in') {
+      const durSec = Math.max(0.08, (Number(st.duration) || 400) / 1000);
+      const maxBlur = Number(st.blur) || 1.5;
+      const speed = Math.max(10, Number(st.speed) || 110);
+      const spanChars = durSec * speed;
+
+      units.forEach((u, uIdx) => {
+        const uEl = unitEls[uIdx];
+        uEl.style.transform = '';
+        const dist = cursor - u.start;
+
+        for (let i = u.start; i < u.end; i++) {
+          const sp = charSpans[i];
+          if (sp.textContent !== chars[i]) sp.textContent = chars[i];
+          sp.style.color = '';
+          sp.style.opacity = '';
+          sp.style.filter = '';
+          sp.style.transform = '';
+        }
+
+        if (dist <= 0) {
+          uEl.style.opacity = '0';
+          uEl.style.filter = '';
+        } else if (dist < spanChars) {
+          const ease = easeOutCubic(dist / spanChars);
+          const b = ((1 - ease) * maxBlur).toFixed(2);
+          uEl.style.opacity = ease.toFixed(3);
+          uEl.style.filter = `blur(${b}px)`;
+        } else {
+          uEl.style.opacity = '1';
+          uEl.style.filter = 'none';
+        }
+      });
+    } else if (currentMode === 'rise') {
+      const durSec = Math.max(0.1, (Number(st.duration) || 500) / 1000);
+      const distance = Number(st.distance) || 2;
+      const speed = Math.max(10, Number(st.speed) || 110);
+      const spanChars = durSec * speed;
+
+      if (st.unit === 'letter') {
+        units.forEach((u, uIdx) => {
+          const uEl = unitEls[uIdx];
+          uEl.style.opacity = '';
+          uEl.style.filter = '';
+          uEl.style.transform = '';
+          const sp = charSpans[u.start];
+          if (sp.textContent !== chars[u.start]) sp.textContent = chars[u.start];
+          sp.style.color = '';
+          const dist = cursor - u.start;
+          if (dist <= 0) {
+            sp.style.opacity = '0';
+            sp.style.transform = '';
+            sp.style.filter = '';
+          } else if (dist < spanChars) {
+            const ease = easeOutCubic(dist / spanChars);
+            sp.style.opacity = ease.toFixed(3);
+            sp.style.transform = `translateY(${((1 - ease) * distance).toFixed(2)}px)`;
+            sp.style.filter = `blur(${((1 - ease) * 1.2).toFixed(2)}px)`;
+          } else {
+            sp.style.opacity = '1';
+            sp.style.transform = 'none';
+            sp.style.filter = 'none';
+          }
+        });
+      } else {
+        units.forEach((u, uIdx) => {
+          const uEl = unitEls[uIdx];
+          for (let i = u.start; i < u.end; i++) {
+            const sp = charSpans[i];
+            if (sp.textContent !== chars[i]) sp.textContent = chars[i];
+            sp.style.color = '';
+            sp.style.opacity = '';
+            sp.style.filter = '';
+            sp.style.transform = '';
+          }
+          const dist = cursor - u.start;
+          if (dist <= 0) {
+            uEl.style.opacity = '0';
+            uEl.style.transform = '';
+            uEl.style.filter = '';
+          } else if (dist < spanChars) {
+            const ease = easeOutCubic(dist / spanChars);
+            uEl.style.opacity = ease.toFixed(3);
+            uEl.style.transform = `translateY(${((1 - ease) * distance).toFixed(2)}px)`;
+            uEl.style.filter = `blur(${((1 - ease) * 1.2).toFixed(2)}px)`;
+          } else {
+            uEl.style.opacity = '1';
+            uEl.style.transform = 'none';
+            uEl.style.filter = 'none';
+          }
+        });
+      }
+    }
+  }
+
+  function tick(now) {
+    const dt = lastNow ? Math.min(0.064, (now - lastNow) / 1000) : 1 / 60;
+    lastNow = now;
+
+    if (isStreaming && !isFrozenByUrl) {
+      const speed = Number(modeState[currentMode].speed) || 110;
+      cursor += speed * dt;
+      elapsedMs += dt * 1000;
+
+      const finishTarget = chars.length + getTailMarginChars();
+      if (cursor >= finishTarget) {
+        cursor = finishTarget;
+        isStreaming = false;
+        syncComposerButtonState();
+      }
+    }
+
+    renderStreamFrame();
+
+    if (isStreaming && !isFrozenByUrl) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = 0;
+      lastNow = 0;
+    }
+  }
+
+  function ensureStreamLoop() {
+    if (isFrozenByUrl || !isStreaming) {
+      renderStreamFrame();
+      return;
+    }
+    if (!rafId) {
+      lastNow = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function replayStream() {
+    isFrozenByUrl = false;
+    cursor = 0;
+    elapsedMs = 0;
+    isStreaming = true;
+    syncComposerButtonState();
+    ensureStreamLoop();
+  }
+
+  function togglePauseOrStop() {
+    if (isStreaming) {
+      isFrozenByUrl = false;
+      isStreaming = false;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      syncComposerButtonState();
+      renderStreamFrame();
+    } else {
+      const finishTarget = chars.length + getTailMarginChars();
+      isFrozenByUrl = false;
+      if (cursor >= finishTarget - 0.5) {
+        cursor = 0;
+      }
+      isStreaming = true;
+      syncComposerButtonState();
+      ensureStreamLoop();
+    }
+  }
+
+  // 构建右侧参数滑块面板
+  function renderParamControls() {
+    const cfg = MODE_META[currentMode];
+    const st = modeState[currentMode];
+    const tabIdx = MODE_ORDER.indexOf(currentMode);
+
+    modeIndicator.style.setProperty('--tab-idx', String(tabIdx));
+    modeTabs.forEach((btn, i) => {
+      const active = i === tabIdx;
+      btn.setAttribute('aria-selected', String(active));
+      btn.tabIndex = active ? 0 : -1;
+    });
+
+    modeHeading.textContent = cfg.title;
+    modeDesc.textContent = cfg.desc;
+
+    paramList.innerHTML = '';
+
+    const createSliderRow = (spec, currentVal, onChange) => {
+      const row = document.createElement('div');
+      row.className = 'param-row';
+
+      const labelEl = document.createElement('span');
+      labelEl.className = 'param-label';
+      labelEl.textContent = spec.label;
+
+      const sliderBox = document.createElement('div');
+      sliderBox.className = 'wide-slider';
+
+      const fill = document.createElement('div');
+      fill.className = 'wide-slider-fill';
+      const thumb = document.createElement('div');
+      thumb.className = 'wide-slider-thumb';
+
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.className = 'wide-slider-input';
+      input.min = String(spec.min);
+      input.max = String(spec.max);
+      input.step = String(spec.step);
+      input.value = String(currentVal);
+      input.setAttribute('aria-label', `${cfg.title} ${spec.label}`);
+
+      const valEl = document.createElement('span');
+      valEl.className = 'param-val';
+
+      const syncVisual = (val) => {
+        const pct = (val - spec.min) / (spec.max - spec.min);
+        sliderBox.style.setProperty('--pct', pct.toFixed(4));
+        valEl.textContent = spec.fmt(val);
+      };
+      syncVisual(currentVal);
+
+      input.addEventListener('input', () => {
+        const num = Number(input.value);
+        syncVisual(num);
+        onChange(num);
+      });
+
+      sliderBox.append(fill, thumb, input);
+      row.append(labelEl, sliderBox, valEl);
+      return row;
+    };
+
+    for (const s of cfg.sliders) {
+      paramList.appendChild(
+        createSliderRow(s, st[s.key], (val) => {
+          st[s.key] = val;
+          renderStreamFrame();
+        })
+      );
+    }
+
+    // 公共 Unit 分段行
+    const unitRow = document.createElement('div');
+    unitRow.className = 'param-row';
+    const unitLbl = document.createElement('span');
+    unitLbl.className = 'param-label';
+    unitLbl.textContent = 'Unit';
+
+    const unitGroup = document.createElement('div');
+    unitGroup.className = 'unit-group';
+    unitGroup.setAttribute('role', 'group');
+    unitGroup.setAttribute('aria-label', 'Streaming unit granularity');
+
+    [
+      { id: 'letter', text: 'Letter' },
+      { id: 'word', text: 'Word' },
+      { id: 'phrase', text: 'Phrase' }
+    ].forEach((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'unit-btn';
+      b.textContent = opt.text;
+      b.setAttribute('aria-pressed', String(st.unit === opt.id));
+      b.addEventListener('click', () => {
+        if (st.unit === opt.id) return;
+        st.unit = opt.id;
+        Array.from(unitGroup.children).forEach((el) => {
+          el.setAttribute('aria-pressed', String(el === b));
+        });
+        rebuildStreamDom();
+        if (!isFrozenByUrl) {
+          replayStream();
+        } else {
+          renderStreamFrame();
+        }
+      });
+      unitGroup.appendChild(b);
+    });
+
+    unitRow.append(unitLbl, unitGroup);
+    paramList.appendChild(unitRow);
+
+    // 公共 Speed 滑块行
+    paramList.appendChild(
+      createSliderRow(
+        { key: 'speed', label: 'Speed', min: 30, max: 240, step: 5, fmt: (v) => `${v} ch/s` },
+        st.speed,
+        (val) => {
+          st.speed = val;
+          renderStreamFrame();
+        }
+      )
+    );
+  }
+
+  // 模式切换与方向键导航
+  function selectMode(nextMode, replayNow = true) {
+    if (!MODE_ORDER.includes(nextMode)) return;
+    currentMode = nextMode;
+    renderParamControls();
+    rebuildStreamDom();
+    liveAnnounce.textContent = `Mode switched to ${MODE_META[nextMode].title}`;
+    if (replayNow) {
+      replayStream();
+    } else {
+      renderStreamFrame();
+    }
+  }
+
+  modeTabs.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      selectMode(btn.dataset.mode, true);
+    });
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        const nextIdx = (idx + dir + MODE_ORDER.length) % MODE_ORDER.length;
+        modeTabs[nextIdx].focus();
+        selectMode(MODE_ORDER[nextIdx], true);
+      }
+    });
+  });
+
+  btnReplay.addEventListener('click', replayStream);
+
+  btnReset.addEventListener('click', () => {
+    const cfg = MODE_META[currentMode];
+    const st = modeState[currentMode];
+    st.unit = cfg.defaultUnit;
+    st.speed = cfg.defaultSpeed;
+    for (const s of cfg.sliders) {
+      st[s.key] = s.def;
+    }
+    renderParamControls();
+    rebuildStreamDom();
+    replayStream();
+    liveAnnounce.textContent = `${cfg.title} parameters reset to default`;
+  });
+
+  // 语言切换
+  function setLanguage(lang) {
+    if (lang !== 'en' && lang !== 'zh') return;
+    currentLang = lang;
+    btnLangEn.setAttribute('aria-pressed', String(lang === 'en'));
+    btnLangZh.setAttribute('aria-pressed', String(lang === 'zh'));
+    activePromptText = DIALOGUES[lang].prompt;
+    activeReplyText = DIALOGUES[lang].reply;
+    rebuildStreamDom();
+    replayStream();
+  }
+
+  btnLangEn.addEventListener('click', () => setLanguage('en'));
+  btnLangZh.addEventListener('click', () => setLanguage('zh'));
+
+  // 底部输入框与停止/发送按钮
+  composerInput.addEventListener('input', syncComposerButtonState);
+
+  composerForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = composerInput.value.trim();
+    if (isStreaming && !q) {
+      togglePauseOrStop();
+      return;
+    }
+    if (!q) {
+      replayStream();
+      return;
+    }
+    const bank = DIALOGUES[currentLang].followups;
+    activePromptText = q;
+    activeReplyText = bank[followupCursor % bank.length];
+    followupCursor++;
+    composerInput.value = '';
+    rebuildStreamDom();
+    replayStream();
+  });
+
+  // 全局快捷键：非输入控件聚焦时 R 重播、Space 暂停/继续
+  window.addEventListener('keydown', (e) => {
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'r' || e.key === 'R') {
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        replayStream();
+      }
+    } else if (e.key === ' ' && tag !== 'BUTTON') {
+      e.preventDefault();
+      togglePauseOrStop();
+    }
+  });
+
+  const ro = new ResizeObserver(() => {
+    if (currentMode === 'pixel-trail') {
+      renderStreamFrame();
+    }
+  });
+  ro.observe(streamStage);
+
+  // 初始化落地（支持 ?mode=...&progress=...&lang=...&unit=... 精准定格）
+  btnLangEn.setAttribute('aria-pressed', String(currentLang === 'en'));
+  btnLangZh.setAttribute('aria-pressed', String(currentLang === 'zh'));
+  renderParamControls();
+  rebuildStreamDom();
+
+  if (isFrozenByUrl && pinnedRatio !== null) {
+    if (pinnedRatio >= 1) {
+      cursor = chars.length + getTailMarginChars();
+      isStreaming = false;
+    } else {
+      // 使定格比例恰好让流式前沿特效落在可见字符段上
+      cursor = Math.max(2, chars.length * pinnedRatio);
+      isStreaming = pinnedRatio > 0;
+    }
+    syncComposerButtonState();
+    renderStreamFrame();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (isFrozenByUrl) renderStreamFrame();
+      });
+    }
+  } else {
+    cursor = 0;
+    isStreaming = true;
+    syncComposerButtonState();
+    ensureStreamLoop();
+  }
+})();
+</script>
+</body>
+</html>
