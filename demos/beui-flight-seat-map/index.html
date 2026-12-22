@@ -1,0 +1,1727 @@
+<!doctype html>
+<!--
+  改写自 beUI（https://beui.dev/components/blocks/flight-seat-map），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。
+  Adapted from beUI (Flight Seat Map) — Copyright (c) 2026 Saurabh Chauhan, MIT License (https://github.com/starc007/ui-components)
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flight Seat Map</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <script>
+    (() => {
+      const p = new URLSearchParams(location.search);
+      const theme = p.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.dataset.theme = theme;
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: oklch(99% 0 0);
+      --fg: oklch(15% 0 0);
+      --card: oklch(97% 0 0);
+      --muted: var(--card);
+      --muted-fg: oklch(50% 0 0);
+      --border: oklch(15% 0 0 / 0.08);
+      --border-strong: oklch(15% 0 0 / 0.14);
+      --primary: #171717;
+      --primary-fg: #fafafa;
+      --success: oklch(70% 0.18 155);
+      --warning: oklch(78% 0.18 75);
+      --hull: color-mix(in oklab, var(--fg) 5%, var(--bg));
+      --floor: color-mix(in oklab, var(--fg) 9%, var(--bg));
+      --fabric-standard: color-mix(in oklab, var(--fg) 22%, var(--bg));
+      --fabric-extra-legroom: color-mix(in oklab, var(--success) 55%, var(--bg));
+      --fabric-premium: color-mix(in oklab, var(--warning) 62%, var(--bg));
+      --fabric-taken: color-mix(in oklab, var(--fg) 11%, var(--bg));
+      --fabric-picked: var(--primary);
+      --tip-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.16), 0 2px 6px -2px rgb(0 0 0 / 0.08);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: oklch(96% 0 0);
+        --card: #1c1c1c;
+        --muted: var(--card);
+        --muted-fg: oklch(62% 0 0);
+        --border: rgb(255 255 255 / 0.07);
+        --border-strong: rgb(255 255 255 / 0.14);
+        --primary: #f5f5f5;
+        --primary-fg: #151515;
+        --success: oklch(70% 0.18 155);
+        --warning: oklch(78% 0.18 75);
+        --tip-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.55), 0 2px 8px -2px rgb(0 0 0 / 0.35);
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: oklch(96% 0 0);
+      --card: #1c1c1c;
+      --muted: var(--card);
+      --muted-fg: oklch(62% 0 0);
+      --border: rgb(255 255 255 / 0.07);
+      --border-strong: rgb(255 255 255 / 0.14);
+      --primary: #f5f5f5;
+      --primary-fg: #151515;
+      --success: oklch(70% 0.18 155);
+      --warning: oklch(78% 0.18 75);
+      --tip-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.55), 0 2px 8px -2px rgb(0 0 0 / 0.35);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      overflow-x: clip;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px;
+      overflow-x: clip;
+    }
+
+    .seat-map-root {
+      width: 100%;
+      max-width: 896px;
+    }
+
+    .layout-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .summary-col {
+      min-width: 0;
+      order: -1;
+    }
+
+    .cabin-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    @media (min-width: 768px) {
+      .layout-grid {
+        grid-template-columns: minmax(0, 1fr) 272px;
+        gap: 24px;
+      }
+
+      .summary-col {
+        order: 0;
+        position: sticky;
+        top: 16px;
+      }
+    }
+
+    /* 3D Stage & Cabin Hull */
+    .stage {
+      position: relative;
+      width: 100%;
+      overflow-x: clip;
+      perspective: 2400px;
+      perspective-origin: 50% 100%;
+    }
+
+    .plane {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform-style: preserve-3d;
+      transform-origin: 50% 100%;
+      will-change: transform;
+    }
+
+    .ground-shadow {
+      position: absolute;
+      inset: 96px 24px;
+      border-radius: 9999px;
+      background: color-mix(in oklab, var(--fg) 15%, transparent);
+      filter: blur(10px);
+      transform: translateZ(-70px);
+      pointer-events: none;
+    }
+
+    .hull {
+      position: relative;
+      border: 1px solid color-mix(in oklab, var(--fg) 20%, transparent);
+      border-radius: 50% / 110px;
+      padding: 68px 30px;
+      background: var(--hull);
+      transform-style: preserve-3d;
+    }
+
+    .cabin-grid {
+      position: relative;
+      user-select: none;
+      -webkit-user-select: none;
+      transform-style: preserve-3d;
+    }
+
+    .aisle-carpet {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 186px;
+      width: 42px;
+      background: var(--floor);
+      pointer-events: none;
+    }
+
+    .header-row {
+      display: flex;
+      gap: 4px;
+      padding-bottom: 4px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .col-header {
+      display: flex;
+      flex-shrink: 0;
+      align-items: flex-end;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted-fg);
+    }
+
+    .cabin-row {
+      position: relative;
+      display: flex;
+      gap: 4px;
+      transform-style: preserve-3d;
+    }
+
+    .exit-mark {
+      position: absolute;
+      width: 6px;
+      height: 44px;
+      border-radius: 9999px;
+      background: color-mix(in oklab, var(--success) 80%, transparent);
+      box-shadow: 0 0 10px color-mix(in oklab, var(--success) 60%, transparent);
+      pointer-events: none;
+    }
+
+    .exit-mark.left {
+      left: -20px;
+    }
+
+    .exit-mark.right {
+      right: -20px;
+    }
+
+    .row-number {
+      display: flex;
+      flex-shrink: 0;
+      width: 42px;
+      height: 52px;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums; /* tnum-checked: 纯行号数字无分隔符 */
+      color: var(--muted-fg);
+      position: relative;
+      z-index: 1;
+    }
+
+    .seat-cell {
+      flex-shrink: 0;
+      transform-style: preserve-3d;
+    }
+
+    .seat-btn {
+      appearance: none;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      position: relative;
+      display: block;
+      width: 58px;
+      height: 52px;
+      outline: none;
+      transform-style: preserve-3d;
+      cursor: pointer;
+    }
+
+    .seat-btn[aria-disabled="true"] {
+      cursor: not-allowed;
+    }
+
+    .seat-floor-shadow {
+      position: absolute;
+      top: 6px;
+      right: 2px;
+      bottom: -3px;
+      left: 2px;
+      border-radius: 10px;
+      background: rgb(0 0 0 / 0.30);
+      filter: blur(3px);
+      pointer-events: none;
+    }
+
+    .seat-cushion {
+      position: absolute;
+      top: 3px;
+      right: 5px;
+      bottom: 2px;
+      left: 5px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: linear-gradient(
+        180deg,
+        color-mix(in oklab, var(--seat-fabric) 78%, white),
+        var(--seat-fabric) 60%,
+        color-mix(in oklab, var(--seat-fabric) 82%, black)
+      );
+      transition: background 200ms ease;
+      pointer-events: none;
+    }
+
+    .seat-cushion::before {
+      content: "";
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      top: 2px;
+      height: 1px;
+      background: rgb(255 255 255 / 0.40);
+    }
+
+    .seat-cushion::after {
+      content: "";
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      top: 38%;
+      height: 1px;
+      background: rgb(0 0 0 / 0.15);
+    }
+
+    .seat-pulse {
+      position: absolute;
+      inset: 0;
+      border-radius: 10px;
+      border: 2px solid var(--primary);
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .seat-pulse.is-pulsing {
+      animation: seatPulse 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes seatPulse {
+      0% {
+        opacity: 0.9;
+        transform: scale(0.7);
+      }
+      100% {
+        opacity: 0;
+        transform: scale(1.9);
+      }
+    }
+
+    @keyframes takenShake {
+      0%, 100% { translate: 0 0; }
+      25% { translate: -3px 0; }
+      55% { translate: 3px 0; }
+      80% { translate: -1.5px 0; }
+    }
+
+    .seat-btn.is-shaking {
+      animation: takenShake 260ms ease-out;
+    }
+
+    .seat-armrest {
+      position: absolute;
+      top: 6px;
+      bottom: 1px;
+      width: 6px;
+      border-radius: 9999px;
+      overflow: hidden;
+      transform: translateZ(10px);
+      box-shadow: 0 2px 3px rgb(0 0 0 / 0.30);
+      background: linear-gradient(
+        90deg,
+        color-mix(in oklab, var(--fg) 34%, var(--bg)),
+        color-mix(in oklab, var(--fg) 52%, var(--bg)) 50%,
+        color-mix(in oklab, var(--fg) 30%, var(--bg))
+      );
+      pointer-events: none;
+    }
+
+    .seat-armrest.left { left: 0; }
+    .seat-armrest.right { right: 0; }
+
+    .seat-armrest::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 9px;
+      border-radius: 9999px;
+      background: rgb(0 0 0 / 0.35);
+    }
+
+    .seat-back-pivot {
+      position: absolute;
+      left: 1px;
+      right: 1px;
+      bottom: 0;
+      height: 65px;
+      transform-origin: 50% 100%;
+      transform-style: preserve-3d;
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .stranger-head {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      width: 31px;
+      height: 25px;
+      transform: translateX(-50%);
+    }
+
+    .stranger-ear {
+      position: absolute;
+      top: 44%;
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+    }
+
+    .stranger-ear.left { left: 0; }
+    .stranger-ear.right { right: 0; }
+
+    .stranger-hair {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 3px;
+      right: 3px;
+      border-radius: 46% 46% 42% 42%;
+    }
+
+    .passenger-head {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      margin-left: -12.5px;
+      width: 25px;
+      height: 25px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.01em;
+      transition: transform 320ms cubic-bezier(0.22, 1.25, 0.36, 1), opacity 180ms ease, background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .passenger-head.is-hidden {
+      opacity: 0;
+      transform: translateY(29px);
+    }
+
+    .passenger-head.is-mine {
+      background: var(--bg);
+      color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary);
+    }
+
+    .passenger-head.is-other {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .seat-back-shell {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 46px;
+      border-radius: 14px 14px 4px 4px;
+      transition: box-shadow 200ms ease;
+    }
+
+    .seat-back-shell svg {
+      display: block;
+      overflow: visible;
+    }
+
+    .seat-btn[data-state="mine"] .seat-back-shell {
+      box-shadow: 0 0 20px color-mix(in oklab, var(--primary) 50%, transparent);
+    }
+
+    .seat-btn:focus-visible .seat-back-shell {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--primary);
+    }
+
+    /* Legend */
+    .legend {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px 12px;
+      font-size: 12px;
+      color: var(--muted-fg);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    /* Passenger Summary Card */
+    .summary-card {
+      border-radius: 16px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    .passenger-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .passenger-item {
+      display: flex;
+      align-items: center;
+      height: 56px;
+      gap: 4px;
+      padding-right: 8px;
+      transition: background-color 200ms ease;
+    }
+
+    .passenger-item + .passenger-item {
+      border-top: 1px solid var(--border);
+    }
+
+    .passenger-item.is-active {
+      background: color-mix(in oklab, var(--primary) 6%, transparent);
+    }
+
+    .passenger-row-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      display: flex;
+      min-width: 0;
+      flex: 1;
+      align-items: center;
+      gap: 10px;
+      align-self: stretch;
+      padding: 0 4px 0 12px;
+      text-align: left;
+      outline: none;
+    }
+
+    .passenger-row-btn:focus-visible {
+      box-shadow: inset 0 0 0 2px var(--primary);
+      border-radius: 10px;
+    }
+
+    .passenger-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 600;
+      background: var(--muted);
+      color: var(--muted-fg);
+      transition: background-color 200ms ease, color 200ms ease;
+    }
+
+    .passenger-item.is-active .passenger-avatar {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .passenger-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .passenger-name {
+      display: block;
+      font-size: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .passenger-sub {
+      display: block;
+      font-size: 12px;
+      color: var(--muted-fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .passenger-seat-info {
+      text-align: right;
+      flex-shrink: 0;
+      transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .passenger-seat-id {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums; /* tnum-checked: 座位编号无冒号逗号 */
+    }
+
+    .passenger-seat-price {
+      display: block;
+      font-size: 12px;
+      color: var(--muted-fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: 整数票价无逗号 */
+    }
+
+    .clear-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted-fg);
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      outline: none;
+      transition: background-color 160ms ease, color 160ms ease;
+    }
+
+    .clear-btn:hover {
+      background: var(--muted);
+      color: var(--fg);
+    }
+
+    .clear-btn:focus-visible {
+      box-shadow: 0 0 0 2px var(--primary);
+      color: var(--fg);
+    }
+
+    .summary-footer {
+      border-top: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .summary-total-label {
+      color: var(--muted-fg);
+    }
+
+    .summary-total-val {
+      font-weight: 600;
+      font-variant-numeric: tabular-nums; /* tnum-checked: 总额整数无分隔符撑宽 */
+    }
+
+    /* Floating Tooltip */
+    .seat-tooltip {
+      position: fixed;
+      z-index: 50;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--fg);
+      padding: 8px 12px;
+      box-shadow: var(--tip-shadow);
+      font-size: 12px;
+      line-height: 1.35;
+      white-space: nowrap;
+      opacity: 0;
+      visibility: hidden;
+      transform: translate3d(0, 4px, 0);
+      transition: opacity 140ms ease, transform 140ms cubic-bezier(0.16, 1, 0.3, 1), visibility 140ms;
+    }
+
+    .seat-tooltip.is-open {
+      opacity: 1;
+      visibility: visible;
+      transform: translate3d(0, 0, 0);
+    }
+
+    .tip-line-1 {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .tip-seat {
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .tip-status {
+      font-variant-numeric: tabular-nums; /* tnum-checked: 价格与状态无冒号逗号 */
+      color: var(--muted-fg);
+    }
+
+    .tip-line-2 {
+      margin-top: 2px;
+      color: var(--muted-fg);
+    }
+
+    .tip-arrow {
+      position: absolute;
+      bottom: -5px;
+      left: var(--arrow-x, 50%);
+      width: 8px;
+      height: 8px;
+      margin-left: -4px;
+      background: var(--bg);
+      border-right: 1px solid var(--border-strong);
+      border-bottom: 1px solid var(--border-strong);
+      transform: rotate(45deg);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .seat-cushion,
+      .passenger-head,
+      .seat-back-shell,
+      .passenger-item,
+      .passenger-avatar,
+      .passenger-seat-info,
+      .clear-btn,
+      .seat-tooltip {
+        transition: none !important;
+      }
+
+      .seat-pulse.is-pulsing,
+      .seat-btn.is-shaking {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="seat-map-root">
+      <div class="layout-grid">
+        <div class="cabin-col">
+          <div class="stage" id="stage">
+            <div class="plane" id="plane">
+              <span class="ground-shadow" aria-hidden="true"></span>
+              <div class="hull" id="hull">
+                <div class="cabin-grid" id="cabin-grid" role="grid" aria-label="Seat map">
+                  <span class="aisle-carpet" aria-hidden="true"></span>
+                  <div class="header-row" id="header-row" role="row"></div>
+                  <div id="rows-container" style="transform-style: preserve-3d;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <ul class="legend" aria-label="Seat types">
+            <li class="legend-item">
+              <span class="legend-swatch" aria-hidden="true" style="background: var(--fabric-premium);"></span>
+              Premium
+            </li>
+            <li class="legend-item">
+              <span class="legend-swatch" aria-hidden="true" style="background: var(--fabric-extra-legroom);"></span>
+              Extra legroom
+            </li>
+            <li class="legend-item">
+              <span class="legend-swatch" aria-hidden="true" style="background: var(--fabric-standard);"></span>
+              Standard
+            </li>
+            <li class="legend-item">
+              <span class="legend-swatch" aria-hidden="true" style="background: var(--primary);"></span>
+              Selected
+            </li>
+            <li class="legend-item">
+              <span class="legend-swatch" aria-hidden="true" style="background: var(--fabric-taken);"></span>
+              Taken
+            </li>
+          </ul>
+        </div>
+
+        <div class="summary-col">
+          <div class="summary-card">
+            <ul class="passenger-list" id="passenger-list" aria-label="Passengers"></ul>
+            <div class="summary-footer">
+              <span class="summary-total-label">Total</span>
+              <span class="summary-total-val" id="total-price">$39</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="live-region" aria-live="polite" class="sr-only"></div>
+    </div>
+  </main>
+
+  <div class="seat-tooltip" id="seat-tooltip" role="tooltip">
+    <div class="tip-line-1">
+      <span class="tip-seat" id="tip-seat">Seat 3B</span>
+      <span class="tip-status" id="tip-status">Elena Vance</span>
+    </div>
+    <div class="tip-line-2" id="tip-sub">Middle · Extra legroom</div>
+    <span class="tip-arrow" aria-hidden="true"></span>
+  </div>
+
+  <script>
+    (() => {
+      const SEAT_W = 58;
+      const SEAT_D = 52;
+      const BACK_H = 46;
+      const AISLE_W = 42;
+      const PERSPECTIVE = 2400;
+      const TILT = 42;
+      const PITCH = { standard: 10, 'extra-legroom': 26, premium: 16 };
+      const HAIR = ['#2f2a26', '#5b4030', '#a7804f', '#8f8f8f', '#1f1f1f', '#6e3b2a'];
+      const SKIN = ['#e3b48f', '#c68d64', '#8d5a3b', '#f0c9a8', '#5f3a26'];
+
+      const LAYOUT = {
+        columns: ['A', 'B', 'C', '', 'D', 'E', 'F'],
+        sections: [
+          { from: 1, to: 2, type: 'premium', price: 89 },
+          { from: 3, to: 4, type: 'extra-legroom', price: 39 },
+          { from: 5, to: 12, type: 'standard', price: 0 }
+        ],
+        exitRows: [4]
+      };
+
+      const PASSENGERS = [
+        { id: 'p1', name: 'Elena Vance', first: 'Elena', initials: 'EV' },
+        { id: 'p2', name: 'Nolan Reed', first: 'Nolan', initials: 'NR' }
+      ];
+
+      const TAKEN_SET = new Set([
+        '1A', '2E', '3C', '4F', '5A', '5B', '6E', '7C',
+        '7D', '8F', '9B', '10A', '10E', '11C', '12D', '12F'
+      ]);
+
+      const LABELS = {
+        window: 'Window',
+        middle: 'Middle',
+        aisle: 'Aisle',
+        standard: 'Standard',
+        'extra-legroom': 'Extra legroom',
+        premium: 'Premium',
+        available: 'Available',
+        taken: 'Taken',
+        included: 'Included'
+      };
+
+      const FABRIC_VAR = {
+        standard: 'var(--fabric-standard)',
+        'extra-legroom': 'var(--fabric-extra-legroom)',
+        premium: 'var(--fabric-premium)',
+        taken: 'var(--fabric-taken)',
+        picked: 'var(--fabric-picked)'
+      };
+
+      const hash = (str) => {
+        let h = 0;
+        for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+        return Math.abs(h);
+      };
+
+      const usdFmt = new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        maximumFractionDigits: 0
+      });
+      const formatMoney = (n) => usdFmt.format(n);
+      const moneyLabel = (n) => (n > 0 ? formatMoney(n) : LABELS.included);
+
+      function buildCabin(layout) {
+        const { columns } = layout;
+        const exits = new Set(layout.exitRows);
+        const seatCols = columns.flatMap((c, i) => (c ? [i] : []));
+        const first = seatCols[0];
+        const last = seatCols[seatCols.length - 1];
+        const rows = [];
+        const seats = new Map();
+
+        for (const section of layout.sections) {
+          const type = section.type || 'standard';
+          for (let n = section.from; n <= section.to; n++) {
+            const rowIndex = rows.length;
+            const cells = columns.map((letter, i) => {
+              if (!letter) return null;
+              const position =
+                i === first || i === last
+                  ? 'window'
+                  : columns[i - 1] === '' || columns[i + 1] === ''
+                    ? 'aisle'
+                    : 'middle';
+              const seat = {
+                id: `${n}${letter}`,
+                row: n,
+                letter,
+                rowIndex,
+                col: seatCols.indexOf(i),
+                colSlot: i,
+                type,
+                price: section.price || 0,
+                position
+              };
+              seats.set(seat.id, seat);
+              return seat;
+            });
+            rows.push({
+              row: n,
+              type,
+              exit: exits.has(n),
+              sectionStart: n === section.from && rowIndex > 0,
+              seats: cells
+            });
+          }
+        }
+        const grid = rows.map((r) => r.seats.filter(Boolean));
+        return { rows, seats, grid };
+      }
+
+      const cabin = buildCabin(LAYOUT);
+
+      // Parse URL parameters
+      const params = new URLSearchParams(location.search);
+      const isSettledParam = params.has('settled');
+      const reduceMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let isReduced = reduceMQ.matches;
+
+      const selection = { p1: '3B', p2: null };
+      if (params.has('seats')) {
+        const parts = (params.get('seats') || '').split(',');
+        PASSENGERS.forEach((p, idx) => {
+          const raw = (parts[idx] ?? '').trim().toUpperCase();
+          if (!raw || raw === 'NONE') {
+            selection[p.id] = null;
+          } else if (cabin.seats.has(raw) && !TAKEN_SET.has(raw)) {
+            selection[p.id] = raw;
+          }
+        });
+        if (selection.p1 && selection.p1 === selection.p2) {
+          selection.p2 = null;
+        }
+      }
+
+      let activeId = null;
+      const activeParam = params.get('active');
+      if (activeParam === 'p1' || activeParam === 'p2') {
+        activeId = activeParam;
+      }
+
+      const pinnedTipSeatId = (() => {
+        const t = (params.get('tip') || '').trim().toUpperCase();
+        return cabin.seats.has(t) ? t : null;
+      })();
+
+      function getActivePassenger() {
+        return (
+          PASSENGERS.find((p) => p.id === activeId) ||
+          PASSENGERS.find((p) => !selection[p.id]) ||
+          PASSENGERS[0]
+        );
+      }
+
+      function getOccupantMap() {
+        const map = new Map();
+        for (const p of PASSENGERS) {
+          const sid = selection[p.id];
+          if (sid) map.set(sid, p);
+        }
+        return map;
+      }
+
+      let cursorSeatId = null;
+      let hoveredSeatId = null;
+      let focusedSeatId = null;
+
+      function getTabStop() {
+        if (cursorSeatId && cabin.seats.has(cursorSeatId)) return cursorSeatId;
+        const active = getActivePassenger();
+        const activeSeat = active ? selection[active.id] : null;
+        if (activeSeat && cabin.seats.has(activeSeat)) return activeSeat;
+        const occ = getOccupantMap();
+        const firstFree = cabin.grid.flat().find((s) => !TAKEN_SET.has(s.id) && !occ.has(s.id));
+        return (firstFree || cabin.grid[0][0]).id;
+      }
+
+      // DOM elements
+      const stageEl = document.getElementById('stage');
+      const planeEl = document.getElementById('plane');
+      const hullEl = document.getElementById('hull');
+      const gridEl = document.getElementById('cabin-grid');
+      const headerRowEl = document.getElementById('header-row');
+      const rowsContainerEl = document.getElementById('rows-container');
+      const passengerListEl = document.getElementById('passenger-list');
+      const totalPriceEl = document.getElementById('total-price');
+      const liveRegionEl = document.getElementById('live-region');
+      const tooltipEl = document.getElementById('seat-tooltip');
+      const tipSeatEl = document.getElementById('tip-seat');
+      const tipStatusEl = document.getElementById('tip-status');
+      const tipSubEl = document.getElementById('tip-sub');
+
+      // Build column headers
+      const firstAisle = LAYOUT.columns.indexOf('');
+      LAYOUT.columns.forEach((letter, i) => {
+        const span = document.createElement('span');
+        span.className = 'col-header';
+        span.setAttribute('role', 'columnheader');
+        span.style.width = `${letter ? SEAT_W : AISLE_W}px`;
+        if (letter) {
+          span.textContent = letter;
+        } else {
+          const sr = document.createElement('span');
+          sr.className = 'sr-only';
+          sr.textContent = i === firstAisle ? 'Row' : 'Aisle';
+          span.appendChild(sr);
+        }
+        headerRowEl.appendChild(span);
+      });
+
+      // Seat Back SVG markup builder (exact upstream geometry)
+      function seatBackSvgMarkup(uid, premium) {
+        const w = SEAT_W - 2; // 56
+        const h = BACK_H; // 46
+        const mid = w / 2; // 28
+        const backrest = `M3.5 ${h} L2 13 C2 4.5 7.5 1 15 1 L${w - 15} 1 C${w - 7.5} 1 ${w - 2} 4.5 ${w - 2} 13 L${w - 3.5} ${h} Z`;
+        const shell = `M6 ${h} L5 18 C5 14.5 7.5 13 11 13 L${w - 11} 13 C${w - 7.5} 13 ${w - 5} 14.5 ${w - 5} 18 L${w - 6} ${h} Z`;
+        const headrest = `M${mid - 19} 4.5 C${mid - 19} 2.8 ${mid - 17.5} 2 ${mid - 15} 2 L${mid + 15} 2 C${mid + 17.5} 2 ${mid + 19} 2.8 ${mid + 19} 4.5 L${mid + 19} 9.5 C${mid + 19} 11.5 ${mid + 17.5} 12 ${mid + 15.5} 11.5 L${mid + 12} 10.5 L${mid - 12} 10.5 L${mid - 15.5} 11.5 C${mid - 17.5} 12 ${mid - 19} 11.5 ${mid - 19} 9.5 Z`;
+        const coverOpacity = premium ? 0.92 : 0.55;
+
+        return `
+          <svg aria-hidden="true" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+            <defs>
+              <linearGradient id="${uid}-fab" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" style="stop-color: color-mix(in oklab, var(--seat-fabric) 75%, white);" />
+                <stop offset="0.3" style="stop-color: var(--seat-fabric);" />
+                <stop offset="1" style="stop-color: color-mix(in oklab, var(--seat-fabric) 62%, black);" />
+              </linearGradient>
+              <linearGradient id="${uid}-shl" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" style="stop-color: color-mix(in oklab, color-mix(in oklab, var(--seat-fabric) 38%, var(--bg)) 86%, white);" />
+                <stop offset="1" style="stop-color: color-mix(in oklab, color-mix(in oklab, var(--seat-fabric) 38%, var(--bg)) 78%, black);" />
+              </linearGradient>
+              <linearGradient id="${uid}-side" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="black" stop-opacity="0.3" />
+                <stop offset="0.14" stop-color="black" stop-opacity="0" />
+                <stop offset="0.86" stop-color="black" stop-opacity="0" />
+                <stop offset="1" stop-color="black" stop-opacity="0.3" />
+              </linearGradient>
+            </defs>
+            <path d="${backrest}" fill="url(#${uid}-fab)" />
+            <path d="${backrest}" fill="url(#${uid}-side)" />
+            <path d="M4.5 12 C4.5 5.5 9 3 15 3 L${w - 15} 3 C${w - 9} 3 ${w - 4.5} 5.5 ${w - 4.5} 12" fill="none" stroke="white" stroke-opacity="0.4" />
+            <path d="${headrest}" style="fill: color-mix(in oklab, var(--seat-fabric) 88%, white);" stroke="black" stroke-opacity="0.18" stroke-width="0.75" />
+            <rect x="${mid - 11}" y="3.4" width="22" height="6" rx="2" fill="white" fill-opacity="${coverOpacity}" />
+            <path d="${shell}" fill="url(#${uid}-shl)" />
+            <path d="${shell}" fill="url(#${uid}-side)" />
+            <path d="M5.5 16.5 C5.5 14.5 8 13.5 11 13.5 L${w - 11} 13.5 C${w - 8} 13.5 ${w - 5.5} 14.5 ${w - 5.5} 16.5" fill="none" stroke="white" stroke-opacity="0.3" />
+            <rect x="${mid - 10.5}" y="16" width="21" height="13" rx="2.4" fill="#16181d" stroke="black" stroke-opacity="0.35" stroke-width="0.75" />
+            <g class="screen-dark">
+              <rect x="${mid - 9}" y="17.4" width="18" height="10.2" rx="1.4" fill="#0a0c10" />
+              <path d="M${mid - 6} 27.2 L${mid + 1.5} 17.8 L${mid + 4.5} 17.8 L${mid - 3} 27.2 Z" fill="white" fill-opacity="0.09" />
+            </g>
+            <g class="screen-lit" style="display: none;">
+              <rect x="${mid - 9}" y="17.4" width="18" height="10.2" rx="1.4" style="fill: var(--primary);" />
+              <rect x="${mid - 9}" y="17.4" width="18" height="4" rx="1.4" fill="white" fill-opacity="0.25" />
+            </g>
+            <rect x="${mid - 16}" y="31" width="32" height="8.5" rx="2" fill="black" fill-opacity="0.07" stroke="black" stroke-opacity="0.24" stroke-width="0.75" />
+            <rect x="${mid - 3.5}" y="30" width="7" height="2.6" rx="1" fill="black" fill-opacity="0.5" />
+            <path d="M${mid - 15} ${h - 4.5} Q${mid} ${h - 2.5} ${mid + 15} ${h - 4.5}" fill="none" stroke="black" stroke-opacity="0.28" stroke-width="0.9" />
+            <path d="M${mid - 15} ${h - 3.5} Q${mid} ${h - 1.5} ${mid + 15} ${h - 3.5}" fill="none" stroke="white" stroke-opacity="0.18" stroke-width="0.75" />
+          </svg>
+        `;
+      }
+
+      // Build all 12 rows & 72 seats
+      const seatDom = new Map();
+
+      cabin.rows.forEach((row) => {
+        const top = PITCH[row.type] + (row.sectionStart ? 14 : 0);
+        const rowEl = document.createElement('div');
+        rowEl.className = 'cabin-row';
+        rowEl.setAttribute('role', 'row');
+        rowEl.dataset.row = String(row.row);
+        rowEl.style.paddingTop = `${top}px`;
+
+        if (row.exit) {
+          ['left', 'right'].forEach((side) => {
+            const mark = document.createElement('span');
+            mark.className = `exit-mark ${side}`;
+            mark.setAttribute('aria-hidden', 'true');
+            mark.style.top = `${top + 4}px`;
+            rowEl.appendChild(mark);
+          });
+        }
+
+        row.seats.forEach((seat, idx) => {
+          if (!seat) {
+            const num = document.createElement('span');
+            num.className = 'row-number';
+            num.setAttribute('role', idx === firstAisle ? 'rowheader' : 'gridcell');
+            if (idx === firstAisle) num.textContent = String(row.row);
+            rowEl.appendChild(num);
+            return;
+          }
+
+          const cellEl = document.createElement('div');
+          cellEl.className = 'seat-cell';
+          cellEl.setAttribute('role', 'gridcell');
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'seat-btn';
+          btn.dataset.seat = seat.id;
+
+          const floorShadow = document.createElement('span');
+          floorShadow.className = 'seat-floor-shadow';
+          floorShadow.setAttribute('aria-hidden', 'true');
+
+          const cushion = document.createElement('span');
+          cushion.className = 'seat-cushion';
+          cushion.setAttribute('aria-hidden', 'true');
+
+          const pulse = document.createElement('span');
+          pulse.className = 'seat-pulse';
+          pulse.setAttribute('aria-hidden', 'true');
+
+          const armL = document.createElement('span');
+          armL.className = 'seat-armrest left';
+          armL.setAttribute('aria-hidden', 'true');
+
+          const armR = document.createElement('span');
+          armR.className = 'seat-armrest right';
+          armR.setAttribute('aria-hidden', 'true');
+
+          const pivot = document.createElement('span');
+          pivot.className = 'seat-back-pivot';
+          pivot.setAttribute('aria-hidden', 'true');
+
+          let strangerEl = null;
+          if (TAKEN_SET.has(seat.id)) {
+            const seed = hash(seat.id);
+            const hair = HAIR[seed % HAIR.length];
+            const skin = SKIN[(seed >> 3) % SKIN.length];
+            strangerEl = document.createElement('span');
+            strangerEl.className = 'stranger-head';
+            strangerEl.innerHTML = `
+              <span class="stranger-ear left" style="background: ${skin};"></span>
+              <span class="stranger-ear right" style="background: ${skin};"></span>
+              <span class="stranger-hair" style="background: radial-gradient(circle at 50% 28%, color-mix(in oklab, ${hair} 72%, white), ${hair} 62%, color-mix(in oklab, ${hair} 80%, black));"></span>
+            `;
+            pivot.appendChild(strangerEl);
+          }
+
+          const headBadge = document.createElement('span');
+          headBadge.className = 'passenger-head is-hidden';
+          pivot.appendChild(headBadge);
+
+          const shellWrap = document.createElement('span');
+          shellWrap.className = 'seat-back-shell';
+          shellWrap.innerHTML = seatBackSvgMarkup(`sb-${seat.id}`, seat.type === 'premium');
+          pivot.appendChild(shellWrap);
+
+          btn.append(floorShadow, cushion, pulse, armL, armR, pivot);
+          cellEl.appendChild(btn);
+          rowEl.appendChild(cellEl);
+
+          const screenDark = shellWrap.querySelector('.screen-dark');
+          const screenLit = shellWrap.querySelector('.screen-lit');
+
+          btn.addEventListener('click', () => {
+            cursorSeatId = seat.id;
+            handleSeatClick(seat);
+          });
+
+          btn.addEventListener('focus', () => {
+            cursorSeatId = seat.id;
+            focusedSeatId = seat.id;
+            syncTabStops();
+            updateTooltip();
+          });
+
+          btn.addEventListener('blur', () => {
+            if (focusedSeatId === seat.id) {
+              focusedSeatId = null;
+              updateTooltip();
+            }
+          });
+
+          btn.addEventListener('pointerenter', (e) => {
+            if (e.pointerType === 'touch') return;
+            hoveredSeatId = seat.id;
+            updateTooltip();
+          });
+
+          btn.addEventListener('pointerleave', (e) => {
+            if (e.pointerType === 'touch') return;
+            if (hoveredSeatId === seat.id) {
+              hoveredSeatId = null;
+              updateTooltip();
+            }
+          });
+
+          seatDom.set(seat.id, {
+            seat,
+            cellEl,
+            btn,
+            pulse,
+            pivot,
+            headBadge,
+            shellWrap,
+            screenDark,
+            screenLit,
+            angle: 0,
+            vel: 0,
+            targetAngle: -90,
+            delayRemaining: 0
+          });
+        });
+
+        rowsContainerEl.appendChild(rowEl);
+      });
+
+      // Stage fit & 3D projection height calculation
+      let currentFit = 1;
+      let cabinTilt = (isSettledParam || isReduced) ? TILT : TILT + 20;
+      let cabinTiltVel = 0;
+
+      function applyPlaneTransform() {
+        planeEl.style.transform = `translateX(-50%) scale(${currentFit}) rotateX(${cabinTilt.toFixed(3)}deg)`;
+      }
+
+      function measureStage() {
+        const hullW = hullEl.offsetWidth;
+        const stageW = stageEl.clientWidth;
+        currentFit = hullW > 0 ? Math.min(1, (stageW - 16) / hullW) : 1;
+        const h = planeEl.offsetHeight;
+        const theta = (TILT * Math.PI) / 180;
+        const stageHeight = Math.ceil((h * currentFit * Math.cos(theta) * PERSPECTIVE) / (PERSPECTIVE + h * Math.sin(theta))) + 36;
+        stageEl.style.height = `${stageHeight}px`;
+        applyPlaneTransform();
+        updateTooltipPosition();
+      }
+
+      // Spring animation loop for cabin tilt & individual seatbacks
+      let springRaf = 0;
+      let lastFrameTime = 0;
+      let introPhase = (isSettledParam || isReduced) ? 'done' : 'running';
+
+      function triggerPulse(dom) {
+        if (isReduced) return;
+        dom.pulse.classList.remove('is-pulsing');
+        void dom.pulse.offsetWidth;
+        dom.pulse.classList.add('is-pulsing');
+      }
+
+      function triggerShake(dom) {
+        if (isReduced) return;
+        dom.btn.classList.remove('is-shaking');
+        void dom.btn.offsetWidth;
+        dom.btn.classList.add('is-shaking');
+      }
+
+      function startSpringLoop() {
+        if (springRaf) return;
+        lastFrameTime = performance.now();
+        springRaf = requestAnimationFrame(stepSprings);
+      }
+
+      function stepSprings(now) {
+        springRaf = 0;
+        const rawDt = Math.min(32, Math.max(1, now - lastFrameTime));
+        lastFrameTime = now;
+        const dt = rawDt / 1000;
+        let activeMotion = false;
+
+        if (isReduced) {
+          cabinTilt = TILT;
+          cabinTiltVel = 0;
+          applyPlaneTransform();
+          for (const dom of seatDom.values()) {
+            dom.angle = dom.targetAngle;
+            dom.vel = 0;
+            dom.delayRemaining = 0;
+            dom.pivot.style.transform = `rotateX(${dom.angle}deg)`;
+          }
+          introPhase = 'done';
+          updateTooltipPosition();
+          return;
+        }
+
+        // Cabin settle spring: stiffness 90, damping 19, mass 1
+        const tiltDiff = cabinTilt - TILT;
+        if (Math.abs(tiltDiff) > 0.015 || Math.abs(cabinTiltVel) > 0.015) {
+          const force = -90 * tiltDiff - 19 * cabinTiltVel;
+          cabinTiltVel += force * dt;
+          cabinTilt += cabinTiltVel * dt;
+          applyPlaneTransform();
+          activeMotion = true;
+        } else if (cabinTilt !== TILT) {
+          cabinTilt = TILT;
+          cabinTiltVel = 0;
+          applyPlaneTransform();
+        }
+
+        // Seatback springs: SPRING_PANEL (420, 40, 0.5) on intro, SPRING_SWAP (460, 30, 0.55) on swap
+        const stiffness = introPhase === 'running' ? 420 : 460;
+        const damping = introPhase === 'running' ? 40 : 30;
+        const mass = introPhase === 'running' ? 0.5 : 0.55;
+
+        // Sub-step integration (2 steps) for high stiffness stability
+        const subSteps = 2;
+        const subDt = dt / subSteps;
+
+        for (const dom of seatDom.values()) {
+          if (dom.delayRemaining > 0) {
+            dom.delayRemaining = Math.max(0, dom.delayRemaining - rawDt);
+            activeMotion = true;
+            continue;
+          }
+          const diff = dom.angle - dom.targetAngle;
+          if (Math.abs(diff) > 0.03 || Math.abs(dom.vel) > 0.05) {
+            for (let s = 0; s < subSteps; s++) {
+              const d = dom.angle - dom.targetAngle;
+              const acc = (-stiffness * d - damping * dom.vel) / mass;
+              dom.vel += acc * subDt;
+              dom.angle += dom.vel * subDt;
+            }
+            dom.pivot.style.transform = `rotateX(${dom.angle.toFixed(2)}deg)`;
+            activeMotion = true;
+          } else if (dom.angle !== dom.targetAngle) {
+            dom.angle = dom.targetAngle;
+            dom.vel = 0;
+            dom.pivot.style.transform = `rotateX(${dom.angle}deg)`;
+          }
+        }
+
+        updateTooltipPosition();
+
+        if (activeMotion) {
+          springRaf = requestAnimationFrame(stepSprings);
+        } else {
+          introPhase = 'done';
+        }
+      }
+
+      // Initialize seatback angles
+      for (const dom of seatDom.values()) {
+        const { seat } = dom;
+        if (isSettledParam || isReduced) {
+          dom.angle = -90;
+          dom.delayRemaining = 0;
+        } else {
+          dom.angle = 0;
+          dom.delayRemaining = seat.colSlot * 15 + seat.rowIndex * 45;
+        }
+        dom.pivot.style.transform = `rotateX(${dom.angle}deg)`;
+      }
+
+      function seatAccessibleLabel(seat, occupant, isTaken) {
+        const status = isTaken
+          ? LABELS.taken
+          : occupant
+            ? `selected for ${occupant.name}`
+            : LABELS.available;
+        return [
+          `Seat ${seat.id}`,
+          LABELS[seat.position],
+          LABELS[seat.type],
+          moneyLabel(seat.price),
+          status
+        ].join(', ');
+      }
+
+      function syncTabStops() {
+        const stop = getTabStop();
+        for (const [id, dom] of seatDom.entries()) {
+          dom.btn.tabIndex = id === stop ? 0 : -1;
+        }
+      }
+
+      function renderAll(pulsedSeatId = null) {
+        const active = getActivePassenger();
+        const occ = getOccupantMap();
+        const tabStop = getTabStop();
+
+        for (const [id, dom] of seatDom.entries()) {
+          const { seat } = dom;
+          const isTaken = TAKEN_SET.has(id);
+          const holder = occ.get(id);
+          const state = isTaken
+            ? 'taken'
+            : holder
+              ? holder.id === active.id
+                ? 'mine'
+                : 'other'
+              : 'available';
+
+          const fabric =
+            state === 'taken'
+              ? FABRIC_VAR.taken
+              : state === 'mine'
+                ? FABRIC_VAR.picked
+                : FABRIC_VAR[seat.type];
+
+          dom.btn.style.setProperty('--seat-fabric', fabric);
+          dom.btn.dataset.state = state;
+          dom.btn.tabIndex = id === tabStop ? 0 : -1;
+          dom.btn.setAttribute('aria-label', seatAccessibleLabel(seat, holder, isTaken));
+          if (isTaken) {
+            dom.btn.setAttribute('aria-disabled', 'true');
+          } else {
+            dom.btn.removeAttribute('aria-disabled');
+          }
+          dom.cellEl.setAttribute('aria-selected', holder ? 'true' : 'false');
+
+          // Screen state
+          const isMine = state === 'mine';
+          dom.screenDark.style.display = isMine ? 'none' : '';
+          dom.screenLit.style.display = isMine ? '' : 'none';
+
+          // Passenger head badge
+          if (holder) {
+            dom.headBadge.textContent = holder.initials;
+            dom.headBadge.className = `passenger-head ${isMine ? 'is-mine' : 'is-other'}`;
+          } else {
+            dom.headBadge.className = 'passenger-head is-hidden';
+          }
+
+          // Target upright angle (-102deg reclined for mine, -90deg otherwise)
+          const wantAngle = isMine ? -102 : -90;
+          if (dom.targetAngle !== wantAngle) {
+            dom.targetAngle = wantAngle;
+            if (isSettledParam && introPhase === 'done' && pulsedSeatId === null && !springRaf) {
+              dom.angle = wantAngle;
+              dom.pivot.style.transform = `rotateX(${wantAngle}deg)`;
+            } else {
+              startSpringLoop();
+            }
+          }
+
+          if (pulsedSeatId === id && isMine) {
+            triggerPulse(dom);
+          }
+        }
+
+        // Render passenger summary list
+        passengerListEl.innerHTML = '';
+        let total = 0;
+
+        PASSENGERS.forEach((p) => {
+          const sid = selection[p.id];
+          const seat = sid ? cabin.seats.get(sid) : null;
+          if (seat) total += seat.price;
+          const isActive = p.id === active.id;
+
+          const li = document.createElement('li');
+          li.className = `passenger-item${isActive ? ' is-active' : ''}`;
+
+          const rowBtn = document.createElement('button');
+          rowBtn.type = 'button';
+          rowBtn.className = 'passenger-row-btn';
+          rowBtn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+
+          const subText = seat
+            ? `${LABELS[seat.position]}, ${LABELS[seat.type]}`
+            : isActive
+              ? `Pick a seat for ${p.first}`
+              : 'No seat yet';
+
+          rowBtn.innerHTML = `
+            <span class="passenger-avatar" aria-hidden="true">${p.initials}</span>
+            <span class="passenger-meta">
+              <span class="passenger-name">${p.name}</span>
+              <span class="passenger-sub">${subText}</span>
+            </span>
+            ${
+              seat
+                ? `<span class="passenger-seat-info">
+                    <span class="passenger-seat-id">${seat.id}</span>
+                    <span class="passenger-seat-price">${moneyLabel(seat.price)}</span>
+                  </span>`
+                : ''
+            }
+          `;
+
+          rowBtn.addEventListener('click', () => {
+            activeId = p.id;
+            renderAll();
+          });
+
+          li.appendChild(rowBtn);
+
+          if (seat) {
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'clear-btn';
+            clearBtn.setAttribute('aria-label', `Remove seat for ${p.name}`);
+            clearBtn.title = `Remove seat for ${p.name}`;
+            clearBtn.innerHTML = `
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+              </svg>
+            `;
+            clearBtn.addEventListener('click', () => {
+              selection[p.id] = null;
+              activeId = p.id;
+              announce(`Seat removed for ${p.name}`);
+              renderAll();
+            });
+            li.appendChild(clearBtn);
+          }
+
+          passengerListEl.appendChild(li);
+        });
+
+        totalPriceEl.textContent = formatMoney(total);
+        updateTooltip();
+      }
+
+      function announce(msg) {
+        liveRegionEl.textContent = msg;
+      }
+
+      function handleSeatClick(seat) {
+        const active = getActivePassenger();
+        if (!active) return;
+
+        if (TAKEN_SET.has(seat.id)) {
+          const dom = seatDom.get(seat.id);
+          if (dom) triggerShake(dom);
+          return;
+        }
+
+        const occ = getOccupantMap();
+        const holder = occ.get(seat.id);
+
+        if (holder && holder.id !== active.id) {
+          activeId = holder.id;
+          renderAll();
+          return;
+        }
+
+        if (holder && holder.id === active.id) {
+          selection[active.id] = null;
+          announce(`Seat removed for ${active.name}`);
+          renderAll();
+          return;
+        }
+
+        selection[active.id] = seat.id;
+        announce(`Seat ${seat.id} selected for ${active.name}`);
+
+        const startIdx = PASSENGERS.findIndex((p) => p.id === active.id);
+        const ordered = [...PASSENGERS.slice(startIdx + 1), ...PASSENGERS.slice(0, startIdx)];
+        const nextWaiting = ordered.find((p) => !selection[p.id]);
+        activeId = nextWaiting ? nextWaiting.id : active.id;
+        renderAll(seat.id);
+      }
+
+      // Tooltip logic
+      function getActiveTipSeatId() {
+        return hoveredSeatId || focusedSeatId || pinnedTipSeatId;
+      }
+
+      function updateTooltip() {
+        const sid = getActiveTipSeatId();
+        if (!sid || !seatDom.has(sid)) {
+          tooltipEl.classList.remove('is-open');
+          return;
+        }
+        const dom = seatDom.get(sid);
+        const { seat } = dom;
+        const occ = getOccupantMap();
+        const holder = occ.get(sid);
+        const isTaken = TAKEN_SET.has(sid);
+
+        tipSeatEl.textContent = `Seat ${seat.id}`;
+        tipStatusEl.textContent = isTaken ? LABELS.taken : holder ? holder.name : moneyLabel(seat.price);
+        tipSubEl.textContent = `${LABELS[seat.position]} · ${LABELS[seat.type]}`;
+        tooltipEl.classList.add('is-open');
+        updateTooltipPosition();
+      }
+
+      function updateTooltipPosition() {
+        const sid = getActiveTipSeatId();
+        if (!sid || !tooltipEl.classList.contains('is-open')) return;
+        const dom = seatDom.get(sid);
+        if (!dom) return;
+
+        const shellRect = dom.shellWrap.getBoundingClientRect();
+        const btnRect = dom.btn.getBoundingClientRect();
+        let topEdge = Math.min(shellRect.top, btnRect.top);
+        if (!dom.headBadge.classList.contains('is-hidden')) {
+          topEdge = Math.min(topEdge, dom.headBadge.getBoundingClientRect().top);
+        }
+
+        const centerX = (shellRect.left + shellRect.right) / 2;
+        const tipW = tooltipEl.offsetWidth;
+        const tipH = tooltipEl.offsetHeight;
+        const vw = window.innerWidth;
+
+        const clampedLeft = Math.min(Math.max(8, centerX - tipW / 2), Math.max(8, vw - tipW - 8));
+        const top = Math.max(8, topEdge - tipH - 12);
+        const arrowX = Math.min(Math.max(14, centerX - clampedLeft), tipW - 14);
+
+        tooltipEl.style.left = `${Math.round(clampedLeft)}px`;
+        tooltipEl.style.top = `${Math.round(top)}px`;
+        tooltipEl.style.setProperty('--arrow-x', `${Math.round(arrowX)}px`);
+      }
+
+      // Keyboard roving navigation
+      const NAV_KEYS = new Set([
+        'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+        'Home', 'End', 'PageUp', 'PageDown'
+      ]);
+
+      function stepSeat(at, key, ctrlKey) {
+        const row = cabin.grid[at.rowIndex];
+        const sameColumn = (r) => {
+          if (!r) return undefined;
+          return (
+            r.find((s) => s.letter === at.letter) ||
+            r.reduce((best, s) => (!best || Math.abs(s.col - at.col) < Math.abs(best.col - at.col) ? s : best), undefined)
+          );
+        };
+        switch (key) {
+          case 'ArrowLeft':
+            return row[row.indexOf(at) - 1];
+          case 'ArrowRight':
+            return row[row.indexOf(at) + 1];
+          case 'ArrowUp':
+            return sameColumn(cabin.grid[at.rowIndex - 1]);
+          case 'ArrowDown':
+            return sameColumn(cabin.grid[at.rowIndex + 1]);
+          case 'Home':
+            return ctrlKey ? cabin.grid[0][0] : row[0];
+          case 'End':
+            return ctrlKey ? cabin.grid[cabin.grid.length - 1].at(-1) : row.at(-1);
+          case 'PageUp':
+            return sameColumn(cabin.grid[Math.max(at.rowIndex - 5, 0)]);
+          case 'PageDown':
+            return sameColumn(cabin.grid[Math.min(at.rowIndex + 5, cabin.grid.length - 1)]);
+          default:
+            return undefined;
+        }
+      }
+
+      gridEl.addEventListener('keydown', (e) => {
+        if (!NAV_KEYS.has(e.key)) return;
+        e.preventDefault();
+        const originBtn = e.target.closest('[data-seat]');
+        const fromId = (originBtn && originBtn.dataset.seat) || getTabStop();
+        const at = cabin.seats.get(fromId);
+        if (!at) return;
+        const next = stepSeat(at, e.key, e.ctrlKey);
+        if (!next) return;
+        cursorSeatId = next.id;
+        syncTabStops();
+        const nextDom = seatDom.get(next.id);
+        if (nextDom) nextDom.btn.focus();
+      });
+
+      reduceMQ.addEventListener('change', (e) => {
+        isReduced = e.matches;
+        if (isReduced) startSpringLoop();
+      });
+
+      // Initial render & layout observers
+      renderAll();
+      measureStage();
+
+      if (introPhase === 'running') {
+        startSpringLoop();
+      }
+
+      const ro = new ResizeObserver(measureStage);
+      ro.observe(stageEl);
+      ro.observe(planeEl);
+      window.addEventListener('scroll', updateTooltipPosition, { passive: true });
+      window.addEventListener('resize', updateTooltipPosition, { passive: true });
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(measureStage);
+      }
+    })();
+  </script>
+</body>
+</html>
