@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid Split Render Button</title>
+<!-- Technique inspired by Cue · Liquid Split Export Button -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --page-bg: #f3f3f2;
+  --blob-bg: #111113;
+  --btn-fg: #ffffff;
+  --fill-bg: #3b6cf6;
+  --focus-ring: #3b6cf6;
+
+  --ease-part: cubic-bezier(0.55, 0, 0.2, 1);
+  --ease-join: cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page-bg: #111113;
+    --blob-bg: #242429;
+    --btn-fg: #ffffff;
+    --fill-bg: #4c7cf8;
+    --focus-ring: #6b95ff;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #111113;
+  --blob-bg: #242429;
+  --btn-fg: #ffffff;
+  --fill-bg: #4c7cf8;
+  --focus-ring: #6b95ff;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--page-bg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.liquid-widget {
+  position: relative;
+  width: 280px;
+  height: 54px;
+  user-select: none;
+}
+
+/* Layer 1: Filtered SVG Gooey Metaball Layer (-20px bleed prevents blur clipping) */
+.goo-layer {
+  position: absolute;
+  inset: -20px;
+  pointer-events: none;
+  filter: url(#liquid-goo);
+}
+
+.blob {
+  position: absolute;
+  top: 20px;
+  height: 54px;
+  border-radius: 999px;
+  background: var(--blob-bg);
+  transition:
+    left 0.62s var(--ease-join),
+    width 0.62s var(--ease-join),
+    opacity 0.3s ease;
+}
+
+/* Layer 2: Unfiltered Crisp Interactive Controls Layer */
+.fg-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.ctrl-btn {
+  position: absolute;
+  top: 0;
+  height: 54px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--btn-fg);
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    left 0.62s var(--ease-join),
+    width 0.62s var(--ease-join),
+    opacity 0.3s ease,
+    transform 0.14s ease;
+}
+
+.ctrl-btn:active {
+  transform: scale(0.96);
+}
+
+.ctrl-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.ctrl-btn[aria-hidden="true"] {
+  pointer-events: none;
+}
+
+/* Asymmetric Parting vs Joining Easing */
+.liquid-widget.is-parting .blob {
+  transition:
+    left 1.3s var(--ease-part),
+    width 1.3s var(--ease-part),
+    opacity 0.3s ease;
+}
+
+.liquid-widget.is-parting .ctrl-btn {
+  transition:
+    left 1.3s var(--ease-part),
+    width 1.3s var(--ease-part),
+    opacity 0.3s ease,
+    transform 0.14s ease;
+}
+
+.liquid-widget.no-anim .blob,
+.liquid-widget.no-anim .ctrl-btn,
+.liquid-widget.no-anim .progress-fill,
+.liquid-widget.no-anim .morph-icon {
+  transition: none !important;
+}
+
+/* Exact State Coordinates (Blob layer adds +20px to left inside -20px inset container) */
+/* Default / Idle / Done / Stopped */
+.blob-main { left: 20px; width: 280px; opacity: 1; }
+.blob-pause { left: 246px; width: 54px; opacity: 0; }
+.blob-stop { left: 246px; width: 54px; opacity: 0; }
+
+.btn-main { left: 0; width: 280px; overflow: hidden; }
+.btn-pause { left: 226px; width: 54px; opacity: 0; }
+.btn-stop { left: 226px; width: 54px; opacity: 0; }
+
+/* Running: 212 + 14 + 54 = 280 */
+.liquid-widget[data-state="running"] .blob-main { left: 20px; width: 212px; }
+.liquid-widget[data-state="running"] .blob-pause { left: 246px; width: 54px; opacity: 1; }
+.liquid-widget[data-state="running"] .blob-stop { left: 246px; width: 54px; opacity: 0; }
+
+.liquid-widget[data-state="running"] .btn-main { left: 0; width: 212px; }
+.liquid-widget[data-state="running"] .btn-pause { left: 226px; width: 54px; opacity: 1; }
+.liquid-widget[data-state="running"] .btn-stop { left: 226px; width: 54px; opacity: 0; }
+
+/* Paused: 144 + 14 + 54 + 14 + 54 = 280 */
+.liquid-widget[data-state="paused"] .blob-main { left: 20px; width: 144px; }
+.liquid-widget[data-state="paused"] .blob-pause { left: 178px; width: 54px; opacity: 1; }
+.liquid-widget[data-state="paused"] .blob-stop { left: 246px; width: 54px; opacity: 1; }
+
+.liquid-widget[data-state="paused"] .btn-main { left: 0; width: 144px; }
+.liquid-widget[data-state="paused"] .btn-pause { left: 158px; width: 54px; opacity: 1; }
+.liquid-widget[data-state="paused"] .btn-stop { left: 226px; width: 54px; opacity: 1; }
+
+/* Main Pill Progress Fill & Label Row */
+.progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: var(--fill-bg);
+  border-radius: 999px;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.liquid-widget[data-state="running"] .progress-fill,
+.liquid-widget[data-state="paused"] .progress-fill {
+  opacity: 1;
+}
+
+.main-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+  font-size: 15px;
+  line-height: 19px;
+  font-weight: 500;
+  letter-spacing: -0.075px;
+  white-space: nowrap;
+  color: var(--btn-fg);
+}
+
+.lead-icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  display: none;
+}
+
+.liquid-widget[data-state="idle"] .icon-download,
+.liquid-widget[data-state="done"] .icon-check {
+  display: block;
+}
+
+.pct-text {
+  display: none;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter percentage digits without colon or comma separators */
+  min-width: 3.1em;
+  text-align: right;
+  opacity: 0.92;
+}
+
+.liquid-widget[data-state="running"] .pct-text,
+.liquid-widget[data-state="paused"] .pct-text {
+  display: inline-block;
+}
+
+/* Pause <-> Play Cross-Morph */
+.icon-stack {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.morph-icon {
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 16px;
+  transition:
+    transform 0.4s var(--ease-join),
+    opacity 0.25s ease;
+}
+
+.icon-play {
+  transform: scale(0);
+  opacity: 0;
+}
+
+.liquid-widget[data-state="paused"] .icon-pause {
+  transform: scale(0);
+  opacity: 0;
+}
+
+.liquid-widget[data-state="paused"] .icon-play {
+  transform: scale(1);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blob,
+  .ctrl-btn,
+  .progress-fill,
+  .morph-icon {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+  <defs>
+    <filter id="liquid-goo" x="-25%" y="-50%" width="150%" height="200%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur"/>
+      <feColorMatrix in="blur" mode="matrix"
+        values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="goo"/>
+      <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+    </filter>
+  </defs>
+</svg>
+
+<div class="liquid-widget no-anim" id="widget" data-state="idle">
+  <div class="goo-layer" aria-hidden="true">
+    <div class="blob blob-main"></div>
+    <div class="blob blob-pause"></div>
+    <div class="blob blob-stop"></div>
+  </div>
+
+  <div class="fg-layer">
+    <button type="button" class="ctrl-btn btn-main" id="btn-main">
+      <span class="progress-fill" id="progress-fill"></span>
+      <span class="main-content">
+        <svg class="lead-icon icon-download" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 3.25V11.25M5.75 8.25L9 11.5L12.25 8.25M3.75 14.25H14.25"/>
+        </svg>
+        <svg class="lead-icon icon-check" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 9.35L7.35 12.7L14.25 5.5"/>
+        </svg>
+        <span class="label-text" id="label-text">Render</span>
+        <span class="pct-text" id="pct-text">0%</span>
+      </span>
+    </button>
+
+    <button type="button" class="ctrl-btn btn-pause" id="btn-pause" aria-label="Pause" aria-hidden="true" tabindex="-1">
+      <span class="icon-stack" aria-hidden="true">
+        <svg class="morph-icon icon-pause" viewBox="0 0 16 16" fill="currentColor">
+          <rect x="4" y="3.3" width="2.8" height="9.4" rx="1"/>
+          <rect x="9.2" y="3.3" width="2.8" height="9.4" rx="1"/>
+        </svg>
+        <svg class="morph-icon icon-play" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M5.2 3.55C5.2 2.95 5.86 2.58 6.37 2.9L12.45 6.75C12.92 7.05 12.92 7.75 12.45 8.05L6.37 11.9C5.86 12.22 5.2 11.85 5.2 11.25V3.55Z" transform="translate(0 0.6)"/>
+        </svg>
+      </span>
+    </button>
+
+    <button type="button" class="ctrl-btn btn-stop" id="btn-stop" aria-label="Stop" aria-hidden="true" tabindex="-1">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <rect x="4" y="4" width="8" height="8" rx="1.6"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="sr-only" id="live-status" aria-live="polite"></div>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const staticMode = params.get('static') === '1';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const themeParam = params.get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+
+  const VALID_STATES = ['idle', 'running', 'paused', 'done', 'stopped'];
+  const rawState = params.get('state');
+  const initState = VALID_STATES.includes(rawState) ? rawState : 'idle';
+
+  let initPct = 0;
+  if (params.has('progress')) {
+    const parsed = Number(params.get('progress'));
+    if (Number.isFinite(parsed)) {
+      initPct = Math.max(0, Math.min(100, parsed));
+    }
+  } else if (initState === 'running' || initState === 'paused') {
+    initPct = 34;
+  } else if (initState === 'done') {
+    initPct = 100;
+  }
+
+  const DURATION_MS = 5200;
+  const PART_DELAY_MS = 850;
+
+  // Invert ease-out curve p = 1 - (1 - t)^1.65 so resuming from any URL progress is seamless
+  function progressToElapsed(pct) {
+    const p = Math.max(0, Math.min(1, pct / 100));
+    if (p <= 0) return 0;
+    if (p >= 1) return DURATION_MS;
+    const t = 1 - Math.pow(1 - p, 1 / 1.65);
+    return PART_DELAY_MS + t * DURATION_MS;
+  }
+
+  function elapsedToProgress(elapsed) {
+    if (elapsed <= PART_DELAY_MS) return 0;
+    const t = Math.min(1, (elapsed - PART_DELAY_MS) / DURATION_MS);
+    return (1 - Math.pow(1 - t, 1.65)) * 100;
+  }
+
+  const widget = document.getElementById('widget');
+  const btnMain = document.getElementById('btn-main');
+  const btnPause = document.getElementById('btn-pause');
+  const btnStop = document.getElementById('btn-stop');
+  const fillEl = document.getElementById('progress-fill');
+  const labelEl = document.getElementById('label-text');
+  const pctEl = document.getElementById('pct-text');
+  const liveEl = document.getElementById('live-status');
+
+  let currentState = initState;
+  let progress = initPct;
+  let elapsedSimMs = progressToElapsed(initPct);
+  let rafId = 0;
+  let lastFrameTs = 0;
+  let resetTimer = 0;
+
+  const LABELS = {
+    idle: 'Render',
+    running: 'Rendering',
+    paused: 'Paused',
+    done: 'Rendered',
+    stopped: 'Stopped',
+  };
+
+  function announce(msg) {
+    liveEl.textContent = msg;
+  }
+
+  function syncProgressDom() {
+    const rounded = Math.round(progress);
+    fillEl.style.width = `${progress.toFixed(2)}%`;
+    pctEl.textContent = `${rounded}%`;
+  }
+
+  function applyState(nextState, isParting, statusAnnouncement) {
+    clearTimeout(resetTimer);
+    cancelAnimationFrame(rafId);
+
+    currentState = nextState;
+    widget.dataset.state = nextState;
+    widget.classList.toggle('is-parting', Boolean(isParting));
+    labelEl.textContent = LABELS[nextState];
+
+    const showPause = nextState === 'running' || nextState === 'paused';
+    const showStop = nextState === 'paused';
+
+    btnPause.setAttribute('aria-hidden', String(!showPause));
+    btnPause.tabIndex = showPause ? 0 : -1;
+    btnPause.setAttribute('aria-label', nextState === 'paused' ? 'Resume' : 'Pause');
+
+    btnStop.setAttribute('aria-hidden', String(!showStop));
+    btnStop.tabIndex = showStop ? 0 : -1;
+
+    syncProgressDom();
+    if (statusAnnouncement) announce(statusAnnouncement);
+
+    if (!staticMode) {
+      if (nextState === 'running') {
+        lastFrameTs = performance.now();
+        rafId = requestAnimationFrame(stepProgress);
+      } else if (nextState === 'done') {
+        resetTimer = setTimeout(() => {
+          progress = 0;
+          elapsedSimMs = 0;
+          applyState('idle', false, '');
+        }, 2400);
+      } else if (nextState === 'stopped') {
+        resetTimer = setTimeout(() => {
+          progress = 0;
+          elapsedSimMs = 0;
+          applyState('idle', false, '');
+        }, 1800);
+      }
+    }
+  }
+
+  function stepProgress(now) {
+    if (currentState !== 'running') return;
+    const dt = Math.min(100, now - lastFrameTs);
+    lastFrameTs = now;
+    elapsedSimMs += dt;
+    progress = elapsedToProgress(elapsedSimMs);
+    syncProgressDom();
+
+    if (elapsedSimMs >= PART_DELAY_MS + DURATION_MS || progress >= 99.95) {
+      progress = 100;
+      syncProgressDom();
+      const moveFocus = document.activeElement === btnPause || document.activeElement === btnStop;
+      applyState('done', false, 'Rendering complete');
+      if (moveFocus) btnMain.focus();
+      return;
+    }
+    rafId = requestAnimationFrame(stepProgress);
+  }
+
+  function startRender() {
+    progress = 0;
+    elapsedSimMs = 0;
+    applyState('running', true, 'Rendering started');
+  }
+
+  function pauseRender() {
+    if (currentState !== 'running') return;
+    applyState('paused', true, `Rendering paused at ${Math.round(progress)}%`);
+  }
+
+  function resumeRender() {
+    if (currentState !== 'paused') return;
+    elapsedSimMs = Math.max(PART_DELAY_MS, progressToElapsed(progress));
+    applyState('running', false, 'Rendering resumed');
+  }
+
+  function stopRender() {
+    if (currentState !== 'paused' && currentState !== 'running') return;
+    const moveFocus = document.activeElement === btnStop || document.activeElement === btnPause;
+    applyState('stopped', false, 'Rendering stopped');
+    if (moveFocus) btnMain.focus();
+  }
+
+  btnMain.addEventListener('click', () => {
+    if (currentState === 'idle' || currentState === 'done' || currentState === 'stopped') {
+      startRender();
+    } else if (currentState === 'running') {
+      pauseRender();
+    } else if (currentState === 'paused') {
+      resumeRender();
+    }
+  });
+
+  btnPause.addEventListener('click', () => {
+    if (currentState === 'running') {
+      pauseRender();
+    } else if (currentState === 'paused') {
+      resumeRender();
+    }
+  });
+
+  btnStop.addEventListener('click', () => {
+    stopRender();
+  });
+
+  // Initial state paint (no transition jump on load)
+  const initialParting = initState === 'running' || initState === 'paused';
+  applyState(initState, initialParting, '');
+
+  if (!staticMode) {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        widget.classList.remove('no-anim');
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>
