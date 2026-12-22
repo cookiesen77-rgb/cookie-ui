@@ -1,0 +1,1966 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<title>Liquid Ask AI Bar</title>
+<!--
+  技法复刻：参考 Cue · Liquid Ask AI Bar（https://www.cuedesign.space/?c=cue410），代码、文案、内联 SVG 图标与解析式液态胶囊融合路径生成器全自写，MIT License。
+  核心技法：解析式 SVG 双圆公切凹腰贝塞尔（G1 连续液态桥接，无需高斯模糊滤镜）驱动多选文档范围胶囊物理吸入/脱离 Ask AI 主胶囊，配合搜索镜→眨眼 AI 图标形变与词级去模糊流式回答面板。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --lab-font: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --lab-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --lab-stage: #ffffff;
+  --lab-pill: #f1f1f2;
+  --lab-chip-bg: #e3e3e5;
+  --lab-chip-hover: #d8d8dc;
+  --lab-kbd-bg: #e3e3e5;
+  --lab-code-bg: #e5e5e7;
+  --lab-row-hover: rgba(26, 26, 28, 0.05);
+  --lab-fg: #1a1a1c;
+  --lab-muted: #6d6d66;
+  --lab-send-idle-bg: #dededf;
+  --lab-send-idle-fg: #6d6d66;
+  --lab-send-ready-bg: #1a1a1c;
+  --lab-send-ready-fg: #ffffff;
+  --lab-ring: rgba(0, 125, 250, 0.6);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --lab-stage: #0c0c0e;
+    --lab-pill: #1c1c1d;
+    --lab-chip-bg: #313133;
+    --lab-chip-hover: #3d3d40;
+    --lab-kbd-bg: #313133;
+    --lab-code-bg: #313133;
+    --lab-row-hover: rgba(243, 243, 241, 0.06);
+    --lab-fg: #f3f3f1;
+    --lab-muted: #9b9b95;
+    --lab-send-idle-bg: #38383a;
+    --lab-send-idle-fg: #9b9b95;
+    --lab-send-ready-bg: #f3f3f1;
+    --lab-send-ready-fg: #121214;
+    --lab-ring: rgba(56, 152, 255, 0.65);
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --lab-stage: #0c0c0e;
+  --lab-pill: #1c1c1d;
+  --lab-chip-bg: #313133;
+  --lab-chip-hover: #3d3d40;
+  --lab-kbd-bg: #313133;
+  --lab-code-bg: #313133;
+  --lab-row-hover: rgba(243, 243, 241, 0.06);
+  --lab-fg: #f3f3f1;
+  --lab-muted: #9b9b95;
+  --lab-send-idle-bg: #38383a;
+  --lab-send-idle-fg: #9b9b95;
+  --lab-send-ready-bg: #f3f3f1;
+  --lab-send-ready-fg: #121214;
+  --lab-ring: rgba(56, 152, 255, 0.65);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--lab-stage);
+  color: var(--lab-fg);
+  font-family: var(--lab-font);
+  font-size: 17px;
+  line-height: 17px;
+  letter-spacing: -0.374px;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+button, input {
+  font-family: inherit;
+  color: inherit;
+}
+
+/* Top-right theme toggle */
+.lab-theme-btn {
+  position: fixed;
+  top: 4px;
+  right: 8px;
+  z-index: 40;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--lab-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 13px;
+  letter-spacing: -0.13px;
+  cursor: pointer;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.lab-theme-btn:hover {
+  color: var(--lab-fg);
+}
+
+.lab-theme-btn:focus-visible {
+  outline: 2px solid var(--lab-ring);
+  outline-offset: 2px;
+}
+
+/* Centered viewport stage */
+.lab-stage {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-x: clip;
+}
+
+.lab-mover {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  transform: translateY(0);
+  transition: transform 0.6s cubic-bezier(0.3, 1.04, 0.4, 1);
+}
+
+.lab-root.is-open .lab-mover {
+  transform: translateY(-176px);
+}
+
+@media (max-height: 660px) {
+  .lab-root.is-open .lab-mover {
+    transform: translateY(-130px);
+  }
+}
+
+.lab-strip {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  overflow: visible;
+}
+
+.lab-bar {
+  position: relative;
+  height: 48px;
+  flex: 0 0 auto;
+  user-select: none;
+}
+
+/* Analytical SVG liquid backdrop */
+.lab-bg {
+  position: absolute;
+  top: -24px;
+  left: 0;
+  width: 1px;
+  height: 96px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lab-path-all {
+  fill: var(--lab-pill);
+  transition: fill 0.2s ease;
+}
+
+.lab-path-ring {
+  fill: none;
+  stroke: var(--lab-ring);
+  stroke-width: 8px;
+  paint-order: stroke fill;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.lab-root.is-kbd-focus .lab-path-ring {
+  opacity: 1;
+}
+
+/* Left search / AI companion trigger */
+.lab-trigger {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--lab-fg);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.lab-trigger:focus-visible {
+  outline: 2px solid var(--lab-ring);
+  outline-offset: 2px;
+}
+
+.lab-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+  overflow: visible;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.lab-trigger:hover .lab-icon {
+  transform: scale(1.06);
+}
+
+.lab-icon-ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform-origin: 11px 11px;
+}
+
+.lab-icon-handle {
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  transition: opacity 0.16s ease, transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+  transform-origin: 15.5px 15.5px;
+}
+
+.lab-icon-eyes {
+  opacity: 0;
+  transform: scale(0.7);
+  transform-origin: 11px 11px;
+  transition: opacity 0.16s ease, transform 0.28s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+
+.lab-icon-eyes-look {
+  transition: transform 0.28s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+
+.lab-icon-eye {
+  fill: currentColor;
+  transform-origin: center 11px;
+}
+
+.lab-root.is-open .lab-icon-ring {
+  transform: translate(0.8px, 0.8px) scale(1.16);
+}
+
+.lab-root.is-open .lab-icon-handle {
+  opacity: 0;
+  transform: scale(0.2);
+}
+
+.lab-root.is-open .lab-icon-eyes {
+  opacity: 1;
+  transform: scale(1);
+  transition-delay: 0.1s;
+}
+
+.lab-root.is-open .lab-icon-eyes-look {
+  transform: translateX(0.55px);
+}
+
+@keyframes lab-blink {
+  0%, 100% { transform: scaleY(1); }
+  45%, 55% { transform: scaleY(0.14); }
+}
+
+.lab-root.is-blinking .lab-icon-eye {
+  animation: lab-blink 0.22s ease;
+}
+
+/* Closed "Ask AI ⌘ K" trigger zone */
+.lab-idle-prompt {
+  position: absolute;
+  top: 0;
+  height: 48px;
+  padding: 0 14px 0 20px;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--lab-muted);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 48px;
+  letter-spacing: -0.374px;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 3;
+  transition: opacity 0.16s ease, color 0.18s ease;
+}
+
+.lab-idle-prompt:hover {
+  color: var(--lab-fg);
+}
+
+.lab-idle-prompt:focus-visible {
+  outline: 2px solid var(--lab-ring);
+  outline-offset: 2px;
+}
+
+.lab-root.is-open .lab-idle-prompt {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lab-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--lab-kbd-bg);
+  color: var(--lab-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: -0.117px;
+}
+
+/* Open text input */
+.lab-input-wrap {
+  position: absolute;
+  top: 0;
+  left: 48px;
+  width: 264px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+  transition: opacity 0.18s ease;
+}
+
+.lab-root.is-open .lab-input-wrap {
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0.06s;
+}
+
+.lab-input {
+  width: 256px;
+  height: 48px;
+  padding: 0 0 0 1px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--lab-fg);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 48px;
+  letter-spacing: -0.374px;
+}
+
+.lab-input::placeholder {
+  color: var(--lab-muted);
+  opacity: 1;
+}
+
+/* Indexed page count */
+.lab-pages {
+  position: absolute;
+  top: 0;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--lab-muted);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 48px;
+  letter-spacing: -0.374px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums verified */
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  transition: opacity 0.18s ease;
+}
+
+.lab-pages b {
+  font-weight: 600;
+  color: var(--lab-fg);
+}
+
+.lab-root.is-open .lab-pages {
+  opacity: 1;
+  transition-delay: 0.08s;
+}
+
+/* Scope pills / chips */
+.lab-scope {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--lab-fg);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 48px;
+  letter-spacing: -0.374px;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lab-scope::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 18px;
+  background: var(--lab-chip-bg);
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.16s ease;
+}
+
+.lab-scope[aria-pressed="true"]::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.lab-scope[aria-pressed="true"]:hover::before {
+  background: var(--lab-chip-hover);
+}
+
+.lab-scope[aria-pressed="false"]:hover::before {
+  opacity: 0.45;
+  inset: 0;
+  border-radius: 24px;
+  transform: scale(1);
+}
+
+.lab-scope:focus-visible {
+  outline: 2px solid var(--lab-ring);
+  outline-offset: 2px;
+}
+
+.lab-scope-label {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes lab-nudge {
+  0%, 100% { transform: translateX(0); }
+  30% { transform: translateX(-3px); }
+  70% { transform: translateX(3px); }
+}
+
+.lab-scope.is-nudging .lab-scope-label {
+  animation: lab-nudge 0.24s ease;
+}
+
+/* Round Send / Stop button */
+.lab-send {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--lab-send-idle-bg);
+  color: var(--lab-send-idle-fg);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 4;
+  opacity: 0;
+  transform: scale(0.75);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.16s ease, color 0.16s ease;
+}
+
+.lab-root.is-open .lab-send {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.lab-send.is-ready,
+.lab-send.is-streaming {
+  background: var(--lab-send-ready-bg);
+  color: var(--lab-send-ready-fg);
+}
+
+.lab-send:focus-visible {
+  outline: 2px solid var(--lab-ring);
+  outline-offset: 2px;
+}
+
+.lab-send-arrow,
+.lab-send-stop {
+  grid-area: 1 / 1;
+  transition: opacity 0.15s ease, transform 0.18s ease;
+}
+
+.lab-send-stop {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.lab-send.is-streaming .lab-send-arrow {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.lab-send.is-streaming .lab-send-stop {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Floating suggestion / answer card */
+.lab-dropdown {
+  position: absolute;
+  top: 57px;
+  left: 0;
+  border-radius: 24px;
+  background: var(--lab-pill);
+  color: var(--lab-fg);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22.5px;
+  letter-spacing: -0.135px;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.985);
+  transform-origin: 50% 0%;
+  pointer-events: none;
+  z-index: 10;
+  transition: opacity 0.24s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+.lab-root.is-open .lab-dropdown {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.lab-sugg-list {
+  padding: 8px 8px 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.lab-sugg-btn {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--lab-fg);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22.5px;
+  letter-spacing: -0.135px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.lab-sugg-btn:hover {
+  background: var(--lab-row-hover);
+}
+
+.lab-sugg-btn:focus-visible {
+  outline: 2px solid var(--lab-ring);
+  outline-offset: -2px;
+}
+
+.lab-sugg-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lab-sugg-icon {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--lab-muted);
+  opacity: 0;
+  transform: translateX(-3px);
+  transition: opacity 0.15s ease, transform 0.18s ease;
+}
+
+.lab-sugg-btn:hover .lab-sugg-icon,
+.lab-sugg-btn:focus-visible .lab-sugg-icon {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Answer view */
+.lab-answer {
+  padding: 16px 16px 14px;
+  display: none;
+}
+
+.lab-dropdown.has-answer .lab-sugg-list {
+  display: none;
+}
+
+.lab-dropdown.has-answer .lab-answer {
+  display: block;
+}
+
+.lab-q-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22.5px;
+  letter-spacing: -0.135px;
+  color: var(--lab-fg);
+}
+
+.lab-trace-btn {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lab-muted);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 21px;
+  letter-spacing: -0.135px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.lab-trace-btn:hover {
+  color: var(--lab-fg);
+}
+
+.lab-trace-btn:focus-visible {
+  outline: 2px solid var(--lab-ring);
+  outline-offset: 2px;
+}
+
+@keyframes lab-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.lab-trace-btn.is-thinking {
+  animation: lab-pulse 0.8s ease-in-out infinite;
+}
+
+.lab-trace-steps {
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transition: max-height 0.25s ease, opacity 0.2s ease;
+}
+
+.lab-trace-steps.is-expanded {
+  max-height: 84px;
+  opacity: 1;
+}
+
+.lab-trace-step {
+  padding-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--lab-muted);
+}
+
+.lab-ans-body {
+  margin: 10px 0 0;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22.5px;
+  letter-spacing: -0.135px;
+  color: var(--lab-fg);
+}
+
+.lab-word {
+  display: inline;
+  opacity: 0;
+  filter: blur(4px);
+  transition: opacity 0.24s ease, filter 0.28s ease;
+}
+
+.lab-word.is-in {
+  opacity: 1;
+  filter: blur(0);
+}
+
+/* CLI / Code block */
+.lab-code-box {
+  margin-top: 10px;
+  height: 42px;
+  padding: 0 6px 0 14px;
+  border-radius: 12px;
+  background: var(--lab-code-bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lab-code-box[hidden] {
+  display: none;
+}
+
+.lab-code-text {
+  font-family: var(--lab-mono);
+  font-size: 13px;
+  line-height: 19px;
+  letter-spacing: 0;
+  color: var(--lab-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lab-mini-btn {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lab-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 19px;
+  letter-spacing: -0.12px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.lab-mini-btn:hover {
+  color: var(--lab-fg);
+  background: var(--lab-row-hover);
+}
+
+.lab-mini-btn:focus-visible {
+  outline: 2px solid var(--lab-ring);
+  outline-offset: 1px;
+}
+
+.lab-footer {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 19.5px;
+  letter-spacing: -0.12px;
+  color: var(--lab-muted);
+}
+
+.lab-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lab-foot-link {
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lab-muted);
+  font-size: 13px;
+  line-height: 19.5px;
+  letter-spacing: -0.12px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.lab-foot-link:hover {
+  color: var(--lab-fg);
+}
+
+.lab-foot-link:focus-visible {
+  outline: 2px solid var(--lab-ring);
+  outline-offset: 1px;
+}
+
+.lab-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Tablet & Mobile responsive viewports (<= 980px covers 800×600 & 390×844 with zero left/right clipping) */
+@media (max-width: 980px) {
+  .lab-strip {
+    display: block;
+    width: 100%;
+    max-width: 100vw;
+    overflow-x: auto;
+    overflow-y: visible;
+    scrollbar-width: none;
+    padding: 24px 24px;
+    margin: -24px 0;
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent 100%);
+  }
+
+  .lab-strip::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 980px) {
+  .lab-input-wrap {
+    width: 180px;
+  }
+
+  .lab-input {
+    width: 172px;
+  }
+}
+
+@media (max-width: 760px) {
+  .lab-root.is-open .lab-pages {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .lab-input-wrap {
+    width: calc(100vw - 144px);
+    max-width: 248px;
+  }
+
+  .lab-input {
+    width: 100%;
+  }
+}
+
+/* Static mode & reduced motion */
+.lab-root.is-static *,
+.lab-root.is-static *::before,
+.lab-root.is-static *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation-duration: 0s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-mover,
+  .lab-dropdown,
+  .lab-icon,
+  .lab-icon-ring,
+  .lab-icon-handle,
+  .lab-icon-eyes,
+  .lab-scope::before,
+  .lab-send,
+  .lab-word {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="lab-root" id="lab-root">
+  <button type="button" class="lab-theme-btn" id="lab-theme-btn" aria-label="Toggle color theme">Dark</button>
+
+  <main class="lab-stage" id="lab-stage">
+    <div class="lab-mover" id="lab-mover">
+      <div class="lab-strip" id="lab-strip">
+        <div class="lab-bar" id="lab-bar" role="search" aria-label="Ask documentation AI">
+          <svg class="lab-bg" id="lab-bg" aria-hidden="true">
+            <path class="lab-path-ring" id="lab-path-ring" d=""></path>
+            <path class="lab-path-all" id="lab-path-all" d=""></path>
+          </svg>
+
+          <button type="button" class="lab-trigger" id="lab-trigger" aria-label="Open Ask AI" aria-expanded="false">
+            <svg class="lab-icon" viewBox="0 0 22 22" aria-hidden="true">
+              <circle class="lab-icon-ring" cx="10.2" cy="10.2" r="6.4"></circle>
+              <line class="lab-icon-handle" x1="15" y1="15" x2="19" y2="19"></line>
+              <g class="lab-icon-eyes">
+                <g class="lab-icon-eyes-look">
+                  <rect class="lab-icon-eye" x="8.35" y="9.1" width="1.7" height="3.6" rx="0.85"></rect>
+                  <rect class="lab-icon-eye" x="11.85" y="9.1" width="1.7" height="3.6" rx="0.85"></rect>
+                </g>
+              </g>
+            </svg>
+          </button>
+
+          <button type="button" class="lab-idle-prompt" id="lab-idle-prompt" aria-label="Ask AI shortcut Command K">
+            <span>Ask AI</span>
+            <span class="lab-kbd" aria-hidden="true">⌘ K</span>
+          </button>
+
+          <div class="lab-input-wrap" id="lab-input-wrap">
+            <input
+              type="text"
+              class="lab-input"
+              id="lab-input"
+              placeholder="Ask anything"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Ask documentation question"
+            >
+          </div>
+
+          <span class="lab-pages" id="lab-pages" aria-live="polite">
+            <b id="lab-pages-num">24</b>
+            <span>pages</span>
+          </span>
+
+          <div id="lab-scopes-mount"></div>
+
+          <button type="button" class="lab-send" id="lab-send" aria-label="Send question">
+            <svg class="lab-send-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M7 11.5V2.5M7 2.5L3.2 6.3M7 2.5L10.8 6.3" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <svg class="lab-send-stop" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+              <rect x="1.5" y="1.5" width="7" height="7" rx="1.6" fill="currentColor"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <section class="lab-dropdown" id="lab-dropdown" aria-label="AI Suggestions and Answer">
+        <div class="lab-sugg-list" id="lab-sugg-list"></div>
+
+        <div class="lab-answer" id="lab-answer">
+          <p class="lab-q-title" id="lab-q-title"></p>
+          <button type="button" class="lab-trace-btn" id="lab-trace-btn" aria-expanded="false">
+            <span id="lab-trace-label">Read Guides</span>
+          </button>
+          <div class="lab-trace-steps" id="lab-trace-steps"></div>
+          <p class="lab-ans-body" id="lab-ans-body"></p>
+
+          <div class="lab-code-box" id="lab-code-box" hidden>
+            <code class="lab-code-text" id="lab-code-text"></code>
+            <button type="button" class="lab-mini-btn" id="lab-copy-code">Copy</button>
+          </div>
+
+          <div class="lab-footer">
+            <button type="button" class="lab-foot-link" id="lab-source-btn">Quickstart</button>
+            <div class="lab-footer-actions">
+              <button type="button" class="lab-mini-btn" id="lab-copy-ans">Copy</button>
+              <button type="button" class="lab-mini-btn" id="lab-new-chat">New chat</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="lab-sr-only" id="lab-live" aria-live="polite"></div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const darkMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  const elRoot = document.getElementById('lab-root');
+  if (isStatic) elRoot.classList.add('is-static');
+
+  // Strict dual-theme handling: read ?theme=light|dark and listen to prefers-color-scheme changes
+  let explicitTheme = params.get('theme');
+  if (explicitTheme !== 'light' && explicitTheme !== 'dark') {
+    explicitTheme = null;
+  }
+
+  const elThemeBtn = document.getElementById('lab-theme-btn');
+
+  function getEffectiveTheme() {
+    if (explicitTheme) return explicitTheme;
+    return darkMediaQuery.matches ? 'dark' : 'light';
+  }
+
+  function applyTheme() {
+    if (explicitTheme) {
+      document.documentElement.setAttribute('data-theme', explicitTheme);
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    const active = getEffectiveTheme();
+    elThemeBtn.textContent = active === 'dark' ? 'Light' : 'Dark';
+  }
+
+  applyTheme();
+  darkMediaQuery.addEventListener('change', () => {
+    applyTheme();
+  });
+
+  elThemeBtn.addEventListener('click', () => {
+    explicitTheme = getEffectiveTheme() === 'dark' ? 'light' : 'dark';
+    applyTheme();
+  });
+
+  // Scopes & Q&A Catalog (100% original documentation domain)
+  const SCOPES = [
+    { id: 'guides', label: 'Guides', pages: 24 },
+    { id: 'templates', label: 'Templates', pages: 40 },
+    { id: 'plans', label: 'Plans', pages: 12 },
+    { id: 'releases', label: 'Releases', pages: 18 }
+  ];
+
+  const QUESTIONS = [
+    {
+      q: 'How do I add my first template?',
+      a: 'Run one command in your project folder. It copies the template source into your code, so you can customize every token and slot later.',
+      code: 'npx craftkit add dialog',
+      source: 'Quickstart'
+    },
+    {
+      q: 'What is included in the starter plan?',
+      a: 'Every core primitive, dual-theme token layer, and local CLI scaffolding ship free for personal and commercial apps with no seat caps.',
+      code: null,
+      source: 'Plan details'
+    },
+    {
+      q: 'Does the range picker support presets?',
+      a: 'Pass an array of shortcut ranges to render quick-select chips beside the dual calendar grid, complete with arrow-key navigation.',
+      code: '<RangePicker presets={["7d", "30d", "90d"]} />',
+      source: 'Picker API'
+    }
+  ];
+
+  // Parse initial state from URL params
+  let selectedIds = ['guides'];
+  const scopesParam = params.get('scopes');
+  if (scopesParam) {
+    const valid = scopesParam
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter((id) => SCOPES.some((sc) => sc.id === id));
+    if (valid.length > 0) {
+      selectedIds = Array.from(new Set(valid));
+    }
+  }
+
+  const qParam = params.get('q');
+  const initialQIdx = qParam !== null && ['0', '1', '2'].includes(qParam) ? Number(qParam) : -1;
+  let isOpen = params.get('open') === '1' || initialQIdx >= 0;
+
+  const elMover = document.getElementById('lab-mover');
+  const elStrip = document.getElementById('lab-strip');
+  const elBar = document.getElementById('lab-bar');
+  const elPathAll = document.getElementById('lab-path-all');
+  const elPathRing = document.getElementById('lab-path-ring');
+  const elTrigger = document.getElementById('lab-trigger');
+  const elIdlePrompt = document.getElementById('lab-idle-prompt');
+  const elInput = document.getElementById('lab-input');
+  const elPages = document.getElementById('lab-pages');
+  const elPagesNum = document.getElementById('lab-pages-num');
+  const elScopesMount = document.getElementById('lab-scopes-mount');
+  const elSend = document.getElementById('lab-send');
+  const elDropdown = document.getElementById('lab-dropdown');
+  const elSuggList = document.getElementById('lab-sugg-list');
+  const elQTitle = document.getElementById('lab-q-title');
+  const elTraceBtn = document.getElementById('lab-trace-btn');
+  const elTraceLabel = document.getElementById('lab-trace-label');
+  const elTraceSteps = document.getElementById('lab-trace-steps');
+  const elAnsBody = document.getElementById('lab-ans-body');
+  const elCodeBox = document.getElementById('lab-code-box');
+  const elCodeText = document.getElementById('lab-code-text');
+  const elCopyCode = document.getElementById('lab-copy-code');
+  const elCopyAns = document.getElementById('lab-copy-ans');
+  const elNewChat = document.getElementById('lab-new-chat');
+  const elSourceBtn = document.getElementById('lab-source-btn');
+  const elLive = document.getElementById('lab-live');
+
+  // Build scope buttons
+  const scopeBtns = new Map();
+  SCOPES.forEach((sc) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lab-scope';
+    btn.dataset.id = sc.id;
+    btn.setAttribute('aria-pressed', selectedIds.includes(sc.id) ? 'true' : 'false');
+    const sp = document.createElement('span');
+    sp.className = 'lab-scope-label';
+    sp.textContent = sc.label;
+    btn.appendChild(sp);
+    elScopesMount.appendChild(btn);
+    scopeBtns.set(sc.id, btn);
+  });
+
+  // Build suggestion rows
+  QUESTIONS.forEach((item, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lab-sugg-btn';
+    btn.dataset.qidx = String(idx);
+    btn.innerHTML = `
+      <span class="lab-sugg-text">${item.q}</span>
+      <svg class="lab-sugg-icon" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <path d="M3 7H11M11 7L7.5 3.5M11 7L7.5 10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    `;
+    btn.addEventListener('click', () => {
+      submitQuestion(item.q, item);
+    });
+    elSuggList.appendChild(btn);
+  });
+
+  // Measure natural widths of scope buttons, idle prompt, and page count
+  const scopeWidths = new Map();
+  function measureWidths() {
+    SCOPES.forEach((sc) => {
+      const btn = scopeBtns.get(sc.id);
+      scopeWidths.set(sc.id, Math.ceil(btn.getBoundingClientRect().width * 10) / 10 || 88);
+    });
+  }
+
+  function isMobileViewport() {
+    return window.innerWidth <= 760;
+  }
+
+  function isCompactDesktop() {
+    return window.innerWidth > 760 && window.innerWidth <= 980;
+  }
+
+  // Spring physics state for each capsule: search, askCore, sendCap, and the 4 scopes
+  // Every capsule tracks { l, r, vl, vr, tl, tr } with separate bgLeft/bgRight padding when merged
+  const caps = {
+    search: { l: 0, r: 48, vl: 0, vr: 0, tl: 0, tr: 48 },
+    ask: { l: 57, r: 220, vl: 0, vr: 0, tl: 57, tr: 220 },
+    send: { l: 190, r: 238, vl: 0, vr: 0, tl: 190, tr: 238 }
+  };
+  const btnX = {};
+  SCOPES.forEach((sc) => {
+    caps[sc.id] = { l: 0, r: 90, vl: 0, vr: 0, tl: 0, tr: 90 };
+    btnX[sc.id] = { x: 0, vx: 0, tx: 0 };
+  });
+
+  let askFullRight = 266;
+  let barPos = { w: 649, vw: 0, tw: 649 };
+  let rafId = 0;
+  let lastTs = 0;
+
+  function computeLayoutTargets() {
+    measureWidths();
+    const mobile = isMobileViewport();
+
+    // Update total pages badge
+    const totalPages = selectedIds.reduce((sum, id) => {
+      const found = SCOPES.find((s) => s.id === id);
+      return sum + (found ? found.pages : 0);
+    }, 0);
+    elPagesNum.textContent = String(totalPages);
+
+    const selectedScopes = SCOPES.filter((s) => selectedIds.includes(s.id));
+    const unselectedScopes = SCOPES.filter((s) => !selectedIds.includes(s.id));
+
+    caps.search.tl = 0;
+    caps.search.tr = 48;
+
+    if (!isOpen) {
+      // Closed idle geometry
+      const askLeft = 57;
+      elIdlePrompt.style.left = `${askLeft}px`;
+      const promptW = Math.ceil(elIdlePrompt.getBoundingClientRect().width * 10) / 10 || 135;
+      // Core Ask left body overlaps 32px into first selected scope so at rest d <= 0 (100% flat)
+      caps.ask.tl = askLeft;
+      caps.ask.tr = askLeft + promptW + 30;
+
+      let cursor = askLeft + promptW - 6;
+
+      selectedScopes.forEach((sc, i) => {
+        const w = scopeWidths.get(sc.id);
+        if (i > 0) cursor -= 6;
+        btnX[sc.id].tx = cursor;
+        // Selected scope background capsule extends 28px left to fuse flat at rest
+        caps[sc.id].tl = Math.max(askLeft, cursor - 28);
+        caps[sc.id].tr = cursor + w;
+        cursor += w;
+      });
+
+      const askRight = cursor;
+      askFullRight = askRight;
+      caps.send.tl = askRight - 48;
+      caps.send.tr = askRight;
+
+      let detCursor = askRight + 9;
+      unselectedScopes.forEach((sc) => {
+        const w = scopeWidths.get(sc.id);
+        btnX[sc.id].tx = detCursor;
+        caps[sc.id].tl = detCursor;
+        caps[sc.id].tr = detCursor + w;
+        detCursor += w + 9;
+      });
+
+      barPos.tw = unselectedScopes.length > 0 ? detCursor - 9 : askRight;
+    } else if (mobile) {
+      // Open mobile (<= 760px): compact Ask capsule fits viewport - 48px cleanly
+      const mobileAskW = Math.max(260, Math.min(358, window.innerWidth - 48));
+      caps.ask.tl = 0;
+      caps.ask.tr = mobileAskW;
+      caps.send.tl = mobileAskW - 48;
+      caps.send.tr = mobileAskW;
+      askFullRight = mobileAskW;
+
+      let pillCursor = mobileAskW + 9;
+      [...selectedScopes, ...unselectedScopes].forEach((sc) => {
+        const w = scopeWidths.get(sc.id);
+        btnX[sc.id].tx = pillCursor;
+        caps[sc.id].tl = pillCursor;
+        caps[sc.id].tr = pillCursor + w;
+        pillCursor += w + 9;
+      });
+
+      barPos.tw = pillCursor - 9;
+    } else {
+      // Open desktop geometry (1280/1440 uses 270px input slot; 761..980px compact uses 180px slot)
+      caps.ask.tl = 0;
+      const compact = isCompactDesktop();
+      const inputEnd = 48 + (compact ? 180 : 270);
+      const pagesLeft = inputEnd + (compact ? 14 : 20);
+      elPages.style.left = `${pagesLeft}px`;
+      const pagesW = Math.ceil(elPages.getBoundingClientRect().width * 10) / 10 || 74;
+
+      caps.ask.tr = pagesLeft + pagesW + 36;
+
+      let cursor = pagesLeft + pagesW + 8;
+      selectedScopes.forEach((sc, i) => {
+        const w = scopeWidths.get(sc.id);
+        if (i > 0) cursor -= 6;
+        btnX[sc.id].tx = cursor;
+        caps[sc.id].tl = Math.max(0, cursor - 28);
+        caps[sc.id].tr = cursor + w + 22;
+        cursor += w;
+      });
+
+      const sendLeft = cursor;
+      const askRight = sendLeft + 36 + 6;
+      askFullRight = askRight;
+      // Clamp selected scope right edge inside askRight
+      selectedScopes.forEach((sc) => {
+        if (caps[sc.id].tr > askRight) caps[sc.id].tr = askRight;
+      });
+      caps.send.tl = Math.max(0, askRight - 56);
+      caps.send.tr = askRight;
+
+      let detCursor = askRight + 9;
+      unselectedScopes.forEach((sc) => {
+        const w = scopeWidths.get(sc.id);
+        btnX[sc.id].tx = detCursor;
+        caps[sc.id].tl = detCursor;
+        caps[sc.id].tr = detCursor + w;
+        detCursor += w + 9;
+      });
+
+      barPos.tw = unselectedScopes.length > 0 ? detCursor - 9 : askRight;
+    }
+  }
+
+  // Analytical 2D Liquid Metaball SVG Contour Builder
+  // Capsule vertical center cy = 48, radius r = 24 (top y=24, bottom y=72)
+  const CY = 48;
+  const R = 24;
+  const MERGE_GAP = 7.6; // < 9px idle gap so resting detached pills stay crisp, while crossing pills fuse smoothly
+  const D_MAX = 2 * R + MERGE_GAP;
+
+  function fmt(n) {
+    return (Math.round(n * 100) / 100).toString();
+  }
+
+  function buildConnectedChainPath(chain) {
+    // chain is sorted array of { l, r } where each adjacent pair has (next.l - prev.r) < MERGE_GAP
+    // First collapse capsules completely contained inside an earlier capsule
+    const nodes = [];
+    for (const seg of chain) {
+      const width = Math.max(2 * R, seg.r - seg.l);
+      const l = seg.l;
+      const r = seg.l + width;
+      if (!nodes.length) {
+        nodes.push({ l, r });
+        continue;
+      }
+      const prev = nodes[nodes.length - 1];
+      // Distance between facing semicircle centers: c1 = prev.r - R, c2 = l + R => d = l - prev.r + 2R
+      const d = l - prev.r + 2 * R;
+      if (d <= 0.4 || r <= prev.r + 0.2) {
+        // Flat overlap: merge straight into prev
+        prev.l = Math.min(prev.l, l);
+        prev.r = Math.max(prev.r, r);
+      } else {
+        nodes.push({ l, r });
+      }
+    }
+
+    const k = nodes.length;
+    if (k === 1) {
+      const a = nodes[0];
+      const cL = a.l + R;
+      const cR = Math.max(cL, a.r - R);
+      return [
+        `M ${fmt(cL)} ${fmt(CY - R)}`,
+        `L ${fmt(cR)} ${fmt(CY - R)}`,
+        `A ${R} ${R} 0 0 1 ${fmt(cR)} ${fmt(CY + R)}`,
+        `L ${fmt(cL)} ${fmt(CY + R)}`,
+        `A ${R} ${R} 0 0 1 ${fmt(cL)} ${fmt(CY - R)}`,
+        'Z'
+      ].join(' ');
+    }
+
+    // Compute G1 tangent-continuous concave neck parameters for each junction i (between nodes[i] and nodes[i+1])
+    const bridges = [];
+    for (let i = 0; i < k - 1; i++) {
+      const c1 = nodes[i].r - R;
+      const c2 = nodes[i + 1].l + R;
+      const d = Math.max(0.4, Math.min(D_MAX - 0.05, c2 - c1));
+      const u = d / D_MAX; // 0 -> flat overlap, 1 -> pinch-off
+      // Clamp contact angle so x1 < x2 strictly holds across all overlap distances (2*R*sinT <= 0.84*d)
+      const maxSin = Math.min(0.9, (d * 0.42) / R);
+      const rawSin = Math.sin(1.14 * Math.pow(u, 0.9));
+      const sinT = Math.min(maxSin, rawSin);
+      const cosT = Math.sqrt(Math.max(0.01, 1 - sinT * sinT));
+      // Desired waist half-height at midpoint: smoothly approaches R at d->0 and 0 at d->D_MAX
+      const hNeck = R * cosT * (1 - Math.pow(u, 2.2));
+
+      const x1 = c1 + R * sinT;
+      const x2 = c2 - R * sinT;
+      const yTop = CY - R * cosT;
+      const yBot = CY + R * cosT;
+
+      const rawHandle = sinT > 1e-3 ? Math.max(0, (R * cosT - hNeck) / (0.75 * sinT)) : 0;
+      const maxHandle = cosT > 1e-3 ? Math.max(0, ((x2 - x1) * 0.46) / cosT) : 0;
+      const hLen = Math.max(0, Math.min(rawHandle, maxHandle));
+
+      const dx = hLen * cosT;
+      const dy = hLen * sinT;
+
+      bridges.push({
+        x1,
+        x2,
+        yTop,
+        yBot,
+        cp1x: x1 + dx,
+        cp2x: x2 - dx,
+        cpTopY: yTop + dy,
+        cpBotY: yBot - dy
+      });
+    }
+
+    const parts = [];
+    const firstCL = nodes[0].l + R;
+    const firstCR = nodes[0].r - R;
+
+    // Start at top-left of node 0
+    parts.push(`M ${fmt(firstCL)} ${fmt(CY - R)}`);
+    if (firstCR > firstCL + 0.05) {
+      parts.push(`L ${fmt(firstCR)} ${fmt(CY - R)}`);
+    }
+
+    // Traverse top contour left -> right
+    for (let i = 0; i < k - 1; i++) {
+      const b = bridges[i];
+      parts.push(`A ${R} ${R} 0 0 1 ${fmt(b.x1)} ${fmt(b.yTop)}`);
+      parts.push(`C ${fmt(b.cp1x)} ${fmt(b.cpTopY)}, ${fmt(b.cp2x)} ${fmt(b.cpTopY)}, ${fmt(b.x2)} ${fmt(b.yTop)}`);
+      const nextCL = nodes[i + 1].l + R;
+      const nextCR = nodes[i + 1].r - R;
+      parts.push(`A ${R} ${R} 0 0 1 ${fmt(nextCL)} ${fmt(CY - R)}`);
+      if (nextCR > nextCL + 0.05) {
+        parts.push(`L ${fmt(nextCR)} ${fmt(CY - R)}`);
+      }
+    }
+
+    // Rightmost semicircular cap of node k-1
+    const lastCR = nodes[k - 1].r - R;
+    parts.push(`A ${R} ${R} 0 0 1 ${fmt(lastCR)} ${fmt(CY + R)}`);
+
+    const lastCL = nodes[k - 1].l + R;
+    if (lastCR > lastCL + 0.05) {
+      parts.push(`L ${fmt(lastCL)} ${fmt(CY + R)}`);
+    }
+
+    // Traverse bottom contour right -> left
+    for (let i = k - 2; i >= 0; i--) {
+      const b = bridges[i];
+      parts.push(`A ${R} ${R} 0 0 1 ${fmt(b.x2)} ${fmt(b.yBot)}`);
+      parts.push(`C ${fmt(b.cp2x)} ${fmt(b.cpBotY)}, ${fmt(b.cp1x)} ${fmt(b.cpBotY)}, ${fmt(b.x1)} ${fmt(b.yBot)}`);
+      const curCR = nodes[i].r - R;
+      const curCL = nodes[i].l + R;
+      parts.push(`A ${R} ${R} 0 0 1 ${fmt(curCR)} ${fmt(CY + R)}`);
+      if (curCR > curCL + 0.05) {
+        parts.push(`L ${fmt(curCL)} ${fmt(CY + R)}`);
+      }
+    }
+
+    // Leftmost semicircular cap of node 0
+    parts.push(`A ${R} ${R} 0 0 1 ${fmt(firstCL)} ${fmt(CY - R)}`);
+    parts.push('Z');
+    return parts.join(' ');
+  }
+
+  function buildMetaballSvgPath(segments) {
+    const sorted = segments
+      .map((s) => ({ l: s.l, r: Math.max(s.l + 48, s.r) }))
+      .sort((a, b) => a.l - b.l);
+
+    const groups = [];
+    for (const seg of sorted) {
+      if (!groups.length) {
+        groups.push([seg]);
+        continue;
+      }
+      const curGroup = groups[groups.length - 1];
+      let maxR = -Infinity;
+      for (const item of curGroup) {
+        if (item.r > maxR) maxR = item.r;
+      }
+      if (seg.l - maxR < MERGE_GAP) {
+        curGroup.push(seg);
+      } else {
+        groups.push([seg]);
+      }
+    }
+
+    return groups.map(buildConnectedChainPath).join(' ');
+  }
+
+  function renderFrame() {
+    elBar.style.width = `${fmt(barPos.w)}px`;
+
+    // Position scope buttons
+    SCOPES.forEach((sc) => {
+      const btn = scopeBtns.get(sc.id);
+      btn.style.transform = `translate3d(${fmt(btnX[sc.id].x)}px, 0, 0)`;
+    });
+
+    // Build SVG backdrop path across all capsules
+    const allSegs = [caps.search, caps.ask, caps.send, ...SCOPES.map((s) => caps[s.id])];
+    elPathAll.setAttribute('d', buildMetaballSvgPath(allSegs));
+
+    // Focus ring path tracks the primary merged Ask capsule
+    const activeAskSegs = [
+      ...(isOpen ? [caps.search] : []),
+      caps.ask,
+      caps.send,
+      ...SCOPES.filter((s) => selectedIds.includes(s.id)).map((s) => caps[s.id])
+    ];
+    const askRightNow = Math.max(caps.ask.r, caps.send.r);
+    elSend.style.left = `${fmt(askRightNow - 42)}px`;
+    elPathRing.setAttribute('d', buildMetaballSvgPath(activeAskSegs));
+
+    // Align dropdown card directly beneath Ask capsule
+    if (isMobileViewport()) {
+      elDropdown.style.left = '24px';
+      elDropdown.style.width = 'calc(100vw - 48px)';
+    } else if (isCompactDesktop()) {
+      const moverW = elMover.clientWidth || window.innerWidth;
+      const barLeft = 24;
+      const rawW = askRightNow - caps.ask.l;
+      elDropdown.style.left = `${fmt(barLeft + caps.ask.l)}px`;
+      elDropdown.style.width = `${fmt(Math.min(moverW - 48, rawW))}px`;
+    } else {
+      const moverW = elMover.clientWidth || window.innerWidth;
+      const barLeft = Math.max(16, (moverW - barPos.w) / 2);
+      elDropdown.style.left = `${fmt(barLeft + caps.ask.l)}px`;
+      elDropdown.style.width = `${fmt(askRightNow - caps.ask.l)}px`;
+    }
+  }
+
+  function snapToTargets() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    Object.values(caps).forEach((c) => {
+      c.l = c.tl;
+      c.r = c.tr;
+      c.vl = 0;
+      c.vr = 0;
+    });
+    Object.values(btnX).forEach((b) => {
+      b.x = b.tx;
+      b.vx = 0;
+    });
+    barPos.w = barPos.tw;
+    barPos.vw = 0;
+    renderFrame();
+  }
+
+  // Damped spring step — strictly stops rAF once settled (< 0.05px & < 0.05px/s)
+  const STIFFNESS = 300;
+  const DAMPING = 30;
+
+  function stepSpring(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.032, Math.max(0.001, (ts - lastTs) / 1000));
+    lastTs = ts;
+
+    let moving = false;
+
+    for (const c of Object.values(caps)) {
+      const al = (c.tl - c.l) * STIFFNESS - c.vl * DAMPING;
+      c.vl += al * dt;
+      c.l += c.vl * dt;
+
+      const ar = (c.tr - c.r) * STIFFNESS - c.vr * DAMPING;
+      c.vr += ar * dt;
+      c.r += c.vr * dt;
+
+      if (
+        Math.abs(c.tl - c.l) > 0.05 ||
+        Math.abs(c.tr - c.r) > 0.05 ||
+        Math.abs(c.vl) > 0.05 ||
+        Math.abs(c.vr) > 0.05
+      ) {
+        moving = true;
+      } else {
+        c.l = c.tl;
+        c.r = c.tr;
+        c.vl = 0;
+        c.vr = 0;
+      }
+    }
+
+    for (const b of Object.values(btnX)) {
+      const ax = (b.tx - b.x) * STIFFNESS - b.vx * DAMPING;
+      b.vx += ax * dt;
+      b.x += b.vx * dt;
+      if (Math.abs(b.tx - b.x) > 0.05 || Math.abs(b.vx) > 0.05) {
+        moving = true;
+      } else {
+        b.x = b.tx;
+        b.vx = 0;
+      }
+    }
+
+    const aw = (barPos.tw - barPos.w) * STIFFNESS - barPos.vw * DAMPING;
+    barPos.vw += aw * dt;
+    barPos.w += barPos.vw * dt;
+    if (Math.abs(barPos.tw - barPos.w) > 0.05 || Math.abs(barPos.vw) > 0.05) {
+      moving = true;
+    } else {
+      barPos.w = barPos.tw;
+      barPos.vw = 0;
+    }
+
+    renderFrame();
+
+    if (moving) {
+      rafId = requestAnimationFrame(stepSpring);
+    } else {
+      rafId = 0;
+      lastTs = 0;
+    }
+  }
+
+  function scheduleLayout(immediate = false) {
+    computeLayoutTargets();
+    if (immediate || isStatic || reducedMotionQuery.matches) {
+      snapToTargets();
+      return;
+    }
+    if (!rafId) {
+      lastTs = 0;
+      rafId = requestAnimationFrame(stepSpring);
+    }
+  }
+
+  // Blink AI companion eyes subtly on open/focus
+  let blinkTimer = 0;
+  function triggerBlink() {
+    if (isStatic || reducedMotionQuery.matches) return;
+    clearTimeout(blinkTimer);
+    elRoot.classList.remove('is-blinking');
+    void elRoot.offsetWidth;
+    elRoot.classList.add('is-blinking');
+    blinkTimer = window.setTimeout(() => {
+      elRoot.classList.remove('is-blinking');
+    }, 240);
+  }
+
+  // Format human-readable trace summary ("Read Guides and Templates")
+  function formatScopeTrace() {
+    const names = SCOPES.filter((s) => selectedIds.includes(s.id)).map((s) => s.label);
+    if (names.length <= 1) return `Read ${names[0] || 'Guides'}`;
+    if (names.length === 2) return `Read ${names[0]} and ${names[1]}`;
+    return `Read ${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+  }
+
+  function renderTraceDetails() {
+    elTraceLabel.textContent = formatScopeTrace();
+    const activeScopes = SCOPES.filter((s) => selectedIds.includes(s.id));
+    elTraceSteps.innerHTML = activeScopes
+      .map(
+        (s, idx) => `
+        <div class="lab-trace-step">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <rect x="2.2" y="1.8" width="9.6" height="10.4" rx="2" stroke="currentColor" stroke-width="1.3"/>
+            <line x1="4.5" y1="5.2" x2="9.5" y2="5.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            <line x1="4.5" y1="8.1" x2="7.8" y2="8.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+          <span>${idx === 0 ? 'Reading' : 'Checking'} ${s.label.toLowerCase()} (${s.pages} pages)</span>
+        </div>`
+      )
+      .join('');
+  }
+
+  // Streaming answer controller
+  let streamTimers = [];
+  let isStreaming = false;
+  let currentAnswerText = '';
+  let currentCodeText = '';
+
+  function clearStreamTimers() {
+    streamTimers.forEach((id) => clearTimeout(id));
+    streamTimers = [];
+    isStreaming = false;
+    elSend.classList.remove('is-streaming');
+    elTraceBtn.classList.remove('is-thinking');
+    updateSendButtonState();
+  }
+
+  function updateSendButtonState() {
+    const hasText = elInput.value.trim().length > 0;
+    elSend.classList.toggle('is-ready', hasText && !isStreaming);
+    elSend.setAttribute('aria-label', isStreaming ? 'Stop generating' : 'Send question');
+  }
+
+  function showAnswer(questionText, entry, immediate = false) {
+    clearStreamTimers();
+    elDropdown.classList.add('has-answer');
+    elInput.value = '';
+    elInput.placeholder = 'Ask a follow-up';
+    updateSendButtonState();
+
+    elQTitle.textContent = questionText;
+    renderTraceDetails();
+    elTraceSteps.classList.remove('is-expanded');
+    elTraceBtn.setAttribute('aria-expanded', 'false');
+
+    currentAnswerText = entry.a;
+    currentCodeText = entry.code || '';
+    elSourceBtn.textContent = entry.source || 'Documentation';
+
+    const words = entry.a.split(' ');
+    elAnsBody.innerHTML = '';
+    const wordSpans = words.map((w, i) => {
+      const sp = document.createElement('span');
+      sp.className = 'lab-word';
+      sp.textContent = i < words.length - 1 ? `${w} ` : w;
+      elAnsBody.appendChild(sp);
+      return sp;
+    });
+
+    if (entry.code) {
+      elCodeText.textContent = entry.code;
+      elCodeBox.hidden = false;
+    } else {
+      elCodeText.textContent = '';
+      elCodeBox.hidden = true;
+    }
+
+    if (immediate || isStatic || reducedMotionQuery.matches) {
+      wordSpans.forEach((sp) => sp.classList.add('is-in'));
+      return;
+    }
+
+    isStreaming = true;
+    elSend.classList.add('is-streaming');
+    elTraceBtn.classList.add('is-thinking');
+    updateSendButtonState();
+
+    if (entry.code) elCodeBox.hidden = true;
+
+    const thinkDelay = 360;
+    const t0 = window.setTimeout(() => {
+      elTraceBtn.classList.remove('is-thinking');
+    }, thinkDelay);
+    streamTimers.push(t0);
+
+    wordSpans.forEach((sp, idx) => {
+      const tid = window.setTimeout(() => {
+        sp.classList.add('is-in');
+        if (idx === wordSpans.length - 1) {
+          if (entry.code) elCodeBox.hidden = false;
+          isStreaming = false;
+          elSend.classList.remove('is-streaming');
+          updateSendButtonState();
+          elLive.textContent = 'Answer ready';
+        }
+      }, thinkDelay + idx * 24);
+      streamTimers.push(tid);
+    });
+  }
+
+  function submitQuestion(rawQuestion, matchedEntry = null) {
+    const q = rawQuestion.trim();
+    if (!q) return;
+    if (!isOpen) setOpen(true);
+
+    const found =
+      matchedEntry ||
+      QUESTIONS.find((item) => item.q.toLowerCase() === q.toLowerCase()) || {
+        q,
+        a: 'This demo knows the suggested prompts out of the box. Connect your retrieval endpoint to stream live answers across the selected scopes.',
+        code: null,
+        source: 'Integration guide'
+      };
+
+    showAnswer(q, found, false);
+  }
+
+  function resetChat() {
+    clearStreamTimers();
+    elDropdown.classList.remove('has-answer');
+    elInput.value = '';
+    elInput.placeholder = 'Ask anything';
+    updateSendButtonState();
+    if (isOpen && !isStatic) {
+      elInput.focus();
+    }
+  }
+
+  function setOpen(nextOpen, focusInput = true) {
+    if (isOpen === nextOpen) return;
+    isOpen = nextOpen;
+    elRoot.classList.toggle('is-open', isOpen);
+    elTrigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    elTrigger.setAttribute('aria-label', isOpen ? 'Close Ask AI' : 'Open Ask AI');
+
+    if (isOpen) {
+      if (isMobileViewport()) {
+        elStrip.scrollLeft = 0;
+      }
+      scheduleLayout(false);
+      triggerBlink();
+      if (focusInput && !isStatic) {
+        window.setTimeout(() => elInput.focus(), 40);
+      }
+    } else {
+      clearStreamTimers();
+      elRoot.classList.remove('is-kbd-focus');
+      scheduleLayout(false);
+    }
+  }
+
+  // Event listeners
+  elTrigger.addEventListener('click', () => {
+    setOpen(!isOpen, true);
+  });
+
+  elIdlePrompt.addEventListener('click', () => {
+    setOpen(true, true);
+  });
+
+  elScopesMount.addEventListener('click', (e) => {
+    const btn = e.target.closest('.lab-scope');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const idx = selectedIds.indexOf(id);
+    if (idx >= 0) {
+      if (selectedIds.length === 1) {
+        // Keep at least 1 scope selected
+        btn.classList.remove('is-nudging');
+        void btn.offsetWidth;
+        btn.classList.add('is-nudging');
+        elLive.textContent = 'At least one scope stays active';
+        return;
+      }
+      selectedIds.splice(idx, 1);
+      btn.setAttribute('aria-pressed', 'false');
+    } else {
+      selectedIds.push(id);
+      btn.setAttribute('aria-pressed', 'true');
+    }
+    if (elDropdown.classList.contains('has-answer')) {
+      renderTraceDetails();
+    }
+    scheduleLayout(false);
+  });
+
+  elInput.addEventListener('input', () => {
+    updateSendButtonState();
+  });
+
+  elInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (elInput.value.trim()) {
+        submitQuestion(elInput.value);
+      }
+    }
+  });
+
+  // Track keyboard-initiated focus on Ask input for crisp liquid focus ring
+  let lastModalityKeyboard = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) {
+      lastModalityKeyboard = true;
+    }
+  });
+  window.addEventListener('pointerdown', () => {
+    lastModalityKeyboard = false;
+    elRoot.classList.remove('is-kbd-focus');
+  });
+
+  elInput.addEventListener('focus', () => {
+    if (lastModalityKeyboard && !isStatic) {
+      elRoot.classList.add('is-kbd-focus');
+    }
+  });
+  elInput.addEventListener('blur', () => {
+    elRoot.classList.remove('is-kbd-focus');
+  });
+
+  elSend.addEventListener('click', () => {
+    if (isStreaming) {
+      clearStreamTimers();
+      elAnsBody.querySelectorAll('.lab-word').forEach((sp) => sp.classList.add('is-in'));
+      if (currentCodeText) elCodeBox.hidden = false;
+      return;
+    }
+    if (elInput.value.trim()) {
+      submitQuestion(elInput.value);
+    } else {
+      elInput.focus();
+    }
+  });
+
+  elTraceBtn.addEventListener('click', () => {
+    const exp = elTraceSteps.classList.toggle('is-expanded');
+    elTraceBtn.setAttribute('aria-expanded', exp ? 'true' : 'false');
+  });
+
+  function flashButtonLabel(btn, tempText, fallbackText) {
+    btn.textContent = tempText;
+    window.setTimeout(() => {
+      btn.textContent = fallbackText;
+    }, 1400);
+  }
+
+  elCopyCode.addEventListener('click', () => {
+    if (navigator.clipboard && currentCodeText) {
+      navigator.clipboard.writeText(currentCodeText).catch(() => {});
+    }
+    flashButtonLabel(elCopyCode, 'Copied', 'Copy');
+  });
+
+  elCopyAns.addEventListener('click', () => {
+    const full = currentCodeText ? `${currentAnswerText}\n\n${currentCodeText}` : currentAnswerText;
+    if (navigator.clipboard && full) {
+      navigator.clipboard.writeText(full).catch(() => {});
+    }
+    flashButtonLabel(elCopyAns, 'Copied', 'Copy');
+  });
+
+  elSourceBtn.addEventListener('click', () => {
+    const orig = elSourceBtn.textContent;
+    if (orig === 'Opened guide') return;
+    flashButtonLabel(elSourceBtn, 'Opened guide', orig);
+  });
+
+  elNewChat.addEventListener('click', () => {
+    resetChat();
+  });
+
+  // Global keyboard shortcuts: Cmd/Ctrl+K and Escape
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      setOpen(!isOpen, true);
+      return;
+    }
+    if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      setOpen(false, false);
+      elTrigger.focus();
+    }
+  });
+
+  // Click outside on empty stage closes open Ask bar cleanly
+  elStageClickGuard();
+  function elStageClickGuard() {
+    document.getElementById('lab-stage').addEventListener('pointerdown', (e) => {
+      if (!isOpen) return;
+      if (
+        e.target.closest('.lab-bar') ||
+        e.target.closest('.lab-dropdown') ||
+        e.target.closest('.lab-theme-btn')
+      ) {
+        return;
+      }
+      setOpen(false, false);
+    });
+  }
+
+  window.addEventListener('resize', () => {
+    scheduleLayout(true);
+  });
+
+  // Apply initial URL state synchronously before first paint, then refine once web fonts finish loading
+  if (isOpen) {
+    elRoot.classList.add('is-open');
+    elTrigger.setAttribute('aria-expanded', 'true');
+    elTrigger.setAttribute('aria-label', 'Close Ask AI');
+  }
+  if (initialQIdx >= 0) {
+    showAnswer(QUESTIONS[initialQIdx].q, QUESTIONS[initialQIdx], true);
+  }
+  scheduleLayout(true);
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      scheduleLayout(true);
+    });
+  }
+})();
+</script>
+</body>
+</html>
