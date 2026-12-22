@@ -1,0 +1,1445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<title>SwipeSend Payment Burst</title>
+<!--
+  技法复刻：参考 Cue 组件 SwipeSend Payment Burst（https://www.cuedesign.space/?c=cue365），代码自写，MIT。
+  技法：阻尼上滑手势驱动的支付确认状态机（confirm → sending → paid）+ 2D Canvas 流体体积云雾与冲天发光人字形箭头尾迹 + 四层 mask-composite 圆锥渐变边缘霓虹光环 + Cobalt/Amber 双色实时切换。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --stage-bg: #ececef;
+  --switch-bg: #ffffff;
+  --switch-border: #e2e2e7;
+  --switch-idle-fg: #6b6f7b;
+  --switch-active-fg: #ffffff;
+  --switch-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  --phone-shadow: 0 24px 60px rgba(0, 0, 0, 0.16);
+
+  /* Cobalt card tokens (default) */
+  --focus-accent: #3141ff;
+  --thumb-grad: linear-gradient(135deg, #6a86ff 0%, #3141ff 100%);
+  --card-bg: #05061a;
+  --conic-outer: conic-gradient(
+    from var(--rim-angle, 0deg) at 50% 50%,
+    #7d93ff 0deg,
+    #6a5cff 56deg,
+    #8a6cff 110deg,
+    #a99bff 164deg,
+    #d6d0ff 212deg,
+    #5cc6ff 268deg,
+    #3b5bff 322deg,
+    #7d93ff 360deg
+  );
+  --conic-core: conic-gradient(
+    from var(--rim-angle, 0deg) at 50% 50%,
+    #dfe4ff 0deg,
+    #b4bcff 95deg,
+    #c4b8ff 185deg,
+    #ffffff 265deg,
+    #dfe4ff 360deg
+  );
+  --aura-grad: radial-gradient(
+    closest-side,
+    rgba(150, 170, 255, 0.95) 0%,
+    rgba(70, 95, 255, 0.75) 38%,
+    rgba(40, 60, 230, 0.35) 66%,
+    rgba(5, 6, 26, 0) 100%
+  );
+  --pocket-border: rgba(205, 200, 255, 0.85);
+  --pocket-glow: rgba(96, 118, 255, 0.42);
+  --cta-active-fg: #4b5cff;
+  --shimmer-hi: #8fa2ff;
+  --check-stop-1: #d0d9ff;
+  --check-stop-2: #7688ff;
+
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --stage-bg: #111113;
+    --switch-bg: #1c1c21;
+    --switch-border: rgba(255, 255, 255, 0.1);
+    --switch-idle-fg: #9ca1b2;
+    --switch-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+    --phone-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --stage-bg: #ececef;
+  --switch-bg: #ffffff;
+  --switch-border: #e2e2e7;
+  --switch-idle-fg: #6b6f7b;
+  --switch-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  --phone-shadow: 0 24px 60px rgba(0, 0, 0, 0.16);
+}
+
+html[data-theme="dark"],
+html.dark {
+  color-scheme: dark;
+  --stage-bg: #111113;
+  --switch-bg: #1c1c21;
+  --switch-border: rgba(255, 255, 255, 0.1);
+  --switch-idle-fg: #9ca1b2;
+  --switch-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --phone-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+}
+
+.ss-stage[data-accent="orange"] {
+  --focus-accent: #ff5a14;
+  --thumb-grad: linear-gradient(135deg, #ffb066 0%, #ff5a14 100%);
+  --card-bg: #0e0705;
+  --conic-outer: conic-gradient(
+    from var(--rim-angle, 0deg) at 50% 50%,
+    #ffab6b 0deg,
+    #ff7a2b 58deg,
+    #ff9447 116deg,
+    #ffb276 172deg,
+    #ffe0c4 224deg,
+    #ff9d52 284deg,
+    #ff5a14 330deg,
+    #ffab6b 360deg
+  );
+  --conic-core: conic-gradient(
+    from var(--rim-angle, 0deg) at 50% 50%,
+    #ffe6cc 0deg,
+    #ffbf8a 95deg,
+    #ffa463 185deg,
+    #ffffff 265deg,
+    #ffe6cc 360deg
+  );
+  --aura-grad: radial-gradient(
+    closest-side,
+    rgba(255, 190, 130, 0.95) 0%,
+    rgba(255, 112, 38, 0.75) 38%,
+    rgba(220, 68, 14, 0.35) 66%,
+    rgba(14, 7, 5, 0) 100%
+  );
+  --pocket-border: rgba(255, 212, 176, 0.85);
+  --pocket-glow: rgba(255, 118, 42, 0.42);
+  --cta-active-fg: #ff5a14;
+  --shimmer-hi: #ffb074;
+  --check-stop-1: #ffe1c4;
+  --check-stop-2: #ff8c42;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: var(--stage-bg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ss-stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 16px;
+  background: var(--stage-bg);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------- Top Accent Switcher ---------- */
+.ss-switch {
+  position: relative;
+  width: 218px;
+  height: 44px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--switch-bg);
+  border: 1px solid var(--switch-border);
+  box-shadow: var(--switch-shadow);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex-shrink: 0;
+  z-index: 5;
+}
+
+.ss-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 104px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--thumb-grad);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+  transform: translateX(0);
+  transition:
+    transform 0.5s cubic-bezier(0.3, 1.15, 0.45, 1),
+    background 0.45s ease;
+}
+
+.ss-stage[data-accent="orange"] .ss-thumb {
+  transform: translateX(104px);
+}
+
+.ss-opt {
+  position: relative;
+  z-index: 1;
+  width: 104px;
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--switch-idle-fg);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 13.5px;
+  letter-spacing: normal;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.25s ease;
+}
+
+.ss-opt[aria-checked="true"] {
+  color: var(--switch-active-fg);
+}
+
+.ss-opt:focus-visible {
+  outline: 2px solid var(--focus-accent);
+  outline-offset: 2px;
+}
+
+.ss-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: transform 0.28s ease, background 0.28s ease;
+}
+
+.ss-dot-blue {
+  /* theme: fixed */
+  background: linear-gradient(135deg, #8aa0ff 0%, #3141ff 100%);
+}
+
+.ss-dot-orange {
+  /* theme: fixed */
+  background: linear-gradient(135deg, #ffc08a 0%, #ff5a14 100%);
+}
+
+.ss-opt[aria-checked="true"] .ss-dot {
+  /* theme: fixed */
+  background: #ffffff;
+  transform: scale(0.8);
+}
+
+/* ---------- Phone Payment Card ---------- */
+.ss-phone {
+  /* theme: fixed — deep midnight OLED payment screen across light & dark system themes */
+  --drag-p: 0;
+  --drag-y: 0px;
+  position: relative;
+  width: min(376.27px, calc(100vw - 32px), calc((100dvh - 90px) * 0.46342));
+  aspect-ratio: 376.27 / 811.94;
+  container-type: inline-size;
+  border-radius: 12.1% / 5.61%;
+  overflow: hidden;
+  background: var(--card-bg);
+  color: #ffffff;
+  box-shadow: var(--phone-shadow);
+  transition: background-color 0.45s ease;
+}
+
+/* Layer 1: 4-tier mask-composite conic neon edge rim */
+.ss-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ss-phone[data-state="paid"] .ss-rim {
+  opacity: 1;
+}
+
+.ss-phone[data-state="sending"] .ss-rim {
+  opacity: 0;
+}
+
+.ss-rim-blur {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.ss-rim-b1 {
+  filter: blur(20px);
+  opacity: 0.95;
+}
+
+.ss-rim-b2 {
+  filter: blur(9px);
+  opacity: 0.92;
+}
+
+.ss-rim-b3 {
+  filter: blur(3.5px);
+  opacity: 0.94;
+}
+
+.ss-rim-b4 {
+  opacity: 0.98;
+}
+
+.ss-rim-tier {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--ring-w, 8px);
+  background: var(--ring-bg, var(--conic-outer));
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.ss-rim-t1 {
+  --ring-w: 22px;
+  --ring-bg: var(--conic-outer);
+}
+
+.ss-rim-t2 {
+  --ring-w: 10px;
+  --ring-bg: var(--conic-outer);
+}
+
+.ss-rim-t3 {
+  --ring-w: 6.5px;
+  --ring-bg: var(--conic-core);
+}
+
+.ss-rim-t4 {
+  --ring-w: 3px;
+  --ring-bg: var(--conic-core);
+}
+
+/* Inner soft radial edge vignette in paid state for smooth 360° bleed */
+.ss-rim-bloom {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 44px 10px var(--pocket-glow),
+    inset 0 0 18px 2px rgba(225, 228, 255, 0.55),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+}
+
+/* Layer 2: Confirm-state bottom aura & glowing pocket tray */
+.ss-bottom-glow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 30%;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 0.4s ease;
+}
+
+.ss-phone[data-state="sending"] .ss-bottom-glow,
+.ss-phone[data-state="paid"] .ss-bottom-glow {
+  opacity: 0;
+}
+
+.ss-aura {
+  position: absolute;
+  left: -14%;
+  right: -14%;
+  bottom: -16%;
+  height: 82%;
+  background: var(--aura-grad);
+  filter: blur(18px);
+  opacity: calc(0.58 + var(--drag-p) * 0.42);
+  transform: translateY(calc(var(--drag-p) * -18px)) scaleY(calc(1 + var(--drag-p) * 0.25));
+}
+
+.ss-pocket {
+  position: absolute;
+  left: 2.2%;
+  right: 2.2%;
+  bottom: 1.5%;
+  height: 41%;
+  border-radius: 26px 26px 40px 40px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 2.5px solid var(--pocket-border);
+  box-shadow:
+    inset 0 -14px 26px -6px var(--pocket-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 6px 22px var(--pocket-glow);
+  opacity: calc(0.76 + var(--drag-p) * 0.24);
+  transform: translateY(calc(var(--drag-p) * -6px));
+}
+
+/* Layer 3: Burst Clouds & Rising Arrow Canvas */
+.ss-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Layer 4: Confirm Payment View */
+.ss-confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  transition: opacity 0.38s ease, visibility 0.38s ease;
+}
+
+.ss-phone[data-state="sending"] .ss-confirm,
+.ss-phone[data-state="paid"] .ss-confirm {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ss-title {
+  position: absolute;
+  top: 6.4%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 3.2895cqw;
+  font-weight: 500;
+  line-height: normal;
+  color: rgba(255, 255, 255, 0.86); /* theme: fixed */
+  opacity: calc(1 - var(--drag-p) * 0.85);
+  transform: translateY(calc(var(--drag-p) * -8px));
+}
+
+.ss-hero {
+  position: absolute;
+  top: 28.5%;
+  left: 6%;
+  right: 6%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.ss-avatar {
+  width: 12.105cqw;
+  height: 12.105cqw;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  opacity: calc(1 - var(--drag-p) * 0.8);
+  transform: scale(calc(1 - var(--drag-p) * 0.08));
+}
+
+.ss-avatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ss-recipient {
+  margin: 3.684cqw 0 0;
+  font-size: 3.2895cqw;
+  font-weight: 400;
+  line-height: normal;
+  color: rgba(255, 255, 255, 0.78); /* theme: fixed */
+  opacity: calc(1 - var(--drag-p) * 0.72);
+}
+
+.ss-recipient b {
+  font-weight: 600;
+  color: #ffffff; /* theme: fixed */
+}
+
+.ss-amount {
+  margin: 1.579cqw 0 0;
+  font-size: 11.0526cqw;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  color: #ffffff; /* theme: fixed */
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 冒号与逗号未撑开 */
+  transform: scale(calc(1 + var(--drag-p) * 0.055)) translateY(calc(var(--drag-p) * -4px));
+}
+
+.ss-cents {
+  color: rgba(214, 220, 240, 0.62); /* theme: fixed */
+}
+
+.ss-note {
+  margin: 1.842cqw 0 0;
+  font-size: 3.2895cqw;
+  font-weight: 400;
+  line-height: normal;
+  color: rgba(255, 255, 255, 0.68); /* theme: fixed */
+  opacity: calc(1 - var(--drag-p) * 0.85);
+}
+
+.ss-meta {
+  position: absolute;
+  left: 6.4%;
+  right: 6.4%;
+  bottom: 14.8%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3.421cqw;
+  opacity: calc(1 - var(--drag-p) * 0.9);
+  transform: translateY(calc(var(--drag-p) * 6px));
+}
+
+.ss-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 3.2895cqw;
+  line-height: normal;
+}
+
+.ss-meta-row dt {
+  margin: 0;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.52); /* theme: fixed */
+}
+
+.ss-meta-row dd {
+  margin: 0;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.92); /* theme: fixed */
+}
+
+.ss-swipe {
+  /* theme: fixed */
+  position: absolute;
+  left: 4.75%;
+  width: 90.5%;
+  bottom: 4.2%;
+  height: 6.6%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: #f6f7fb;
+  color: #696d7e;
+  font-family: inherit;
+  font-size: 3.9474cqw;
+  font-weight: 500;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.1cqw;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  transform: translateY(var(--drag-y));
+  transition: color 0.18s ease, box-shadow 0.2s ease;
+}
+
+.ss-swipe.is-springing {
+  transition:
+    transform 0.44s cubic-bezier(0.22, 1.18, 0.36, 1),
+    color 0.18s ease;
+}
+
+.ss-swipe.is-armed {
+  color: var(--cta-active-fg);
+}
+
+.ss-swipe:active {
+  cursor: grabbing;
+}
+
+.ss-swipe:focus-visible {
+  outline: 2px solid #ffffff; /* theme: fixed */
+  outline-offset: 3px;
+}
+
+.ss-swipe svg {
+  width: 3.95cqw;
+  height: 3.95cqw;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.ss-swipe.is-armed svg {
+  transform: translateY(-1.5px);
+}
+
+.ss-release-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2.2%;
+  text-align: center;
+  font-size: 3.026cqw;
+  font-weight: 500;
+  line-height: normal;
+  color: rgba(255, 255, 255, 0.88); /* theme: fixed */
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.ss-release-hint.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Layer 5: Sending Shimmer Label */
+.ss-sending-wrap {
+  position: absolute;
+  top: 33.6%;
+  left: 8%;
+  right: 8%;
+  text-align: center;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.ss-phone[data-state="sending"] .ss-sending-wrap {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.ss-sending-label {
+  display: inline-block;
+  font-size: 4.2105cqw;
+  font-weight: 600;
+  line-height: normal;
+  letter-spacing: -0.01em;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0.82) 15%,
+    #ffffff 42%,
+    var(--shimmer-hi) 54%,
+    #ffffff 66%,
+    rgba(255, 255, 255, 0.82) 85%
+  );
+  background-size: 220% 100%;
+  background-position: 50% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ss-shimmer 1.6s linear infinite;
+}
+
+@keyframes ss-shimmer {
+  0% {
+    background-position: 160% 0;
+  }
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+/* Layer 6: Paid Receipt View */
+.ss-paid {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 76%;
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.96);
+  transition:
+    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.45s ease;
+}
+
+.ss-phone[data-state="paid"] .ss-paid {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
+.ss-check-icon {
+  width: 15.5cqw;
+  height: 13.15cqw;
+  display: block;
+  overflow: visible;
+}
+
+.ss-check-path {
+  stroke-dasharray: 80;
+  stroke-dashoffset: 80;
+  transition: stroke-dashoffset 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.06s;
+}
+
+.ss-phone[data-state="paid"] .ss-check-path {
+  stroke-dashoffset: 0;
+}
+
+.ss-paid-amount {
+  margin: 4.5cqw 0 0;
+  font-size: 12.6316cqw;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  color: #ffffff; /* theme: fixed */
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 冒号与逗号未撑开 */
+}
+
+.ss-paid-to {
+  margin: 3.15cqw 0 0;
+  font-size: 3.2895cqw;
+  font-weight: 400;
+  line-height: normal;
+  color: rgba(255, 255, 255, 0.78); /* theme: fixed */
+}
+
+.ss-paid-to b {
+  font-weight: 600;
+  color: #ffffff; /* theme: fixed */
+}
+
+.ss-paid-time {
+  margin: 1.75cqw 0 0;
+  font-size: 3.1579cqw;
+  font-weight: 400;
+  line-height: normal;
+  color: rgba(255, 255, 255, 0.62); /* theme: fixed */
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 冒号与逗号未撑开 */
+}
+
+.ss-done {
+  /* theme: fixed */
+  margin-top: 6.2cqw;
+  height: 9.36cqw;
+  min-height: 32px;
+  padding: 0 5.26cqw;
+  border: 0;
+  border-radius: 999px;
+  background: #f6f7fb;
+  color: #3f4352;
+  font-family: inherit;
+  font-size: 3.4211cqw;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ss-done:hover {
+    background: #ffffff;
+  }
+}
+
+.ss-done:active {
+  transform: scale(0.95);
+}
+
+.ss-done:focus-visible {
+  outline: 2px solid #ffffff; /* theme: fixed */
+  outline-offset: 3px;
+}
+
+.ss-sr {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ss-instant,
+.ss-instant *,
+.ss-instant *::before,
+.ss-instant *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-thumb,
+  .ss-rim,
+  .ss-confirm,
+  .ss-paid,
+  .ss-sending-wrap,
+  .ss-swipe,
+  .ss-done,
+  .ss-check-path {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+  .ss-sending-label {
+    animation: none !important;
+    background: none;
+    color: #ffffff;
+  }
+  .ss-paid {
+    transform: none;
+  }
+}
+</style>
+</head>
+<body>
+<main class="ss-stage" id="stage" data-accent="blue">
+  <!-- Top Cobalt / Amber Accent Switcher -->
+  <div class="ss-switch" role="radiogroup" aria-label="Accent color">
+    <span class="ss-thumb" aria-hidden="true"></span>
+    <button
+      type="button"
+      class="ss-opt"
+      id="optBlue"
+      role="radio"
+      aria-checked="true"
+      data-accent-choice="blue"
+    >
+      <span class="ss-dot ss-dot-blue" aria-hidden="true"></span>
+      <span>Cobalt</span>
+    </button>
+    <button
+      type="button"
+      class="ss-opt"
+      id="optOrange"
+      role="radio"
+      aria-checked="false"
+      tabindex="-1"
+      data-accent-choice="orange"
+    >
+      <span class="ss-dot ss-dot-orange" aria-hidden="true"></span>
+      <span>Amber</span>
+    </button>
+  </div>
+
+  <!-- Phone Payment Card -->
+  <section class="ss-phone" id="phoneCard" data-state="confirm" aria-label="Payment transfer card">
+    <!-- 4-layer rotating conic neon rim (blur on outer wrapper so mask feathers smoothly inward) -->
+    <div class="ss-rim" aria-hidden="true">
+      <div class="ss-rim-blur ss-rim-b1"><div class="ss-rim-tier ss-rim-t1"></div></div>
+      <div class="ss-rim-blur ss-rim-b2"><div class="ss-rim-tier ss-rim-t2"></div></div>
+      <div class="ss-rim-blur ss-rim-b3"><div class="ss-rim-tier ss-rim-t3"></div></div>
+      <div class="ss-rim-blur ss-rim-b4"><div class="ss-rim-tier ss-rim-t4"></div></div>
+      <div class="ss-rim-bloom"></div>
+    </div>
+
+    <!-- Bottom swipe pocket & under-glow -->
+    <div class="ss-bottom-glow" aria-hidden="true">
+      <div class="ss-aura"></div>
+      <div class="ss-pocket"></div>
+    </div>
+
+    <!-- Rising arrow & volumetric clouds canvas (width=0, height=0 initial rule) -->
+    <canvas class="ss-canvas" id="burstCanvas" width="0" height="0" aria-hidden="true"></canvas>
+
+    <!-- State 1: Confirm Payment -->
+    <div class="ss-confirm" id="confirmView">
+      <h2 class="ss-title">Review transfer</h2>
+
+      <div class="ss-hero">
+        <div class="ss-avatar" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="32" r="32" fill="#78bee8" />
+            <!-- Warm hoodie & collar -->
+            <path d="M13 64C14.5 49.5 22 44.5 32 44.5C42 44.5 49.5 49.5 51 64H13Z" fill="#2962cf" />
+            <path d="M25.5 45.2L32 51.5L38.5 45.2" stroke="#f5be4f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+            <!-- Neck & head -->
+            <rect x="28.2" y="37" width="7.6" height="9" rx="3.5" fill="#c88357" />
+            <ellipse cx="32" cy="28.5" rx="10.2" ry="11.4" fill="#d99467" />
+            <circle cx="21.6" cy="29.5" r="2.4" fill="#ce895d" />
+            <circle cx="42.4" cy="29.5" r="2.4" fill="#ce895d" />
+            <!-- Curly dark hair -->
+            <path d="M20.5 26.2C19.2 20.5 23.2 14.2 31.8 14.2C40.5 14.2 44.8 20.2 43.4 26.2C41.8 22.4 39.2 20.2 35.8 20.4C33.4 18.6 29.8 18.8 27.4 20.6C24.4 20.4 21.8 22.8 20.5 26.2Z" fill="#2a1d19" />
+            <circle cx="24.5" cy="18.2" r="3.4" fill="#2a1d19" />
+            <circle cx="30.2" cy="16.4" r="3.8" fill="#2a1d19" />
+            <circle cx="36.5" cy="17.0" r="3.6" fill="#2a1d19" />
+            <circle cx="41.0" cy="20.4" r="3.0" fill="#2a1d19" />
+            <!-- Glasses -->
+            <circle cx="27.8" cy="28.6" r="3.7" fill="rgba(255,255,255,0.16)" stroke="#1e222e" stroke-width="1.6" />
+            <circle cx="36.2" cy="28.6" r="3.7" fill="rgba(255,255,255,0.16)" stroke="#1e222e" stroke-width="1.6" />
+            <path d="M31.5 28.6H32.5" stroke="#1e222e" stroke-width="1.6" stroke-linecap="round" />
+            <circle cx="27.9" cy="28.6" r="1.25" fill="#1e222e" />
+            <circle cx="36.3" cy="28.6" r="1.25" fill="#1e222e" />
+            <!-- Friendly smile -->
+            <path d="M28.8 34.4C30.1 35.9 33.9 35.9 35.2 34.4" stroke="#7a3e26" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </div>
+
+        <p class="ss-recipient">To <b>Devon Reyes</b></p>
+        <div class="ss-amount" aria-label="$74.80">
+          <span>$74</span><span class="ss-cents">.80</span>
+        </div>
+        <p class="ss-note">Studio session</p>
+      </div>
+
+      <dl class="ss-meta">
+        <div class="ss-meta-row">
+          <dt>Source</dt>
+          <dd>Wallet balance</dd>
+        </div>
+        <div class="ss-meta-row">
+          <dt>Fee</dt>
+          <dd>None</dd>
+        </div>
+        <div class="ss-meta-row">
+          <dt>Speed</dt>
+          <dd>Instant</dd>
+        </div>
+      </dl>
+
+      <div class="ss-release-hint" id="releaseHint" aria-hidden="true">Release to pay</div>
+
+      <button type="button" class="ss-swipe" id="swipeBtn" aria-label="Swipe up to pay $74.80 to Devon Reyes">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 12.5V3.5" />
+          <path d="M4.2 7.2L8 3.4L11.8 7.2" />
+        </svg>
+        <span>Swipe up to pay</span>
+      </button>
+    </div>
+
+    <!-- State 2: Sending Shimmer Text -->
+    <div class="ss-sending-wrap" id="sendingView" aria-hidden="true">
+      <span class="ss-sending-label">Sending to Devon</span>
+    </div>
+
+    <!-- State 3: Paid Receipt -->
+    <div class="ss-paid" id="paidView">
+      <svg class="ss-check-icon" viewBox="0 0 60 50" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="checkGrad" x1="10" y1="38" x2="50" y2="10" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="var(--check-stop-2)" />
+            <stop offset="100%" stop-color="var(--check-stop-1)" />
+          </linearGradient>
+        </defs>
+        <path
+          class="ss-check-path"
+          d="M14 27.5L24.5 38L46.5 14"
+          stroke="url(#checkGrad)"
+          stroke-width="4.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+
+      <div class="ss-paid-amount" aria-label="$74.80">
+        <span>$74</span><span class="ss-cents">.80</span>
+      </div>
+      <p class="ss-paid-to">Sent to <b>Devon Reyes</b></p>
+      <p class="ss-paid-time">22 Dec 2026, 4:15 pm</p>
+
+      <button type="button" class="ss-done" id="doneBtn">Done</button>
+    </div>
+  </section>
+
+  <span class="ss-sr" id="liveAnnounce" aria-live="polite">Review transfer to Devon Reyes, $74.80</span>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const rawTheme = (params.get('theme') || '').toLowerCase();
+  const rawScheme = (params.get('scheme') || '').toLowerCase();
+  if (rawScheme === 'dark' || rawScheme === 'light') {
+    document.documentElement.dataset.theme = rawScheme;
+  } else if (rawTheme === 'dark' || rawTheme === 'light') {
+    document.documentElement.dataset.theme = rawTheme;
+  }
+
+  const initAccent = rawTheme === 'orange' || rawTheme === 'amber' ? 'orange' : 'blue';
+  const rawState = (params.get('state') || 'confirm').toLowerCase();
+  const initState = ['confirm', 'sending', 'paid'].includes(rawState) ? rawState : 'confirm';
+  const isStatic = params.get('static') === '1' || params.get('static') === 'true';
+  const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const stage = document.getElementById('stage');
+  const optBlue = document.getElementById('optBlue');
+  const optOrange = document.getElementById('optOrange');
+  const phoneCard = document.getElementById('phoneCard');
+  const canvas = document.getElementById('burstCanvas');
+  const swipeBtn = document.getElementById('swipeBtn');
+  const releaseHint = document.getElementById('releaseHint');
+  const doneBtn = document.getElementById('doneBtn');
+  const liveAnnounce = document.getElementById('liveAnnounce');
+
+  const ctx = canvas.getContext('2d');
+  let cw = 0;
+  let ch = 0;
+  let cssW = 0;
+  let cssH = 0;
+  let dpr = 1;
+
+  let accent = initAccent;
+  let appState = initState;
+  let sendingStartTs = 0;
+  let sendingTimer = 0;
+  let rimAngle = 212;
+  let rafId = 0;
+
+  const SENDING_DURATION_MS = 2100;
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function next() {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Pre-build deterministic volumetric cloud puffs
+  const CLOUD_PUFFS = (() => {
+    const rng = mulberry32(36509);
+    const list = [];
+    for (let i = 0; i < 34; i++) {
+      list.push({
+        x: 0.05 + rng() * 0.9,
+        baseY: 0.42 + rng() * 0.68,
+        r: 0.22 + rng() * 0.32,
+        speed: 0.22 + rng() * 0.42,
+        phase: rng() * Math.PI * 2,
+        tier: i % 3,
+      });
+    }
+    return list;
+  })();
+
+  function syncCanvasSize() {
+    const rect = canvas.getBoundingClientRect();
+    const nextDpr = window.devicePixelRatio || 1;
+    const nextCw = Math.max(1, Math.round(rect.width * nextDpr));
+    const nextCh = Math.max(1, Math.round(rect.height * nextDpr));
+    if (nextCw === cw && nextCh === ch && Math.abs(rect.width - cssW) < 0.5) {
+      return false;
+    }
+    cw = nextCw;
+    ch = nextCh;
+    cssW = rect.width;
+    cssH = rect.height;
+    dpr = nextDpr;
+    canvas.width = cw;
+    canvas.height = ch;
+    return true;
+  }
+
+  function clearCanvas() {
+    if (cw <= 0 || ch <= 0) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.restore();
+  }
+
+  // Render volumetric clouds + rising glowing chevron arrow + shockwave ring during `sending`
+  function renderSendingBurst(progress) {
+    if (cssW <= 0 || cssH <= 0) return;
+    clearCanvas();
+
+    const p = clamp(progress, 0, 1);
+    // Cloud envelope: swells in rapidly, sustains rich volume, fades smoothly into paid edge glow
+    const cloudAlpha = p < 0.14
+      ? p / 0.14
+      : p > 0.82
+        ? 1 - (p - 0.82) / 0.18
+        : 1;
+
+    const palette = accent === 'orange'
+      ? [
+          [245, 84, 18],
+          [255, 132, 54],
+          [255, 192, 132],
+        ]
+      : [
+          [38, 62, 248],
+          [82, 108, 255],
+          [148, 168, 255],
+        ];
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 1. Base rising atmospheric gradient wash
+    const washTop = cssH * (0.34 - p * 0.16);
+    const wash = ctx.createLinearGradient(0, washTop, 0, cssH);
+    const [r0, g0, b0] = palette[0];
+    const [r1, g1, b1] = palette[1];
+    wash.addColorStop(0, `rgba(${r0}, ${g0}, ${b0}, 0)`);
+    wash.addColorStop(0.45, `rgba(${r0}, ${g0}, ${b0}, ${(0.55 * cloudAlpha).toFixed(3)})`);
+    wash.addColorStop(1, `rgba(${r1}, ${g1}, ${b1}, ${(0.88 * cloudAlpha).toFixed(3)})`);
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    // 2. Multi-layered soft volumetric cloud puffs billowing upward
+    for (let i = 0; i < CLOUD_PUFFS.length; i++) {
+      const puff = CLOUD_PUFFS[i];
+      const [pr, pg, pb] = palette[puff.tier];
+      const driftX = Math.sin(p * 3.6 + puff.phase) * cssW * 0.04;
+      const py = ((puff.baseY - p * puff.speed + 1.2) % 1.05) * cssH * 0.72 + cssH * 0.34;
+      const px = puff.x * cssW + driftX;
+      const rad = puff.r * cssW;
+
+      const grad = ctx.createRadialGradient(px, py, 0, px, py, rad);
+      const peakA = (puff.tier === 2 ? 0.32 : 0.44) * cloudAlpha;
+      grad.addColorStop(0, `rgba(${pr}, ${pg}, ${pb}, ${peakA.toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(${pr}, ${pg}, ${pb}, ${(peakA * 0.45).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${pr}, ${pg}, ${pb}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Rising luminous bold white chevron `^` + vertical comet light pillar
+    if (p < 0.88) {
+      const arrowP = clamp(p / 0.86, 0, 1);
+      // Accelerating upward curve (at static snapshot p=0.38 -> y ≈ 0.705 * cssH, matching t-2600.png!)
+      const easedRise = Math.pow(arrowP, 1.35);
+      const apexY = cssH * (0.86 - easedRise * 0.74);
+      const cx = cssW * 0.5;
+      const armSpanX = cssW * 0.175;
+      const armDropY = cssW * 0.135;
+      const arrowAlpha = arrowP > 0.78 ? 1 - (arrowP - 0.78) / 0.22 : Math.min(1, arrowP * 7 + 0.15);
+
+      // Vertical comet-tail beam trailing beneath the chevron vertex
+      const tailLen = cssH * 0.34;
+      const beamGrad = ctx.createLinearGradient(cx, apexY + armDropY * 0.15, cx, apexY + tailLen);
+      beamGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.88 * arrowAlpha).toFixed(3)})`);
+      beamGrad.addColorStop(0.35, `rgba(218, 226, 255, ${(0.48 * arrowAlpha).toFixed(3)})`);
+      beamGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+      ctx.save();
+      ctx.filter = `blur(${(cssW * 0.032).toFixed(1)}px)`;
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(cx - cssW * 0.045, apexY + armDropY * 0.2);
+      ctx.lineTo(cx + cssW * 0.045, apexY + armDropY * 0.2);
+      ctx.lineTo(cx + cssW * 0.11, apexY + tailLen);
+      ctx.lineTo(cx - cssW * 0.11, apexY + tailLen);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Soft outer halo of chevron
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.filter = `blur(${(cssW * 0.026).toFixed(1)}px)`;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.92 * arrowAlpha).toFixed(3)})`;
+      ctx.lineWidth = cssW * 0.075;
+      ctx.beginPath();
+      ctx.moveTo(cx - armSpanX, apexY + armDropY);
+      ctx.lineTo(cx, apexY);
+      ctx.lineTo(cx + armSpanX, apexY + armDropY);
+      ctx.stroke();
+      ctx.restore();
+
+      // Bright crisp-soft inner white chevron core
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.filter = `blur(${(cssW * 0.008).toFixed(1)}px)`;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.98 * arrowAlpha).toFixed(3)})`;
+      ctx.lineWidth = cssW * 0.056;
+      ctx.beginPath();
+      ctx.moveTo(cx - armSpanX, apexY + armDropY);
+      ctx.lineTo(cx, apexY);
+      ctx.lineTo(cx + armSpanX, apexY + armDropY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Apex radial shockwave ring expanding into edge neon rim (p = 0.72 .. 1.0)
+    if (p > 0.72) {
+      const sp = (p - 0.72) / 0.28;
+      const ringR = cssW * (0.08 + sp * 1.15);
+      const ringA = (1 - sp) * 0.85;
+      ctx.save();
+      ctx.filter = `blur(${(6 + sp * 10).toFixed(1)}px)`;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${ringA.toFixed(3)})`;
+      ctx.lineWidth = cssW * (0.055 * (1 - sp * 0.5));
+      ctx.beginPath();
+      ctx.arc(cssW * 0.5, cssH * 0.22, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function setAccent(nextAccent) {
+    accent = nextAccent === 'orange' ? 'orange' : 'blue';
+    stage.dataset.accent = accent;
+    const isBlue = accent === 'blue';
+    optBlue.setAttribute('aria-checked', isBlue ? 'true' : 'false');
+    optOrange.setAttribute('aria-checked', isBlue ? 'false' : 'true');
+    optBlue.tabIndex = isBlue ? 0 : -1;
+    optOrange.tabIndex = isBlue ? -1 : 0;
+
+    if (appState === 'sending') {
+      const nowP = isStatic
+        ? 0.36
+        : clamp((performance.now() - sendingStartTs) / SENDING_DURATION_MS, 0, 1);
+      renderSendingBurst(nowP);
+    }
+  }
+
+  function syncFocusability() {
+    swipeBtn.tabIndex = appState === 'confirm' ? 0 : -1;
+    doneBtn.tabIndex = appState === 'paid' ? 0 : -1;
+  }
+
+  function setAppState(nextState, { moveFocus = false } = {}) {
+    clearTimeout(sendingTimer);
+    appState = nextState;
+    phoneCard.dataset.state = appState;
+    phoneCard.style.setProperty('--drag-p', '0');
+    phoneCard.style.setProperty('--drag-y', '0px');
+    swipeBtn.classList.remove('is-armed', 'is-springing');
+    releaseHint.classList.remove('is-visible');
+    syncFocusability();
+
+    if (appState === 'confirm') {
+      clearCanvas();
+      liveAnnounce.textContent = 'Review transfer to Devon Reyes, $74.80';
+      if (moveFocus) swipeBtn.focus({ preventScroll: true });
+    } else if (appState === 'sending') {
+      liveAnnounce.textContent = 'Sending $74.80 to Devon Reyes';
+      if (isStatic) {
+        renderSendingBurst(0.36);
+      } else if (reduceQuery.matches) {
+        clearCanvas();
+        sendingTimer = window.setTimeout(() => {
+          setAppState('paid', { moveFocus });
+        }, 400);
+      } else {
+        sendingStartTs = performance.now();
+        ensureLoop();
+      }
+    } else if (appState === 'paid') {
+      clearCanvas();
+      liveAnnounce.textContent = 'Sent $74.80 to Devon Reyes on 22 Dec 2026, 4:15 pm';
+      if (moveFocus) doneBtn.focus({ preventScroll: true });
+      if (!isStatic && !reduceQuery.matches) {
+        ensureLoop();
+      }
+    }
+  }
+
+  // Gentle conic rotation in `paid` state + burst frames in `sending` state
+  let lastTs = 0;
+  function loop(ts) {
+    rafId = 0;
+    if (isStatic || reduceQuery.matches) return;
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    if (appState === 'sending') {
+      const p = clamp((ts - sendingStartTs) / SENDING_DURATION_MS, 0, 1);
+      renderSendingBurst(p);
+      rimAngle = (rimAngle + dt * 72) % 360;
+      phoneCard.style.setProperty('--rim-angle', `${rimAngle.toFixed(2)}deg`);
+      if (p >= 1) {
+        setAppState('paid', { moveFocus: true });
+        return;
+      }
+      rafId = requestAnimationFrame(loop);
+    } else if (appState === 'paid') {
+      rimAngle = (rimAngle + dt * 28) % 360;
+      phoneCard.style.setProperty('--rim-angle', `${rimAngle.toFixed(2)}deg`);
+      rafId = requestAnimationFrame(loop);
+    }
+  }
+
+  function ensureLoop() {
+    if (!rafId && !isStatic && !reduceQuery.matches) {
+      lastTs = 0;
+      rafId = requestAnimationFrame(loop);
+    }
+  }
+
+  // ---------- Initial Render ----------
+  stage.classList.add('ss-instant');
+  phoneCard.style.setProperty('--rim-angle', `${rimAngle}deg`);
+  syncCanvasSize();
+  setAccent(initAccent);
+  setAppState(initState);
+
+  void stage.offsetHeight;
+  requestAnimationFrame(() => {
+    stage.classList.remove('ss-instant');
+  });
+
+  // ---------- Switcher Events ----------
+  optBlue.addEventListener('click', () => setAccent('blue'));
+  optOrange.addEventListener('click', () => setAccent('orange'));
+
+  function handleRadioKey(e) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = accent === 'blue' ? 'orange' : 'blue';
+      setAccent(next);
+      (next === 'blue' ? optBlue : optOrange).focus();
+    }
+  }
+  optBlue.addEventListener('keydown', handleRadioKey);
+  optOrange.addEventListener('keydown', handleRadioKey);
+
+  // ---------- Swipe Up Gesture & Click / Keyboard Fallback ----------
+  let dragActive = false;
+  let dragPointerId = -1;
+  let dragStartY = 0;
+  let maxMoveDist = 0;
+  let currentP = 0;
+
+  swipeBtn.addEventListener('pointerdown', (e) => {
+    if (appState !== 'confirm' || e.button > 0) return;
+    dragActive = true;
+    dragPointerId = e.pointerId;
+    dragStartY = e.clientY;
+    maxMoveDist = 0;
+    currentP = 0;
+    swipeBtn.classList.remove('is-springing');
+    try {
+      swipeBtn.setPointerCapture(e.pointerId);
+    } catch {}
+  });
+
+  swipeBtn.addEventListener('pointermove', (e) => {
+    if (!dragActive || e.pointerId !== dragPointerId) return;
+    const dy = e.clientY - dragStartY;
+    maxMoveDist = Math.max(maxMoveDist, Math.abs(dy));
+
+    const upward = Math.max(0, -dy);
+    // Elastic damping above 110px
+    const dampedY = upward <= 110 ? upward : 110 + (upward - 110) * 0.24;
+    const cappedY = Math.min(132, dampedY);
+    currentP = clamp(upward / 110, 0, 1);
+
+    phoneCard.style.setProperty('--drag-p', currentP.toFixed(3));
+    phoneCard.style.setProperty('--drag-y', `${(-cappedY).toFixed(1)}px`);
+
+    const armed = currentP >= 0.55;
+    swipeBtn.classList.toggle('is-armed', armed);
+    releaseHint.classList.toggle('is-visible', armed);
+  });
+
+  function finishSwipe(e, canceled = false) {
+    if (!dragActive || (e && e.pointerId !== dragPointerId)) return;
+    dragActive = false;
+    try {
+      if (e) swipeBtn.releasePointerCapture(e.pointerId);
+    } catch {}
+    dragPointerId = -1;
+
+    if (!canceled && (currentP >= 0.55 || maxMoveDist < 6)) {
+      // Either swiped past threshold OR tapped gently (< 6px) -> trigger sending!
+      setAppState('sending', { moveFocus: true });
+      return;
+    }
+
+    // Spring back smoothly to rest
+    swipeBtn.classList.add('is-springing');
+    swipeBtn.classList.remove('is-armed');
+    releaseHint.classList.remove('is-visible');
+    phoneCard.style.setProperty('--drag-p', '0');
+    phoneCard.style.setProperty('--drag-y', '0px');
+    currentP = 0;
+  }
+
+  swipeBtn.addEventListener('pointerup', (e) => finishSwipe(e, false));
+  swipeBtn.addEventListener('pointercancel', (e) => finishSwipe(e, true));
+
+  // Keyboard Enter / Space on swipe button (pointerdown doesn't fire on keyboard click)
+  swipeBtn.addEventListener('click', (e) => {
+    if (appState !== 'confirm') return;
+    // e.detail === 0 indicates keyboard activation
+    if (e.detail === 0) {
+      setAppState('sending', { moveFocus: true });
+    }
+  });
+
+  doneBtn.addEventListener('click', () => {
+    setAppState('confirm', { moveFocus: true });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      setAppState('confirm', { moveFocus: false });
+    } else if (e.key === '1') {
+      setAccent('blue');
+    } else if (e.key === '2') {
+      setAccent('orange');
+    }
+  });
+
+  const ro = new ResizeObserver(() => {
+    if (syncCanvasSize() && appState === 'sending') {
+      const p = isStatic ? 0.36 : clamp((performance.now() - sendingStartTs) / SENDING_DURATION_MS, 0, 1);
+      renderSendingBurst(p);
+    }
+  });
+  ro.observe(phoneCard);
+})();
+</script>
+</body>
+</html>
