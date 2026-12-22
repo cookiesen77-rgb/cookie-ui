@@ -62,3 +62,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-seek` | [Search](https://bencho.dev/blocks/seek) | 48 圆钮用 k400 / c27.2 弹簧展成 240 宽（两端各过冲约 6px），输入框展开过 45% 才 80ms 淡入，收起先 75ms 淡出；按下 0.93 倍 |
 | `bencho-sound` | [Now playing](https://bencho.dev/blocks/sound) | 卡片高 92 → 209，封面 48 → 72、控制区从右侧移到底部居中，全部由一根 k300 / c34.6 临界阻尼弹簧插值，时间与收藏在 60% 后淡入；播放三角沿中线切成两半变形成暂停 |
 | `bencho-aspect` | [Aspect ratio](https://bencho.dev/blocks/aspect) | 239² / 276×207 / 207×276 三种取景框，宽高同时过渡 0.52s cubic-bezier(.22, 1, .36, 1)，图片 cover 不变形；分段滑块 0.286s 平移 |
+| `bencho-image-accordion` | [Image accordion](https://bencho.dev/blocks/image-accordion) | 五格 flex-grow 各一根 k300 / c26.3 弹簧：悬停 2.8、紧邻 1.19、其余 1（约 120 / 51 / 43px）；图片固定 225×300 居中，格子变宽只露出更多 |

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图片手风琴 · Image accordion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Image accordion」（https://bencho.dev/blocks/image-accordion）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.acc { display: flex; gap: 8px; width: 340px; height: 300px; }
+.cell { position: relative; flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: none; overflow: hidden; cursor: pointer; touch-action: manipulation; }
+/* 图片按整格高度固定宽度、居中：格子变宽只是露出更多画面，图本身不缩放、不位移 */
+.cell img { position: absolute; left: 50%; top: 0; width: 225px; height: 300px; margin-left: -112.5px; pointer-events: none; }
+.cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="acc" id="acc" role="group" aria-label="五件不可能的静物，悬停或聚焦展开">
+  <button class="cell" type="button" aria-expanded="false" aria-label="脖子打了结的火烈鸟"><img src="assets/knot.webp" alt="" draggable="false"></button>
+  <button class="cell" type="button" aria-expanded="false" aria-label="橡胶手套长成的仙人掌"><img src="assets/gloves.webp" alt="" draggable="false"></button>
+  <button class="cell" type="button" aria-expanded="false" aria-label="没有容器的水柱里游着金鱼"><img src="assets/fish.webp" alt="" draggable="false"></button>
+  <button class="cell" type="button" aria-expanded="false" aria-label="像蜡烛一样融化的大理石柱"><img src="assets/candle.webp" alt="" draggable="false"></button>
+  <button class="cell" type="button" aria-expanded="false" aria-label="往茶杯里倒云的水龙头"><img src="assets/tap.webp" alt="" draggable="false"></button>
+</div>
+<script>
+const WIDE = 2.8 // 展开的那格
+const NEAR = 1.19 // 紧挨着的两格略宽，让收窄有层次
+const SPRING = { k: 300, c: 26.3 } // ζ≈0.76，到位时轻轻多出 1–2px
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const acc = document.getElementById('acc')
+const cells = [...acc.querySelectorAll('.cell')].map((el) => ({ el, x: 1, v: 0, to: 1 }))
+let on = -1
+let raf = 0
+let last = null
+
+function advance(dt) {
+  let busy = false
+  for (const c of cells) {
+    for (let t = 0; t < dt - 1e-9; t += 1 / 240) {
+      c.v += (SPRING.k * (c.to - c.x) - SPRING.c * c.v) / 240
+      c.x += c.v / 240
+    }
+    if (Math.abs(c.to - c.x) < 1e-3 && Math.abs(c.v) < 1e-2) { c.x = c.to; c.v = 0 } else busy = true
+  }
+  return busy
+}
+const paint = () => { for (const c of cells) c.el.style.flexGrow = c.x.toFixed(4) }
+// 首帧没有上一帧可比，按 1/60s 走：rAF 时间戳可能早于触发时刻，相减得 0 或负数会被误判成已静止
+function tick(now) {
+  const busy = advance(last === null ? 1 / 60 : Math.min(0.05, (now - last) / 1000))
+  last = now
+  paint()
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+function show(i) {
+  if (i === on) return
+  on = i
+  cells.forEach((c, k) => {
+    c.to = i < 0 ? 1 : k === i ? WIDE : Math.abs(k - i) === 1 ? NEAR : 1
+    c.el.setAttribute('aria-expanded', String(k === i))
+  })
+  if (reduce.matches) { for (const c of cells) { c.x = c.to; c.v = 0 } paint() }
+  else if (!raf) { last = null; raf = requestAnimationFrame(tick) }
+}
+const focused = () => cells.findIndex((c) => c.el.matches(':focus-visible'))
+cells.forEach((c, i) => {
+  c.el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(i) })
+  c.el.addEventListener('focus', () => { if (c.el.matches(':focus-visible')) show(i) })
+  // 触屏点一下展开、再点收起；鼠标悬停时已经展开，点击不改变状态
+  c.el.addEventListener('click', (e) => { if (e.pointerType !== 'mouse' && e.detail) show(on === i ? -1 : i) })
+})
+acc.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') show(focused()) })
+acc.addEventListener('focusout', (e) => { if (!acc.contains(e.relatedTarget) && !acc.matches(':hover')) show(-1) })
+acc.addEventListener('keydown', (e) => {
+  const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+  if (!d) return
+  e.preventDefault()
+  const i = cells.findIndex((c) => c.el === document.activeElement)
+  cells[(i + d + cells.length) % cells.length].el.focus()
+})
+
+// 截图参数：?on=2 展开第 3 格的终态；?on=2&at=90 停在第 90ms。走真实弹簧，只是同步推进
+const q = new URLSearchParams(location.search)
+if (q.has('on')) {
+  show(+q.get('on'))
+  cancelAnimationFrame(raf)
+  for (let t = 0; t < +(q.get('at') ?? 2000); t += 5) advance(0.005)
+  paint()
+  raf = q.has('at') ? 1 : 0
+}
+</script>
+</body>
+</html>
