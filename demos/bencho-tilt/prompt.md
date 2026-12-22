@@ -1,13 +1,13 @@
 # Prompt · 倾斜卡片（Tilt card）
 
-> 技法参考 Bencho Block「Tilt card」（https://bencho.dev/blocks/tilt）：只借鉴「指针驱动的 3D 倾斜 + 悬停下沉 + 暗亮双光斑」的结构与实测数值；照片换成自绘 SVG 插画，代码自写，MIT。
+> 技法参考 Bencho Block「Tilt card」（https://bencho.dev/blocks/tilt）：只借鉴「指针驱动的 3D 倾斜 + 悬停下沉 + 暗亮双光斑」的结构与实测数值；图片用 AI 生成的原创图，代码自写，MIT。
 
 做一个单文件 HTML，页面正中一张 `260×320` 的插画卡，指针在卡上移动时卡片朝指针方向往里倾、整体往里沉，阴影收紧，表面出现跟随指针的暗光斑和对称的亮光斑。无需外部字体。
 
 ## 结构与尺寸
 - 背景浅色 `#f3f3f4`、深色 `#111113`；`body` grid 居中。
 - 外框 `.tilt`：`260×320`、`position: relative`、`perspective: 800px`（原点居中）。
-- 卡片 `.card`：`position: absolute; inset: 0; border-radius: 20px; overflow: hidden`，底色 `#f1f1f0`（深色 `#1c1d20`），`transform-origin` 居中。里面铺满一张自绘 SVG：深蓝径向渐变底、几团高斯模糊的花瓣与叶片，再用 `feTurbulence + feDisplacementMap` 做出毛边，叠一层细颗粒。
+- 卡片 `.card`：`position: absolute; inset: 0; border-radius: 20px; overflow: hidden`，底色 `#f1f1f0`（深色 `#1c1d20`），`transform-origin` 居中。里面铺满一张图（`object-fit: cover`）。
 - 光斑层 `.sheen`：`position: absolute; inset: 0; border-radius: inherit; pointer-events: none`。
 
 ## 状态量与弹簧
@@ -30,6 +30,10 @@
 
 ## 降级
 - `prefers-reduced-motion: reduce`：不旋转、不下沉、不走弹簧，光斑直接跟手。
+
+## 图片
+- 放在同目录 `assets/`，webp。没有这些图就按描述自己生成同尺寸的，文件名不变。画面要荒诞但一本正经，同一组统一媒介和色调。
+- `octopus.webp`（560×700）：十六世纪宫廷肖像画风格，一位红色章鱼贵族，戴白色蕾丝大圆领和珍珠耳坠，触手搁在雕花桌上，捏着小银勺和一封信，深绿天鹅绒背景，漆面有细裂纹。
 
 ## 截图参数
 - `?tilt=u,v`：把目标设成 `(u, v)`、`p = 1`（缺省 `0.62,-0.7`），用同一根弹簧推进 `&t=ms` 毫秒（缺省 1200，即停稳）；`t=140` 看过冲峰值。

@@ -1,6 +1,6 @@
 # Prompt · 斜叠卡片换位（Skewed card stack swap）
 
-> 技法参考 Bencho Block「Card swap」（https://bencho.dev/blocks/card-swap）：只借鉴「斜切透视叠放 + 最前一张沉底换位 + 阻尼拖动与甩出」的结构与实测数值；照片换成自绘 SVG，标签文案自拟，代码自写，MIT。
+> 技法参考 Bencho Block「Card swap」（https://bencho.dev/blocks/card-swap）：只借鉴「斜切透视叠放 + 最前一张沉底换位 + 阻尼拖动与甩出」的结构与实测数值；图片用 AI 生成的原创海报，标签文案自拟，代码自写，MIT。
 
 做一个单文件 HTML，页面正中一叠 4 张照片卡，最前一张可以点、拖、甩，送到最后。Google Fonts 加载 `Inter:wght@500`。
 
@@ -8,7 +8,7 @@
 - 背景浅色 `#f3f3f4`、深色 `#111113`；`body` grid 居中。
 - 外盒 `360×350`、`position: relative`；卡片舞台 `.deck` 绝对定位在 `(30, 80)`，`196×246`，`perspective: 1000px`（原点默认居中），`tabindex="0"`、`role="button"`、`touch-action: none`。
 - 4 张 `.card` 都 `position: absolute; inset: 0`：`padding: 3px`、`border-radius: 20px`，底色浅色白 / 深色 `#1c1d20`，`box-shadow: 0 0 0 1px` 描边（浅色 `rgb(23 24 26 / .12)`，深色 `rgb(255 255 255 / .12)`），禁止选中文字。
-- 照片位 `190×240`、`border-radius: 17px`、`overflow: hidden`，里面放自绘 SVG（抽象山丘、点阵、斜纹、渐变天空这类偏胶片感的画面），上面盖一层 `feTurbulence` 颗粒，`mix-blend-mode: soft-light`。
+- 照片位 `190×240`、`border-radius: 17px`、`overflow: hidden`，里面铺满图片（`object-fit: cover`），上面盖一层 `feTurbulence` 颗粒，`mix-blend-mode: soft-light`。
 - 标签：绝对定位 `left: 14px; bottom: 14px`，`padding: 6px 12px`、全圆角，`500 13px/19.5px Inter`；浅色白底 `#17181a` 字，深色 `#1c1d20` 底白字。文案用短英文单词（如 Canyon / Petal / Coral / Feather）。
 
 ## 叠放
@@ -30,6 +30,10 @@
 
 ## 降级
 - `prefers-reduced-motion: reduce`：卡片去掉过渡，换位直接到位；拖动照常跟手。
+
+## 图片
+- 放在同目录 `assets/`，webp。没有这些图就按描述自己生成同尺寸的，文件名不变。画面要荒诞但一本正经，同一组统一媒介和色调。
+- 380×480，手剪纸质感的超现实海报，三四种平涂色加粗糙油墨：`mouth.webp`（标签 Full House）深蓝底，张开的红唇里是亮着灯的小剧场，牙齿是观众席；`owl.webp`（Night Shift）身体是夜里公寓楼的猫头鹰，有人在它两耳之间晾衣服；`snail.webp`（Snail Mail）粉色沙漠里，蜗牛从壳里拖出一整列火车；`fork.webp`（Long Lunch）芥末黄底，穿条纹裤的叉子牵着肉丸散步。
 
 ## 截图参数
 - `?drag`：用同一个拖动函数把最前一张拖到 `(−96, 14)`，卡片按阻尼停在 `(−85.9, 14.0)` 并逆时针转 4.30°。

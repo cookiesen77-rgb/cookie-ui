@@ -1,6 +1,6 @@
 # Prompt · 双联金属反光收藏卡（Collectible Card Metal Shine Pair）
 
-> 技法参考 Cue 组件 Collectible Card Metal Shine Pair（https://www.cuedesign.space/?c=cue044）；代码自写、插画 SVG 自绘、文案改写，MIT。
+> 技法参考 Cue 组件 Collectible Card Metal Shine Pair（https://www.cuedesign.space/?c=cue044）；代码自写、画面用 AI 生成、文案改写，MIT。
 
 做一个单文件 HTML（零 JS 依赖，通过 Google Fonts `<link>` 加载 `Outfit:wght@400;500&display=swap` 作为全卡主字体），页面正中并排展示两张实体收藏卡，悬停或键盘聚焦时卡片以纯 CSS 3D 仰倾上浮，同时一道斜向金属高光带从左向右扫过卡面：
 
@@ -13,7 +13,7 @@
   - 左卡（暖石色）：背景 `#eae6de`、文字 `#111111`；标题 `SOLSTICE / SHADOW / SERIES.`，Edition `Print / Foil`，Subject `Kurogane`，Serial `50291 840312`，Class `Collector Pass`。
   - 右卡（钴蓝色）：背景 `#3574f0`、文字 `#ffffff`；标题 `FROSTED / SIGNAL / ARCHIVE.`，Edition `Studio / Holo`，Subject `Vesper`，Serial `09142 663018`，Class `Member Badge`。
 - 卡片内部版式（主字体 `Outfit`，`-webkit-font-smoothing: auto` 保持饱和字重观感）：
-  - 上半部艺术框：`280×240px`，`margin-bottom: 20px`，圆角 `12px`（内收同心比例），内置自绘极简矢量插画 SVG（左卡薄荷暖粉渐变背景 + 深色猫耳剪影与琥珀双眼；右卡深钴蓝背景 + 洁白银发极简人物剪影），不使用任何外部图片。
+  - 上半部艺术框：`280×240px`，`margin-bottom: 20px`，圆角 `12px`（内收同心比例），里面铺满一张角色肖像（`object-fit: cover`，见「图片」一节）。
   - 下半部信息区：`280×180px`，纵向 flex 排布（底行用 `margin-top: auto` 推底，顶行 `margin-bottom: 12px` 紧接名称行）：
     - 顶行（`gap: 14px; margin-bottom: 12px`）：左侧 3 行标题（`21px / 19.95px`, `weight: 500`, `letter-spacing: -0.42px`），右侧对齐的 `EDITION` 小标签（`8px / 8.8px`, `weight: 500`, `letter-spacing: 0.32px`, `uppercase`, `opacity: 0.72`）+ `16px / 19.2px`（`weight: 400`, `margin-top: 3px`）值。
     - 中行：`SUBJECT` 小标签 + `17px / 17px`（`weight: 500`, `letter-spacing: -0.34px`, `margin-top: 3px`）名称。
@@ -32,3 +32,7 @@
 ## 响应式与降级
 - 窄屏（含 `390px`）自动换行成单列居中（≤ `380px` 缩至 `300px` 宽），零横向滚动。
 - `prefers-reduced-motion: reduce`：锁定 `transform: none`，仅保留柔和阴影与金属高光透明度反馈（`150ms ease`）。
+
+## 图片
+- 放在同目录 `assets/`，webp。没有这些图就按描述自己生成同尺寸的，文件名不变。画面要荒诞但一本正经，同一组统一媒介和色调。
+- 560×480，角色棚拍肖像，居中：`kettle.webp` 哑光黑铸铁水壶猫，琥珀眼睛，卷起的铁尾巴当壶把，薄荷到蜜桃的渐变底；`cloudhead.webp` 白色大理石胸像，头发是一朵正在往自己肩上下雪的云，黑色高领衫，钴蓝底。
