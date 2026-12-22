@@ -1,0 +1,2206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Plush Morphing Fur Companion</title>
+<!--
+  技法复刻：参考 Cue 组件 GrassBuddy Morphing Fur Pet（https://www.cuedesign.space/?c=cue355），代码自写，MIT。
+  技法：纯原生 WebGL 28 层同心 Shell Fur 体积绒毛着色器（球面参考系无极点挤压 3D 哈希毛束场 + 法线挤出与二次曲线微卷垂落 + 根部 AO 与丝绒边缘散射）+ 11 种 3D SDF 采样网格连续几何/毛色/眼神插值形变 + 81 刻线跟手标尺与滚轮驱动 + Canvas 2D 绒毛簇安全降级。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #24311c;
+  --fg-rgb: 36, 49, 28;
+  --muted: #7c8370;
+  --surface: #f5f7f3;
+  --accent: #5cc21c;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111113;
+    --fg: #eef3ea;
+    --fg-rgb: 238, 243, 234;
+    --muted: #98a190;
+    --surface: rgba(255, 255, 255, 0.08);
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #24311c;
+  --fg-rgb: 36, 49, 28;
+  --muted: #7c8370;
+  --surface: #f5f7f3;
+}
+
+html[data-theme="dark"],
+html.dark {
+  color-scheme: dark;
+  --bg: #111113;
+  --fg: #eef3ea;
+  --fg-rgb: 238, 243, 234;
+  --muted: #98a190;
+  --surface: rgba(255, 255, 255, 0.08);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.pet-backdrop {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  padding: 32px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow-x: hidden;
+}
+
+.pet-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 3vw, 28px);
+}
+
+.pet-arrow {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px rgba(var(--fg-rgb), 0.14);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1),
+    color 0.2s ease;
+}
+
+.pet-arrow:not(:disabled):hover {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px rgba(var(--fg-rgb), 0.24);
+}
+
+.pet-arrow:not(:disabled):active {
+  transform: scale(0.93);
+}
+
+.pet-arrow:disabled {
+  color: rgba(var(--fg-rgb), 0.25);
+  box-shadow: inset 0 0 0 1px rgba(var(--fg-rgb), 0.11);
+  cursor: default;
+}
+
+.pet-arrow svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.pet-stage {
+  position: relative;
+  width: min(380px, calc(100vw - 147.4px));
+  height: min(380px, calc(100vw - 147.4px));
+  flex-shrink: 0;
+}
+
+.pet-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 16px;
+}
+
+.pet-canvas.is-grabbing {
+  cursor: grabbing;
+}
+
+.pet-picker {
+  width: min(520px, 100%);
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.pet-read {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  height: 20px;
+  margin-bottom: 14px;
+}
+
+.pet-name {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: -0.17px;
+  color: var(--fg);
+}
+
+.pet-count {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: 0.48px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: 仅含斜杠无冒号逗号 */
+}
+
+.pet-track {
+  position: relative;
+  width: 100%;
+  height: 58px;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+  border-radius: 10px;
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0), #000 14%, #000 86%, rgba(0, 0, 0, 0));
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0), #000 14%, #000 86%, rgba(0, 0, 0, 0));
+}
+
+.pet-track.is-dragging {
+  cursor: grabbing;
+}
+
+.pet-ticks {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
+  height: 58px;
+  will-change: transform;
+}
+
+.pet-tk {
+  position: absolute;
+  top: 0;
+  width: 0;
+  height: 58px;
+}
+
+.pet-tk::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 1.5px;
+  margin-left: -0.75px;
+  border-radius: 1px;
+}
+
+.pet-tk.is-maj::before {
+  height: 22px;
+  background: rgba(var(--fg-rgb), 0.55);
+}
+
+.pet-tk.is-mid::before {
+  height: 13px;
+  background: rgba(var(--fg-rgb), 0.30);
+}
+
+.pet-tk.is-min::before {
+  height: 8px;
+  background: rgba(var(--fg-rgb), 0.22);
+}
+
+.pet-tk em {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.22px;
+  white-space: nowrap;
+  color: var(--muted);
+  padding: 2px 6px;
+  margin-top: -2px;
+  cursor: pointer;
+  transition: color 0.25s ease;
+}
+
+.pet-tk em.is-on {
+  color: var(--fg);
+}
+
+.pet-blur {
+  position: absolute;
+  top: 0;
+  width: 34%;
+  height: 58px;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  mask-image: linear-gradient(90deg, #000 0%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, transparent 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.pet-blur.is-l {
+  left: 0;
+}
+
+.pet-blur.is-r {
+  right: 0;
+  transform: scaleX(-1);
+}
+
+.pet-needle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 3px;
+  height: 30px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: background-color 0.35s ease;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.pet-needle::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: inherit;
+}
+
+.pet-track.is-dragging .pet-needle {
+  transition: none;
+}
+
+.pet-arrow:focus-visible,
+.pet-canvas:focus-visible,
+.pet-track:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.is-static *,
+.is-static *::before,
+.is-static *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="pet-backdrop">
+  <div class="pet-row">
+    <button type="button" class="pet-arrow is-prev" aria-label="Previous shape" disabled>
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true" focusable="false">
+        <path d="M10.8 4.8L6.6 9l4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+
+    <div class="pet-stage" role="img" aria-label="Interactive 3D plush morphing companion">
+      <canvas class="pet-canvas"></canvas>
+    </div>
+
+    <button type="button" class="pet-arrow is-next" aria-label="Next shape">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true" focusable="false">
+        <path d="M7.2 4.8L11.4 9l-4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="pet-picker">
+    <div class="pet-read" aria-live="polite">
+      <b class="pet-name">Block</b>
+      <span class="pet-count">01 / 11</span>
+    </div>
+    <div
+      class="pet-track"
+      role="slider"
+      tabindex="0"
+      aria-label="Shape selector"
+      aria-valuemin="1"
+      aria-valuemax="11"
+      aria-valuenow="1"
+      aria-valuetext="Block (01 of 11)"
+    >
+      <div class="pet-ticks"></div>
+      <div class="pet-blur is-l" aria-hidden="true"></div>
+      <div class="pet-blur is-r" aria-hidden="true"></div>
+      <div class="pet-needle" aria-hidden="true"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const SHAPES = [
+    {
+      key: 'block',
+      name: 'Block',
+      base: '#327d10',
+      mid: '#74d424',
+      tip: '#c8f666',
+      accent: '#5cc21c',
+      furLen: 0.165,
+      shadowW: 0.96,
+      eyeSep: 0.185,
+      eyeY: -0.055,
+      eyeScale: 1.0,
+    },
+    {
+      key: 'pill',
+      name: 'Pill',
+      base: '#227a48',
+      mid: '#4cc978',
+      tip: '#a8f2b8',
+      accent: '#2563eb',
+      furLen: 0.16,
+      shadowW: 1.12,
+      eyeSep: 0.19,
+      eyeY: -0.035,
+      eyeScale: 1.0,
+    },
+    {
+      key: 'puff',
+      name: 'Puff',
+      base: '#567c6c',
+      mid: '#93bfa9',
+      tip: '#d9efe3',
+      accent: '#eab308',
+      furLen: 0.165,
+      shadowW: 1.1,
+      eyeSep: 0.19,
+      eyeY: -0.055,
+      eyeScale: 0.98,
+    },
+    {
+      key: 'bloom',
+      name: 'Bloom',
+      base: '#947459',
+      mid: '#d7bca2',
+      tip: '#f7eadc',
+      accent: '#8b5cf6',
+      furLen: 0.165,
+      shadowW: 1.02,
+      eyeSep: 0.185,
+      eyeY: 0.03,
+      eyeScale: 0.96,
+    },
+    {
+      key: 'dew',
+      name: 'Dew',
+      base: '#86455d',
+      mid: '#c97896',
+      tip: '#f5c8da',
+      accent: '#f97316',
+      furLen: 0.16,
+      shadowW: 0.92,
+      eyeSep: 0.175,
+      eyeY: -0.095,
+      eyeScale: 0.96,
+    },
+    {
+      key: 'wedge',
+      name: 'Wedge',
+      base: '#b84409',
+      mid: '#f97316',
+      tip: '#ffc78e',
+      accent: '#ef4444',
+      furLen: 0.16,
+      shadowW: 1.02,
+      eyeSep: 0.18,
+      eyeY: -0.11,
+      eyeScale: 0.94,
+    },
+    {
+      key: 'heart',
+      name: 'Heart',
+      base: '#a62620',
+      mid: '#f05044',
+      tip: '#ffaca4',
+      accent: '#ec4899',
+      furLen: 0.165,
+      shadowW: 0.96,
+      eyeSep: 0.19,
+      eyeY: 0.025,
+      eyeScale: 0.96,
+    },
+    {
+      key: 'spark',
+      name: 'Spark',
+      base: '#b33565',
+      mid: '#f46b9a',
+      tip: '#ffc4db',
+      accent: '#ea580c',
+      furLen: 0.155,
+      shadowW: 1.0,
+      eyeSep: 0.175,
+      eyeY: -0.015,
+      eyeScale: 0.96,
+    },
+    {
+      key: 'orb',
+      name: 'Orb',
+      base: '#b55e54',
+      mid: '#f59789',
+      tip: '#ffddd6',
+      accent: '#14b8a6',
+      furLen: 0.165,
+      shadowW: 0.94,
+      eyeSep: 0.195,
+      eyeY: -0.07,
+      eyeScale: 0.98,
+    },
+    {
+      key: 'pointer',
+      name: 'Pointer',
+      base: '#348596',
+      mid: '#6cc8d8',
+      tip: '#cef5fc',
+      accent: '#0ea5e9',
+      furLen: 0.16,
+      shadowW: 1.06,
+      eyeSep: 0.18,
+      eyeY: -0.01,
+      eyeScale: 0.96,
+    },
+    {
+      key: 'peak',
+      name: 'Peak',
+      base: '#4e51b5',
+      mid: '#8c8ef2',
+      tip: '#dadbff',
+      accent: '#d946ef',
+      furLen: 0.16,
+      shadowW: 0.92,
+      eyeSep: 0.17,
+      eyeY: -0.075,
+      eyeScale: 0.88,
+    },
+  ];
+
+  const hexToRgb01 = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  };
+
+  SHAPES.forEach((s) => {
+    s.baseRgb = hexToRgb01(s.base);
+    s.midRgb = hexToRgb01(s.mid);
+    s.tipRgb = hexToRgb01(s.tip);
+    s.accentRgb = hexToRgb01(s.accent);
+  });
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  const rgbToCss = (c) =>
+    `rgb(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)})`;
+
+  // URL params & theme/motion setup
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+  const isStatic = params.get('static') === '1';
+  if (isStatic) {
+    document.documentElement.classList.add('is-static');
+  }
+  const force2D = params.get('fallback') === '2d';
+
+  const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+  const isDarkTheme = () => {
+    const dt = document.documentElement.getAttribute('data-theme');
+    if (dt === 'dark') return true;
+    if (dt === 'light') return false;
+    return darkMq.matches;
+  };
+  const skipMotion = () => isStatic || reducedMq.matches;
+
+  function parseInitialShape(raw) {
+    if (!raw) return 0;
+    const lower = raw.trim().toLowerCase();
+    const byName = SHAPES.findIndex((s) => s.key === lower || s.name.toLowerCase() === lower);
+    if (byName >= 0) return byName;
+    const n = Number(lower);
+    if (Number.isFinite(n)) return clamp(Math.round(n), 0, SHAPES.length - 1);
+    return 0;
+  }
+
+  const initialIdx = parseInitialShape(params.get('shape'));
+
+  // DOM elements
+  const prevBtn = document.querySelector('.pet-arrow.is-prev');
+  const nextBtn = document.querySelector('.pet-arrow.is-next');
+  const stageEl = document.querySelector('.pet-stage');
+  const canvas = document.querySelector('.pet-canvas');
+  const nameEl = document.querySelector('.pet-name');
+  const countEl = document.querySelector('.pet-count');
+  const trackEl = document.querySelector('.pet-track');
+  const ticksEl = document.querySelector('.pet-ticks');
+
+  // Build 81 ruler ticks (step = 9.5px, major every 8 = 76px)
+  const STEP_PX = 9.5;
+  const MAJOR_SPAN = 8 * STEP_PX; // 76px
+  const labelEls = [];
+
+  for (let i = 0; i <= 80; i++) {
+    const tk = document.createElement('span');
+    tk.style.left = `${i * STEP_PX}px`;
+    if (i % 8 === 0) {
+      const sIdx = i / 8;
+      tk.className = 'pet-tk is-maj';
+      const em = document.createElement('em');
+      em.textContent = SHAPES[sIdx].name;
+      em.dataset.shape = String(sIdx);
+      tk.appendChild(em);
+      labelEls.push(em);
+    } else if (i % 8 === 4) {
+      tk.className = 'pet-tk is-mid';
+    } else {
+      tk.className = 'pet-tk is-min';
+    }
+    ticksEl.appendChild(tk);
+  }
+
+  // Morph & physics state
+  let targetIndex = initialIdx;
+  let morphPos = initialIdx;
+  let morphVel = 0;
+  let isDraggingRuler = false;
+
+  // Base 3/4 pose matching reference captures
+  const BASE_YAW = -0.35;
+  const BASE_PITCH = 0.16;
+  let rotYaw = BASE_YAW;
+  let rotPitch = BASE_PITCH;
+  let yawVel = 0;
+  let pitchVel = 0;
+  let userYawOffset = 0;
+  let userPitchOffset = 0;
+  let isDraggingPet = false;
+
+  // Pointer gaze & subtle hover tilt
+  let pointerNX = 0;
+  let pointerNY = 0;
+  let smoothGazeX = 0;
+  let smoothGazeY = 0;
+
+  // Jelly squash & hop impulse
+  let squashVal = 0;
+  let squashVel = 0;
+  let hopY = 0;
+  let hopVel = 0;
+
+  // Blink state (1 = open, 0.08 = closed)
+  let blinkOpen = 1;
+  let nextBlinkAt = 2.6;
+  let blinkTimer = 0;
+  let isBlinking = false;
+
+  function updateUIForMorph(pos) {
+    const clamped = clamp(pos, 0, SHAPES.length - 1);
+    const nearest = clamp(Math.round(clamped), 0, SHAPES.length - 1);
+    const iA = clamp(Math.floor(clamped), 0, SHAPES.length - 1);
+    const iB = clamp(Math.min(iA + 1, SHAPES.length - 1), 0, SHAPES.length - 1);
+    const frac = clamped - iA;
+
+    const accentMix = lerp3(SHAPES[iA].accentRgb, SHAPES[iB].accentRgb, frac);
+    document.documentElement.style.setProperty('--accent', rgbToCss(accentMix));
+
+    nameEl.textContent = SHAPES[nearest].name;
+    const numStr = String(nearest + 1).padStart(2, '0');
+    countEl.textContent = `${numStr} / 11`;
+
+    prevBtn.disabled = nearest === 0 && !isDraggingRuler && targetIndex === 0;
+    nextBtn.disabled =
+      nearest === SHAPES.length - 1 && !isDraggingRuler && targetIndex === SHAPES.length - 1;
+
+    labelEls.forEach((em, idx) => {
+      em.classList.toggle('is-on', idx === nearest);
+    });
+
+    ticksEl.style.transform = `translate3d(${-clamped * MAJOR_SPAN}px, 0, 0)`;
+    trackEl.setAttribute('aria-valuenow', String(nearest + 1));
+    trackEl.setAttribute('aria-valuetext', `${SHAPES[nearest].name} (${numStr} of 11)`);
+  }
+
+  function goToShape(idx, withImpulse = true) {
+    const next = clamp(idx, 0, SHAPES.length - 1);
+    const diff = next - targetIndex;
+    targetIndex = next;
+
+    if (skipMotion()) {
+      morphPos = next;
+      morphVel = 0;
+      updateUIForMorph(morphPos);
+      requestRender();
+      return;
+    }
+
+    if (withImpulse && diff !== 0) {
+      squashVel += 2.6;
+      yawVel += clamp(diff, -2, 2) * 1.15;
+    }
+    startLoop();
+  }
+
+  // =========================================================================
+  // 11 3D Analytical Signed Distance Fields -> Shared 64x44 Sphere Topology
+  // =========================================================================
+  const smin = (a, b, k) => {
+    const h = clamp(0.5 + (0.5 * (b - a)) / k, 0, 1);
+    return lerp(b, a, h) - k * h * (1 - h);
+  };
+
+  function sdRoundBox(x, y, z, bx, by, bz, r) {
+    const qx = Math.abs(x) - bx;
+    const qy = Math.abs(y) - by;
+    const qz = Math.abs(z) - bz;
+    const ox = Math.max(qx, 0);
+    const oy = Math.max(qy, 0);
+    const oz = Math.max(qz, 0);
+    return Math.hypot(ox, oy, oz) + Math.min(Math.max(qx, qy, qz), 0) - r;
+  }
+
+  function sdUnevenCapsule2D(px, py, r1, r2, h) {
+    const ax = Math.abs(px);
+    const b = (r1 - r2) / h;
+    const a = Math.sqrt(Math.max(1e-6, 1 - b * b));
+    const k = -b * ax + a * py;
+    if (k < 0) return Math.hypot(ax, py) - r1;
+    if (k > a * h) return Math.hypot(ax, py - h) - r2;
+    return a * ax + b * py - r1;
+  }
+
+  function sdEquilateralTriangle2D(px, py, r) {
+    const k = Math.sqrt(3);
+    let x = Math.abs(px) - r;
+    let y = py + r / k;
+    if (x + k * y > 0) {
+      const nx = (x - k * y) * 0.5;
+      const ny = (-k * x - y) * 0.5;
+      x = nx;
+      y = ny;
+    }
+    x -= clamp(x, -2 * r, 0);
+    return -Math.hypot(x, y) * Math.sign(y);
+  }
+
+  function sdStar5_2D(px, py, r, rf) {
+    const k1x = 0.809016994375;
+    const k1y = -0.587785252292;
+    const k2x = -k1x;
+    const k2y = k1y;
+    let x = Math.abs(px);
+    let y = py;
+    const d1 = 2 * Math.max(k1x * x + k1y * y, 0);
+    x -= d1 * k1x;
+    y -= d1 * k1y;
+    const d2 = 2 * Math.max(k2x * x + k2y * y, 0);
+    x -= d2 * k2x;
+    y -= d2 * k2y;
+    x = Math.abs(x);
+    y -= r;
+    const bax = rf * -k1y;
+    const bay = rf * k1x - 1;
+    const baLen2 = bax * bax + bay * bay;
+    const h = clamp((x * bax + y * bay) / baLen2, 0, r);
+    const dx = x - bax * h;
+    const dy = y - bay * h;
+    return Math.hypot(dx, dy) * Math.sign(dy * bax - dx * bay);
+  }
+
+  function sdSegment2D(px, py, ax, ay, bx, by) {
+    const pax = px - ax;
+    const pay = py - ay;
+    const bax = bx - ax;
+    const bay = by - ay;
+    const h = clamp((pax * bax + pay * bay) / (bax * bax + bay * bay), 0, 1);
+    return Math.hypot(pax - bax * h, pay - bay * h);
+  }
+
+  function sdPolygon2D(px, py, verts) {
+    let d = Infinity;
+    let s = 1;
+    for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+      const xi = verts[i][0];
+      const yi = verts[i][1];
+      const xj = verts[j][0];
+      const yj = verts[j][1];
+      const ex = xj - xi;
+      const ey = yj - yi;
+      const wx = px - xi;
+      const wy = py - yi;
+      const t = clamp((wx * ex + wy * ey) / (ex * ex + ey * ey), 0, 1);
+      const bx = wx - ex * t;
+      const by = wy - ey * t;
+      d = Math.min(d, bx * bx + by * by);
+      const c1 = py >= yi;
+      const c2 = py < yj;
+      const c3 = ex * wy > ey * wx;
+      if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) s = -s;
+    }
+    return s * Math.sqrt(d);
+  }
+
+  const ARROW_POLY = [
+    [-0.72, -0.25],
+    [-0.02, -0.25],
+    [-0.02, -0.56],
+    [0.74, 0.0],
+    [-0.02, 0.56],
+    [-0.02, 0.25],
+    [-0.72, 0.25],
+  ];
+
+  function extrudeRoundSDF(d2d, z, halfDepth, bevel) {
+    const dz = Math.abs(z) - halfDepth;
+    const ox = Math.max(d2d, 0);
+    const oz = Math.max(dz, 0);
+    return Math.hypot(ox, oz) + Math.min(Math.max(d2d, dz), 0) - bevel;
+  }
+
+  // Ray origin per shape so every ray intersects surface uniquely
+  const SHAPE_ORIGINS = [
+    [0, 0, 0],       // 0 Block
+    [0, 0, 0],       // 1 Pill
+    [0, -0.02, 0],   // 2 Puff
+    [0, 0, 0],       // 3 Bloom
+    [0, -0.06, 0],   // 4 Dew
+    [0, -0.08, 0],   // 5 Wedge
+    [0, 0.02, 0],    // 6 Heart
+    [0, 0, 0],       // 7 Spark
+    [0, 0, 0],       // 8 Orb
+    [0.06, 0, 0],    // 9 Pointer (strictly star-shaped from x=+0.06!)
+    [0, -0.1, 0],    // 10 Peak
+  ];
+
+  function evalShapeSDF(idx, x, y, z) {
+    switch (idx) {
+      case 0: // Block: plump rounded cube
+        return sdRoundBox(x, y, z, 0.37, 0.36, 0.37, 0.22);
+
+      case 1: // Pill: horizontal rounded bean capsule
+        return sdRoundBox(x, y, z, 0.44, 0.22, 0.22, 0.33);
+
+      case 2: { // Puff: 3-lobe soft cloud
+        const zs = z / 0.84;
+        const dL = Math.hypot(x + 0.35, y + 0.08, zs) - 0.43;
+        const dR = Math.hypot(x - 0.35, y + 0.08, zs) - 0.43;
+        const dT = Math.hypot(x - 0.02, y - 0.21, zs) - 0.45;
+        const dB = Math.hypot(x, y + 0.13, zs) - 0.44;
+        return smin(smin(dL, dR, 0.22), smin(dT, dB, 0.22), 0.2) * 0.84;
+      }
+
+      case 3: { // Bloom: 5-petal plump rounded flower
+        const zs = z / 0.76;
+        let d = Math.hypot(x, y, zs) - 0.42;
+        for (let m = 0; m < 5; m++) {
+          const ang = Math.PI * 0.5 + (m * Math.PI * 2) / 5;
+          const cx = Math.cos(ang) * 0.42;
+          const cy = Math.sin(ang) * 0.42;
+          const dp = Math.hypot(x - cx, y - cy, zs) - 0.34;
+          d = smin(d, dp, 0.18);
+        }
+        return d * 0.76;
+      }
+
+      case 4: { // Dew: plump water drop
+        const rXZ = Math.hypot(x, z / 0.92);
+        return sdUnevenCapsule2D(rXZ, y + 0.22, 0.56, 0.15, 0.74) * 0.94;
+      }
+
+      case 5: { // Wedge: rounded equilateral triangle extrusion
+        const d2 = sdEquilateralTriangle2D(x, y + 0.06, 0.56) - 0.16;
+        return extrudeRoundSDF(d2, z, 0.22, 0.16);
+      }
+
+      case 6: { // Heart: two smooth-unioned 3D chubby lobes
+        const zs = z / 0.84;
+        const ax = Math.abs(x);
+        const dx = 0.35;
+        const dy = 0.72;
+        const h = Math.hypot(dx, dy);
+        const ux = dx / h;
+        const uy = dy / h;
+        const px = ax;
+        const py = y + 0.50;
+        const lx = px * uy - py * ux;
+        const ly = px * ux + py * uy;
+        const d2 = sdUnevenCapsule2D(lx, ly, 0.17, 0.44, h);
+        const d3 = Math.hypot(Math.max(d2, 0), zs * 0.72) + Math.min(d2, 0) - 0.02;
+        const core = Math.hypot(x, y - 0.02, zs) - 0.46;
+        return smin(d3, core, 0.15) * 0.85;
+      }
+
+      case 7: { // Spark: 5-pointed star extrusion
+        const d2 = sdStar5_2D(x, y + 0.03, 0.72, 0.48) - 0.08;
+        return extrudeRoundSDF(d2, z, 0.16, 0.13);
+      }
+
+      case 8: // Orb: fluffy sphere
+        return Math.hypot(x, y, z) - 0.66;
+
+      case 9: { // Pointer: plump right-pointing arrow
+        const d2 = sdPolygon2D(x, y, ARROW_POLY) - 0.08;
+        return extrudeRoundSDF(d2, z, 0.18, 0.13);
+      }
+
+      case 10: { // Peak: rounded 4-sided pyramid
+        // Convex intersection of base plane y >= -0.44 and 4 tilted side planes meeting at y = +0.66
+        const h = 1.04;
+        const baseW = 0.48;
+        const slopeLen = Math.hypot(h, baseW);
+        const ny = baseW / slopeLen;
+        const nx = h / slopeLen;
+        const py = y + 0.42;
+        const ax = Math.max(Math.abs(x), Math.abs(z));
+        const sidePlane = (ax - baseW) * nx + py * ny;
+        const bottomPlane = -py;
+        // Exact Euclidean exterior distance to rounded pyramid box approximation
+        const t = clamp(py / h, 0, 1);
+        const halfW = baseW * (1 - t);
+        const dx = Math.max(Math.abs(x) - halfW, 0);
+        const dz = Math.max(Math.abs(z) - halfW, 0);
+        const dy = py < 0 ? -py : py > h ? py - h : 0;
+        const ext = Math.hypot(dx, dy, dz);
+        const ins = Math.min(Math.max(sidePlane, bottomPlane), 0);
+        return ext + ins - 0.16;
+      }
+
+      default:
+        return Math.hypot(x, y, z) - 0.65;
+    }
+  }
+
+  function raycastShape(idx, dx, dy, dz) {
+    const [ox, oy, oz] = SHAPE_ORIGINS[idx];
+    let lo = 0.05;
+    let hi = 1.65;
+    for (let it = 0; it < 22; it++) {
+      const mid = (lo + hi) * 0.5;
+      const d = evalShapeSDF(idx, ox + dx * mid, oy + dy * mid, oz + dz * mid);
+      if (d < 0) lo = mid;
+      else hi = mid;
+    }
+    const r = (lo + hi) * 0.5;
+    return [ox + dx * r, oy + dy * r, oz + dz * r];
+  }
+
+  function calcShapeNormal(idx, x, y, z) {
+    const e = 0.003;
+    const gx = evalShapeSDF(idx, x + e, y, z) - evalShapeSDF(idx, x - e, y, z);
+    const gy = evalShapeSDF(idx, x, y + e, z) - evalShapeSDF(idx, x, y - e, z);
+    const gz = evalShapeSDF(idx, x, y, z + e) - evalShapeSDF(idx, x, y, z - e);
+    const len = Math.hypot(gx, gy, gz) || 1;
+    return [gx / len, gy / len, gz / len];
+  }
+
+  // Generate shared UV sphere topology (NU=64, NV=44)
+  const NU = 64;
+  const NV = 44;
+  const VERT_COUNT = (NU + 1) * (NV + 1);
+  const seedDirs = new Float32Array(VERT_COUNT * 3);
+
+  for (let iv = 0; iv <= NV; iv++) {
+    // Slightly avoid exact mathematical 0/PI singularity for clean tangent continuity
+    const v = 0.004 + (iv / NV) * 0.992;
+    const phi = v * Math.PI;
+    const sinP = Math.sin(phi);
+    const cosP = Math.cos(phi);
+    for (let iu = 0; iu <= NU; iu++) {
+      const u = iu / NU;
+      const theta = u * Math.PI * 2;
+      const idx3 = (iv * (NU + 1) + iu) * 3;
+      // +Z is theta = PI/2 so seam is on the -X/+X side or let's put seam at -Z (back!)
+      // theta = 0 -> -Z (back), theta = PI -> +Z (front)!
+      seedDirs[idx3] = sinP * Math.sin(theta);
+      seedDirs[idx3 + 1] = cosP;
+      seedDirs[idx3 + 2] = -sinP * Math.cos(theta);
+    }
+  }
+
+  const indices = new Uint16Array(NU * NV * 6);
+  let iPtr = 0;
+  for (let iv = 0; iv < NV; iv++) {
+    for (let iu = 0; iu < NU; iu++) {
+      const a = iv * (NU + 1) + iu;
+      const b = a + 1;
+      const c = a + (NU + 1);
+      const d = c + 1;
+      // Counter-clockwise front-facing winding looking from outside (+Z front hemisphere)
+      indices[iPtr++] = a;
+      indices[iPtr++] = b;
+      indices[iPtr++] = c;
+      indices[iPtr++] = b;
+      indices[iPtr++] = d;
+      indices[iPtr++] = c;
+    }
+  }
+
+  const shapePositions = [];
+  const shapeNormals = [];
+  const shapeEyeAnchors = []; // [leftPos3, leftNorm3, rightPos3, rightNorm3]
+
+  for (let s = 0; s < SHAPES.length; s++) {
+    const posArr = new Float32Array(VERT_COUNT * 3);
+    const normArr = new Float32Array(VERT_COUNT * 3);
+    const centerShiftX = s === 9 ? -0.02 : 0;
+
+    for (let k = 0; k < VERT_COUNT; k++) {
+      const k3 = k * 3;
+      const dx = seedDirs[k3];
+      const dy = seedDirs[k3 + 1];
+      const dz = seedDirs[k3 + 2];
+      const [px, py, pz] = raycastShape(s, dx, dy, dz);
+      const [nx, ny, nz] = calcShapeNormal(s, px, py, pz);
+      posArr[k3] = px + centerShiftX;
+      posArr[k3 + 1] = py;
+      posArr[k3 + 2] = pz;
+      normArr[k3] = nx;
+      normArr[k3 + 1] = ny;
+      normArr[k3 + 2] = nz;
+    }
+
+    shapePositions.push(posArr);
+    shapeNormals.push(normArr);
+
+    // Find exact front-surface (+Z) eye anchor positions at fixed horizontal separation
+    const sep = SHAPES[s].eyeSep;
+    const ey = SHAPES[s].eyeY;
+    const calcEye = (ex) => {
+      let lo = 0.0;
+      let hi = 1.25;
+      for (let it = 0; it < 22; it++) {
+        const mid = (lo + hi) * 0.5;
+        if (evalShapeSDF(s, ex - centerShiftX, ey, mid) < 0) lo = mid;
+        else hi = mid;
+      }
+      const pz = (lo + hi) * 0.5;
+      const [nx, ny, nz] = calcShapeNormal(s, ex - centerShiftX, ey, pz);
+      const bx = nx * 0.35;
+      const by = ny * 0.35;
+      const bz = Math.max(0.2, nz) * 0.35 + 0.65;
+      const l = Math.hypot(bx, by, bz) || 1;
+      return {
+        pos: [ex, ey, pz],
+        norm: [bx / l, by / l, bz / l],
+      };
+    };
+
+    shapeEyeAnchors.push({
+      left: calcEye(-sep),
+      right: calcEye(sep),
+    });
+  }
+
+  // =========================================================================
+  // 3D Matrix Math Helpers
+  // =========================================================================
+  function mat4Perspective(fovRad, aspect, near, far) {
+    const f = 1 / Math.tan(fovRad * 0.5);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0,
+    ]);
+  }
+
+  function buildRotScaleMat3(yaw, pitch, sx, sy, sz) {
+    const cy = Math.cos(yaw);
+    const syw = Math.sin(yaw);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    // R = Rx(pitch) * Ry(yaw), then scale model axes (sx, sy, sz)
+    // Column-major 3x3:
+    return new Float32Array([
+      cy * sx, sp * syw * sx, -cp * syw * sx,
+      0, cp * sy, sp * sy,
+      syw * sz, -sp * cy * sz, cp * cy * sz,
+    ]);
+  }
+
+  function mulMat3Vec3(m, v) {
+    return [
+      m[0] * v[0] + m[3] * v[1] + m[6] * v[2],
+      m[1] * v[0] + m[4] * v[1] + m[7] * v[2],
+      m[2] * v[0] + m[5] * v[1] + m[8] * v[2],
+    ];
+  }
+
+  // =========================================================================
+  // WebGL1 Shell Fur + Ground Shadow + 3D SDF Eyes Renderer (with 2D Fallback)
+  // =========================================================================
+  let gl = null;
+  if (!force2D) {
+    const glOpts = {
+      alpha: true,
+      antialias: true,
+      depth: true,
+      premultipliedAlpha: true,
+      powerPreference: 'high-performance',
+    };
+    gl = canvas.getContext('webgl', glOpts) || canvas.getContext('experimental-webgl', glOpts);
+  }
+
+  let glReady = false;
+  let glResources = null;
+  let ctx2d = null;
+
+  function compileShader(context, type, src) {
+    const sh = context.createShader(type);
+    context.shaderSource(sh, src);
+    context.compileShader(sh);
+    if (!context.getShaderParameter(sh, context.COMPILE_STATUS)) {
+      const info = context.getShaderInfoLog(sh);
+      context.deleteShader(sh);
+      throw new Error(`Shader compile error: ${info}`);
+    }
+    return sh;
+  }
+
+  function linkProgram(context, vsSrc, fsSrc) {
+    const vs = compileShader(context, context.VERTEX_SHADER, vsSrc);
+    const fs = compileShader(context, context.FRAGMENT_SHADER, fsSrc);
+    const prog = context.createProgram();
+    context.attachShader(prog, vs);
+    context.attachShader(prog, fs);
+    context.linkProgram(prog);
+    context.deleteShader(vs);
+    context.deleteShader(fs);
+    if (!context.getProgramParameter(prog, context.LINK_STATUS)) {
+      const info = context.getProgramInfoLog(prog);
+      context.deleteProgram(prog);
+      throw new Error(`Program link error: ${info}`);
+    }
+    return prog;
+  }
+
+  if (gl) {
+    try {
+      // 1. Contact shadow program
+      const shadowVS = `
+        attribute vec2 aQuad;
+        uniform vec2 uCenter;
+        uniform vec2 uRadius;
+        varying vec2 vUv;
+        void main() {
+          vUv = aQuad;
+          vec2 pos = uCenter + aQuad * uRadius;
+          gl_Position = vec4(pos, 0.0, 1.0);
+        }
+      `;
+      const shadowFS = `
+        precision mediump float;
+        varying vec2 vUv;
+        uniform vec3 uTint;
+        uniform float uAlpha;
+        void main() {
+          float r2 = dot(vUv, vUv);
+          if (r2 >= 1.0) discard;
+          float falloff = pow(1.0 - r2, 2.5);
+          float a = uAlpha * falloff;
+          gl_FragColor = vec4(uTint * a, a);
+        }
+      `;
+
+      // 2. 28-Layer Shell Fur program
+      const furVS = `
+        precision highp float;
+        attribute vec3 aPosA;
+        attribute vec3 aNormA;
+        attribute vec3 aPosB;
+        attribute vec3 aNormB;
+        attribute vec3 aSeed;
+
+        uniform float uMorphT;
+        uniform float uShellT;
+        uniform float uFurLen;
+        uniform mat3 uRotMat;
+        uniform mat4 uProjMat;
+        uniform vec3 uOffset;
+        uniform vec3 uWhip;
+        uniform vec3 uEyeL;
+        uniform vec3 uEyeR;
+        uniform float uEyeSocketR;
+
+        varying vec3 vSeed;
+        varying vec3 vWorldNorm;
+        varying vec3 vWorldPos;
+        varying float vEyeDimple;
+        varying float vFurScale;
+
+        void main() {
+          vec3 p = mix(aPosA, aPosB, uMorphT);
+          vec3 n = normalize(mix(aNormA, aNormB, uMorphT));
+
+          // Part and shorten fur gently right under the two front eyes
+          float dL = length(p - uEyeL);
+          float dR = length(p - uEyeR);
+          float dEye = min(dL, dR);
+          vec3 nearEye = (dL < dR) ? uEyeL : uEyeR;
+          float socketMask = 1.0 - smoothstep(uEyeSocketR * 0.45, uEyeSocketR * 1.45, dEye);
+          // Only indent front hemisphere (+Z)
+          socketMask *= smoothstep(0.0, 0.25, p.z);
+          vEyeDimple = socketMask;
+
+          float localLen = uFurLen * mix(1.0, 0.28, socketMask);
+          vFurScale = mix(1.0, 0.48, socketMask);
+
+          // Radial fan + organic tousled combing tangent to skin so front hairs show full plush blades
+          vec3 swirl = vec3(
+            sin(aSeed.y * 4.6 + aSeed.z * 2.9),
+            cos(aSeed.x * 3.9 - aSeed.z * 3.1),
+            sin(aSeed.x * 3.3 + aSeed.y * 4.1)
+          );
+          vec3 swirlTang = swirl - n * dot(swirl, n);
+          vec3 fanRaw = p - vec3(0.0, 0.03, 0.18);
+          vec3 fanTang = fanRaw - n * dot(fanRaw, n);
+          float fanLen = length(fanTang);
+          if (fanLen > 0.001) fanTang /= fanLen;
+
+          vec3 comb = fanTang * 0.44 + swirlTang * 0.28;
+          vec3 eyePartDir = p - nearEye;
+          eyePartDir = eyePartDir - n * dot(eyePartDir, n);
+          float epLen = length(eyePartDir);
+          if (epLen > 0.001) {
+            comb = mix(comb, (eyePartDir / epLen) * 0.68, socketMask);
+          }
+
+          float t = uShellT;
+          vec3 modelPos = p + n * (t * localLen) + comb * ((0.35 * t + 0.65 * t * t) * localLen);
+
+          vec3 wp = uRotMat * modelPos;
+          // World-space gravity droop & motion inertia whip at hair tips
+          wp += (vec3(0.0, -0.20, 0.0) + uWhip) * (t * t * localLen);
+          wp += uOffset;
+
+          vSeed = aSeed;
+          vWorldNorm = normalize(uRotMat * n);
+          vWorldPos = wp;
+
+          gl_Position = uProjMat * vec4(wp, 1.0);
+        }
+      `;
+
+      const furFS = `
+        precision highp float;
+        varying vec3 vSeed;
+        varying vec3 vWorldNorm;
+        varying vec3 vWorldPos;
+        varying float vEyeDimple;
+        varying float vFurScale;
+
+        uniform float uShellT;
+        uniform vec3 uBaseCol;
+        uniform vec3 uMidCol;
+        uniform vec3 uTipCol;
+
+        vec3 hash33(vec3 p) {
+          p = vec3(
+            dot(p, vec3(127.1, 311.7, 74.7)),
+            dot(p, vec3(269.5, 183.3, 246.1)),
+            dot(p, vec3(113.5, 271.9, 124.6))
+          );
+          return fract(sin(p) * 43758.5453123);
+        }
+
+        void main() {
+          vec3 sDir = normalize(vSeed);
+          float t = uShellT;
+
+          // Macro soft tuft locks
+          float clump = 0.5 + 0.5 * sin(sDir.x * 9.0 + sin(sDir.y * 8.0 + sDir.z * 9.0));
+
+          // Pole-free 3D Worley hair strand lattice on scaled unit sphere (8-cell neighborhood)
+          vec3 gp = sDir * 28.5;
+          vec3 baseCell = floor(gp - 0.5);
+          float minDist = 10.0;
+          vec3 bestRnd = vec3(0.5);
+
+          for (int dz = 0; dz < 2; dz++) {
+            for (int dy = 0; dy < 2; dy++) {
+              for (int dx = 0; dx < 2; dx++) {
+                vec3 cell = baseCell + vec3(float(dx), float(dy), float(dz));
+                vec3 rnd = hash33(cell);
+                vec3 center = cell + 0.16 + 0.68 * rnd;
+                vec3 diff = gp - center;
+                // Measure tangent distance perpendicular to sphere radial direction
+                vec3 tang = diff - sDir * dot(diff, sDir);
+                float radial = abs(dot(diff, sDir));
+                float d = length(tang) + radial * 0.32;
+                if (d < minDist) {
+                  minDist = d;
+                  bestRnd = rnd;
+                }
+              }
+            }
+          }
+
+          float alpha = 1.0;
+          float h = 0.0;
+
+          if (t > 0.001) {
+            float maxH = (0.56 + 0.44 * bestRnd.x) * (0.90 + 0.12 * clump) * mix(1.0, 0.72, vEyeDimple);
+            if (t > maxH) discard;
+            h = t / max(maxH, 0.01);
+            // Tapered plush cone radius from thick overlapping base to silky tip
+            float radius = 0.68 * (1.0 - 0.82 * pow(h, 0.86)) * vFurScale;
+            alpha = 1.0 - smoothstep(radius * 0.36, radius, minDist);
+            if (alpha < 0.03) discard;
+          }
+
+          // Studio softbox bright subsurface-scattered plush illumination
+          vec3 N = normalize(vWorldNorm);
+          vec3 V = normalize(vec3(0.0, 0.0, 4.32) - vWorldPos);
+          vec3 L1 = normalize(vec3(-0.40, 0.72, 0.56));
+          vec3 L2 = normalize(vec3(0.50, -0.10, 0.86));
+
+          float keyDiff = clamp(dot(N, L1) * 0.5 + 0.5, 0.0, 1.0);
+          float fillDiff = clamp(dot(N, L2) * 0.5 + 0.5, 0.0, 1.0);
+          float skyWrap = 0.5 + 0.5 * N.y;
+          float rim = pow(1.0 - max(dot(N, V), 0.0), 1.85);
+
+          // Luminous root-to-tip 3-stop plush color gradient + per-hair shimmer
+          vec3 strandCol = mix(uBaseCol, uMidCol, smoothstep(0.0, 0.30, t));
+          strandCol = mix(strandCol, uTipCol, smoothstep(0.18, 0.90, h));
+          strandCol *= (0.96 + 0.12 * bestRnd.y);
+
+          // Soft subsurface fiber occlusion (keeps pastels creamy & grass bright)
+          float ao = mix(0.76, 1.12, pow(t, 0.48));
+          ao *= mix(1.0, 0.90, vEyeDimple * (1.0 - t * 0.6));
+
+          float light = 0.64 + 0.42 * keyDiff + 0.16 * fillDiff + 0.10 * skyWrap;
+          vec3 col = strandCol * ao * light;
+          // Velvet rim sheen at grazing silhouette hairs
+          col += mix(uTipCol, vec3(1.0), 0.45) * rim * (0.14 + 0.34 * pow(t, 0.75));
+          col = clamp(col, 0.0, 1.0);
+
+          gl_FragColor = vec4(col * alpha, alpha);
+        }
+      `;
+
+      // 3. Crisp 3D SDF Facial Eyes program
+      const eyeVS = `
+        precision highp float;
+        attribute vec2 aQuad;
+        uniform vec3 uEyeCenter;
+        uniform vec3 uEyeRight;
+        uniform vec3 uEyeUp;
+        uniform mat4 uProjMat;
+        varying vec2 vUv;
+        void main() {
+          vUv = aQuad;
+          vec3 wp = uEyeCenter + uEyeRight * aQuad.x + uEyeUp * aQuad.y;
+          gl_Position = uProjMat * vec4(wp, 1.0);
+        }
+      `;
+
+      const eyeFS = `
+        precision highp float;
+        varying vec2 vUv;
+        uniform int uShapeA;
+        uniform int uShapeB;
+        uniform float uMorphT;
+        uniform float uSide;
+        uniform float uBlink;
+        uniform vec3 uShadowCol;
+
+        float sdSeg(vec2 p, vec2 a, vec2 b, float r) {
+          vec2 pa = p - a, ba = b - a;
+          float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+          return length(pa - ba * h) - r;
+        }
+
+        // Upward arch (symmetric about Y axis, aperture cos/sin = sc)
+        float sdUpArch(vec2 p, vec2 sc, float ra, float rb) {
+          p.x = abs(p.x);
+          float k = (sc.y * p.x > sc.x * p.y) ? dot(p, sc) : length(p);
+          return sqrt(max(0.0, dot(p, p) + ra * ra - 2.0 * ra * k)) - rb;
+        }
+
+        float evalEyeShape(vec2 p, int idx, float side) {
+          // 0 Block & 1 Pill & 9 Pointer: upright plump rounded capsule
+          if (idx == 0 || idx == 1 || idx == 9) {
+            float rad = (idx == 9) ? 0.20 : 0.22;
+            return sdSeg(p, vec2(0.0, -0.26), vec2(0.0, 0.26), rad);
+          }
+          // 2 Puff: sleepy horizontal flat pill
+          if (idx == 2) {
+            return sdSeg(p, vec2(-0.30, 0.0), vec2(0.30, 0.0), 0.13);
+          }
+          // 3 Bloom: happy upward crescent arch
+          if (idx == 3) {
+            return sdUpArch(p - vec2(0.0, -0.10), vec2(sin(1.22), cos(1.22)), 0.28, 0.105);
+          }
+          // 4 Dew: gently inward/right-tilted vertical capsule
+          if (idx == 4) {
+            return sdSeg(p, vec2(-0.06, -0.25), vec2(0.06, 0.25), 0.19);
+          }
+          // 5 Wedge: curious angled / \ ovals
+          if (idx == 5) {
+            vec2 top = vec2(-side * 0.12, 0.22);
+            vec2 bot = vec2(side * 0.12, -0.22);
+            return sdSeg(p, bot, top, 0.18);
+          }
+          // 6 Heart: left plump oval, right gentle wink slit
+          if (idx == 6) {
+            if (side < 0.0) {
+              return sdSeg(p, vec2(-0.10, 0.0), vec2(0.10, 0.0), 0.18);
+            }
+            return sdUpArch(p - vec2(0.0, -0.34), vec2(sin(0.62), cos(0.62)), 0.40, 0.07);
+          }
+          // 7 Spark: excited < > chevrons (left eye '<' points left, right eye '>' points right)
+          if (idx == 7) {
+            vec2 tip = vec2(side * 0.15, 0.0);
+            vec2 a1 = vec2(-side * 0.15, 0.25);
+            vec2 a2 = vec2(-side * 0.15, -0.25);
+            return min(sdSeg(p, tip, a1, 0.105), sdSeg(p, tip, a2, 0.105));
+          }
+          // 8 Orb: big round circle eyes
+          if (idx == 8) {
+            return length(p) - 0.30;
+          }
+          // 10 Peak: shy tiny round dot eyes
+          return length(p) - 0.155;
+        }
+
+        void main() {
+          // Blink squashes vertical axis smoothly
+          vec2 p = vec2(vUv.x, vUv.y / max(uBlink, 0.08));
+          float dA = evalEyeShape(p, uShapeA, uSide);
+          float dB = evalEyeShape(p, uShapeB, uSide);
+          float d = mix(dA, dB, uMorphT);
+          // Rescale signed distance slightly when blinking shut
+          if (uBlink < 0.99) {
+            d = mix(sdSeg(vUv, vec2(-0.22, 0.0), vec2(0.22, 0.0), 0.055), d, smoothstep(0.08, 0.35, uBlink));
+          }
+
+          float fillA = 1.0 - smoothstep(-0.018, 0.018, d);
+          // Delicate soft nest shadow halo around the white eye badge
+          float haloA = (1.0 - smoothstep(0.0, 0.12, d)) * 0.11 * (1.0 - fillA);
+          float totalA = fillA + haloA;
+          if (totalA < 0.005) discard;
+
+          // Pure crisp white badge with delicate top-to-bottom 3D sheen
+          vec3 whiteBadge = mix(vec3(0.95, 0.96, 0.97), vec3(1.0), clamp(vUv.y * 0.8 + 0.6, 0.0, 1.0));
+          vec3 col = (whiteBadge * fillA + uShadowCol * haloA);
+          gl_FragColor = vec4(col, totalA);
+        }
+      `;
+
+      const shadowProg = linkProgram(gl, shadowVS, shadowFS);
+      const furProg = linkProgram(gl, furVS, furFS);
+      const eyeProg = linkProgram(gl, eyeVS, eyeFS);
+
+      const posBuffers = shapePositions.map((arr) => {
+        const b = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+        return b;
+      });
+      const normBuffers = shapeNormals.map((arr) => {
+        const b = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+        return b;
+      });
+      const seedBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, seedBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, seedDirs, gl.STATIC_DRAW);
+
+      const indexBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+
+      const quadBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW
+      );
+
+      glResources = {
+        shadowProg,
+        shadowLoc: {
+          aQuad: gl.getAttribLocation(shadowProg, 'aQuad'),
+          uCenter: gl.getUniformLocation(shadowProg, 'uCenter'),
+          uRadius: gl.getUniformLocation(shadowProg, 'uRadius'),
+          uTint: gl.getUniformLocation(shadowProg, 'uTint'),
+          uAlpha: gl.getUniformLocation(shadowProg, 'uAlpha'),
+        },
+        furProg,
+        furLoc: {
+          aPosA: gl.getAttribLocation(furProg, 'aPosA'),
+          aNormA: gl.getAttribLocation(furProg, 'aNormA'),
+          aPosB: gl.getAttribLocation(furProg, 'aPosB'),
+          aNormB: gl.getAttribLocation(furProg, 'aNormB'),
+          aSeed: gl.getAttribLocation(furProg, 'aSeed'),
+          uMorphT: gl.getUniformLocation(furProg, 'uMorphT'),
+          uShellT: gl.getUniformLocation(furProg, 'uShellT'),
+          uFurLen: gl.getUniformLocation(furProg, 'uFurLen'),
+          uRotMat: gl.getUniformLocation(furProg, 'uRotMat'),
+          uProjMat: gl.getUniformLocation(furProg, 'uProjMat'),
+          uOffset: gl.getUniformLocation(furProg, 'uOffset'),
+          uWhip: gl.getUniformLocation(furProg, 'uWhip'),
+          uEyeL: gl.getUniformLocation(furProg, 'uEyeL'),
+          uEyeR: gl.getUniformLocation(furProg, 'uEyeR'),
+          uEyeSocketR: gl.getUniformLocation(furProg, 'uEyeSocketR'),
+          uBaseCol: gl.getUniformLocation(furProg, 'uBaseCol'),
+          uMidCol: gl.getUniformLocation(furProg, 'uMidCol'),
+          uTipCol: gl.getUniformLocation(furProg, 'uTipCol'),
+        },
+        eyeProg,
+        eyeLoc: {
+          aQuad: gl.getAttribLocation(eyeProg, 'aQuad'),
+          uEyeCenter: gl.getUniformLocation(eyeProg, 'uEyeCenter'),
+          uEyeRight: gl.getUniformLocation(eyeProg, 'uEyeRight'),
+          uEyeUp: gl.getUniformLocation(eyeProg, 'uEyeUp'),
+          uProjMat: gl.getUniformLocation(eyeProg, 'uProjMat'),
+          uShapeA: gl.getUniformLocation(eyeProg, 'uShapeA'),
+          uShapeB: gl.getUniformLocation(eyeProg, 'uShapeB'),
+          uMorphT: gl.getUniformLocation(eyeProg, 'uMorphT'),
+          uSide: gl.getUniformLocation(eyeProg, 'uSide'),
+          uBlink: gl.getUniformLocation(eyeProg, 'uBlink'),
+          uShadowCol: gl.getUniformLocation(eyeProg, 'uShadowCol'),
+        },
+        posBuffers,
+        normBuffers,
+        seedBuffer,
+        indexBuffer,
+        quadBuffer,
+      };
+      glReady = true;
+    } catch {
+      glReady = false;
+      gl = null;
+    }
+  }
+
+  if (!glReady) {
+    ctx2d = canvas.getContext('2d');
+  }
+
+  // Canvas pixel size cache initialized from 0 (prevents 1x DPR initial skip)
+  let pixelW = 0;
+  let pixelH = 0;
+  let cssW = 0;
+  let cssH = 0;
+
+  function syncCanvasSize() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const nextW = Math.max(1, Math.round(rect.width * dpr));
+    const nextH = Math.max(1, Math.round(rect.height * dpr));
+    cssW = rect.width || 380;
+    cssH = rect.height || 380;
+    if (nextW !== pixelW || nextH !== pixelH) {
+      pixelW = nextW;
+      pixelH = nextH;
+      canvas.width = pixelW;
+      canvas.height = pixelH;
+      return true;
+    }
+    return false;
+  }
+
+  // Deterministic 2D Canvas plush fallback (only used if WebGL unavailable)
+  function render2DFallback(state) {
+    if (!ctx2d) return;
+    const w = pixelW;
+    const h = pixelH;
+    ctx2d.clearRect(0, 0, w, h);
+    const cx = w * 0.5;
+    const cy = h * 0.47 - state.floatY * h * 0.08;
+    const r = Math.min(w, h) * 0.30;
+
+    // Ground shadow
+    ctx2d.save();
+    ctx2d.translate(cx, h * 0.83);
+    ctx2d.scale(1.1 * state.shadowW, 0.24);
+    const sg = ctx2d.createRadialGradient(0, 0, 0, 0, 0, r);
+    sg.addColorStop(0, state.dark ? 'rgba(0,0,0,0.42)' : 'rgba(36,49,28,0.12)');
+    sg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx2d.fillStyle = sg;
+    ctx2d.beginPath();
+    ctx2d.arc(0, 0, r, 0, Math.PI * 2);
+    ctx2d.fill();
+    ctx2d.restore();
+
+    // Multi-ring radial fur tufts
+    const rings = 10;
+    for (let ring = 0; ring <= rings; ring++) {
+      const t = ring / rings;
+      const col = lerp3(state.baseCol, ring < 5 ? state.midCol : state.tipCol, t);
+      ctx2d.strokeStyle = rgbToCss(col);
+      ctx2d.lineCap = 'round';
+      ctx2d.lineWidth = Math.max(1.5, (1.2 - t * 0.7) * (w / 140));
+      const count = 90 + ring * 12;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + ring * 0.19;
+        const rad = r * (0.25 + 0.75 * t);
+        const x0 = cx + Math.cos(a) * rad * 0.86;
+        const y0 = cy + Math.sin(a) * rad * 0.86;
+        const x1 = cx + Math.cos(a + 0.06) * (rad + r * 0.14 * t);
+        const y1 = cy + Math.sin(a + 0.06) * (rad + r * 0.14 * t);
+        ctx2d.beginPath();
+        ctx2d.moveTo(x0, y0);
+        ctx2d.lineTo(x1, y1);
+        ctx2d.stroke();
+      }
+    }
+
+    // White capsule eyes
+    ctx2d.fillStyle = '#ffffff';
+    const eyeOff = r * 0.27;
+    const ew = r * 0.14;
+    const eh = Math.max(r * 0.04, r * 0.26 * state.blink);
+    [-1, 1].forEach((side) => {
+      const ex = cx + side * eyeOff - r * 0.06;
+      const ey = cy + r * 0.06;
+      ctx2d.beginPath();
+      ctx2d.roundRect(ex - ew * 0.5, ey - eh * 0.5, ew, eh, ew * 0.5);
+      ctx2d.fill();
+    });
+  }
+
+  function renderWebGL(state) {
+    const R = glResources;
+    gl.viewport(0, 0, pixelW, pixelH);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    // 1. Contact shadow ellipse
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    gl.useProgram(R.shadowProg);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.quadBuffer);
+    gl.enableVertexAttribArray(R.shadowLoc.aQuad);
+    gl.vertexAttribPointer(R.shadowLoc.aQuad, 2, gl.FLOAT, false, 0, 0);
+
+    const shadowBreath = 1 - state.floatY * 0.55;
+    gl.uniform2f(R.shadowLoc.uCenter, 0.0, -0.66);
+    gl.uniform2f(
+      R.shadowLoc.uRadius,
+      0.56 * state.shadowW * shadowBreath,
+      0.16 * shadowBreath
+    );
+    if (state.dark) {
+      gl.uniform3f(
+        R.shadowLoc.uTint,
+        state.midCol[0] * 0.14,
+        state.midCol[1] * 0.14,
+        state.midCol[2] * 0.14
+      );
+      gl.uniform1f(R.shadowLoc.uAlpha, 0.34);
+    } else {
+      gl.uniform3f(
+        R.shadowLoc.uTint,
+        0.11 + state.baseCol[0] * 0.10,
+        0.14 + state.baseCol[1] * 0.10,
+        0.10 + state.baseCol[2] * 0.10
+      );
+      gl.uniform1f(R.shadowLoc.uAlpha, 0.115);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.disableVertexAttribArray(R.shadowLoc.aQuad);
+
+    // 2. 28-Layer Shell Fur
+    const aspect = pixelW / Math.max(1, pixelH);
+    const projMat = mat4Perspective((34 * Math.PI) / 180, aspect, 0.4, 15.0);
+    const sx = 1 + state.squash * 0.075;
+    const sy = 1 - state.squash * 0.095;
+    const sz = 1 + state.squash * 0.075;
+    const rotMat = buildRotScaleMat3(state.yaw, state.pitch, sx, sy, sz);
+    const worldOffset = [0, 0.06 + state.floatY + state.hopY, -4.32];
+
+    gl.useProgram(R.furProg);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.posBuffers[state.iA]);
+    gl.enableVertexAttribArray(R.furLoc.aPosA);
+    gl.vertexAttribPointer(R.furLoc.aPosA, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.normBuffers[state.iA]);
+    gl.enableVertexAttribArray(R.furLoc.aNormA);
+    gl.vertexAttribPointer(R.furLoc.aNormA, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.posBuffers[state.iB]);
+    gl.enableVertexAttribArray(R.furLoc.aPosB);
+    gl.vertexAttribPointer(R.furLoc.aPosB, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.normBuffers[state.iB]);
+    gl.enableVertexAttribArray(R.furLoc.aNormB);
+    gl.vertexAttribPointer(R.furLoc.aNormB, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.seedBuffer);
+    gl.enableVertexAttribArray(R.furLoc.aSeed);
+    gl.vertexAttribPointer(R.furLoc.aSeed, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, R.indexBuffer);
+
+    const anchorA = shapeEyeAnchors[state.iA];
+    const anchorB = shapeEyeAnchors[state.iB];
+    const eyeLModel = lerp3(anchorA.left.pos, anchorB.left.pos, state.morphT);
+    const eyeRModel = lerp3(anchorA.right.pos, anchorB.right.pos, state.morphT);
+    const eyeLNorm = lerp3(anchorA.left.norm, anchorB.left.norm, state.morphT);
+    const eyeRNorm = lerp3(anchorA.right.norm, anchorB.right.norm, state.morphT);
+
+    gl.uniform1f(R.furLoc.uMorphT, state.morphT);
+    gl.uniform1f(R.furLoc.uFurLen, state.furLen);
+    gl.uniformMatrix3fv(R.furLoc.uRotMat, false, rotMat);
+    gl.uniformMatrix4fv(R.furLoc.uProjMat, false, projMat);
+    gl.uniform3fv(R.furLoc.uOffset, worldOffset);
+    gl.uniform3fv(R.furLoc.uWhip, state.whip);
+    gl.uniform3fv(R.furLoc.uEyeL, eyeLModel);
+    gl.uniform3fv(R.furLoc.uEyeR, eyeRModel);
+    gl.uniform1f(R.furLoc.uEyeSocketR, 0.145 * state.eyeScale);
+    gl.uniform3fv(R.furLoc.uBaseCol, state.baseCol);
+    gl.uniform3fv(R.furLoc.uMidCol, state.midCol);
+    gl.uniform3fv(R.furLoc.uTipCol, state.tipCol);
+
+    const SHELLS = 32;
+    for (let s = 0; s < SHELLS; s++) {
+      const shellT = s / (SHELLS - 1);
+      // Solid inner core writes exact body depth; translucent fur shells layer cleanly inside-out
+      gl.depthMask(s === 0);
+      gl.uniform1f(R.furLoc.uShellT, shellT);
+      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+    }
+
+    gl.disableVertexAttribArray(R.furLoc.aPosA);
+    gl.disableVertexAttribArray(R.furLoc.aNormA);
+    gl.disableVertexAttribArray(R.furLoc.aPosB);
+    gl.disableVertexAttribArray(R.furLoc.aNormB);
+    gl.disableVertexAttribArray(R.furLoc.aSeed);
+
+    // 3. Crisp 3D SDF Facial Eyes (nestled right into front fur sockets)
+    gl.useProgram(R.eyeProg);
+    gl.depthMask(false);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.quadBuffer);
+    gl.enableVertexAttribArray(R.eyeLoc.aQuad);
+    gl.vertexAttribPointer(R.eyeLoc.aQuad, 2, gl.FLOAT, false, 0, 0);
+
+    gl.uniformMatrix4fv(R.eyeLoc.uProjMat, false, projMat);
+    gl.uniform1i(R.eyeLoc.uShapeA, state.iA);
+    gl.uniform1i(R.eyeLoc.uShapeB, state.iB);
+    gl.uniform1f(R.eyeLoc.uMorphT, state.morphT);
+    gl.uniform1f(R.eyeLoc.uBlink, state.blink);
+    gl.uniform3f(
+      R.eyeLoc.uShadowCol,
+      state.baseCol[0] * 0.42,
+      state.baseCol[1] * 0.42,
+      state.baseCol[2] * 0.42
+    );
+
+    const drawEye3D = (modelPos, modelNorm, side) => {
+      const nLen = Math.hypot(modelNorm[0], modelNorm[1], modelNorm[2]) || 1;
+      const nx = modelNorm[0] / nLen;
+      const ny = modelNorm[1] / nLen;
+      const nz = modelNorm[2] / nLen;
+
+      const lifted = [
+        modelPos[0] + nx * (state.furLen * 0.56),
+        modelPos[1] + ny * (state.furLen * 0.56),
+        modelPos[2] + nz * (state.furLen * 0.56),
+      ];
+
+      const wp = mulMat3Vec3(rotMat, lifted);
+      const wnRaw = mulMat3Vec3(rotMat, [nx, ny, nz]);
+      const wnLen = Math.hypot(wnRaw[0], wnRaw[1], wnRaw[2]) || 1;
+      const wn = [wnRaw[0] / wnLen, wnRaw[1] / wnLen, wnRaw[2] / wnLen];
+
+      // Build orthonormal right/up tangent frame on the 3D surface
+      const upRefRaw = mulMat3Vec3(rotMat, [0, 1, 0]);
+      // right = normalize(cross(upRef, wn))
+      let rx = upRefRaw[1] * wn[2] - upRefRaw[2] * wn[1];
+      let ry = upRefRaw[2] * wn[0] - upRefRaw[0] * wn[2];
+      let rz = upRefRaw[0] * wn[1] - upRefRaw[1] * wn[0];
+      const rLen = Math.hypot(rx, ry, rz) || 1;
+      rx /= rLen;
+      ry /= rLen;
+      rz /= rLen;
+
+      // up = cross(wn, right)
+      const ux = wn[1] * rz - wn[2] * ry;
+      const uy = wn[2] * rx - wn[0] * rz;
+      const uz = wn[0] * ry - wn[1] * rx;
+
+      const qSize = 0.215 * state.eyeScale;
+      const gx = state.gazeX * 0.035;
+      const gy = state.gazeY * 0.035;
+
+      const center = [
+        wp[0] + worldOffset[0] + rx * gx + ux * gy,
+        wp[1] + worldOffset[1] + ry * gx + uy * gy,
+        wp[2] + worldOffset[2] + rz * gx + uz * gy,
+      ];
+
+      gl.uniform3fv(R.eyeLoc.uEyeCenter, center);
+      gl.uniform3f(R.eyeLoc.uEyeRight, rx * qSize, ry * qSize, rz * qSize);
+      gl.uniform3f(R.eyeLoc.uEyeUp, ux * qSize, uy * qSize, uz * qSize);
+      gl.uniform1f(R.eyeLoc.uSide, side);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
+
+    drawEye3D(eyeLModel, eyeLNorm, -1);
+    drawEye3D(eyeRModel, eyeRNorm, 1);
+
+    gl.disableVertexAttribArray(R.eyeLoc.aQuad);
+    gl.depthMask(true);
+  }
+
+  let clockTime = 0;
+  function renderFrame() {
+    syncCanvasSize();
+    const clamped = clamp(morphPos, 0, SHAPES.length - 1);
+    const iA = clamp(Math.floor(clamped), 0, SHAPES.length - 1);
+    const iB = clamp(Math.min(iA + 1, SHAPES.length - 1), 0, SHAPES.length - 1);
+    const morphT = clamped - iA;
+    const sA = SHAPES[iA];
+    const sB = SHAPES[iB];
+
+    const floatY = skipMotion() ? 0 : Math.sin(clockTime * 2.1) * 0.022;
+    const idleYaw = skipMotion() ? 0 : Math.sin(clockTime * 1.15) * 0.035;
+
+    const state = {
+      iA,
+      iB,
+      morphT,
+      baseCol: lerp3(sA.baseRgb, sB.baseRgb, morphT),
+      midCol: lerp3(sA.midRgb, sB.midRgb, morphT),
+      tipCol: lerp3(sA.tipRgb, sB.tipRgb, morphT),
+      furLen: lerp(sA.furLen, sB.furLen, morphT),
+      shadowW: lerp(sA.shadowW, sB.shadowW, morphT),
+      eyeScale: lerp(sA.eyeScale, sB.eyeScale, morphT),
+      yaw: rotYaw + idleYaw + smoothGazeX * 0.14,
+      pitch: rotPitch - smoothGazeY * 0.10,
+      floatY,
+      hopY,
+      squash: squashVal,
+      whip: [
+        clamp(-yawVel * 0.12 - morphVel * 0.05, -0.45, 0.45),
+        clamp(-hopVel * 0.16, -0.35, 0.35),
+        0,
+      ],
+      blink: skipMotion() ? 1 : blinkOpen,
+      gazeX: smoothGazeX,
+      gazeY: smoothGazeY,
+      dark: isDarkTheme(),
+    };
+
+    if (glReady) renderWebGL(state);
+    else render2DFallback(state);
+  }
+
+  // =========================================================================
+  // Animation Loop (continuous idle breath + spring physics when motion allowed)
+  // =========================================================================
+  let rafId = 0;
+  let lastNow = 0;
+
+  function tick(now) {
+    const dt = lastNow ? Math.min((now - lastNow) / 1000, 0.05) : 1 / 60;
+    lastNow = now;
+    clockTime += dt;
+
+    // Sub-stepped springs for smooth stability
+    let rem = dt;
+    const step = 1 / 180;
+    while (rem > 1e-6) {
+      const h = Math.min(rem, step);
+
+      if (!isDraggingRuler) {
+        const mAcc = -180 * (morphPos - targetIndex) - 21 * morphVel;
+        morphVel += mAcc * h;
+        morphPos += morphVel * h;
+      }
+
+      if (!isDraggingPet) {
+        const yAcc = -120 * (rotYaw - (BASE_YAW + userYawOffset)) - 15 * yawVel;
+        yawVel += yAcc * h;
+        rotYaw += yawVel * h;
+
+        const pAcc = -120 * (rotPitch - (BASE_PITCH + userPitchOffset)) - 15 * pitchVel;
+        pitchVel += pAcc * h;
+        rotPitch += pitchVel * h;
+
+        userYawOffset *= Math.pow(0.08, h);
+        userPitchOffset *= Math.pow(0.08, h);
+      }
+
+      // Jelly squash spring
+      const sqAcc = -240 * squashVal - 16 * squashVel;
+      squashVel += sqAcc * h;
+      squashVal += squashVel * h;
+
+      // Hop spring
+      const hpAcc = -260 * hopY - 18 * hopVel;
+      hopVel += hpAcc * h;
+      hopY += hopVel * h;
+
+      rem -= h;
+    }
+
+    // Smooth cursor gaze tracking
+    const gazeAlpha = 1 - Math.exp(-dt * 10);
+    smoothGazeX += (pointerNX - smoothGazeX) * gazeAlpha;
+    smoothGazeY += (pointerNY - smoothGazeY) * gazeAlpha;
+
+    // Periodic natural blink (~3.5s)
+    if (!skipMotion()) {
+      blinkTimer += dt;
+      if (!isBlinking && blinkTimer >= nextBlinkAt) {
+        isBlinking = true;
+        blinkTimer = 0;
+      }
+      if (isBlinking) {
+        const dur = 0.17;
+        const p = blinkTimer / dur;
+        if (p >= 1) {
+          isBlinking = false;
+          blinkOpen = 1;
+          blinkTimer = 0;
+          nextBlinkAt = 2.8 + Math.random() * 1.6;
+        } else {
+          blinkOpen = 0.08 + 0.92 * Math.abs(p * 2 - 1);
+        }
+      }
+    } else {
+      blinkOpen = 1;
+    }
+
+    updateUIForMorph(morphPos);
+    renderFrame();
+
+    if (skipMotion() && !isDraggingRuler && !isDraggingPet) {
+      rafId = 0;
+      lastNow = 0;
+      return;
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function startLoop() {
+    if (!rafId) {
+      lastNow = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function requestRender() {
+    if (skipMotion()) {
+      renderFrame();
+    } else {
+      startLoop();
+    }
+  }
+
+  // =========================================================================
+  // Event Listeners: Arrows, Drag Ruler, Wheel Scrub, 3D Pet Drag/Tap, Keys
+  // =========================================================================
+  prevBtn.addEventListener('click', () => {
+    goToShape(targetIndex - 1, true);
+  });
+
+  nextBtn.addEventListener('click', () => {
+    goToShape(targetIndex + 1, true);
+  });
+
+  // Ruler drag & label click
+  let rulerDragStartX = 0;
+  let rulerStartMorph = 0;
+  let rulerMoved = false;
+  let rulerClickedLabel = -1;
+
+  trackEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const em = e.target.closest('em[data-shape]');
+    rulerClickedLabel = em ? Number(em.dataset.shape) : -1;
+    isDraggingRuler = true;
+    rulerMoved = false;
+    rulerDragStartX = e.clientX;
+    rulerStartMorph = morphPos;
+    morphVel = 0;
+    trackEl.classList.add('is-dragging');
+    try {
+      trackEl.setPointerCapture(e.pointerId);
+    } catch {}
+    startLoop();
+  });
+
+  trackEl.addEventListener('pointermove', (e) => {
+    if (!isDraggingRuler) return;
+    const dx = e.clientX - rulerDragStartX;
+    if (Math.abs(dx) > 4) rulerMoved = true;
+    const prevPos = morphPos;
+    // Soft rubber-band resistance slightly past 0..10
+    let raw = rulerStartMorph - dx / MAJOR_SPAN;
+    if (raw < 0) raw *= 0.22;
+    if (raw > SHAPES.length - 1) {
+      raw = SHAPES.length - 1 + (raw - (SHAPES.length - 1)) * 0.22;
+    }
+    morphPos = clamp(raw, -0.35, SHAPES.length - 1 + 0.35);
+    morphVel = (morphPos - prevPos) * 45;
+    targetIndex = clamp(Math.round(morphPos), 0, SHAPES.length - 1);
+    updateUIForMorph(morphPos);
+    if (skipMotion()) renderFrame();
+  });
+
+  function endRulerDrag(e) {
+    if (!isDraggingRuler) return;
+    isDraggingRuler = false;
+    trackEl.classList.remove('is-dragging');
+    try {
+      trackEl.releasePointerCapture(e.pointerId);
+    } catch {}
+    if (!rulerMoved && rulerClickedLabel >= 0) {
+      goToShape(rulerClickedLabel, true);
+    } else {
+      const snapped = clamp(Math.round(morphPos), 0, SHAPES.length - 1);
+      goToShape(snapped, false);
+      if (!skipMotion()) squashVel += 1.4;
+    }
+  }
+
+  trackEl.addEventListener('pointerup', endRulerDrag);
+  trackEl.addEventListener('pointercancel', endRulerDrag);
+
+  // Wheel / Trackpad smooth continuous morphing + snap
+  let wheelSnapTimer = 0;
+  function handleWheel(e) {
+    const primary = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(primary) < 0.5) return;
+    e.preventDefault();
+
+    if (skipMotion()) {
+      const stepDir = primary > 0 ? 1 : -1;
+      goToShape(targetIndex + stepDir, false);
+      return;
+    }
+
+    isDraggingRuler = true;
+    trackEl.classList.add('is-dragging');
+    const deltaMorph = clamp(primary / 180, -0.65, 0.65);
+    morphPos = clamp(morphPos + deltaMorph, 0, SHAPES.length - 1);
+    targetIndex = clamp(Math.round(morphPos), 0, SHAPES.length - 1);
+    squashVel += Math.abs(deltaMorph) * 1.1;
+    updateUIForMorph(morphPos);
+    startLoop();
+
+    clearTimeout(wheelSnapTimer);
+    wheelSnapTimer = window.setTimeout(() => {
+      isDraggingRuler = false;
+      trackEl.classList.remove('is-dragging');
+      goToShape(clamp(Math.round(morphPos), 0, SHAPES.length - 1), false);
+    }, 140);
+  }
+
+  stageEl.addEventListener('wheel', handleWheel, { passive: false });
+  trackEl.addEventListener('wheel', handleWheel, { passive: false });
+
+  // 3D Pet Canvas drag-rotate + click hop/blink + global cursor gaze
+  let petStartX = 0;
+  let petStartY = 0;
+  let petStartYaw = 0;
+  let petStartPitch = 0;
+  let petMoved = false;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    isDraggingPet = true;
+    petMoved = false;
+    petStartX = e.clientX;
+    petStartY = e.clientY;
+    petStartYaw = rotYaw;
+    petStartPitch = rotPitch;
+    canvas.classList.add('is-grabbing');
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {}
+    startLoop();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!isDraggingPet) return;
+    const dx = e.clientX - petStartX;
+    const dy = e.clientY - petStartY;
+    if (Math.hypot(dx, dy) > 5) petMoved = true;
+    const nextYaw = petStartYaw + dx * 0.011;
+    const nextPitch = clamp(petStartPitch + dy * 0.009, -1.1, 1.1);
+    yawVel = (nextYaw - rotYaw) * 35;
+    pitchVel = (nextPitch - rotPitch) * 35;
+    rotYaw = nextYaw;
+    rotPitch = nextPitch;
+    if (skipMotion()) renderFrame();
+  });
+
+  function endPetDrag(e) {
+    if (!isDraggingPet) return;
+    isDraggingPet = false;
+    canvas.classList.remove('is-grabbing');
+    try {
+      canvas.releasePointerCapture(e.pointerId);
+    } catch {}
+    if (!petMoved) {
+      // Tap pet -> cheerful hop & blink!
+      if (!skipMotion()) {
+        hopVel = 1.65;
+        squashVel = -3.2;
+        isBlinking = true;
+        blinkTimer = 0;
+        startLoop();
+      }
+    } else if (skipMotion()) {
+      rotYaw = BASE_YAW;
+      rotPitch = BASE_PITCH;
+      renderFrame();
+    }
+  }
+
+  canvas.addEventListener('pointerup', endPetDrag);
+  canvas.addEventListener('pointercancel', endPetDrag);
+
+  window.addEventListener('pointermove', (e) => {
+    if (skipMotion()) return;
+    const rect = stageEl.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    pointerNX = clamp((e.clientX - cx) / (window.innerWidth * 0.45), -1, 1);
+    pointerNY = clamp((e.clientY - cy) / (window.innerHeight * 0.45), -1, 1);
+    startLoop();
+  });
+
+  // Keyboard accessibility (ArrowLeft / ArrowRight / Home / End)
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      goToShape(targetIndex - 1, true);
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      goToShape(targetIndex + 1, true);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      goToShape(0, true);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      goToShape(SHAPES.length - 1, true);
+    }
+  });
+
+  // Resize & color-scheme sync
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      if (syncCanvasSize()) requestRender();
+    });
+    ro.observe(stageEl);
+  } else {
+    window.addEventListener('resize', () => {
+      if (syncCanvasSize()) requestRender();
+    });
+  }
+
+  darkMq.addEventListener('change', requestRender);
+  reducedMq.addEventListener('change', () => {
+    if (skipMotion()) {
+      rotYaw = BASE_YAW;
+      rotPitch = BASE_PITCH;
+      morphPos = targetIndex;
+      squashVal = 0;
+      hopY = 0;
+      blinkOpen = 1;
+      updateUIForMorph(morphPos);
+      renderFrame();
+    } else {
+      startLoop();
+    }
+  });
+
+  // Initial first-frame render
+  updateUIForMorph(morphPos);
+  renderFrame();
+  if (!skipMotion()) {
+    startLoop();
+  }
+})();
+</script>
+</body>
+</html>
