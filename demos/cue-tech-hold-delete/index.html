@@ -1,0 +1,841 @@
+<!doctype html>
+<!-- 技法复刻：参考 Cue 组件 Hold-To-Delete With Undo（https://www.cuedesign.space/?c=cue287），代码自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold-To-Delete With Undo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<script>
+  (() => {
+    const p = new URLSearchParams(location.search);
+    const t = p.get('theme');
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.dataset.theme = t;
+    }
+    if (p.get('static') === '1') {
+      document.documentElement.classList.add('is-static');
+    }
+  })();
+</script>
+<style>
+:root,
+html[data-theme="light"] {
+  color-scheme: light;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --page-bg: #f3f3f2;
+  --pill-bg: #111113;
+  --pill-fg: #ffffff;
+  --danger-bg: #e5484d;
+  --focus-ring: #e5484d;
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.5, 1);
+  --ease-part: cubic-bezier(0.55, 0, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page-bg: #111114;
+    --pill-bg: #26272c;
+    --pill-fg: #ffffff;
+    --danger-bg: #e5484d;
+    --focus-ring: #ff6b70;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #111114;
+  --pill-bg: #26272c;
+  --pill-fg: #ffffff;
+  --danger-bg: #e5484d;
+  --focus-ring: #ff6b70;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+[hidden],
+.is-hidden {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--page-bg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-preload,
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.hold-delete {
+  position: relative;
+  width: 240px;
+  height: 54px;
+  font-family: var(--font-sans);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.hd-body {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  transition: scale 0.2s var(--ease-spring);
+}
+
+.hold-delete.is-pressed .hd-body {
+  scale: 0.975;
+}
+
+/* Gooey Liquid Filter Backdrop */
+.hd-goo {
+  position: absolute;
+  inset: -20px;
+  pointer-events: none;
+  filter: url(#pill-goo);
+}
+
+.hd-shape {
+  position: absolute;
+  top: 20px;
+  height: 54px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  transition:
+    left 0.62s var(--ease-spring),
+    width 0.62s var(--ease-spring),
+    background-color 0.35s ease,
+    scale 0.18s var(--ease-spring),
+    opacity 0.3s ease;
+}
+
+.hd-shape.is-main {
+  left: 20px;
+  width: 240px;
+}
+
+.hd-shape.is-undo {
+  left: 206px;
+  width: 54px;
+  transform-origin: center;
+}
+
+.hold-delete.is-danger .hd-shape {
+  background: var(--danger-bg);
+}
+
+.hold-delete.is-parted .hd-shape.is-main {
+  width: 172px;
+}
+
+.hold-delete.is-mid-part .hd-shape.is-main {
+  width: 186px;
+}
+
+.hold-delete.is-parting .hd-shape {
+  transition:
+    left 1.3s var(--ease-part),
+    width 1.3s var(--ease-part),
+    background-color 0.35s ease,
+    scale 0.18s var(--ease-spring),
+    opacity 0.3s ease;
+}
+
+.hold-delete.is-undo-down .hd-shape.is-undo {
+  scale: 0.88;
+}
+
+/* Interactive Foreground Layer */
+.hd-ui {
+  position: absolute;
+  inset: 0;
+}
+
+.hd-btn {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pill-fg);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hd-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--page-bg), 0 0 0 4px var(--focus-ring);
+}
+
+.hd-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 42%,
+    rgba(0, 0, 0, 0) 58%,
+    rgba(0, 0, 0, 0.2) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  transition: opacity 0.25s ease, box-shadow 0.18s ease;
+}
+
+.hd-btn.is-down::after,
+.hold-delete.is-undo-down .hd-btn.hd-undo::after {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.2) 0%,
+    rgba(0, 0, 0, 0) 40%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.35),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.hd-main {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 54px;
+  width: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: width 0.62s var(--ease-spring);
+}
+
+.hold-delete.is-parted .hd-main {
+  width: 172px;
+  cursor: default;
+}
+
+.hold-delete.is-mid-part .hd-main {
+  width: 186px;
+  cursor: default;
+}
+
+.hold-delete.is-parting .hd-main {
+  transition: width 1.3s var(--ease-part);
+}
+
+.hd-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: var(--danger-bg);
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hd-fill.is-back {
+  transition: width 0.5s var(--ease-spring);
+}
+
+.hd-fill.is-gone {
+  opacity: 0;
+  transition: opacity 0.3s ease 0.35s;
+}
+
+.hd-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+}
+
+.hd-ico {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  overflow: visible;
+}
+
+.hd-lid {
+  transform-box: fill-box;
+  transform-origin: 15% 100%;
+  transition: transform 0.25s var(--ease-spring), opacity 0.25s ease;
+}
+
+.hold-delete.is-holding .hd-lid {
+  transition: none;
+}
+
+.hd-lid.is-off {
+  transform: translate(9px, -15px) rotate(-150deg) !important;
+  opacity: 0;
+  transition:
+    transform 0.45s cubic-bezier(0.2, 0.7, 0.3, 1),
+    opacity 0.4s ease 0.1s;
+}
+
+@keyframes drawCheck {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.hd-check-path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: drawCheck 0.38s cubic-bezier(0.65, 0, 0.35, 1) 0.08s forwards;
+}
+
+@keyframes riseBlur {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+.hd-label.is-anim {
+  animation: riseBlur 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Circular Undo Button */
+.hd-undo {
+  position: absolute;
+  top: 0;
+  left: 186px;
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: center;
+  transition:
+    opacity 0.32s ease 0.18s,
+    scale 0.18s var(--ease-spring);
+}
+
+.hd-undo[aria-hidden="true"]::after {
+  opacity: 0;
+}
+
+.hd-undo.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.hold-delete.is-undo-down .hd-undo {
+  scale: 0.88;
+}
+
+.hd-ring {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hd-undo-ico {
+  grid-area: 1 / 1;
+  width: 17px;
+  height: 17px;
+  z-index: 1;
+  transition: transform 0.5s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.hd-undo.is-undo-spin .hd-undo-ico {
+  transform: rotate(-360deg);
+}
+
+html.is-static *,
+html.is-static *::before,
+html.is-static *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+html.is-static .hd-check-path {
+  stroke-dashoffset: 0 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+
+  .hd-check-path {
+    stroke-dashoffset: 0 !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="font-preload" aria-hidden="true">
+  <span style="font-weight:400">Hold to remove</span>
+  <span style="font-weight:500">Almost there Removed Restored</span>
+</div>
+
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+  <defs>
+    <filter id="pill-goo">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur"/>
+      <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="goo"/>
+      <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+    </filter>
+  </defs>
+</svg>
+
+<div class="sr-only" id="live-region" aria-live="polite"></div>
+
+<div class="hold-delete" id="hold-delete">
+  <div class="hd-body">
+    <div class="hd-goo" aria-hidden="true">
+      <div class="hd-shape is-main"></div>
+      <div class="hd-shape is-undo"></div>
+    </div>
+
+    <div class="hd-ui">
+      <button type="button" class="hd-btn hd-main" id="btn-main" aria-label="Hold to remove item">
+        <span class="hd-fill" id="hd-fill" aria-hidden="true"></span>
+        <span class="hd-row">
+          <svg class="hd-ico" id="ico-trash" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="hd-lid" id="hd-lid">
+              <path d="M3.5 5.2h11"/>
+              <path d="M6.8 5.2V3.8a.9.9 0 0 1 .9-.9h2.6a.9.9 0 0 1 .9.9v1.4"/>
+            </g>
+            <path d="M4.9 5.2l.65 8.9a1.4 1.4 0 0 0 1.4 1.3h4.1a1.4 1.4 0 0 0 1.4-1.3l.65-8.9"/>
+            <path d="M7.6 8.2v4.1M10.4 8.2v4.1"/>
+          </svg>
+          <svg class="hd-ico is-hidden" id="ico-check" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="hd-check-path" pathLength="1" d="M4 9.5l3.3 3.3L14 5.8"/>
+          </svg>
+          <span class="hd-label" id="hd-label">Hold to remove</span>
+        </span>
+      </button>
+
+      <button type="button" class="hd-btn hd-undo" id="btn-undo" aria-label="Undo removal" aria-hidden="true" tabindex="-1">
+        <svg class="hd-ring" viewBox="0 0 54 54" aria-hidden="true">
+          <circle id="ring-circle" cx="27" cy="27" r="23" fill="none" stroke="var(--pill-fg)" stroke-width="2" stroke-linecap="round" opacity="0.9"/>
+        </svg>
+        <svg class="hd-undo-ico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7.2 4.8L4.2 7.8l3 3"/>
+          <path d="M4.6 7.8h5.9a3.3 3.3 0 1 1 0 6.6H8"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const HOLD_MS = 1600;
+  const UNDO_MS = 5000;
+  const CIRC = 2 * Math.PI * 23;
+
+  const root = document.getElementById('hold-delete');
+  const btnMain = document.getElementById('btn-main');
+  const btnUndo = document.getElementById('btn-undo');
+  const fillEl = document.getElementById('hd-fill');
+  const lidEl = document.getElementById('hd-lid');
+  const icoTrash = document.getElementById('ico-trash');
+  const icoCheck = document.getElementById('ico-check');
+  const labelEl = document.getElementById('hd-label');
+  const ringCircle = document.getElementById('ring-circle');
+  const liveRegion = document.getElementById('live-region');
+
+  ringCircle.style.strokeDasharray = String(CIRC);
+  ringCircle.style.strokeDashoffset = '0';
+
+  const params = new URLSearchParams(location.search);
+  let isStatic = params.get('static') === '1';
+  const initState = params.get('state') || 'idle';
+  const rawProgress = params.get('progress');
+
+  let phase = 'idle'; // idle | holding | deleted | restored | expiring
+  let holdStart = 0;
+  let holdRaf = null;
+  let undoStart = 0;
+  let undoRaf = null;
+  let timers = [];
+  let keyHoldActive = false;
+
+  function clearTimers() {
+    if (holdRaf) cancelAnimationFrame(holdRaf);
+    if (undoRaf) cancelAnimationFrame(undoRaf);
+    holdRaf = null;
+    undoRaf = null;
+    for (const t of timers) clearTimeout(t);
+    timers = [];
+  }
+
+  function later(fn, ms) {
+    const id = setTimeout(fn, ms);
+    timers.push(id);
+    return id;
+  }
+
+  function setLabel(text, animate = true) {
+    if (labelEl.textContent === text) return;
+    labelEl.textContent = text;
+    labelEl.classList.remove('is-anim');
+    if (animate && !isStatic) {
+      void labelEl.offsetWidth;
+      labelEl.classList.add('is-anim');
+    }
+  }
+
+  function announce(msg) {
+    liveRegion.textContent = msg;
+  }
+
+  function showTrashIcon() {
+    icoTrash.classList.remove('is-hidden');
+    icoCheck.classList.add('is-hidden');
+  }
+
+  function showCheckIcon() {
+    icoTrash.classList.add('is-hidden');
+    icoCheck.classList.remove('is-hidden');
+    const p = icoCheck.querySelector('.hd-check-path');
+    if (p && !isStatic) {
+      p.style.animation = 'none';
+      void p.getBoundingClientRect();
+      p.style.animation = '';
+    }
+  }
+
+  function setUndoInteractive(enabled) {
+    btnUndo.classList.toggle('is-visible', enabled);
+    btnUndo.setAttribute('aria-hidden', enabled ? 'false' : 'true');
+    btnUndo.tabIndex = enabled ? 0 : -1;
+  }
+
+  function updateHoldVisual(p) {
+    const clamped = Math.max(0, Math.min(1, p));
+    fillEl.style.width = `${(clamped * 100).toFixed(2)}%`;
+    lidEl.style.transform = `translateY(${(-2.5 * clamped).toFixed(2)}px) rotate(${(-38 * clamped).toFixed(2)}deg)`;
+  }
+
+  function resetToIdle(animate = true) {
+    clearTimers();
+    phase = 'idle';
+    keyHoldActive = false;
+
+    root.classList.remove('is-pressed', 'is-holding', 'is-danger', 'is-parted', 'is-mid-part', 'is-parting', 'is-undo-down');
+    btnMain.classList.remove('is-down');
+    btnMain.disabled = false;
+    btnMain.setAttribute('aria-disabled', 'false');
+    btnUndo.classList.remove('is-undo-spin');
+    setUndoInteractive(false);
+
+    fillEl.classList.remove('is-gone', 'is-back');
+    fillEl.style.width = '0%';
+    lidEl.classList.remove('is-off');
+    lidEl.style.transform = '';
+    ringCircle.style.strokeDashoffset = '0';
+
+    showTrashIcon();
+    setLabel('Hold to remove', animate);
+  }
+
+  function beginHold() {
+    if (phase !== 'idle' || isStatic) return;
+    clearTimers();
+    phase = 'holding';
+
+    fillEl.classList.remove('is-back', 'is-gone');
+    root.classList.add('is-pressed', 'is-holding');
+    btnMain.classList.add('is-down');
+    showTrashIcon();
+    setLabel('Almost there', true);
+    announce('Holding to remove');
+
+    holdStart = performance.now();
+    const tick = (now) => {
+      if (phase !== 'holding') return;
+      const p = Math.min(1, (now - holdStart) / HOLD_MS);
+      updateHoldVisual(p);
+      if (p >= 1) {
+        completeDelete();
+      } else {
+        holdRaf = requestAnimationFrame(tick);
+      }
+    };
+    holdRaf = requestAnimationFrame(tick);
+  }
+
+  function cancelHold() {
+    if (phase !== 'holding') return;
+    clearTimers();
+    phase = 'idle';
+    keyHoldActive = false;
+
+    root.classList.remove('is-pressed', 'is-holding');
+    btnMain.classList.remove('is-down');
+    fillEl.classList.add('is-back');
+    fillEl.style.width = '0%';
+    lidEl.style.transform = '';
+    setLabel('Hold to remove', true);
+    announce('Cancelled');
+  }
+
+  function completeDelete() {
+    clearTimers();
+    phase = 'deleted';
+    keyHoldActive = false;
+
+    root.classList.remove('is-pressed', 'is-holding');
+    btnMain.classList.remove('is-down');
+    btnMain.setAttribute('aria-disabled', 'true');
+    lidEl.classList.add('is-off');
+
+    root.classList.add('is-danger', 'is-parting', 'is-parted');
+    fillEl.classList.add('is-gone');
+    setUndoInteractive(true);
+    ringCircle.style.strokeDashoffset = '0';
+
+    showCheckIcon();
+    setLabel('Removed', true);
+    announce('Removed — undo available');
+
+    // Switch back to fast spring curve once liquid split settles
+    later(() => {
+      if (phase === 'deleted') {
+        root.classList.remove('is-parting');
+      }
+    }, 1800);
+
+    // Start 5000ms ring drain after 400ms emerge delay
+    later(() => {
+      if (phase !== 'deleted' || isStatic) return;
+      undoStart = performance.now();
+      const drain = (now) => {
+        if (phase !== 'deleted') return;
+        const t = Math.min(1, (now - undoStart) / UNDO_MS);
+        ringCircle.style.strokeDashoffset = (t * CIRC).toFixed(2);
+        if (t >= 1) {
+          expireWithoutUndo();
+        } else {
+          undoRaf = requestAnimationFrame(drain);
+        }
+      };
+      undoRaf = requestAnimationFrame(drain);
+    }, 400);
+  }
+
+  function triggerUndo() {
+    if (phase !== 'deleted' || isStatic) return;
+    clearTimers();
+    phase = 'restored';
+
+    root.classList.remove('is-parting', 'is-undo-down');
+    btnUndo.classList.add('is-undo-spin');
+
+    // Merge Undo circle back into main pill and restore dark neutral tone
+    root.classList.remove('is-parted', 'is-danger');
+    setUndoInteractive(false);
+    fillEl.classList.remove('is-gone', 'is-back');
+    fillEl.style.width = '0%';
+
+    showCheckIcon();
+    setLabel('Restored', true);
+    announce('Restored');
+
+    later(() => {
+      resetToIdle(true);
+      btnMain.focus({ preventScroll: true });
+    }, 1200);
+  }
+
+  function expireWithoutUndo() {
+    clearTimers();
+    phase = 'expiring';
+
+    root.classList.remove('is-parting', 'is-parted', 'is-undo-down');
+    setUndoInteractive(false);
+
+    later(() => {
+      fillEl.classList.remove('is-gone', 'is-back');
+      fillEl.style.width = '0%';
+      resetToIdle(true);
+    }, 1200);
+  }
+
+  function unlockInteractive() {
+    if (isStatic) {
+      isStatic = false;
+      document.documentElement.classList.remove('is-static');
+    }
+  }
+
+  // Pointer interactions on main button
+  btnMain.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    unlockInteractive();
+    if (phase !== 'idle') return;
+    e.preventDefault();
+    try {
+      btnMain.setPointerCapture(e.pointerId);
+    } catch {}
+    beginHold();
+  });
+
+  btnMain.addEventListener('pointerup', () => {
+    if (phase === 'holding') cancelHold();
+  });
+
+  btnMain.addEventListener('pointercancel', () => {
+    if (phase === 'holding') cancelHold();
+  });
+
+  btnMain.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Keyboard hold on main button (Space / Enter)
+  btnMain.addEventListener('keydown', (e) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    unlockInteractive();
+    if (e.repeat || keyHoldActive || phase !== 'idle') return;
+    keyHoldActive = true;
+    beginHold();
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (!keyHoldActive) return;
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      cancelHold();
+    }
+  });
+
+  btnMain.addEventListener('blur', () => {
+    if (keyHoldActive && phase === 'holding') {
+      cancelHold();
+    }
+  });
+
+  // Undo button interactions
+  btnUndo.addEventListener('pointerdown', (e) => {
+    if (phase !== 'deleted') return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    root.classList.add('is-undo-down');
+  });
+
+  window.addEventListener('pointerup', () => {
+    root.classList.remove('is-undo-down');
+  });
+
+  btnUndo.addEventListener('click', (e) => {
+    e.preventDefault();
+    unlockInteractive();
+    triggerUndo();
+  });
+
+  btnUndo.addEventListener('keydown', (e) => {
+    if ((e.key === ' ' || e.key === 'Enter') && phase === 'deleted') {
+      e.preventDefault();
+      root.classList.add('is-undo-down');
+    }
+  });
+
+  btnUndo.addEventListener('keyup', (e) => {
+    if ((e.key === ' ' || e.key === 'Enter') && phase === 'deleted') {
+      e.preventDefault();
+      root.classList.remove('is-undo-down');
+      triggerUndo();
+    }
+  });
+
+  // Deterministic URL query state setup
+  function applyInitialQueryState() {
+    const parsedProg = rawProgress !== null && rawProgress !== '' ? Number.parseFloat(rawProgress) : NaN;
+
+    if (initState === 'hold') {
+      const p = Number.isFinite(parsedProg) ? Math.max(0, Math.min(1, parsedProg)) : 0.37;
+      phase = 'holding';
+      root.classList.add('is-pressed', 'is-holding');
+      btnMain.classList.add('is-down');
+      showTrashIcon();
+      setLabel('Almost there', false);
+      updateHoldVisual(p);
+    } else if (initState === 'parting') {
+      phase = 'deleted';
+      root.classList.add('is-danger', 'is-mid-part');
+      fillEl.classList.add('is-gone');
+      showTrashIcon();
+      lidEl.classList.add('is-off');
+      setLabel('Removed', false);
+      setUndoInteractive(false);
+    } else if (initState === 'deleted') {
+      const rem = Number.isFinite(parsedProg) ? Math.max(0, Math.min(1, parsedProg)) : 0.78;
+      phase = 'deleted';
+      root.classList.add('is-danger', 'is-parted');
+      btnMain.setAttribute('aria-disabled', 'true');
+      fillEl.classList.add('is-gone');
+      showCheckIcon();
+      setLabel('Removed', false);
+      setUndoInteractive(true);
+      ringCircle.style.strokeDashoffset = ((1 - rem) * CIRC).toFixed(2);
+    } else if (initState === 'restored') {
+      phase = 'restored';
+      showCheckIcon();
+      setLabel('Restored', false);
+      setUndoInteractive(false);
+    } else {
+      resetToIdle(false);
+    }
+  }
+
+  applyInitialQueryState();
+})();
+</script>
+</body>
+</html>
