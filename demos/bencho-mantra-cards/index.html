@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KT Principles — Diagonal Isometric Card Stream</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var t = params.get("theme");
+      if (t === "dark" || t === "light") {
+        document.documentElement.dataset.theme = t;
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+      --bg: #e8e8e8;
+      --card-bg: #ffffff;
+      --card-border: rgba(17, 18, 21, 0.026);
+      --card-seam: rgba(17, 18, 21, 0.016);
+      --fg: #141416;
+      --fg-rgb: 20, 20, 22;
+      --muted: #6c6c72;
+      --accent-dot: #f43d0d;
+      --ribbon-shadow: 0 24px 42px -16px rgba(0, 0, 0, 0.16);
+      --active-shadow: 0 22px 40px -8px rgba(0, 0, 0, 0.19), 0 6px 14px -4px rgba(0, 0, 0, 0.09);
+      --focus: #f43d0d;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #121316;
+        --card-bg: #1e2026;
+        --card-border: rgba(255, 255, 255, 0.045);
+        --card-seam: rgba(0, 0, 0, 0.22);
+        --fg: #f2f3f6;
+        --fg-rgb: 242, 243, 246;
+        --muted: #8e929e;
+        --accent-dot: #ff562c;
+        --ribbon-shadow: 0 26px 46px -14px rgba(0, 0, 0, 0.65);
+        --active-shadow: 0 24px 44px -8px rgba(0, 0, 0, 0.72), 0 6px 16px -4px rgba(0, 0, 0, 0.45);
+        --focus: #ff562c;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #121316;
+      --card-bg: #1e2026;
+      --card-border: rgba(255, 255, 255, 0.045);
+      --card-seam: rgba(0, 0, 0, 0.22);
+      --fg: #f2f3f6;
+      --fg-rgb: 242, 243, 246;
+      --muted: #8e929e;
+      --accent-dot: #ff562c;
+      --ribbon-shadow: 0 26px 46px -14px rgba(0, 0, 0, 0.65);
+      --active-shadow: 0 24px 44px -8px rgba(0, 0, 0, 0.72), 0 6px 16px -4px rgba(0, 0, 0, 0.45);
+      --focus: #ff562c;
+    }
+
+    :root[data-theme="light"] {
+      --bg: #e8e8e8;
+      --card-bg: #ffffff;
+      --card-border: rgba(17, 18, 21, 0.026);
+      --card-seam: rgba(17, 18, 21, 0.016);
+      --fg: #141416;
+      --fg-rgb: 20, 20, 22;
+      --muted: #6c6c72;
+      --accent-dot: #f43d0d;
+      --ribbon-shadow: 0 24px 42px -16px rgba(0, 0, 0, 0.16);
+      --active-shadow: 0 22px 40px -8px rgba(0, 0, 0, 0.19), 0 6px 14px -4px rgba(0, 0, 0, 0.09);
+      --focus: #f43d0d;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100svh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      user-select: none;
+      touch-action: none;
+      cursor: grab;
+      outline: none;
+    }
+
+    .stage.is-dragging {
+      cursor: grabbing;
+    }
+
+    .stage:focus-visible::after {
+      content: "";
+      position: fixed;
+      inset: 10px;
+      border-radius: 12px;
+      border: 2px solid var(--focus);
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    .topbar {
+      position: fixed;
+      inset: 0 0 auto 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 18px 24px;
+      pointer-events: none;
+    }
+
+    .brand-btn,
+    .tour-btn {
+      pointer-events: auto;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      padding: 4px 6px;
+      margin: -4px -6px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: var(--muted);
+      font-family: var(--font-sans);
+      transition: color 160ms ease;
+    }
+
+    .brand-btn {
+      font-size: 12.5px;
+      line-height: 16px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-mark {
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-dot);
+      flex-shrink: 0;
+    }
+
+    .tour-btn {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      letter-spacing: -0.005em;
+    }
+
+    .brand-btn:hover,
+    .tour-btn:hover,
+    .tour-btn[aria-pressed="true"] {
+      color: var(--fg);
+    }
+
+    .brand-btn:focus-visible,
+    .tour-btn:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 3px;
+    }
+
+    .tour-icon {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .iso-plane {
+      position: absolute;
+      left: 50%;
+      top: 44%;
+      width: 0;
+      height: 0;
+      transform: translate(-50%, -50%) rotateX(40deg) rotateZ(28deg);
+      transform-style: flat;
+    }
+
+    @media (max-width: 639px) {
+      .topbar {
+        padding: 14px 16px;
+      }
+      .iso-plane {
+        transform: translate(-50%, -50%) scale(0.76) rotateX(40deg) rotateZ(28deg);
+      }
+    }
+
+    .ribbon-shadow {
+      position: absolute;
+      left: -1650px;
+      top: -148px;
+      width: 3300px;
+      height: 296px;
+      border-radius: 14px;
+      pointer-events: none;
+      z-index: 0;
+      box-shadow: var(--ribbon-shadow);
+    }
+
+    .deck-card {
+      position: absolute;
+      left: -124px;
+      top: -148px;
+      width: 248px;
+      height: 296px;
+      border-radius: 14px;
+      background: var(--card-bg);
+      border-left: 1px solid var(--card-border);
+      box-shadow: -0.5px 0 0 var(--card-seam);
+      cursor: pointer;
+      will-change: transform;
+    }
+
+    .card-pull-shadow {
+      position: absolute;
+      inset: 0;
+      border-radius: 14px;
+      pointer-events: none;
+      box-shadow: var(--active-shadow);
+      opacity: 0;
+      will-change: opacity;
+    }
+
+    .cover-dot {
+      position: absolute;
+      top: 112px;
+      left: 16px;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--accent-dot);
+      pointer-events: none;
+    }
+
+    .card-copy {
+      position: absolute;
+      inset: 0;
+      padding: 22px 24px 20px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: flex-start;
+      pointer-events: none;
+      font: 500 18.5px/1.22 var(--font-sans);
+      letter-spacing: -0.025em;
+      color: var(--fg);
+      white-space: pre-line;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <button type="button" class="brand-btn" id="brandBtn" aria-label="Return to cover card: KT Principles">
+      <span class="brand-mark">KT</span>
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span>Principles</span>
+    </button>
+
+    <button type="button" class="tour-btn" id="tourBtn" aria-pressed="false" aria-label="Toggle auto-advance tour">
+      <span>notes worth returning to</span>
+      <svg class="tour-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.2" />
+        <path id="tourGlyph" d="M6.6 5.3L10.9 8L6.6 10.7V5.3Z" fill="currentColor" />
+      </svg>
+    </button>
+  </header>
+
+  <main
+    class="stage"
+    id="stage"
+    tabindex="0"
+    role="region"
+    aria-label="Diagonal isometric principles card stream. Use left and right arrow keys, drag, or scroll to browse."
+  >
+    <div class="iso-plane" id="isoPlane" aria-hidden="true">
+      <div class="ribbon-shadow"></div>
+    </div>
+    <div class="sr-only" id="liveRegion" aria-live="polite"></div>
+  </main>
+
+  <script>
+    (function () {
+      var MANTRAS = [
+        "Principles",
+        "Craft over ceremony",
+        "Subtract until it holds",
+        "The obvious answer\nis clear only\nin hindsight",
+        "Constraint sharpens\nthe edge",
+        "Leave every surface\ncleaner than found",
+        "Focus means\nsaying no",
+        "Make the quiet\nwork visible",
+        "Favor nuance\nover uniformity",
+        "Do the calm thing\nif it works best",
+        "Speed is a feature\nof clarity",
+        "Design the pause,\nnot just the click",
+        "Good defaults\nremove five choices",
+        "Build for the tenth\nuse, not the first",
+        "Rhythm beats\ndecoration",
+        "Edit twice before\nadding once",
+        "Details compound\nquietly",
+        "Start with the\nhardest constraint"
+      ];
+
+      var TOTAL = MANTRAS.length;
+      var HALF_POOL = 22;
+      var POOL_SIZE = HALF_POOL * 2 + 1; // 45 virtual slots
+      var CARD_STEP = 34;
+      var MAX_PULL = 112;
+
+      var stageEl = document.getElementById("stage");
+      var isoPlane = document.getElementById("isoPlane");
+      var brandBtn = document.getElementById("brandBtn");
+      var tourBtn = document.getElementById("tourBtn");
+      var tourGlyph = document.getElementById("tourGlyph");
+      var liveRegion = document.getElementById("liveRegion");
+
+      var params = new URLSearchParams(window.location.search);
+      var reduceMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
+      var isReduced = reduceMedia.matches;
+      reduceMedia.addEventListener("change", function (e) {
+        isReduced = e.matches;
+      });
+
+      var initialCard = 0;
+      if (params.has("card")) {
+        var parsed = parseInt(params.get("card"), 10);
+        if (!isNaN(parsed)) {
+          initialCard = ((parsed % TOTAL) + TOTAL) % TOTAL;
+        }
+      }
+
+      var frozenWave = params.get("wave") === "1";
+
+      var scrollPos = initialCard;
+      var targetPos = initialCard;
+      var vel = 0;
+      var lastAnnouncedMod = -1;
+
+      // Pre-build 45 pooled DOM card slots
+      var pool = [];
+      for (var p = 0; p < POOL_SIZE; p++) {
+        var el = document.createElement("div");
+        el.className = "deck-card";
+
+        var sh = document.createElement("div");
+        sh.className = "card-pull-shadow";
+
+        var dot = document.createElement("span");
+        dot.className = "cover-dot";
+        dot.style.display = "none";
+
+        var copy = document.createElement("div");
+        copy.className = "card-copy";
+
+        el.appendChild(sh);
+        el.appendChild(dot);
+        el.appendChild(copy);
+        isoPlane.appendChild(el);
+
+        pool.push({
+          el: el,
+          shadow: sh,
+          dot: dot,
+          copy: copy,
+          slotIndex: null
+        });
+      }
+
+      function modTotal(n) {
+        return ((n % TOTAL) + TOTAL) % TOTAL;
+      }
+
+      function announceActive(slotIdx) {
+        var mIdx = modTotal(slotIdx);
+        if (mIdx !== lastAnnouncedMod) {
+          lastAnnouncedMod = mIdx;
+          liveRegion.textContent =
+            "Card " + (mIdx + 1) + " of " + TOTAL + ": " + MANTRAS[mIdx].replace(/\n/g, " ");
+        }
+      }
+
+      function renderDeck(overrideSpeed) {
+        var centerInt = Math.round(scrollPos);
+        var speed = overrideSpeed !== undefined ? overrideSpeed : Math.abs(vel);
+        var settled = !frozenWave && speed < 0.08 && Math.abs(targetPos - scrollPos) < 0.015;
+        var sigma = 0.36 + Math.min(speed * 0.12, 0.95);
+
+        for (var offset = -HALF_POOL; offset <= HALF_POOL; offset++) {
+          var slotIndex = centerInt + offset;
+          var poolKey = ((slotIndex % POOL_SIZE) + POOL_SIZE) % POOL_SIZE;
+          var item = pool[poolKey];
+
+          if (item.slotIndex !== slotIndex) {
+            item.slotIndex = slotIndex;
+            item.el.dataset.slot = String(slotIndex);
+            var mantraId = modTotal(slotIndex);
+            item.copy.textContent = MANTRAS[mantraId];
+            item.dot.style.display = mantraId === 0 ? "block" : "none";
+          }
+
+          var d = slotIndex - scrollPos;
+          var pull = 0;
+          if (settled) {
+            pull = slotIndex === centerInt ? MAX_PULL : 0;
+          } else {
+            pull = MAX_PULL * Math.exp(-(d * d) / (2 * sigma * sigma));
+            if (pull < 0.25) pull = 0;
+          }
+
+          var x = d * CARD_STEP;
+          var pRatio = pull / MAX_PULL;
+
+          item.el.style.transform = "translate3d(" + x.toFixed(2) + "px, " + pull.toFixed(2) + "px, 0)";
+          item.el.style.zIndex = String(10 + (offset + HALF_POOL));
+          item.shadow.style.opacity = pRatio > 0.03 ? pRatio.toFixed(3) : "0";
+        }
+
+        announceActive(centerInt);
+      }
+
+      // Initial deterministic render
+      renderDeck(frozenWave ? 5.5 : 0);
+
+      var rafId = 0;
+      var lastTime = 0;
+      var accumulator = 0;
+      var DT = 1 / 240;
+
+      function tick(now) {
+        rafId = 0;
+        if (frozenWave) return;
+
+        if (!lastTime) lastTime = now;
+        var elapsed = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (isReduced) {
+          scrollPos = targetPos;
+          vel = 0;
+          renderDeck(0);
+          return;
+        }
+
+        accumulator += elapsed;
+        while (accumulator >= DT) {
+          accumulator -= DT;
+          if (!isDragging) {
+            var acc = 175 * (targetPos - scrollPos) - 24 * vel;
+            vel += acc * DT;
+            scrollPos += vel * DT;
+          }
+        }
+
+        renderDeck();
+
+        if (isDragging || Math.abs(targetPos - scrollPos) > 0.001 || Math.abs(vel) > 0.002) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          scrollPos = targetPos;
+          vel = 0;
+          lastTime = 0;
+          renderDeck(0);
+        }
+      }
+
+      function ensureLoop() {
+        frozenWave = false;
+        if (isReduced) {
+          scrollPos = Math.round(targetPos);
+          targetPos = scrollPos;
+          vel = 0;
+          renderDeck(0);
+          return;
+        }
+        if (!rafId) {
+          lastTime = 0;
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      // Wheel scrolling with 140ms snap-to-integer timer
+      var wheelSnapTimer = 0;
+      stageEl.addEventListener(
+        "wheel",
+        function (e) {
+          e.preventDefault();
+          stopTour();
+          var raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+          targetPos += raw * 0.0085;
+          ensureLoop();
+          clearTimeout(wheelSnapTimer);
+          wheelSnapTimer = setTimeout(function () {
+            targetPos = Math.round(targetPos);
+            ensureLoop();
+          }, 140);
+        },
+        { passive: false }
+      );
+
+      // Pointer drag along the 22deg diagonal ribbon axis + click-a-card
+      var isDragging = false;
+      var dragPointerId = null;
+      var startX = 0;
+      var startY = 0;
+      var lastDragX = 0;
+      var lastDragY = 0;
+      var lastDragTime = 0;
+      var dragMoved = 0;
+      var dragVelocity = 0;
+      var clickedCardSlot = null;
+      var COS22 = Math.cos((22 * Math.PI) / 180);
+      var SIN22 = Math.sin((22 * Math.PI) / 180);
+
+      stageEl.addEventListener("pointerdown", function (e) {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        stopTour();
+        isDragging = true;
+        dragPointerId = e.pointerId;
+        startX = lastDragX = e.clientX;
+        startY = lastDragY = e.clientY;
+        lastDragTime = performance.now();
+        dragMoved = 0;
+        dragVelocity = 0;
+        var cardHit = e.target.closest(".deck-card");
+        clickedCardSlot = cardHit ? parseInt(cardHit.dataset.slot, 10) : null;
+        stageEl.classList.add("is-dragging");
+        try {
+          stageEl.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      });
+
+      stageEl.addEventListener("pointermove", function (e) {
+        if (!isDragging || e.pointerId !== dragPointerId) return;
+        var now = performance.now();
+        var dx = e.clientX - lastDragX;
+        var dy = e.clientY - lastDragY;
+        var dt = Math.max(4, now - lastDragTime) / 1000;
+        lastDragX = e.clientX;
+        lastDragY = e.clientY;
+        lastDragTime = now;
+
+        dragMoved = Math.hypot(e.clientX - startX, e.clientY - startY);
+        var scaleFactor = window.innerWidth < 640 ? 0.76 : 1;
+        var projected = (dx * COS22 + dy * SIN22) / (CARD_STEP * 0.88 * scaleFactor);
+        scrollPos -= projected;
+        targetPos = scrollPos;
+        var instVel = -projected / dt;
+        dragVelocity = dragVelocity * 0.55 + instVel * 0.45;
+        vel = dragVelocity;
+        ensureLoop();
+      });
+
+      function endDrag(e) {
+        if (!isDragging || (e && e.pointerId !== dragPointerId)) return;
+        isDragging = false;
+        stageEl.classList.remove("is-dragging");
+        try {
+          stageEl.releasePointerCapture(dragPointerId);
+        } catch (_) {}
+        dragPointerId = null;
+
+        if (dragMoved < 6 && clickedCardSlot !== null && !isNaN(clickedCardSlot)) {
+          targetPos = clickedCardSlot;
+        } else {
+          var throwCards = Math.max(-6, Math.min(6, dragVelocity * 0.14));
+          targetPos = Math.round(scrollPos + throwCards);
+          vel = dragVelocity;
+        }
+        ensureLoop();
+      }
+
+      stageEl.addEventListener("pointerup", endDrag);
+      stageEl.addEventListener("pointercancel", endDrag);
+
+      // Brand button returns to nearest cover card (mantra 0)
+      brandBtn.addEventListener("click", function () {
+        stopTour();
+        var cur = Math.round(targetPos);
+        var rem = modTotal(cur);
+        var back = cur - rem;
+        var fwd = back + TOTAL;
+        targetPos = Math.abs(cur - back) <= Math.abs(fwd - cur) ? back : fwd;
+        ensureLoop();
+      });
+
+      // Auto-cruise tour toggle
+      var tourTimer = 0;
+      function setTourUI(active) {
+        tourBtn.setAttribute("aria-pressed", active ? "true" : "false");
+        tourGlyph.setAttribute(
+          "d",
+          active
+            ? "M5.8 5.2H7.2V10.8H5.8V5.2ZM8.8 5.2H10.2V10.8H8.8V5.2Z"
+            : "M6.6 5.3L10.9 8L6.6 10.7V5.3Z"
+        );
+      }
+
+      function stopTour() {
+        if (tourTimer) {
+          clearInterval(tourTimer);
+          tourTimer = 0;
+          setTourUI(false);
+        }
+      }
+
+      function toggleTour() {
+        if (tourTimer) {
+          stopTour();
+        } else {
+          setTourUI(true);
+          targetPos = Math.round(targetPos) + 1;
+          ensureLoop();
+          tourTimer = setInterval(function () {
+            targetPos = Math.round(targetPos) + 1;
+            ensureLoop();
+          }, 2400);
+        }
+      }
+
+      tourBtn.addEventListener("click", toggleTour);
+
+      // Keyboard navigation
+      window.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+          e.preventDefault();
+          stopTour();
+          targetPos = Math.round(targetPos) + 1;
+          ensureLoop();
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+          e.preventDefault();
+          stopTour();
+          targetPos = Math.round(targetPos) - 1;
+          ensureLoop();
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          brandBtn.click();
+        } else if (e.key === " " && document.activeElement !== brandBtn && document.activeElement !== tourBtn) {
+          e.preventDefault();
+          toggleTour();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
