@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Notification Pile Drop</title>
+<!--
+  技法复刻：参考 Cue · Notification Pile Drop（https://www.cuedesign.space/?c=cue382），代码、文案与 4 枚内联几何插画头像全自写，MIT License。
+  核心技法：底边锚定（50% 100%）三层递进景深虚化叠牌（scale 1/0.95/0.90/0.85 + blur 0/0.7/1.4/2.1px），展开时正向错峰弹性下落（cubic-bezier(0.3, 1.35, 0.5, 1)），收起时反向错峰收拢（cubic-bezier(0.32, 0.72, 0, 1)），配合胶囊按钮双文案同格垂直交叉淡入淡出。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --npd-font: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --npd-stage: #f5f5f5;
+  --npd-card: #ffffff;
+  --npd-card-hover: #fcfcfb;
+  --npd-border: #e8e8e6;
+  --npd-border-active: #cfd0d4;
+  --npd-avatar-bg: #ededeb;
+  --npd-fg: #18181a;
+  --npd-muted: #77797e;
+  --npd-btn-fg: #3a3b3f;
+  --npd-btn-hover: #fafaf9;
+  --npd-focus: #2563eb;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --npd-stage: #111113;
+    --npd-card: #1c1c1f;
+    --npd-card-hover: #212126;
+    --npd-border: #2c2c31;
+    --npd-border-active: #45464f;
+    --npd-avatar-bg: #26262b;
+    --npd-fg: #f3f3f5;
+    --npd-muted: #9899a1;
+    --npd-btn-fg: #d8d9df;
+    --npd-btn-hover: #242429;
+    --npd-focus: #60a5fa;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --npd-stage: #111113;
+  --npd-card: #1c1c1f;
+  --npd-card-hover: #212126;
+  --npd-border: #2c2c31;
+  --npd-border-active: #45464f;
+  --npd-avatar-bg: #26262b;
+  --npd-fg: #f3f3f5;
+  --npd-muted: #9899a1;
+  --npd-btn-fg: #d8d9df;
+  --npd-btn-hover: #242429;
+  --npd-focus: #60a5fa;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--npd-stage);
+  color: var(--npd-fg);
+  font-family: var(--npd-font);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+}
+
+.npd-stage {
+  min-height: 100vh;
+  min-height: 100svh;
+  width: 100%;
+  padding: 96px 16px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background: var(--npd-stage);
+}
+
+@media (max-height: 480px) {
+  .npd-root.is-open .npd-stage {
+    padding: 20px 16px;
+  }
+}
+
+.npd-wrap {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Pile deck container */
+.npd-pile {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  transition: height 0.56s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.npd-root.is-open .npd-pile {
+  height: 377px;
+}
+
+/* Notification cards */
+.npd-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 92px;
+  padding: 0 20px 0 14px;
+  border-radius: 24px;
+  background: var(--npd-card);
+  border: 1px solid var(--npd-border);
+  display: flex;
+  align-items: center;
+  text-align: left;
+  transform-origin: 50% 100%;
+  cursor: pointer;
+  user-select: none;
+  will-change: transform, opacity, filter;
+}
+
+.npd-card:focus-visible {
+  outline: 2px solid var(--npd-focus);
+  outline-offset: 2px;
+}
+
+.npd-root.is-open .npd-card:hover {
+  background: var(--npd-card-hover);
+}
+
+.npd-card.is-pinged {
+  border-color: var(--npd-border-active);
+}
+
+/* Collapsed 3-tier receding stack + reverse-staggered tuck delays */
+.npd-card[data-idx="0"] {
+  z-index: 4;
+  transform: translateY(0px) scale(1);
+  opacity: 1;
+  filter: blur(0px);
+  transition:
+    transform 0.56s cubic-bezier(0.32, 0.72, 0, 1) 0.081s,
+    opacity 0.336s ease 0.081s,
+    filter 0.56s ease 0.081s,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.npd-card[data-idx="1"] {
+  z-index: 3;
+  transform: translateY(10px) scale(0.95);
+  opacity: 1;
+  filter: blur(0.7px);
+  pointer-events: none;
+  transition:
+    transform 0.56s cubic-bezier(0.32, 0.72, 0, 1) 0.054s,
+    opacity 0.336s ease 0.054s,
+    filter 0.56s ease 0.054s,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.npd-card[data-idx="2"] {
+  z-index: 2;
+  transform: translateY(20px) scale(0.9);
+  opacity: 1;
+  filter: blur(1.4px);
+  pointer-events: none;
+  transition:
+    transform 0.56s cubic-bezier(0.32, 0.72, 0, 1) 0.027s,
+    opacity 0.336s ease 0.027s,
+    filter 0.56s ease 0.027s,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.npd-card[data-idx="3"] {
+  z-index: 1;
+  transform: translateY(20px) scale(0.85);
+  opacity: 0;
+  filter: blur(2.1px);
+  pointer-events: none;
+  transition:
+    transform 0.56s cubic-bezier(0.32, 0.72, 0, 1) 0s,
+    opacity 0.336s ease 0s,
+    filter 0.56s ease 0s,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+/* Subtle collapsed hover peek */
+.npd-root:not(.is-open) .npd-pile:hover .npd-card[data-idx="1"] {
+  transform: translateY(11.5px) scale(0.952);
+}
+
+.npd-root:not(.is-open) .npd-pile:hover .npd-card[data-idx="2"] {
+  transform: translateY(22.5px) scale(0.903);
+}
+
+/* Expanded elastic gravity drop + forward-staggered delays */
+.npd-root.is-open .npd-card[data-idx="0"] {
+  transform: translateY(0px) scale(1);
+  opacity: 1;
+  filter: blur(0px);
+  pointer-events: auto;
+  transition:
+    transform 0.56s cubic-bezier(0.3, 1.35, 0.5, 1) 0s,
+    opacity 0.336s ease 0s,
+    filter 0.56s ease 0s,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.npd-root.is-open .npd-card[data-idx="1"] {
+  transform: translateY(95px) scale(1);
+  opacity: 1;
+  filter: blur(0px);
+  pointer-events: auto;
+  transition:
+    transform 0.56s cubic-bezier(0.3, 1.35, 0.5, 1) 0.045s,
+    opacity 0.336s ease 0.045s,
+    filter 0.56s ease 0.045s,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.npd-root.is-open .npd-card[data-idx="2"] {
+  transform: translateY(190px) scale(1);
+  opacity: 1;
+  filter: blur(0px);
+  pointer-events: auto;
+  transition:
+    transform 0.56s cubic-bezier(0.3, 1.35, 0.5, 1) 0.09s,
+    opacity 0.336s ease 0.09s,
+    filter 0.56s ease 0.09s,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.npd-root.is-open .npd-card[data-idx="3"] {
+  transform: translateY(285px) scale(1);
+  opacity: 1;
+  filter: blur(0px);
+  pointer-events: auto;
+  transition:
+    transform 0.56s cubic-bezier(0.3, 1.35, 0.5, 1) 0.135s,
+    opacity 0.336s ease 0.135s,
+    filter 0.56s ease 0.135s,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+/* Card inner content row */
+.npd-inner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  transition: opacity 0.28s ease, transform 0.18s ease;
+}
+
+.npd-root:not(.is-open) .npd-card:not([data-idx="0"]) .npd-inner {
+  opacity: 0;
+}
+
+.npd-root.is-open .npd-card .npd-inner {
+  opacity: 1;
+}
+
+.npd-root.is-open .npd-card:active .npd-inner {
+  transform: scale(0.99);
+}
+
+.npd-avatar {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  border: 1px solid var(--npd-border);
+  background: var(--npd-avatar-bg);
+  overflow: hidden;
+  display: block;
+}
+
+.npd-avatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.npd-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.npd-title {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0;
+  color: var(--npd-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.npd-sub {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 19px;
+  letter-spacing: 0;
+  color: var(--npd-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.npd-time {
+  flex-shrink: 0;
+  margin-top: -6px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 19px;
+  color: var(--npd-muted);
+  transition: color 0.18s ease;
+}
+
+.npd-card.is-pinged .npd-time {
+  color: var(--npd-fg);
+}
+
+/* Toggle pill button with dual-label vertical crossfade */
+.npd-toggle {
+  margin-top: 18px;
+  height: 44px;
+  padding: 0 18px 0 22px;
+  border-radius: 999px;
+  background: var(--npd-card);
+  border: 1px solid var(--npd-border);
+  color: var(--npd-btn-fg);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.npd-toggle:hover {
+  background: var(--npd-btn-hover);
+}
+
+.npd-toggle:active {
+  transform: scale(0.97);
+}
+
+.npd-toggle:focus-visible {
+  outline: 2px solid var(--npd-focus);
+  outline-offset: 2px;
+}
+
+.npd-labels {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  height: 16px;
+}
+
+.npd-lbl-more,
+.npd-lbl-less {
+  grid-area: 1 / 1;
+  display: block;
+  line-height: 15px;
+  white-space: nowrap;
+  transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.npd-lbl-more {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.npd-lbl-less {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.npd-root.is-open .npd-lbl-more {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.npd-root.is-open .npd-lbl-less {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.npd-chevron {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex-shrink: 0;
+  transform: rotate(0deg);
+  transition: transform 0.56s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.npd-root.is-open .npd-chevron {
+  transform: rotate(180deg);
+}
+
+.npd-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Deterministic static mode & reduced motion */
+.npd-root.is-static *,
+.npd-root.is-static *::before,
+.npd-root.is-static *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation-duration: 0s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .npd-pile,
+  .npd-card,
+  .npd-inner,
+  .npd-toggle,
+  .npd-lbl-more,
+  .npd-lbl-less,
+  .npd-chevron {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="npd-root" id="npd-root">
+  <main class="npd-stage">
+    <section class="npd-wrap" aria-label="Notifications">
+      <div class="npd-pile" id="npd-pile" role="region" aria-label="Notification stack">
+        <!-- Card 0: Maya -->
+        <button type="button" class="npd-card" data-idx="0" aria-label="Maya shared a deck, Q4 launch notes.pdf, 3 minutes ago">
+          <span class="npd-inner">
+            <span class="npd-avatar" aria-hidden="true">
+              <svg viewBox="0 0 56 56" fill="none">
+                <rect width="56" height="56" fill="#A8C639"/>
+                <circle cx="46" cy="11" r="9" fill="#BBD84A" opacity="0.65"/>
+                <!-- Shoulders & collar -->
+                <path d="M10 56C11 45 18 41 28 41C38 41 45 45 46 56H10Z" fill="#F4F1EA"/>
+                <path d="M21 41L28 48L35 41" stroke="#D96B27" stroke-width="2.4" stroke-linejoin="round"/>
+                <!-- Hair back -->
+                <path d="M14 27C14 17 20 12 28 12C36 12 42 17 42 28C42 34 39 38 36 40H20C17 38 14 34 14 27Z" fill="#2A1B17"/>
+                <!-- Face -->
+                <rect x="18" y="17" width="20" height="23" rx="10" fill="#E39A63"/>
+                <circle cx="20.5" cy="30" r="2.3" fill="#EC7A5C" opacity="0.65"/>
+                <circle cx="35.5" cy="30" r="2.3" fill="#EC7A5C" opacity="0.65"/>
+                <!-- Cap -->
+                <path d="M16 21C16 14.5 21.2 10.5 28 10.5C34.8 10.5 40 14.5 40 21H16Z" fill="#D95D24"/>
+                <path d="M15 20.5H43C43 18.5 40 17.5 35 17.5H16.5C15.5 17.5 15 19 15 20.5Z" fill="#B64616"/>
+                <!-- Glasses -->
+                <circle cx="23.5" cy="26.5" r="4.3" fill="#FFFFFF" fill-opacity="0.28" stroke="#1E1715" stroke-width="1.9"/>
+                <circle cx="32.8" cy="26.5" r="4.3" fill="#FFFFFF" fill-opacity="0.28" stroke="#1E1715" stroke-width="1.9"/>
+                <line x1="27.8" y1="26.5" x2="28.5" y2="26.5" stroke="#1E1715" stroke-width="1.9"/>
+                <circle cx="23.8" cy="26.5" r="1.45" fill="#1E1715"/>
+                <circle cx="33.1" cy="26.5" r="1.45" fill="#1E1715"/>
+                <!-- Smile -->
+                <path d="M24.2 33.2C25.4 35.4 30.8 35.4 32 33.2" stroke="#1E1715" stroke-width="1.9" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="npd-meta">
+              <strong class="npd-title">Maya shared a deck</strong>
+              <span class="npd-sub">Q4 launch notes.pdf</span>
+            </span>
+            <span class="npd-time" data-orig="3m">3m</span>
+          </span>
+        </button>
+
+        <!-- Card 1: Liam -->
+        <button type="button" class="npd-card" data-idx="1" tabindex="-1" aria-hidden="true" aria-label="Liam left feedback, Try the warmer slate?, 18 minutes ago">
+          <span class="npd-inner">
+            <span class="npd-avatar" aria-hidden="true">
+              <svg viewBox="0 0 56 56" fill="none">
+                <rect width="56" height="56" fill="#942B2B"/>
+                <circle cx="11" cy="12" r="8" fill="#AD3939" opacity="0.55"/>
+                <!-- Shirt & collar -->
+                <path d="M11 56C12 45 19 41.5 28 41.5C37 41.5 44 45 45 56H11Z" fill="#EFEAE1"/>
+                <path d="M23 41.5L28 46.5L33 41.5" fill="#D5CEC2"/>
+                <!-- Curly hair silhouette -->
+                <circle cx="20" cy="19" r="6" fill="#231816"/>
+                <circle cx="28" cy="15.5" r="6.5" fill="#231816"/>
+                <circle cx="36" cy="19" r="6" fill="#231816"/>
+                <circle cx="17.5" cy="25.5" r="5" fill="#231816"/>
+                <circle cx="38.5" cy="25.5" r="5" fill="#231816"/>
+                <!-- Face -->
+                <rect x="19" y="19" width="18" height="22" rx="9" fill="#BA7548"/>
+                <!-- Top curls -->
+                <circle cx="23.5" cy="19" r="3.4" fill="#231816"/>
+                <circle cx="29" cy="18.2" r="3.6" fill="#231816"/>
+                <circle cx="34" cy="19.4" r="3.1" fill="#231816"/>
+                <!-- Eyes & brows -->
+                <circle cx="24.3" cy="28" r="1.75" fill="#181211"/>
+                <circle cx="31.7" cy="28" r="1.75" fill="#181211"/>
+                <circle cx="24.8" cy="27.4" r="0.55" fill="#FFFFFF"/>
+                <circle cx="32.2" cy="27.4" r="0.55" fill="#FFFFFF"/>
+                <path d="M22.2 24.8C23.4 24 25.2 24 26.2 24.7" stroke="#231816" stroke-width="1.5" stroke-linecap="round"/>
+                <path d="M29.8 24.7C30.8 24 32.6 24 33.8 24.8" stroke="#231816" stroke-width="1.5" stroke-linecap="round"/>
+                <!-- Gentle smile -->
+                <path d="M25.2 34.3C26.5 35.8 29.5 35.8 30.8 34.3" stroke="#231816" stroke-width="1.75" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="npd-meta">
+              <strong class="npd-title">Liam left feedback</strong>
+              <span class="npd-sub">Try the warmer slate?</span>
+            </span>
+            <span class="npd-time" data-orig="18m">18m</span>
+          </span>
+        </button>
+
+        <!-- Card 2: Sora -->
+        <button type="button" class="npd-card" data-idx="2" tabindex="-1" aria-hidden="true" aria-label="Sora booked a sync, Motion review, Thu 3 pm, 1 hour ago">
+          <span class="npd-inner">
+            <span class="npd-avatar" aria-hidden="true">
+              <svg viewBox="0 0 56 56" fill="none">
+                <rect width="56" height="56" fill="#F2F2EE"/>
+                <!-- Tee -->
+                <path d="M11 56C12.5 45 19 41.5 28 41.5C37 41.5 43.5 45 45 56H11Z" fill="#6D8C3A"/>
+                <!-- Headphone band -->
+                <path d="M14.5 28C14.5 18.2 20.3 12.5 28 12.5C35.7 12.5 41.5 18.2 41.5 28" stroke="#2B59C3" stroke-width="3.2" stroke-linecap="round"/>
+                <!-- Hair & face -->
+                <path d="M17 26C17 17.8 21.5 14 28 14C34.5 14 39 17.8 39 26V34H17V26Z" fill="#1F2024"/>
+                <rect x="19.2" y="19.5" width="17.6" height="21" rx="8.8" fill="#E8B48A"/>
+                <!-- Bangs -->
+                <path d="M19 23.5C19.5 17.5 23.5 15 28 15C32.5 15 36.5 17.5 37 23.5C34 22 30.8 21.6 28 22.2C24.8 21.6 21.8 22 19 23.5Z" fill="#1F2024"/>
+                <!-- Star pin -->
+                <circle cx="22.5" cy="18.8" r="2.1" fill="#FACC15"/>
+                <!-- Headphone cups -->
+                <rect x="12.5" y="24.5" width="5" height="10" rx="2.5" fill="#2B59C3"/>
+                <rect x="38.5" y="24.5" width="5" height="10" rx="2.5" fill="#2B59C3"/>
+                <!-- Eyes & expression -->
+                <circle cx="24.6" cy="28.3" r="1.6" fill="#1F2024"/>
+                <circle cx="31.4" cy="28.3" r="1.6" fill="#1F2024"/>
+                <path d="M26 34.2H30.2" stroke="#1F2024" stroke-width="1.7" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="npd-meta">
+              <strong class="npd-title">Sora booked a sync</strong>
+              <span class="npd-sub">Motion review, Thu 3 pm</span>
+            </span>
+            <span class="npd-time" data-orig="1h">1h</span>
+          </span>
+        </button>
+
+        <!-- Card 3: Owen -->
+        <button type="button" class="npd-card" data-idx="3" tabindex="-1" aria-hidden="true" aria-label="Owen starred a draft, Fluid drawer study v2, 4 hours ago">
+          <span class="npd-inner">
+            <span class="npd-avatar" aria-hidden="true">
+              <svg viewBox="0 0 56 56" fill="none">
+                <rect width="56" height="56" fill="#6AB0E8"/>
+                <circle cx="45" cy="13" r="7" fill="#89C4F2" opacity="0.6"/>
+                <!-- Mustard tee -->
+                <path d="M12 56C13.5 45.5 19.5 42 28.5 42C37.5 42 43.5 45.5 45 56H12Z" fill="#EAB308"/>
+                <circle cx="28.5" cy="49.5" r="3" fill="#1D4ED8"/>
+                <!-- Waving hand -->
+                <rect x="9.5" y="33.5" width="5.2" height="9.5" rx="2.6" transform="rotate(-14 9.5 33.5)" fill="#D28B5B"/>
+                <!-- Hair & face -->
+                <path d="M18.5 23C18.5 15.8 22.8 12.2 28.5 12.2C34.5 12.2 38.5 16 38.5 23C38.5 26 37.5 28 36 29H21C19.5 28 18.5 26 18.5 23Z" fill="#4A2A1B"/>
+                <rect x="19.8" y="18.8" width="17.4" height="21" rx="8.7" fill="#D28B5B"/>
+                <path d="M20 22.2C22 18.2 26 17 30.5 17.6C34 18 36.2 19.6 37 22C34.2 20.8 24.5 20.5 20 22.2Z" fill="#4A2A1B"/>
+                <!-- Eyes & grin -->
+                <circle cx="25" cy="27.8" r="1.65" fill="#1B1615"/>
+                <circle cx="32" cy="27.8" r="1.65" fill="#1B1615"/>
+                <path d="M25 33.2C26.2 35.4 30.8 35.4 32 33.2Z" fill="#FFFFFF"/>
+                <path d="M25 33.2C26.2 35.4 30.8 35.4 32 33.2" stroke="#1B1615" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="npd-meta">
+              <strong class="npd-title">Owen starred a draft</strong>
+              <span class="npd-sub">Fluid drawer study v2</span>
+            </span>
+            <span class="npd-time" data-orig="4h">4h</span>
+          </span>
+        </button>
+      </div>
+
+      <button type="button" class="npd-toggle" id="npd-toggle" aria-expanded="false" aria-controls="npd-pile">
+        <span class="npd-labels" aria-hidden="true">
+          <span class="npd-lbl-more">Show all</span>
+          <span class="npd-lbl-less">Show less</span>
+        </span>
+        <span class="npd-sr-only" id="npd-toggle-sr">Show all notifications</span>
+        <svg class="npd-chevron" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <path d="M3.25 5.25L7 9L10.75 5.25" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+
+      <div class="npd-sr-only" id="npd-live" aria-live="polite"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const darkMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  const elRoot = document.getElementById('npd-root');
+  if (isStatic) elRoot.classList.add('is-static');
+
+  // Strict dual-theme handling: read ?theme=light|dark and listen to system theme changes
+  const themeParam = params.get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+
+  darkMediaQuery.addEventListener('change', () => {
+    if (themeParam !== 'light' && themeParam !== 'dark') {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  });
+
+  const elPile = document.getElementById('npd-pile');
+  const elToggle = document.getElementById('npd-toggle');
+  const elToggleSr = document.getElementById('npd-toggle-sr');
+  const elLive = document.getElementById('npd-live');
+  const cards = Array.from(elPile.querySelectorAll('.npd-card'));
+
+  let isOpen = params.get('open') === '1';
+
+  function syncState(announce = false) {
+    elRoot.classList.toggle('is-open', isOpen);
+    elToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    elToggleSr.textContent = isOpen ? 'Show less notifications' : 'Show all notifications';
+
+    cards.forEach((card, idx) => {
+      if (idx === 0) return;
+      if (isOpen) {
+        card.removeAttribute('tabindex');
+        card.removeAttribute('aria-hidden');
+      } else {
+        card.setAttribute('tabindex', '-1');
+        card.setAttribute('aria-hidden', 'true');
+      }
+    });
+
+    if (announce) {
+      elLive.textContent = isOpen
+        ? 'Expanded 4 notifications'
+        : 'Collapsed notifications into stack';
+    }
+  }
+
+  elToggle.addEventListener('click', () => {
+    isOpen = !isOpen;
+    syncState(true);
+  });
+
+  const pingTimers = new WeakMap();
+
+  cards.forEach((card, idx) => {
+    card.addEventListener('click', () => {
+      if (!isOpen) {
+        isOpen = true;
+        syncState(true);
+        return;
+      }
+
+      // Tactile read/opened feedback on individual card click when expanded
+      const timeEl = card.querySelector('.npd-time');
+      const orig = timeEl.dataset.orig;
+      clearTimeout(pingTimers.get(card));
+      card.classList.add('is-pinged');
+      timeEl.textContent = 'Opened';
+      const titleText = card.querySelector('.npd-title').textContent;
+      elLive.textContent = `Opened ${titleText}`;
+
+      const tid = window.setTimeout(() => {
+        card.classList.remove('is-pinged');
+        timeEl.textContent = orig;
+      }, 1100);
+      pingTimers.set(card, tid);
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      isOpen = false;
+      syncState(true);
+      elToggle.focus();
+    }
+  });
+
+  syncState(false);
+})();
+</script>
+</body>
+</html>
