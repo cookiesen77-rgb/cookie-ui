@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>缺口复选框卡片 · Checkbox notch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Checkbox notch」（原设计 Haz，https://bencho.dev/finds/diegohaz-checkbox-notch），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --card-off: #ffffff;
+  --card-on: #eef4ff;
+  --stroke-off: rgba(23, 24, 26, 0.12);
+  --stroke-off-hover: rgba(23, 24, 26, 0.22);
+  --stroke-on: #3b82f6;
+  --badge-off: #f3f3f4;
+  --badge-ring: #8b909a;
+  --badge-ring-hover: #686e78;
+  --badge-on: #3b82f6;
+  --badge-on-hover: #2563eb;
+  --tick: #ffffff;
+  --title-off: #17181a;
+  --title-on: #111827;
+  --desc-off: #595e68;
+  --desc-on: #3e4f6b;
+  --price-off: #17181a;
+  --price-on: #1d4ed8;
+  --focus: #2231dd;
+  --grip: rgba(23, 24, 26, 0.36);
+  --shadow-off: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.05)) drop-shadow(0 6px 16px rgba(0, 0, 0, 0.04));
+  --shadow-on: drop-shadow(0 2px 6px rgba(37, 99, 235, 0.10)) drop-shadow(0 8px 22px rgba(37, 99, 235, 0.07));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --card-off: #1a1c22;
+    --card-on: #1d293e;
+    --stroke-off: rgba(255, 255, 255, 0.13);
+    --stroke-off-hover: rgba(255, 255, 255, 0.24);
+    --stroke-on: #4e89ff;
+    --badge-off: #111113;
+    --badge-ring: rgba(255, 255, 255, 0.34);
+    --badge-ring-hover: rgba(255, 255, 255, 0.50);
+    --badge-on: #4e89ff;
+    --badge-on-hover: #3b78f5;
+    --tick: #ffffff;
+    --title-off: #f4f5f7;
+    --title-on: #f8fafc;
+    --desc-off: #9ea6b8;
+    --desc-on: #adb9ce;
+    --price-off: #f4f5f7;
+    --price-on: #ffffff;
+    --focus: #8f98ff;
+    --grip: rgba(255, 255, 255, 0.38);
+    --shadow-off: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.35));
+    --shadow-on: drop-shadow(0 4px 16px rgba(78, 137, 255, 0.16));
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--stage);
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.stack {
+  --card-w: 360px;
+  --card-h: 140px;
+  position: relative;
+  width: var(--card-w);
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.card-slot {
+  position: relative;
+  width: 100%;
+}
+
+.card {
+  --tc: 0;
+  --tp: 0%;
+  position: relative;
+  width: 100%;
+  height: var(--card-h);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 120ms ease-out;
+}
+
+.card[data-pressed] {
+  transform: scale(0.988);
+}
+
+.card::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 27px;
+  border: 2px solid transparent;
+  pointer-events: none;
+  transition: border-color 120ms ease;
+}
+
+.card:focus-visible::after {
+  border-color: var(--focus);
+}
+
+.card-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+  filter: var(--shadow-off);
+  transition: filter 240ms ease;
+}
+
+.card[aria-checked="true"] .card-svg {
+  filter: var(--shadow-on);
+}
+
+.card-shape {
+  fill: color-mix(in srgb, var(--card-on) var(--tp), var(--card-off));
+  stroke: color-mix(in srgb, var(--stroke-on) var(--tp), var(--stroke-off));
+  stroke-linejoin: round;
+}
+
+@media (hover: hover) {
+  .card:hover .card-shape {
+    stroke: color-mix(in srgb, var(--stroke-on) var(--tp), var(--stroke-off-hover));
+  }
+}
+
+/* 圆形复选框徽章：圆心严格位于 (c, c) = (31.1127px, 31.1127px)，直径 32px */
+.check-badge {
+  position: absolute;
+  left: 15.1127px;
+  top: 15.1127px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--badge-on) var(--tp), var(--badge-off));
+  box-shadow: inset 0 0 0 calc(1.5px * (1 - var(--tc))) var(--badge-ring);
+  pointer-events: none;
+  transform-origin: 50% 50%;
+}
+
+@media (hover: hover) {
+  .card:hover .check-badge {
+    background: color-mix(in srgb, var(--badge-on-hover) var(--tp), var(--badge-off));
+    box-shadow: inset 0 0 0 calc(1.5px * (1 - var(--tc))) var(--badge-ring-hover);
+  }
+}
+
+.check-icon {
+  width: 14px;
+  height: 14px;
+  display: block;
+  overflow: visible;
+}
+
+.check-tick {
+  fill: none;
+  stroke: var(--tick);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.price {
+  position: absolute;
+  top: 20px;
+  right: 22px;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--price-on) var(--tp), var(--price-off));
+  pointer-events: none;
+}
+
+.copy {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 20px;
+  pointer-events: none;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: color-mix(in srgb, var(--title-on) var(--tp), var(--title-off));
+}
+
+.desc {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: color-mix(in srgb, var(--desc-on) var(--tp), var(--desc-off));
+}
+
+/* 右下角隐式缩放手柄：静止完全透明，悬停或聚焦才显出极细双斜杠 */
+.resize-handle {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--grip);
+  display: grid;
+  place-items: center;
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: 0;
+  outline: none;
+  transition: opacity 150ms ease;
+}
+
+@media (hover: hover) {
+  .card-slot:hover .resize-handle {
+    opacity: 0.7;
+  }
+  .card-slot:hover .resize-handle:hover {
+    opacity: 1;
+  }
+}
+
+.resize-handle:focus-visible,
+.resize-handle[data-dragging] {
+  opacity: 1;
+}
+
+.resize-handle:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .card::after,
+  .card-svg,
+  .resize-handle {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="stack" id="stack" role="group" aria-label="Protection plans"></div>
+
+<script>
+const ITEMS = [
+  {
+    title: 'Priority replacement',
+    desc: 'Next-day device swap for two full years',
+    price: '$39',
+    checked: true,
+  },
+  {
+    title: 'Travel loss shield',
+    desc: 'Global theft and accidental drop cover',
+    price: '$19',
+    checked: false,
+  },
+]
+
+// 几何常量：复选框直径 32、缺口间隙 6 -> 主圆弧与外圆角半径 R = 22
+const CHECK = 32
+const GAP = 6
+const R = CHECK / 2 + GAP // 22
+const C = R * Math.SQRT2 // 31.1127
+const RS = R * (Math.SQRT2 - 1) // 9.1127：与主凹圆弧及左/上直边严格 G1 相切的肩部半径
+
+// 弹簧参数：缺口形变 k=380,c=28；徽章弹跳 k=520,c=26；固定积分步长 1/240s
+const MORPH_SPRING = { k: 380, c: 28 }
+const BADGE_SPRING = { k: 520, c: 26 }
+const DT = 1 / 240
+
+const W_MIN = 270
+const W_MAX = 440
+const H_MIN = 124
+const H_MAX = 176
+
+const stack = document.getElementById('stack')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const NS = 'http://www.w3.org/2000/svg'
+
+// 圆弧转三次贝塞尔：[x0, y0, c1x, c1y, c2x, c2y, x1, y1]
+function arcToCubic(cx, cy, rad, a0, a1) {
+  const da = a1 - a0
+  const k = (4 / 3) * Math.tan(da / 4)
+  const cos0 = Math.cos(a0)
+  const sin0 = Math.sin(a0)
+  const cos1 = Math.cos(a1)
+  const sin1 = Math.sin(a1)
+  const x0 = cx + rad * cos0
+  const y0 = cy + rad * sin0
+  const x1 = cx + rad * cos1
+  const y1 = cy + rad * sin1
+  return [
+    x0, y0,
+    x0 - k * rad * sin0, y0 + k * rad * cos0,
+    x1 + k * rad * sin1, y1 - k * rad * cos1,
+    x1, y1,
+  ]
+}
+
+// 预计算左上角 P0=(0, C+R) 到 P4=(C+R, 0) 的 6 段对称三次贝塞尔端点态
+const L22 = (4 / 3) * Math.tan(Math.PI / 32) * R
+const SPAN = C // (C + R) - R
+const SEG_UNCHECKED = [
+  [0, C + R, 0, C + R - SPAN / 3, 0, R + L22, 0, R],
+  arcToCubic(R, R, R, Math.PI, (Math.PI * 9) / 8),
+  arcToCubic(R, R, R, (Math.PI * 9) / 8, (Math.PI * 5) / 4),
+  arcToCubic(R, R, R, (Math.PI * 5) / 4, (Math.PI * 11) / 8),
+  arcToCubic(R, R, R, (Math.PI * 11) / 8, (Math.PI * 3) / 2),
+  [R, 0, R + L22, 0, C + R - SPAN / 3, 0, C + R, 0],
+]
+
+const SEG_CHECKED = [
+  arcToCubic(RS, C + R, RS, Math.PI, (Math.PI * 11) / 8),
+  arcToCubic(RS, C + R, RS, (Math.PI * 11) / 8, (Math.PI * 7) / 4),
+  arcToCubic(C, C, R, (Math.PI * 3) / 4, Math.PI / 4),
+  arcToCubic(C, C, R, Math.PI / 4, -Math.PI / 4),
+  arcToCubic(C + R, RS, RS, (Math.PI * 3) / 4, (Math.PI * 9) / 8),
+  arcToCubic(C + R, RS, RS, (Math.PI * 9) / 8, (Math.PI * 3) / 2),
+]
+
+const fmt = (n) => n.toFixed(2)
+const clamp01 = (v) => Math.max(0, Math.min(1, v))
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+
+function buildCardPath(w, h, t) {
+  const segs = SEG_UNCHECKED.map((s0, i) => {
+    const s1 = SEG_CHECKED[i]
+    return s0.map((v0, k) => v0 + (s1[k] - v0) * t)
+  })
+
+  // 在肩部与主凹弧相切拐点（段 1-2 与段 3-4）对齐进出切向量方向，确保任意中间态 G1 光滑无折角
+  for (const join of [1, 3]) {
+    const prev = segs[join]
+    const next = segs[join + 1]
+    const ax = prev[6]
+    const ay = prev[7]
+    const ix = ax - prev[4]
+    const iy = ay - prev[5]
+    const ox = next[2] - ax
+    const oy = next[3] - ay
+    const li = Math.hypot(ix, iy)
+    const lo = Math.hypot(ox, oy)
+    if (li > 1e-5 && lo > 1e-5) {
+      let ux = ix / li + ox / lo
+      let uy = iy / li + oy / lo
+      const ul = Math.hypot(ux, uy)
+      if (ul > 1e-5) {
+        ux /= ul
+        uy /= ul
+        prev[4] = ax - ux * li
+        prev[5] = ay - uy * li
+        next[2] = ax + ux * lo
+        next[3] = ay + uy * lo
+      }
+    }
+  }
+
+  let d = `M ${fmt(segs[0][0])} ${fmt(segs[0][1])}`
+  for (const s of segs) {
+    d += ` C ${fmt(s[2])} ${fmt(s[3])}, ${fmt(s[4])} ${fmt(s[5])}, ${fmt(s[6])} ${fmt(s[7])}`
+  }
+  d += ` L ${fmt(w - R)} 0`
+  d += ` A ${R} ${R} 0 0 1 ${fmt(w)} ${R}`
+  d += ` L ${fmt(w)} ${fmt(h - R)}`
+  d += ` A ${R} ${R} 0 0 1 ${fmt(w - R)} ${fmt(h)}`
+  d += ` L ${R} ${fmt(h)}`
+  d += ` A ${R} ${R} 0 0 1 0 ${fmt(h - R)}`
+  d += ' Z'
+  return d
+}
+
+const cards = ITEMS.map((item, idx) => {
+  const slot = document.createElement('div')
+  slot.className = 'card-slot'
+
+  const el = document.createElement('div')
+  el.className = 'card'
+  el.tabIndex = 0
+  el.setAttribute('role', 'checkbox')
+  el.setAttribute('aria-checked', String(item.checked))
+
+  const svg = document.createElementNS(NS, 'svg')
+  svg.setAttribute('class', 'card-svg')
+  svg.setAttribute('aria-hidden', 'true')
+  const shape = document.createElementNS(NS, 'path')
+  shape.setAttribute('class', 'card-shape')
+  svg.appendChild(shape)
+
+  const badge = document.createElement('span')
+  badge.className = 'check-badge'
+  badge.setAttribute('aria-hidden', 'true')
+  badge.innerHTML =
+    '<svg class="check-icon" viewBox="0 0 16 16"><path class="check-tick" d="M3.5 8.4 L6.7 11.4 L12.5 4.8" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></svg>'
+  const tickPath = badge.querySelector('.check-tick')
+
+  const priceEl = document.createElement('span')
+  priceEl.className = 'price'
+  priceEl.textContent = item.price
+
+  const copyEl = document.createElement('div')
+  copyEl.className = 'copy'
+  const titleEl = document.createElement('h3')
+  titleEl.className = 'title'
+  titleEl.textContent = item.title
+  const descEl = document.createElement('p')
+  descEl.className = 'desc'
+  descEl.textContent = item.desc
+  copyEl.append(titleEl, descEl)
+
+  el.append(svg, badge, priceEl, copyEl)
+  slot.appendChild(el)
+
+  // 在第 0 张卡右下角放置隐式尺寸拖拽手柄，支持实时验证任意宽高下缺口圆弧不变形
+  if (idx === 0) {
+    const handle = document.createElement('button')
+    handle.type = 'button'
+    handle.className = 'resize-handle'
+    handle.setAttribute('aria-label', 'Resize card')
+    handle.innerHTML =
+      '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" aria-hidden="true"><path d="M9.5 4.5 L4.5 9.5 M9.5 8 L8 9.5"/></svg>'
+    slot.appendChild(handle)
+    bindResizeHandle(handle)
+  }
+
+  stack.appendChild(slot)
+
+  const initT = item.checked ? 1 : 0
+  const state = {
+    idx,
+    el,
+    svg,
+    shape,
+    badge,
+    tickPath,
+    checked: item.checked,
+    w: 360,
+    h: 140,
+    t: initT,
+    tv: 0,
+    tGoal: initT,
+    s: 1,
+    sv: 0,
+    sGoal: 1,
+  }
+
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return
+    el.setAttribute('data-pressed', '')
+    if (!reduce.matches) {
+      state.sGoal = 0.92
+      kick()
+    }
+  })
+
+  const releasePress = () => {
+    if (!el.hasAttribute('data-pressed')) return
+    el.removeAttribute('data-pressed')
+    if (state.sGoal < 1) {
+      state.sGoal = 1
+      kick()
+    }
+  }
+  el.addEventListener('pointerup', releasePress)
+  el.addEventListener('pointercancel', releasePress)
+  el.addEventListener('pointerleave', releasePress)
+
+  el.addEventListener('click', () => toggleCard(state))
+  el.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault()
+      toggleCard(state)
+    }
+  })
+
+  return state
+})
+
+let cardWidth = 360
+let cardHeight = 140
+
+function setCardSize(w, h) {
+  cardWidth = Math.round(clamp(w, W_MIN, W_MAX))
+  cardHeight = Math.round(clamp(h, H_MIN, H_MAX))
+  stack.style.setProperty('--card-w', `${cardWidth}px`)
+  stack.style.setProperty('--card-h', `${cardHeight}px`)
+  syncSizes()
+}
+
+function bindResizeHandle(handle) {
+  let drag = null
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    handle.setPointerCapture(e.pointerId)
+    handle.setAttribute('data-dragging', '')
+    drag = {
+      id: e.pointerId,
+      x0: e.clientX,
+      y0: e.clientY,
+      w0: cards[0].el.offsetWidth || cardWidth,
+      h0: cards[0].el.offsetHeight || cardHeight,
+    }
+  })
+  handle.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return
+    const dx = e.clientX - drag.x0
+    const dy = e.clientY - drag.y0
+    setCardSize(drag.w0 + dx, drag.h0 + dy)
+  })
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return
+    drag = null
+    handle.removeAttribute('data-dragging')
+  }
+  handle.addEventListener('pointerup', end)
+  handle.addEventListener('pointercancel', end)
+  handle.addEventListener('click', (e) => e.stopPropagation())
+  handle.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 16 : 8
+    if (e.key === 'ArrowRight') { e.preventDefault(); setCardSize(cardWidth + step, cardHeight) }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); setCardSize(cardWidth - step, cardHeight) }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); setCardSize(cardWidth, cardHeight + step) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setCardSize(cardWidth, cardHeight - step) }
+  })
+}
+
+// 键盘快捷键 [ / ] 缩放卡片宽度
+addEventListener('keydown', (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === '[') {
+    e.preventDefault()
+    setCardSize((cards[0].el.offsetWidth || cardWidth) - 12, cardHeight)
+  } else if (e.key === ']') {
+    e.preventDefault()
+    setCardSize((cards[0].el.offsetWidth || cardWidth) + 12, cardHeight)
+  }
+})
+
+function paintCard(c) {
+  const tc = clamp01(c.t)
+  c.el.style.setProperty('--tc', tc.toFixed(4))
+  c.el.style.setProperty('--tp', `${(tc * 100).toFixed(2)}%`)
+
+  c.svg.setAttribute('viewBox', `0 0 ${c.w} ${c.h}`)
+  c.shape.setAttribute('d', buildCardPath(c.w, c.h, c.t))
+  c.shape.setAttribute('stroke-width', (1.5 + 0.5 * tc).toFixed(3))
+
+  c.badge.style.transform = `scale(${c.s.toFixed(4)})`
+  const drawP = clamp01((c.t - 0.15) / 0.85)
+  c.tickPath.setAttribute('stroke-dashoffset', (1 - drawP).toFixed(4))
+  c.tickPath.style.opacity = drawP > 0.002 ? '1' : '0'
+}
+
+function syncSizes() {
+  for (const c of cards) {
+    const w = c.el.offsetWidth
+    const h = c.el.offsetHeight
+    if (w > 0 && h > 0) {
+      c.w = w
+      c.h = h
+      paintCard(c)
+    }
+  }
+}
+
+const ro = new ResizeObserver(() => syncSizes())
+for (const c of cards) ro.observe(c.el)
+
+let raf = 0
+let lastTime = null
+
+function stepSprings(dt) {
+  let busy = false
+  for (let elapsed = 0; elapsed < dt - 1e-9; elapsed += DT) {
+    const h = Math.min(DT, dt - elapsed)
+    for (const c of cards) {
+      c.tv += (MORPH_SPRING.k * (c.tGoal - c.t) - MORPH_SPRING.c * c.tv) * h
+      c.t += c.tv * h
+      if (Math.abs(c.tGoal - c.t) < 1e-4 && Math.abs(c.tv) < 1e-3) {
+        c.t = c.tGoal
+        c.tv = 0
+      } else {
+        busy = true
+      }
+
+      c.sv += (BADGE_SPRING.k * (c.sGoal - c.s) - BADGE_SPRING.c * c.sv) * h
+      c.s += c.sv * h
+      if (Math.abs(c.sGoal - c.s) < 1e-4 && Math.abs(c.sv) < 1e-3) {
+        c.s = c.sGoal
+        c.sv = 0
+      } else {
+        busy = true
+      }
+    }
+  }
+  return busy
+}
+
+function tick(now) {
+  const dt = lastTime === null ? 1 / 60 : Math.min(0.05, (now - lastTime) / 1000)
+  lastTime = now
+  const busy = stepSprings(dt)
+  for (const c of cards) paintCard(c)
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+
+function kick() {
+  if (reduce.matches) {
+    for (const c of cards) {
+      c.t = c.tGoal
+      c.tv = 0
+      c.s = c.sGoal
+      c.sv = 0
+      paintCard(c)
+    }
+    return
+  }
+  if (!raf) {
+    lastTime = null
+    raf = requestAnimationFrame(tick)
+  }
+}
+
+function toggleCard(c) {
+  c.checked = !c.checked
+  c.el.setAttribute('aria-checked', String(c.checked))
+  c.tGoal = c.checked ? 1 : 0
+  if (reduce.matches) {
+    c.t = c.tGoal
+    c.tv = 0
+    c.s = 1
+    c.sv = 0
+    c.sGoal = 1
+    paintCard(c)
+    return
+  }
+  c.s = c.checked ? 0.86 : 0.92
+  c.sv = 0
+  c.sGoal = 1
+  kick()
+}
+
+syncSizes()
+
+// URL 定格参数：?size=WxH、?checked=0,1|1|none、?morph=0.5
+const q = new URLSearchParams(location.search)
+
+if (q.has('size')) {
+  const m = /^(\d+)x(\d+)$/i.exec((q.get('size') || '').trim())
+  if (m) setCardSize(Number(m[1]), Number(m[2]))
+}
+
+if (q.has('checked')) {
+  const raw = (q.get('checked') || '').trim().toLowerCase()
+  const set =
+    raw === '' || raw === 'none'
+      ? new Set()
+      : new Set(raw.split(',').filter(Boolean).map(Number))
+  for (const c of cards) {
+    c.checked = set.has(c.idx)
+    c.el.setAttribute('aria-checked', String(c.checked))
+    c.t = c.checked ? 1 : 0
+    c.tGoal = c.t
+    c.tv = 0
+    c.s = 1
+    c.sGoal = 1
+    c.sv = 0
+  }
+}
+
+if (q.has('morph')) {
+  const mVal = Number(q.get('morph'))
+  if (Number.isFinite(mVal)) {
+    const c0 = cards[0]
+    c0.checked = mVal >= 0.5
+    c0.el.setAttribute('aria-checked', String(c0.checked))
+    c0.t = mVal
+    c0.tGoal = mVal
+    c0.tv = 0
+    c0.s = 1
+    c0.sGoal = 1
+    c0.sv = 0
+  }
+}
+
+syncSizes()
+</script>
+</body>
+</html>
