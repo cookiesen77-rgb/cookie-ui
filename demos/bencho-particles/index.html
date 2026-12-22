@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>粒子图形 · Particles</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Particles」（https://bencho.dev/blocks/particles）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.field { display: block; padding: 0; border: 0; border-radius: 28px; background: none; cursor: pointer; touch-action: pan-y; }
+.field:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* 炸开时点会飞出图形范围，画布四周多留 BLEED 才不会被切掉 */
+canvas { display: block; margin: -48px; pointer-events: none; }
+</style>
+</head>
+<body>
+<button class="field" id="field" type="button" aria-label="点阵图形：圆形。按下换一个图形"><canvas id="cv"></canvas></button>
+<script>
+const W = 460
+const H = 383
+const BLEED = 48
+const COUNT = 720
+const DOT = 1.92
+const REACH = 77 // 指针影响半径
+const HOLE = 39 // 被推空的半径
+const HOME = { k: 230, c: 27 } // 归位弹簧
+const BLAST = { speed: 1180, reach: 290, ms: 150 } // 按下：先按离按点的远近炸开，再归到新图形
+const field = document.getElementById('field')
+const cv = document.getElementById('cv')
+const g = cv.getContext('2d')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const dark = matchMedia('(prefers-color-scheme: dark)')
+
+// —— 图形：给出「点在不在里面」，坐标以画面中心为原点 ——
+const inCircle = (x, y, cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r
+const SHAPES = [
+  { name: '圆形', inside: (x, y) => inCircle(x, y, 0, 0, 144) },
+  {
+    name: '圆角方形',
+    inside: (x, y) => {
+      const [half, r] = [134, 30]
+      const dx = Math.max(0, Math.abs(x) - half + r)
+      const dy = Math.max(0, Math.abs(y) - half + r)
+      return dx * dx + dy * dy <= r * r
+    },
+  },
+  {
+    name: '花形',
+    inside: (x, y) => {
+      if (inCircle(x, y, 0, 9, 62)) return true
+      for (let k = 0; k < 5; k++) {
+        const a = -Math.PI / 2 + k * Math.PI * 0.4
+        if (inCircle(x, y, 99 * Math.cos(a), 9 + 99 * Math.sin(a), 58)) return true
+      }
+      return false
+    },
+  },
+]
+// 蜂窝排布：二分间距，让每个图形里都恰好有 COUNT 个点，换形时一一对应
+function lattice(inside, s) {
+  const pts = []
+  const row = s * Math.sqrt(3) / 2
+  const n = Math.ceil(200 / row)
+  for (let j = -n; j <= n; j++) {
+    const off = j & 1 ? s / 2 : 0
+    for (let i = -Math.ceil(200 / s); i <= Math.ceil(200 / s); i++) {
+      const [x, y] = [i * s + off, j * row]
+      if (inside(x, y)) pts.push([x, y])
+    }
+  }
+  return pts
+}
+function points(inside) {
+  let [lo, hi] = [5, 30]
+  for (let k = 0; k < 40; k++) {
+    const mid = (lo + hi) / 2
+    if (lattice(inside, mid).length >= COUNT) lo = mid
+    else hi = mid
+  }
+  // 间距只能让点数成批跳变，多出来的从最外圈去掉
+  const pts = lattice(inside, lo).sort((a, b) => Math.hypot(...a) - Math.hypot(...b)).slice(0, COUNT)
+  // 按「角度扇区、再按离心距离」排序：换形时点大致沿自己的方向走，不会满屏交叉
+  const key = ([x, y]) => Math.floor((Math.atan2(y, x) + Math.PI) / (Math.PI / 18)) * 1000 + Math.hypot(x, y)
+  return pts.sort((a, b) => key(a) - key(b))
+}
+const LAYOUTS = SHAPES.map((s) => points(s.inside))
+
+let shape = 0
+let blast = 0 // 剩余炸开时间
+let pointer = null
+const dots = LAYOUTS[0].map(([x, y], i) => ({ x, y, vx: 0, vy: 0, hx: x, hy: y, lag: ((i * 7919) % 97) / 97 }))
+
+function morph(px, py) {
+  shape = (shape + 1) % SHAPES.length
+  field.setAttribute('aria-label', `点阵图形：${SHAPES[shape].name}。按下换一个图形`)
+  LAYOUTS[shape].forEach(([x, y], i) => { dots[i].hx = x; dots[i].hy = y })
+  if (reduce.matches) { for (const d of dots) Object.assign(d, { x: d.hx, y: d.hy, vx: 0, vy: 0 }); draw(); return }
+  for (const d of dots) {
+    let [dx, dy] = [d.x - px, d.y - py]
+    if (!dx && !dy) dx = 1 // 正好压在按点上的那个也要飞出去
+    const r = Math.hypot(dx, dy)
+    const v = BLAST.speed * Math.max(0.06, 1 - r / BLAST.reach)
+    d.vx = dx / r * v
+    d.vy = dy / r * v
+  }
+  blast = BLAST.ms / 1000
+  run()
+}
+
+function step(dt) {
+  blast = Math.max(0, blast - dt)
+  let busy = blast > 0
+  for (const d of dots) {
+    let [tx, ty] = [d.hx, d.hy]
+    // 指针把影响圈里的点压进 HOLE–REACH 的圆环：离得越近推得越远
+    if (pointer && !blast) {
+      const [dx, dy] = [d.hx - pointer.x, d.hy - pointer.y]
+      const r = Math.hypot(dx, dy)
+      if (r < REACH) {
+        const to = HOLE + r * (REACH - HOLE) / REACH
+        const n = r || 1
+        tx = pointer.x + dx / n * to
+        ty = pointer.y + dy / n * to
+      }
+    }
+    // 炸开期间只有阻力；之后弹簧接管，每个点刚度略不同，归位有先后
+    const k = blast ? 0 : HOME.k * (0.35 + 0.65 * d.lag)
+    const c = blast ? 9 : HOME.c * Math.sqrt(0.35 + 0.65 * d.lag)
+    d.vx += (k * (tx - d.x) - c * d.vx) * dt
+    d.vy += (k * (ty - d.y) - c * d.vy) * dt
+    d.x += d.vx * dt
+    d.y += d.vy * dt
+    if (Math.abs(d.vx) + Math.abs(d.vy) > 0.5 || Math.abs(tx - d.x) + Math.abs(ty - d.y) > 0.05) busy = true
+  }
+  return busy
+}
+function draw() {
+  g.clearRect(-W / 2 - BLEED, -H / 2 - BLEED, W + BLEED * 2, H + BLEED * 2)
+  g.fillStyle = getComputedStyle(field).color
+  g.beginPath()
+  for (const d of dots) {
+    // 速度越快拉得越长，静止时是正圆
+    const speed = Math.hypot(d.vx, d.vy)
+    const s = Math.min(1, speed / 420)
+    g.moveTo(d.x, d.y)
+    const a = speed > 1 ? Math.atan2(d.vy, d.vx) : 0
+    const rx = DOT * (1 + 1.5 * s)
+    g.moveTo(d.x + rx * Math.cos(a), d.y + rx * Math.sin(a))
+    g.ellipse(d.x, d.y, rx, DOT * (1 - 0.25 * s), a, 0, Math.PI * 2)
+  }
+  g.fill()
+}
+
+let raf = 0
+let last = 0
+function tick(now) {
+  let dt = Math.min(0.05, (now - last) / 1000)
+  last = now
+  let busy = false
+  for (; dt > 0; dt -= 1 / 120) busy = step(Math.min(dt, 1 / 120))
+  draw()
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick) }
+}
+function resize() {
+  const dpr = devicePixelRatio
+  cv.width = (W + BLEED * 2) * dpr
+  cv.height = (H + BLEED * 2) * dpr
+  cv.style.width = `${W + BLEED * 2}px`
+  cv.style.height = `${H + BLEED * 2}px`
+  g.setTransform(dpr, 0, 0, dpr, (W / 2 + BLEED) * dpr, (H / 2 + BLEED) * dpr)
+  draw()
+}
+field.style.color = 'var(--on)'
+const local = (e) => {
+  const r = field.getBoundingClientRect()
+  return { x: e.clientX - r.left - W / 2, y: e.clientY - r.top - H / 2 }
+}
+field.addEventListener('pointermove', (e) => { if (!reduce.matches) { pointer = local(e); run() } })
+field.addEventListener('pointerleave', () => { pointer = null; run() })
+field.addEventListener('click', (e) => {
+  const p = e.detail ? local(e) : { x: 0, y: 0 } // 键盘触发时从正中炸开
+  morph(p.x, p.y)
+})
+dark.addEventListener('change', draw)
+addEventListener('resize', resize)
+resize()
+
+// 截图参数：?hover=x,y 指针停在图形坐标 (x, y)；?blast=120 按下后第 120ms；?shape=2 换到第 2 个图形
+const q = new URLSearchParams(location.search)
+const jump = (sec) => { for (let t = 0; t < sec; t += 1 / 120) step(1 / 120); draw(); cancelAnimationFrame(raf); raf = q.has('blast') ? 1 : 0 }
+if (q.has('shape')) for (let k = 0; k < +q.get('shape'); k++) { morph(0, 0); jump(3) }
+if (q.has('hover')) { const [x, y] = q.get('hover').split(',').map(Number); pointer = { x, y }; jump(1) }
+if (q.has('blast')) { morph(0, 0); jump(+q.get('blast') / 1000) }
+</script>
+</body>
+</html>

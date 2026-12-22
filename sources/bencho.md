@@ -52,3 +52,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-budget-donut` | [Budget donut](https://bencho.dev/blocks/budget-donut) | 立着（R130、俯仰 0.6、厚 24）与躺平（R92）互变：厚度每块晚 28ms 塌陷（k360 / c38），半径、俯仰、逆时针整圈旋转共用 k36 / c12；选中外推 16px 加抬起 12px（k324 / c22.7），总数新字从下方 9px 弹入、每格晚 26ms |
 | `bencho-todo-tower` | [Todo tower](https://bencho.dev/blocks/todo-tower) | 206×46 卡片刚体堆叠，重力约 2570px/s²；勾掉一张后上面的自由落体并带 ±48px/s 横速，拖动时被拿的卡保持水平、带走压在上面的卡；求解器自写 |
 | `bencho-palette` | [Palette](https://bencho.dev/blocks/palette) | 四块 53×58 用 310ms easeOutCubic 捏成 38px 圆点、到底换色，再用 k217 / c17.3 弹簧弹开；整条缩到 0.965 并过冲 0.35%，图标 0.6s 累加转 180° |
+| `bencho-particles` | [Particles](https://bencho.dev/blocks/particles) | 约 720 个半径 2px 的蜂窝点；指针 77px 内的点压进 39–77px 的圆环，按下径向炸开约 150ms 后弹簧归到下一个图形，点按速度沿运动方向拉长 |
