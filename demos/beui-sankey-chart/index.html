@@ -1,0 +1,1954 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI（https://beui.dev/charts/sankey-chart），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Sankey Chart (https://github.com/starc007/ui-components), Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite with neutral illustrative data.
+  -->
+  <title>Sankey Chart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --card: #f7f7f7;
+      --muted: #f2f2f2;
+      --muted-fg: #6b6b6b;
+      --border: rgba(23, 23, 23, 0.08);
+      --border-strong: rgba(23, 23, 23, 0.14);
+      --seg-bg: #f2f2f2;
+      --seg-active-bg: #ffffff;
+      --seg-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(23, 23, 23, 0.05);
+      --tooltip-bg: #fcfcfc;
+      --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.16);
+      --focus-ring: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --card: #1c1c1c;
+        --muted: #1e1e1e;
+        --muted-fg: #949494;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.15);
+        --seg-bg: #1e1e1e;
+        --seg-active-bg: #2c2c2c;
+        --seg-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
+        --tooltip-bg: #1c1c1c;
+        --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+        --focus-ring: #f2f2f2;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --card: #1c1c1c;
+      --muted: #1e1e1e;
+      --muted-fg: #949494;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --seg-bg: #1e1e1e;
+      --seg-active-bg: #2c2c2c;
+      --seg-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      --tooltip-bg: #1c1c1c;
+      --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+      --focus-ring: #f2f2f2;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .snk-stage {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px;
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    .snk-shell {
+      width: 100%;
+      max-width: 768px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .snk-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .snk-seg {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--seg-bg);
+      border: 1px solid var(--border);
+    }
+
+    .snk-seg-pill {
+      position: absolute;
+      top: 3px;
+      left: 0;
+      height: calc(100% - 6px);
+      border-radius: 7px;
+      background: var(--seg-active-bg);
+      box-shadow: var(--seg-active-shadow);
+      pointer-events: none;
+      will-change: transform, width;
+    }
+
+    .snk-seg-btn {
+      position: relative;
+      z-index: 1;
+      height: 28px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      color: var(--muted-fg);
+      cursor: pointer;
+      transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      outline: none;
+    }
+
+    .snk-seg-btn[aria-selected="true"] {
+      color: var(--fg);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .snk-seg-btn:hover {
+        color: var(--fg);
+      }
+    }
+
+    .snk-seg-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .snk-meta {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--muted-fg);
+    }
+
+    .snk-section {
+      width: 100%;
+      min-width: 0;
+    }
+
+    .snk-scroller {
+      margin: -8px;
+      padding: 8px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+    }
+
+    .snk-plot {
+      position: relative;
+      width: 100%;
+      min-width: 512px;
+      height: 340px;
+      outline: none;
+    }
+
+    .snk-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      display: block;
+    }
+
+    .snk-flow-path {
+      transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .snk-hit-path {
+      cursor: pointer;
+    }
+
+    .snk-node-rect {
+      transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .snk-node-label {
+      font-family: var(--font-sans);
+      font-size: 12px;
+      paint-order: stroke;
+      stroke: var(--bg);
+      stroke-width: 3.5px;
+      stroke-linejoin: round;
+      transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .snk-node-label-title {
+      font-weight: 500;
+      fill: var(--fg);
+      paint-order: stroke;
+      stroke: var(--bg);
+      stroke-width: 3.5px;
+      stroke-linejoin: round;
+    }
+
+    .snk-node-label-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 400;
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono tabular digits verified */
+      fill: var(--muted-fg);
+      paint-order: stroke;
+      stroke: var(--bg);
+      stroke-width: 3.5px;
+      stroke-linejoin: round;
+    }
+
+    .snk-node-btn {
+      position: absolute;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 3px;
+      background: transparent;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .snk-node-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .snk-tooltip {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 40;
+      pointer-events: none;
+      width: max-content;
+      max-width: 256px;
+      border-radius: 13px;
+      border: 1px solid var(--border-strong);
+      background: var(--tooltip-bg);
+      color: var(--fg);
+      padding: 8px 12px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      box-shadow: var(--tooltip-shadow);
+      opacity: 0;
+      transform: scale(0.97);
+      transform-origin: center bottom;
+      transition:
+        opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      visibility: hidden;
+    }
+
+    .snk-tooltip[data-open="true"] {
+      opacity: 1;
+      transform: scale(1);
+      visibility: visible;
+    }
+
+    .snk-tooltip[data-instant="true"] {
+      transition: none;
+    }
+
+    .snk-tooltip[data-closing="true"] {
+      opacity: 0;
+      transform: scale(0.97);
+      visibility: visible;
+      transition:
+        opacity 120ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .snk-tip-body {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .snk-tip-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .snk-tip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .snk-tip-primary {
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono tabular digits verified */
+      color: var(--fg);
+    }
+
+    .snk-tip-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 15px;
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono tabular digits verified */
+      color: var(--muted-fg);
+    }
+
+    .snk-tip-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .snk-tip-heading {
+      color: var(--muted-fg);
+      font-size: 11px;
+      line-height: 15px;
+    }
+
+    .snk-tip-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .snk-tip-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--fg);
+    }
+
+    .snk-tip-val {
+      flex-shrink: 0;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono tabular digits verified */
+      color: var(--muted-fg);
+    }
+
+    .snk-tip-link-detail {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono tabular digits verified */
+    }
+
+    .snk-tip-muted {
+      color: var(--muted-fg);
+    }
+
+    .snk-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .snk-seg-btn,
+      .snk-flow-path,
+      .snk-node-rect,
+      .snk-node-label {
+        transition-duration: 0ms;
+      }
+      .snk-tooltip,
+      .snk-tooltip[data-closing="true"] {
+        transition: none;
+        transform: none;
+      }
+      .snk-tooltip[data-open="true"] {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="snk-stage">
+    <div class="snk-shell">
+      <div class="snk-header">
+        <div class="snk-seg" role="tablist" aria-label="Reporting period" id="snk-tablist">
+          <span class="snk-seg-pill" id="snk-seg-pill" aria-hidden="true"></span>
+          <button type="button" role="tab" class="snk-seg-btn" id="snk-tab-q2" data-quarter="q2" aria-selected="false" tabindex="-1">Q2</button>
+          <button type="button" role="tab" class="snk-seg-btn" id="snk-tab-q3" data-quarter="q3" aria-selected="true" tabindex="0">Q3</button>
+        </div>
+        <span class="snk-meta" id="snk-meta">Income statement · Q3 ($M)</span>
+      </div>
+
+      <section class="snk-section" id="snk-section" aria-label="Income statement, Q3">
+        <div class="snk-scroller" id="snk-scroller">
+          <div class="snk-plot" id="snk-plot" role="group" aria-label="Income statement, Q3 nodes" tabindex="-1">
+            <svg class="snk-svg" id="snk-svg" aria-hidden="true">
+              <defs id="snk-defs"></defs>
+              <g id="snk-flows-layer" fill="none" pointer-events="none"></g>
+              <g id="snk-hits-layer" fill="none" stroke="transparent"></g>
+              <g id="snk-nodes-layer" pointer-events="none"></g>
+              <g id="snk-labels-layer" pointer-events="none"></g>
+            </svg>
+            <div id="snk-buttons-layer"></div>
+          </div>
+        </div>
+
+        <div class="snk-sr-only">
+          <table>
+            <caption id="snk-table-caption">Income statement, Q3 data</caption>
+            <thead>
+              <tr>
+                <th scope="col">Flow</th>
+                <th scope="col">Value</th>
+                <th scope="col">Share of source</th>
+              </tr>
+            </thead>
+            <tbody id="snk-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="snk-tooltip" id="snk-tooltip" role="tooltip" aria-hidden="true"></div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var SVG_NS = 'http://www.w3.org/2000/svg';
+      var SANKEY_COLORS = ['#1d4ed8', '#4d7c0f', '#0f766e', '#b45309', '#be123c', '#475569'];
+      var NODE_WIDTH = 12;
+      var NODE_PADDING = 16;
+      var ITERATIONS = 6;
+      var MIN_LABEL_HEIGHT = 12;
+      var LABEL_GAP = 8;
+      var LABEL_CHAR_WIDTH = 6.6;
+      var HIT_SLOP = 4;
+      var MIN_HIT = 24;
+      var MIN_LINK_HIT = 8;
+      var MAX_FLOWS = 4;
+      var COLUMN_DELAY_MS = 120;
+      var DRAW_DURATION_MS = 700;
+
+      var SPRING_LAYOUT = { k: 360, d: 32, m: 0.6 };
+      var SPRING_TABS = { k: 245, d: 36, m: 1.2 };
+
+      var NODES = [
+        { id: 'subscriptions', label: 'Subscriptions', color: '#2563eb' },
+        { id: 'services', label: 'Services', color: '#38bdf8' },
+        { id: 'marketplace', label: 'Marketplace', color: '#06b6d4' },
+        { id: 'revenue', label: 'Revenue', color: '#64748b' },
+        { id: 'cost', label: 'Cost of revenue', color: '#e11d48' },
+        { id: 'gross', label: 'Gross profit', color: '#0d9488' },
+        { id: 'rnd', label: 'R&D', color: '#f59e0b' },
+        { id: 'sales', label: 'Sales & marketing', color: '#fb923c' },
+        { id: 'admin', label: 'G&A', color: '#fbbf24' },
+        { id: 'operating', label: 'Operating profit', color: '#16a34a' }
+      ];
+
+      function buildFlows(v) {
+        return [
+          { source: 'subscriptions', target: 'revenue', value: v.subscriptions },
+          { source: 'services', target: 'revenue', value: v.services },
+          { source: 'marketplace', target: 'revenue', value: v.marketplace },
+          { source: 'revenue', target: 'cost', value: v.cost },
+          {
+            source: 'revenue',
+            target: 'gross',
+            value: v.subscriptions + v.services + v.marketplace - v.cost
+          },
+          { source: 'gross', target: 'rnd', value: v.rnd },
+          { source: 'gross', target: 'sales', value: v.sales },
+          { source: 'gross', target: 'admin', value: v.admin },
+          {
+            source: 'gross',
+            target: 'operating',
+            value: v.subscriptions + v.services + v.marketplace - v.cost - v.rnd - v.sales - v.admin
+          }
+        ];
+      }
+
+      var QUARTERS = {
+        q2: buildFlows({ subscriptions: 62, services: 18, marketplace: 10, cost: 34, rnd: 20, sales: 16, admin: 7 }),
+        q3: buildFlows({ subscriptions: 70, services: 17, marketplace: 14, cost: 36, rnd: 22, sales: 17, admin: 7 })
+      };
+
+      function formatValue(val) {
+        return '$' + Math.round(val).toLocaleString('en-US') + 'M';
+      }
+
+      function clamp(v, lo, hi) {
+        return Math.min(hi, Math.max(lo, v));
+      }
+
+      // Exact cubic-bezier(0.16, 1, 0.3, 1) solver
+      function easeOutBezier(t) {
+        if (t <= 0) return 0;
+        if (t >= 1) return 1;
+        var x1 = 0.16, y1 = 1.0, x2 = 0.3, y2 = 1.0;
+        var cx = 3 * x1;
+        var bx = 3 * (x2 - x1) - cx;
+        var ax = 1 - cx - bx;
+        var cy = 3 * y1;
+        var by = 3 * (y2 - y1) - cy;
+        var ay = 1 - cy - by;
+        var u = t;
+        for (var i = 0; i < 6; i++) {
+          var x = ((ax * u + bx) * u + cx) * u - t;
+          if (Math.abs(x) < 1e-5) break;
+          var dx = (3 * ax * u + 2 * bx) * u + cx;
+          if (Math.abs(dx) < 1e-6) break;
+          u -= x / dx;
+        }
+        return ((ay * u + by) * u + cy) * u;
+      }
+
+      function linkId(link) {
+        return link.id !== undefined ? link.id : link.source + ':' + link.target;
+      }
+
+      function cleanSankey(nodes, links) {
+        var byId = new Map();
+        for (var i = 0; i < nodes.length; i++) {
+          if (!byId.has(nodes[i].id)) byId.set(nodes[i].id, nodes[i]);
+        }
+        var unique = Array.from(byId.values());
+
+        var invalid = [];
+        var merged = new Map();
+        for (var j = 0; j < links.length; j++) {
+          var link = links[j];
+          var ok =
+            byId.has(link.source) &&
+            byId.has(link.target) &&
+            link.source !== link.target &&
+            Number.isFinite(link.value) &&
+            link.value > 0;
+          if (!ok) {
+            invalid.push(link);
+            continue;
+          }
+          var id = linkId(link);
+          var existing = merged.get(id);
+          if (!existing) {
+            merged.set(id, { id: id, source: link.source, target: link.target, value: link.value });
+          } else if (link.id === undefined && existing.source === link.source && existing.target === link.target) {
+            existing.value += link.value;
+          } else {
+            invalid.push(link);
+          }
+        }
+        var valid = Array.from(merged.values());
+
+        var outgoing = new Map();
+        for (var k = 0; k < valid.length; k++) {
+          var lk = valid[k];
+          var list = outgoing.get(lk.source);
+          if (!list) {
+            list = [];
+            outgoing.set(lk.source, list);
+          }
+          list.push(lk);
+        }
+
+        var state = new Map();
+        var back = new Set();
+        for (var r = 0; r < unique.length; r++) {
+          var root = unique[r];
+          if (state.has(root.id)) continue;
+          var stack = [{ id: root.id, next: 0 }];
+          state.set(root.id, 'open');
+          while (stack.length) {
+            var frame = stack[stack.length - 1];
+            var edges = outgoing.get(frame.id) || [];
+            if (frame.next >= edges.length) {
+              state.set(frame.id, 'done');
+              stack.pop();
+              continue;
+            }
+            var edge = edges[frame.next++];
+            var seen = state.get(edge.target);
+            if (seen === 'open') {
+              back.add(edge);
+            } else if (seen === undefined) {
+              state.set(edge.target, 'open');
+              stack.push({ id: edge.target, next: 0 });
+            }
+          }
+        }
+
+        return {
+          nodes: unique,
+          links: valid.filter(function (l) { return !back.has(l); }),
+          dropped: {
+            invalid: invalid,
+            cycle: valid.filter(function (l) { return back.has(l); })
+          }
+        };
+      }
+
+      function makeBezierPath(x0, y0, x1, y1) {
+        var xm = (x0 + x1) / 2;
+        return 'M ' + x0 + ' ' + y0 + ' C ' + xm + ' ' + y0 + ' ' + xm + ' ' + y1 + ' ' + x1 + ' ' + y1;
+      }
+
+      function layoutSankey(data, opts) {
+        var nodes = data.nodes;
+        var kept = data.links;
+        var width = opts.width;
+        var height = opts.height;
+        var nodeWidth = opts.nodeWidth;
+        var nodePadding = opts.nodePadding;
+        var colors = opts.colors;
+
+        var inValue = new Map();
+        var outValue = new Map();
+        for (var i = 0; i < kept.length; i++) {
+          var l = kept[i];
+          outValue.set(l.source, (outValue.get(l.source) || 0) + l.value);
+          inValue.set(l.target, (inValue.get(l.target) || 0) + l.value);
+        }
+
+        var indegree = new Map();
+        for (var j = 0; j < kept.length; j++) {
+          indegree.set(kept[j].target, (indegree.get(kept[j].target) || 0) + 1);
+        }
+        var depth = new Map();
+        var queue = [];
+        for (var n = 0; n < nodes.length; n++) {
+          if (!indegree.get(nodes[n].id)) {
+            queue.push(nodes[n].id);
+            depth.set(nodes[n].id, 0);
+          }
+        }
+        for (var qi = 0; qi < queue.length; qi++) {
+          var curId = queue[qi];
+          for (var li = 0; li < kept.length; li++) {
+            var lk = kept[li];
+            if (lk.source !== curId) continue;
+            var nextD = Math.max(depth.get(lk.target) || 0, (depth.get(curId) || 0) + 1);
+            depth.set(lk.target, nextD);
+            var left = (indegree.get(lk.target) || 0) - 1;
+            indegree.set(lk.target, left);
+            if (left === 0) queue.push(lk.target);
+          }
+        }
+
+        var linked = nodes.filter(function (nd) {
+          return inValue.has(nd.id) || outValue.has(nd.id);
+        });
+        if (!linked.length || width <= 0 || height <= 0) {
+          return { nodes: [], links: [], columns: 0, step: 0 };
+        }
+
+        var maxDepth = 0;
+        for (var m = 0; m < linked.length; m++) {
+          maxDepth = Math.max(maxDepth, depth.get(linked[m].id) || 0);
+        }
+        var columns = maxDepth + 1;
+        var step = columns > 1 ? (width - nodeWidth) / (columns - 1) : 0;
+
+        var placed = linked.map(function (node) {
+          var idx = nodes.indexOf(node);
+          var val = Math.max(inValue.get(node.id) || 0, outValue.get(node.id) || 0);
+          var d = outValue.has(node.id) ? (depth.get(node.id) || 0) : maxDepth;
+          return {
+            id: node.id,
+            label: node.label,
+            description: node.description,
+            color: node.color || colors[idx % colors.length],
+            value: val,
+            inValue: inValue.get(node.id) || 0,
+            outValue: outValue.get(node.id) || 0,
+            depth: d,
+            x0: d * step,
+            x1: d * step + nodeWidth,
+            y0: 0,
+            y1: 0
+          };
+        });
+
+        var byId = new Map();
+        for (var pi = 0; pi < placed.length; pi++) {
+          byId.set(placed[pi].id, placed[pi]);
+        }
+        var byColumn = [];
+        for (var colIdx = 0; colIdx < columns; colIdx++) {
+          byColumn.push(placed.filter(function (nd) { return nd.depth === colIdx; }));
+        }
+
+        var padding = nodePadding;
+        for (var ci = 0; ci < byColumn.length; ci++) {
+          var col = byColumn[ci];
+          var cap = col.length > 1 ? (height * 0.5) / (col.length - 1) : nodePadding;
+          if (cap < padding) padding = cap;
+        }
+
+        var ky = Infinity;
+        for (var ck = 0; ck < byColumn.length; ck++) {
+          var cNodes = byColumn[ck];
+          if (!cNodes.length) continue;
+          var sumVal = 0;
+          for (var sn = 0; sn < cNodes.length; sn++) sumVal += cNodes[sn].value;
+          var colKy = (height - (cNodes.length - 1) * padding) / sumVal;
+          if (colKy < ky) ky = colKy;
+        }
+
+        for (var cyi = 0; cyi < byColumn.length; cyi++) {
+          var cList = byColumn[cyi];
+          var y = 0;
+          for (var ni = 0; ni < cList.length; ni++) {
+            cList[ni].y0 = y;
+            cList[ni].y1 = y + cList[ni].value * ky;
+            y = cList[ni].y1 + padding;
+          }
+          var offset = (height - (y - padding)) / 2;
+          for (var nj = 0; nj < cList.length; nj++) {
+            cList[nj].y0 += offset;
+            cList[nj].y1 += offset;
+          }
+        }
+
+        function resolve(column) {
+          var yCursor = 0;
+          for (var a = 0; a < column.length; a++) {
+            var dyDown = yCursor - column[a].y0;
+            if (dyDown > 0) {
+              column[a].y0 += dyDown;
+              column[a].y1 += dyDown;
+            }
+            yCursor = column[a].y1 + padding;
+          }
+          yCursor = height;
+          for (var b = column.length - 1; b >= 0; b--) {
+            var dyUp = column[b].y1 - yCursor;
+            if (dyUp > 0) {
+              column[b].y0 -= dyUp;
+              column[b].y1 -= dyUp;
+            }
+            yCursor = column[b].y0 - padding;
+          }
+        }
+
+        function center(nd) {
+          return (nd.y0 + nd.y1) / 2;
+        }
+
+        function relax(column, alpha, side) {
+          for (var u = 0; u < column.length; u++) {
+            var node = column[u];
+            var weighted = 0;
+            var total = 0;
+            for (var e = 0; e < kept.length; e++) {
+              var lkItem = kept[e];
+              var selfId = side === 'source' ? lkItem.target : lkItem.source;
+              if (selfId !== node.id) continue;
+              var other = byId.get(side === 'source' ? lkItem.source : lkItem.target);
+              if (!other) continue;
+              weighted += center(other) * lkItem.value;
+              total += lkItem.value;
+            }
+            if (!total) continue;
+            var dy = (weighted / total - center(node)) * alpha;
+            node.y0 += dy;
+            node.y1 += dy;
+          }
+          resolve(column);
+        }
+
+        for (var iter = 0; iter < ITERATIONS; iter++) {
+          var alpha = Math.pow(0.99, iter);
+          for (var fd = 1; fd < columns; fd++) relax(byColumn[fd], alpha, 'source');
+          for (var bd = columns - 2; bd >= 0; bd--) relax(byColumn[bd], alpha, 'target');
+        }
+
+        var placedLinks = kept.map(function (lkItem) {
+          return {
+            link: lkItem,
+            source: byId.get(lkItem.source),
+            target: byId.get(lkItem.target),
+            sy: 0,
+            ty: 0
+          };
+        });
+
+        for (var pni = 0; pni < placed.length; pni++) {
+          var pNode = placed[pni];
+          var sy = pNode.y0;
+          var outLinks = placedLinks
+            .filter(function (en) { return en.source === pNode; })
+            .sort(function (a, b) { return a.target.y0 - b.target.y0; });
+          for (var oi = 0; oi < outLinks.length; oi++) {
+            outLinks[oi].sy = sy;
+            sy += outLinks[oi].link.value * ky;
+          }
+          var ty = pNode.y0;
+          var inLinks = placedLinks
+            .filter(function (en) { return en.target === pNode; })
+            .sort(function (a, b) { return a.source.y0 - b.source.y0; });
+          for (var ii = 0; ii < inLinks.length; ii++) {
+            inLinks[ii].ty = ty;
+            ty += inLinks[ii].link.value * ky;
+          }
+        }
+
+        var resultLinks = placedLinks.map(function (entry) {
+          var w = entry.link.value * ky;
+          var x0 = entry.source.x1;
+          var x1 = entry.target.x0;
+          var y0 = entry.sy + w / 2;
+          var y1 = entry.ty + w / 2;
+          return {
+            id: linkId(entry.link),
+            source: entry.source,
+            target: entry.target,
+            value: entry.link.value,
+            share: entry.source.value ? entry.link.value / entry.source.value : 0,
+            width: w,
+            x0: x0,
+            y0: y0,
+            x1: x1,
+            y1: y1,
+            path: makeBezierPath(x0, y0, x1, y1)
+          };
+        });
+
+        var ordered = [];
+        for (var oci = 0; oci < byColumn.length; oci++) {
+          for (var oni = 0; oni < byColumn[oci].length; oni++) {
+            ordered.push(byColumn[oci][oni]);
+          }
+        }
+
+        return {
+          nodes: ordered,
+          links: resultLinks,
+          columns: columns,
+          step: step
+        };
+      }
+
+      function fitLabel(text, room) {
+        var chars = Math.floor(room / LABEL_CHAR_WIDTH);
+        if (chars >= text.length) return text;
+        if (chars < 4) return null;
+        return text.slice(0, chars - 1).trimEnd() + '…';
+      }
+
+      function stepSpring(state, cfg, dt) {
+        var steps = 4;
+        var h = dt / steps;
+        for (var i = 0; i < steps; i++) {
+          var disp = state.val - state.target;
+          var acc = (-cfg.k * disp - cfg.d * state.vel) / cfg.m;
+          state.vel += acc * h;
+          state.val += state.vel * h;
+        }
+        if (Math.abs(state.val - state.target) < 0.05 && Math.abs(state.vel) < 0.05) {
+          state.val = state.target;
+          state.vel = 0;
+          return true;
+        }
+        return false;
+      }
+
+      // Parse URL parameters
+      var params = new URLSearchParams(window.location.search);
+      var initialQuarter = params.get('quarter') === 'q2' ? 'q2' : 'q3';
+      var isStatic = params.get('static') === '1' || params.get('static') === 'true';
+      var initialActiveParam = params.get('active');
+
+      var reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var hoverMql = window.matchMedia('(hover: hover) and (pointer: fine)');
+      var prefersReduced = reduceMql.matches;
+
+      // Pre-warm declared Google Fonts weights so document.fonts reports all loaded
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load('400 12px "Inter"'),
+          document.fonts.load('500 13px "Inter"'),
+          document.fonts.load('400 12px "JetBrains Mono"'),
+          document.fonts.load('500 12px "JetBrains Mono"')
+        ]).catch(function () {});
+      }
+
+      // DOM elements
+      var tablistEl = document.getElementById('snk-tablist');
+      var pillEl = document.getElementById('snk-seg-pill');
+      var tabQ2 = document.getElementById('snk-tab-q2');
+      var tabQ3 = document.getElementById('snk-tab-q3');
+      var tabBtns = { q2: tabQ2, q3: tabQ3 };
+      var metaEl = document.getElementById('snk-meta');
+      var sectionEl = document.getElementById('snk-section');
+      var scrollerEl = document.getElementById('snk-scroller');
+      var plotEl = document.getElementById('snk-plot');
+      var svgEl = document.getElementById('snk-svg');
+      var defsEl = document.getElementById('snk-defs');
+      var flowsLayer = document.getElementById('snk-flows-layer');
+      var hitsLayer = document.getElementById('snk-hits-layer');
+      var nodesLayer = document.getElementById('snk-nodes-layer');
+      var labelsLayer = document.getElementById('snk-labels-layer');
+      var buttonsLayer = document.getElementById('snk-buttons-layer');
+      var tableCaptionEl = document.getElementById('snk-table-caption');
+      var tableBodyEl = document.getElementById('snk-table-body');
+      var tooltipEl = document.getElementById('snk-tooltip');
+
+      // Application state
+      var currentQuarter = initialQuarter;
+      var cleanedCache = {
+        q2: cleanSankey(NODES, QUARTERS.q2),
+        q3: cleanSankey(NODES, QUARTERS.q3)
+      };
+
+      var plotSize = {
+        width: plotEl.clientWidth || 768,
+        height: plotEl.clientHeight || 340
+      };
+      var currentLayout = layoutSankey(cleanedCache[currentQuarter], {
+        width: plotSize.width,
+        height: plotSize.height,
+        nodeWidth: NODE_WIDTH,
+        nodePadding: NODE_PADDING,
+        colors: SANKEY_COLORS
+      });
+
+      var activeId = null;
+      var tooltipOpen = false;
+      var tooltipWarm = false;
+      var tooltipCloseTimer = null;
+      var pointerCoords = null;
+      var rovingNodeId = currentLayout.nodes[0] ? currentLayout.nodes[0].id : null;
+      var focusedNodeId = null;
+
+      // Springs state
+      var pillSpring = {
+        x: { val: 0, vel: 0, target: 0 },
+        w: { val: 0, vel: 0, target: 0 },
+        initialized: false
+      };
+
+      var nodeSprings = new Map();
+      var linkSprings = new Map();
+
+      // DOM element registries
+      var gradEls = new Map();
+      var flowEls = new Map();
+      var hitEls = new Map();
+      var rectEls = new Map();
+      var labelEls = new Map();
+      var btnEls = new Map();
+
+      // Entrance animation state
+      var entranceDone = isStatic || prefersReduced;
+      var entranceStart = performance.now();
+      var flowLengths = new Map();
+
+      var rafId = 0;
+      var lastFrameTime = 0;
+
+      function updatePeriodText() {
+        var qUpper = currentQuarter.toUpperCase();
+        metaEl.textContent = 'Income statement · ' + qUpper + ' ($M)';
+        sectionEl.setAttribute('aria-label', 'Income statement, ' + qUpper);
+        plotEl.setAttribute('aria-label', 'Income statement, ' + qUpper + ' nodes');
+        tableCaptionEl.textContent = 'Income statement, ' + qUpper + ' data';
+
+        ['q2', 'q3'].forEach(function (q) {
+          var btn = tabBtns[q];
+          var selected = q === currentQuarter;
+          btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+          btn.tabIndex = selected ? 0 : -1;
+        });
+      }
+
+      function updateSrTable() {
+        var data = cleanedCache[currentQuarter];
+        var outTotals = new Map();
+        var inTotals = new Map();
+        data.links.forEach(function (l) {
+          outTotals.set(l.source, (outTotals.get(l.source) || 0) + l.value);
+          inTotals.set(l.target, (inTotals.get(l.target) || 0) + l.value);
+        });
+        var labelMap = new Map();
+        data.nodes.forEach(function (n) { labelMap.set(n.id, n.label); });
+
+        tableBodyEl.textContent = '';
+        data.links.forEach(function (l) {
+          var srcVal = Math.max(outTotals.get(l.source) || 0, inTotals.get(l.source) || 0);
+          var share = srcVal ? l.value / srcVal : 0;
+          var tr = document.createElement('tr');
+          var th = document.createElement('th');
+          th.scope = 'row';
+          th.textContent = (labelMap.get(l.source) || l.source) + ' to ' + (labelMap.get(l.target) || l.target);
+          var tdVal = document.createElement('td');
+          tdVal.textContent = formatValue(l.value);
+          var tdShare = document.createElement('td');
+          tdShare.textContent = share ? (share * 100).toFixed(1) + '%' : '';
+          tr.appendChild(th);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdShare);
+          tableBodyEl.appendChild(tr);
+        });
+      }
+
+      function updateTabPillTarget(immediate) {
+        var activeBtn = tabBtns[currentQuarter];
+        if (!activeBtn) return;
+        var tx = activeBtn.offsetLeft;
+        var tw = activeBtn.offsetWidth;
+        pillSpring.x.target = tx;
+        pillSpring.w.target = tw;
+        if (immediate || !pillSpring.initialized || prefersReduced || isStatic) {
+          pillSpring.x.val = tx;
+          pillSpring.x.vel = 0;
+          pillSpring.w.val = tw;
+          pillSpring.w.vel = 0;
+          pillSpring.initialized = true;
+          renderTabPill();
+        } else {
+          scheduleTick();
+        }
+      }
+
+      function renderTabPill() {
+        pillEl.style.transform = 'translate3d(' + pillSpring.x.val.toFixed(2) + 'px, 0, 0)';
+        pillEl.style.width = Math.max(0, pillSpring.w.val).toFixed(2) + 'px';
+      }
+
+      function resolveActive(id) {
+        if (!id) return null;
+        for (var i = 0; i < currentLayout.nodes.length; i++) {
+          if (currentLayout.nodes[i].id === id) {
+            return { type: 'node', node: currentLayout.nodes[i] };
+          }
+        }
+        for (var j = 0; j < currentLayout.links.length; j++) {
+          if (currentLayout.links[j].id === id) {
+            return { type: 'link', link: currentLayout.links[j] };
+          }
+        }
+        return null;
+      }
+
+      function buildInitialSvgDom() {
+        svgEl.setAttribute('width', String(plotSize.width));
+        svgEl.setAttribute('height', String(plotSize.height));
+        svgEl.setAttribute('viewBox', '0 0 ' + plotSize.width + ' ' + plotSize.height);
+
+        currentLayout.links.forEach(function (lk, idx) {
+          var gradId = 'snk-grad-' + idx;
+          var grad = document.createElementNS(SVG_NS, 'linearGradient');
+          grad.setAttribute('id', gradId);
+          grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+          grad.setAttribute('x1', String(lk.x0));
+          grad.setAttribute('x2', String(lk.x1));
+          var stop0 = document.createElementNS(SVG_NS, 'stop');
+          stop0.setAttribute('offset', '0%');
+          stop0.setAttribute('stop-color', lk.source.color);
+          var stop1 = document.createElementNS(SVG_NS, 'stop');
+          stop1.setAttribute('offset', '100%');
+          stop1.setAttribute('stop-color', lk.target.color);
+          grad.appendChild(stop0);
+          grad.appendChild(stop1);
+          defsEl.appendChild(grad);
+          gradEls.set(lk.id, grad);
+
+          var path = document.createElementNS(SVG_NS, 'path');
+          path.setAttribute('class', 'snk-flow-path');
+          path.setAttribute('stroke', 'url(#' + gradId + ')');
+          path.setAttribute('d', lk.path);
+          path.setAttribute('stroke-width', String(Math.max(1, lk.width)));
+          flowsLayer.appendChild(path);
+          flowEls.set(lk.id, path);
+
+          var hit = document.createElementNS(SVG_NS, 'path');
+          hit.setAttribute('class', 'snk-hit-path');
+          hit.setAttribute('d', lk.path);
+          hit.setAttribute('stroke-width', String(Math.max(MIN_LINK_HIT, lk.width)));
+          hit.dataset.linkId = lk.id;
+          hit.addEventListener('pointerenter', function (e) { onPartPoint(e, lk.id); });
+          hit.addEventListener('pointermove', function (e) { onPartPoint(e, lk.id); });
+          hit.addEventListener('pointerdown', function (e) { onPartPress(e, lk.id); });
+          hitsLayer.appendChild(hit);
+          hitEls.set(lk.id, hit);
+
+          linkSprings.set(lk.id, {
+            y0: { val: lk.y0, vel: 0, target: lk.y0 },
+            y1: { val: lk.y1, vel: 0, target: lk.y1 },
+            width: { val: lk.width, vel: 0, target: lk.width }
+          });
+        });
+
+        currentLayout.nodes.forEach(function (nd) {
+          var rect = document.createElementNS(SVG_NS, 'rect');
+          rect.setAttribute('class', 'snk-node-rect');
+          rect.setAttribute('rx', '2');
+          rect.setAttribute('fill', nd.color);
+          rect.setAttribute('x', String(nd.x0));
+          rect.setAttribute('y', String(nd.y0));
+          rect.setAttribute('width', String(nd.x1 - nd.x0));
+          rect.setAttribute('height', String(Math.max(1, nd.y1 - nd.y0)));
+          nodesLayer.appendChild(rect);
+          rectEls.set(nd.id, rect);
+
+          var text = document.createElementNS(SVG_NS, 'text');
+          text.setAttribute('class', 'snk-node-label');
+          text.setAttribute('dominant-baseline', 'middle');
+          var tspanTitle = document.createElementNS(SVG_NS, 'tspan');
+          tspanTitle.setAttribute('class', 'snk-node-label-title');
+          var tspanVal = document.createElementNS(SVG_NS, 'tspan');
+          tspanVal.setAttribute('class', 'snk-node-label-val');
+          text.appendChild(tspanTitle);
+          text.appendChild(tspanVal);
+          labelsLayer.appendChild(text);
+          labelEls.set(nd.id, { text: text, title: tspanTitle, val: tspanVal });
+
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'snk-node-btn';
+          btn.dataset.sankeyNode = nd.id;
+          btn.addEventListener('pointerenter', function (e) { onPartPoint(e, nd.id); });
+          btn.addEventListener('pointermove', function (e) { onPartPoint(e, nd.id); });
+          btn.addEventListener('pointerdown', function (e) { onPartPress(e, nd.id); });
+          btn.addEventListener('focus', function () {
+            focusedNodeId = nd.id;
+            rovingNodeId = nd.id;
+            syncRovingTabindex();
+            pointerCoords = null;
+            setHighlight(nd.id, true, true);
+          });
+          buttonsLayer.appendChild(btn);
+          btnEls.set(nd.id, btn);
+
+          nodeSprings.set(nd.id, {
+            y0: { val: nd.y0, vel: 0, target: nd.y0 },
+            y1: { val: nd.y1, vel: 0, target: nd.y1 }
+          });
+        });
+
+        reorderHitPaths();
+        syncNodeButtonsAndAria();
+      }
+
+      function reorderHitPaths() {
+        // Thickest first in DOM so thinner flows sit on top and stay hoverable
+        var sorted = currentLayout.links.slice().sort(function (a, b) {
+          return b.width - a.width;
+        });
+        sorted.forEach(function (lk) {
+          var el = hitEls.get(lk.id);
+          if (el) hitsLayer.appendChild(el);
+        });
+      }
+
+      function syncRovingTabindex() {
+        var validId = rovingNodeId;
+        if (!validId || !btnEls.has(validId)) {
+          validId = currentLayout.nodes[0] ? currentLayout.nodes[0].id : null;
+          rovingNodeId = validId;
+        }
+        btnEls.forEach(function (btn, id) {
+          btn.tabIndex = id === validId ? 0 : -1;
+        });
+      }
+
+      function syncNodeButtonsAndAria() {
+        syncRovingTabindex();
+        var activeObj = resolveActive(activeId);
+        currentLayout.nodes.forEach(function (nd) {
+          var btn = btnEls.get(nd.id);
+          if (!btn) return;
+          var parts = [nd.label, formatValue(nd.value)];
+          if (nd.inValue > 0 && nd.outValue > 0) {
+            parts.push('in ' + formatValue(nd.inValue) + ', out ' + formatValue(nd.outValue));
+          }
+          if (nd.description) parts.push(nd.description);
+          btn.setAttribute('aria-label', parts.join('. '));
+          var isSelected = tooltipOpen && activeObj && activeObj.type === 'node' && activeObj.node.id === nd.id;
+          if (isSelected) {
+            btn.setAttribute('aria-describedby', 'snk-tooltip');
+          } else {
+            btn.removeAttribute('aria-describedby');
+          }
+        });
+      }
+
+      function applyEmphasisOpacities() {
+        var activeObj = resolveActive(activeId);
+        var neighbours = new Set();
+        if (activeObj && activeObj.type === 'node') {
+          currentLayout.links.forEach(function (l) {
+            if (l.source.id === activeObj.node.id) neighbours.add(l.target.id);
+            if (l.target.id === activeObj.node.id) neighbours.add(l.source.id);
+          });
+        }
+
+        function isLinkLit(lk) {
+          if (!activeObj) return true;
+          if (activeObj.type === 'link') return activeObj.link.id === lk.id;
+          return lk.source.id === activeObj.node.id || lk.target.id === activeObj.node.id;
+        }
+
+        function isNodeLit(nd) {
+          if (!activeObj) return true;
+          if (activeObj.type === 'link') {
+            return activeObj.link.source.id === nd.id || activeObj.link.target.id === nd.id;
+          }
+          return activeObj.node.id === nd.id || neighbours.has(nd.id);
+        }
+
+        currentLayout.links.forEach(function (lk) {
+          var pathEl = flowEls.get(lk.id);
+          if (!pathEl) return;
+          var targetOp = activeObj ? (isLinkLit(lk) ? 0.6 : 0.08) : 0.32;
+          pathEl.style.opacity = String(targetOp);
+        });
+
+        if (!entranceDone) return;
+
+        currentLayout.nodes.forEach(function (nd) {
+          var lit = isNodeLit(nd);
+          var rectEl = rectEls.get(nd.id);
+          var lbl = labelEls.get(nd.id);
+          if (rectEl) rectEl.style.opacity = lit ? '1' : '0.3';
+          if (lbl) lbl.text.style.opacity = lit ? '1' : '0.35';
+        });
+      }
+
+      function renderGeometryFrame(now) {
+        svgEl.setAttribute('width', String(plotSize.width));
+        svgEl.setAttribute('height', String(plotSize.height));
+        svgEl.setAttribute('viewBox', '0 0 ' + plotSize.width + ' ' + plotSize.height);
+
+        var labelRoom = currentLayout.columns > 1
+          ? currentLayout.step - NODE_WIDTH - LABEL_GAP * 2
+          : plotSize.width;
+
+        currentLayout.links.forEach(function (lk) {
+          var sp = linkSprings.get(lk.id);
+          var grad = gradEls.get(lk.id);
+          var flow = flowEls.get(lk.id);
+          var hit = hitEls.get(lk.id);
+          if (!sp || !flow) return;
+
+          if (grad) {
+            grad.setAttribute('x1', String(lk.x0));
+            grad.setAttribute('x2', String(lk.x1));
+          }
+
+          var curPath = makeBezierPath(lk.x0, sp.y0.val, lk.x1, sp.y1.val);
+          flow.setAttribute('d', curPath);
+          flow.setAttribute('stroke-width', String(Math.max(1, sp.width.val)));
+
+          if (hit) {
+            hit.setAttribute('d', lk.path);
+            hit.setAttribute('stroke-width', String(Math.max(MIN_LINK_HIT, lk.width)));
+          }
+        });
+
+        currentLayout.nodes.forEach(function (nd) {
+          var sp = nodeSprings.get(nd.id);
+          var rect = rectEls.get(nd.id);
+          var lbl = labelEls.get(nd.id);
+          var btn = btnEls.get(nd.id);
+          if (!sp || !rect) return;
+
+          var y0 = sp.y0.val;
+          var y1 = sp.y1.val;
+          var h = Math.max(1, y1 - y0);
+          var targetH = nd.y1 - nd.y0;
+
+          rect.setAttribute('x', String(nd.x0));
+          rect.setAttribute('y', y0.toFixed(2));
+          rect.setAttribute('width', String(nd.x1 - nd.x0));
+          rect.setAttribute('height', h.toFixed(2));
+
+          if (btn) {
+            var hitH = Math.max(MIN_HIT, h + HIT_SLOP * 2);
+            btn.style.left = (nd.x0 - HIT_SLOP).toFixed(2) + 'px';
+            btn.style.top = (y0 + h / 2 - hitH / 2).toFixed(2) + 'px';
+            btn.style.width = (nd.x1 - nd.x0 + HIT_SLOP * 2) + 'px';
+            btn.style.height = hitH.toFixed(2) + 'px';
+          }
+
+          if (lbl) {
+            var fitted = targetH >= MIN_LABEL_HEIGHT ? fitLabel(nd.label, labelRoom) : null;
+            if (!fitted) {
+              lbl.text.style.display = 'none';
+            } else {
+              lbl.text.style.display = '';
+              var isLast = currentLayout.columns > 1 && nd.depth === currentLayout.columns - 1;
+              var xPos = isLast ? nd.x0 - LABEL_GAP : nd.x1 + LABEL_GAP;
+              var cy = (y0 + y1) / 2;
+              var valText = formatValue(nd.value);
+              var twoLines = targetH >= MIN_LABEL_HEIGHT * 2.4 && valText.length * LABEL_CHAR_WIDTH <= labelRoom;
+
+              lbl.text.setAttribute('x', xPos.toFixed(2));
+              lbl.text.setAttribute('y', cy.toFixed(2));
+              lbl.text.setAttribute('text-anchor', isLast ? 'end' : 'start');
+
+              lbl.title.setAttribute('x', xPos.toFixed(2));
+              lbl.title.setAttribute('dy', twoLines ? '-0.58em' : '0');
+              if (lbl.title.textContent !== fitted) lbl.title.textContent = fitted;
+
+              if (twoLines) {
+                lbl.val.style.display = '';
+                lbl.val.setAttribute('x', xPos.toFixed(2));
+                lbl.val.setAttribute('dy', '1.25em');
+                if (lbl.val.textContent !== valText) lbl.val.textContent = valText;
+              } else {
+                lbl.val.style.display = 'none';
+                lbl.val.textContent = '';
+              }
+            }
+          }
+        });
+
+        // Handle entrance draw-in animation
+        if (!entranceDone) {
+          var elapsed = now - entranceStart;
+          var allFinished = true;
+
+          currentLayout.links.forEach(function (lk) {
+            var flow = flowEls.get(lk.id);
+            if (!flow) return;
+            var totalLen = flowLengths.get(lk.id);
+            if (!totalLen) {
+              totalLen = flow.getTotalLength() || 1;
+              flowLengths.set(lk.id, totalLen);
+            }
+            var delay = lk.source.depth * COLUMN_DELAY_MS;
+            var t = clamp((elapsed - delay) / DRAW_DURATION_MS, 0, 1);
+            if (t < 1) allFinished = false;
+            var eased = easeOutBezier(t);
+            flow.style.strokeDasharray = totalLen.toFixed(2);
+            flow.style.strokeDashoffset = (totalLen * (1 - eased)).toFixed(2);
+          });
+
+          var activeObj = resolveActive(activeId);
+          var neighbours = new Set();
+          if (activeObj && activeObj.type === 'node') {
+            currentLayout.links.forEach(function (l) {
+              if (l.source.id === activeObj.node.id) neighbours.add(l.target.id);
+              if (l.target.id === activeObj.node.id) neighbours.add(l.source.id);
+            });
+          }
+
+          currentLayout.nodes.forEach(function (nd) {
+            var lit = !activeObj ||
+              (activeObj.type === 'link'
+                ? (activeObj.link.source.id === nd.id || activeObj.link.target.id === nd.id)
+                : (activeObj.node.id === nd.id || neighbours.has(nd.id)));
+            var rectTarget = lit ? 1 : 0.3;
+            var lblTarget = lit ? 1 : 0.35;
+
+            var rDelay = 100 + nd.depth * COLUMN_DELAY_MS;
+            var rT = clamp((elapsed - rDelay) / 300, 0, 1);
+            if (rT < 1) allFinished = false;
+            var rect = rectEls.get(nd.id);
+            if (rect) {
+              rect.style.transition = 'none';
+              rect.style.opacity = (easeOutBezier(rT) * rectTarget).toFixed(3);
+            }
+
+            var lDelay = 200 + nd.depth * COLUMN_DELAY_MS;
+            var lT = clamp((elapsed - lDelay) / 200, 0, 1);
+            if (lT < 1) allFinished = false;
+            var lbl = labelEls.get(nd.id);
+            if (lbl) {
+              lbl.text.style.transition = 'none';
+              lbl.text.style.opacity = (easeOutBezier(lT) * lblTarget).toFixed(3);
+            }
+          });
+
+          if (allFinished) {
+            entranceDone = true;
+            currentLayout.links.forEach(function (lk) {
+              var flow = flowEls.get(lk.id);
+              if (flow) {
+                flow.style.strokeDasharray = '';
+                flow.style.strokeDashoffset = '';
+              }
+            });
+            currentLayout.nodes.forEach(function (nd) {
+              var rect = rectEls.get(nd.id);
+              var lbl = labelEls.get(nd.id);
+              if (rect) rect.style.transition = '';
+              if (lbl) lbl.text.style.transition = '';
+            });
+            applyEmphasisOpacities();
+          }
+        }
+
+        if (tooltipOpen && !pointerCoords) {
+          positionTooltip();
+        }
+      }
+
+      function renderTooltipContent() {
+        var activeObj = resolveActive(activeId);
+        if (!activeObj) return false;
+
+        tooltipEl.textContent = '';
+        var wrap = document.createElement('div');
+        wrap.className = 'snk-tip-body';
+
+        if (activeObj.type === 'node') {
+          var nd = activeObj.node;
+          var titleRow = document.createElement('div');
+          titleRow.className = 'snk-tip-title';
+          var dot = document.createElement('span');
+          dot.className = 'snk-tip-dot';
+          dot.style.backgroundColor = nd.color;
+          titleRow.appendChild(dot);
+          var titleText = document.createElement('span');
+          titleText.textContent = nd.label;
+          titleRow.appendChild(titleText);
+          wrap.appendChild(titleRow);
+
+          var primary = document.createElement('div');
+          primary.className = 'snk-tip-primary';
+          primary.textContent = formatValue(nd.value);
+          wrap.appendChild(primary);
+
+          if (nd.inValue > 0 && nd.outValue > 0) {
+            var sub = document.createElement('div');
+            sub.className = 'snk-tip-sub';
+            sub.textContent = 'In ' + formatValue(nd.inValue) + ' · Out ' + formatValue(nd.outValue);
+            wrap.appendChild(sub);
+          }
+
+          ['in', 'out'].forEach(function (dir) {
+            var own = currentLayout.links
+              .filter(function (l) {
+                return dir === 'in' ? l.target.id === nd.id : l.source.id === nd.id;
+              })
+              .sort(function (a, b) { return b.value - a.value; });
+            if (!own.length) return;
+
+            var grp = document.createElement('div');
+            grp.className = 'snk-tip-group';
+            var heading = document.createElement('div');
+            heading.className = 'snk-tip-heading';
+            heading.textContent = dir === 'in' ? 'From' : 'To';
+            grp.appendChild(heading);
+
+            own.slice(0, MAX_FLOWS).forEach(function (l) {
+              var row = document.createElement('div');
+              row.className = 'snk-tip-row';
+              var name = document.createElement('span');
+              name.className = 'snk-tip-name';
+              name.textContent = dir === 'in' ? l.source.label : l.target.label;
+              var val = document.createElement('span');
+              val.className = 'snk-tip-val';
+              val.textContent = formatValue(l.value);
+              row.appendChild(name);
+              row.appendChild(val);
+              grp.appendChild(row);
+            });
+
+            if (own.length > MAX_FLOWS) {
+              var more = document.createElement('div');
+              more.className = 'snk-tip-heading';
+              more.textContent = (own.length - MAX_FLOWS) + ' more';
+              grp.appendChild(more);
+            }
+            wrap.appendChild(grp);
+          });
+        } else {
+          var lk = activeObj.link;
+          var linkTitle = document.createElement('div');
+          linkTitle.className = 'snk-tip-title';
+          linkTitle.textContent = lk.source.label + ' → ' + lk.target.label;
+          wrap.appendChild(linkTitle);
+
+          var detail = document.createElement('div');
+          detail.className = 'snk-tip-link-detail';
+          var valSpan = document.createElement('span');
+          valSpan.className = 'snk-tip-primary';
+          valSpan.textContent = formatValue(lk.value);
+          var sep = document.createElement('span');
+          sep.className = 'snk-tip-muted';
+          sep.textContent = '·';
+          var shareSpan = document.createElement('span');
+          shareSpan.className = 'snk-tip-muted';
+          shareSpan.textContent = (lk.share * 100).toFixed(1) + '% of ' + lk.source.label;
+          detail.appendChild(valSpan);
+          detail.appendChild(sep);
+          detail.appendChild(shareSpan);
+          wrap.appendChild(detail);
+        }
+
+        tooltipEl.appendChild(wrap);
+        return true;
+      }
+
+      function positionTooltip() {
+        var activeObj = resolveActive(activeId);
+        if (!activeObj || !tooltipOpen) return;
+
+        var plotRect = plotEl.getBoundingClientRect();
+        var anchorX, anchorYTop, anchorYBottom;
+
+        if (pointerCoords) {
+          anchorX = pointerCoords.x;
+          anchorYTop = pointerCoords.y - 12;
+          anchorYBottom = pointerCoords.y + 16;
+        } else if (activeObj.type === 'node') {
+          var nSp = nodeSprings.get(activeObj.node.id);
+          var ny0 = nSp ? nSp.y0.val : activeObj.node.y0;
+          var ny1 = nSp ? nSp.y1.val : activeObj.node.y1;
+          anchorX = plotRect.left + (activeObj.node.x0 + activeObj.node.x1) / 2;
+          anchorYTop = plotRect.top + ny0 - 8;
+          anchorYBottom = plotRect.top + ny1 + 8;
+        } else {
+          var lSp = linkSprings.get(activeObj.link.id);
+          var ly = lSp ? (lSp.y0.val + lSp.y1.val) / 2 : (activeObj.link.y0 + activeObj.link.y1) / 2;
+          anchorX = plotRect.left + (activeObj.link.x0 + activeObj.link.x1) / 2;
+          anchorYTop = plotRect.top + ly - 8;
+          anchorYBottom = plotRect.top + ly + 8;
+        }
+
+        var tipW = tooltipEl.offsetWidth;
+        var tipH = tooltipEl.offsetHeight;
+        var vw = window.innerWidth;
+        var vh = window.innerHeight;
+
+        var left = clamp(anchorX - tipW / 2, 8, Math.max(8, vw - tipW - 8));
+        var top = anchorYTop - tipH;
+        var flipped = false;
+        if (top < 8) {
+          top = Math.min(Math.max(8, vh - tipH - 8), anchorYBottom);
+          flipped = true;
+        }
+
+        tooltipEl.style.left = Math.round(left) + 'px';
+        tooltipEl.style.top = Math.round(top) + 'px';
+        tooltipEl.style.transformOrigin = flipped ? 'center top' : 'center bottom';
+      }
+
+      function setHighlight(nextId, open, instant) {
+        if (tooltipCloseTimer) {
+          clearTimeout(tooltipCloseTimer);
+          tooltipCloseTimer = null;
+        }
+        tooltipEl.removeAttribute('data-closing');
+
+        var changed = activeId !== nextId || tooltipOpen !== open;
+        activeId = nextId;
+        tooltipOpen = Boolean(open && nextId && resolveActive(nextId));
+
+        if (tooltipOpen) {
+          renderTooltipContent();
+          var useInstant = Boolean(instant || tooltipWarm || prefersReduced || isStatic);
+          if (useInstant) {
+            tooltipEl.setAttribute('data-instant', 'true');
+          } else {
+            tooltipEl.removeAttribute('data-instant');
+          }
+          tooltipEl.setAttribute('data-open', 'true');
+          tooltipEl.setAttribute('aria-hidden', 'false');
+          positionTooltip();
+          if (useInstant) {
+            requestAnimationFrame(function () {
+              tooltipEl.removeAttribute('data-instant');
+            });
+          }
+          tooltipWarm = true;
+        } else {
+          tooltipWarm = false;
+          tooltipEl.removeAttribute('data-open');
+          tooltipEl.setAttribute('aria-hidden', 'true');
+          if (!instant && !prefersReduced && !isStatic) {
+            tooltipEl.setAttribute('data-closing', 'true');
+            tooltipCloseTimer = setTimeout(function () {
+              tooltipEl.removeAttribute('data-closing');
+              tooltipCloseTimer = null;
+            }, 130);
+          }
+        }
+
+        if (changed) {
+          applyEmphasisOpacities();
+          syncNodeButtonsAndAria();
+        } else if (tooltipOpen) {
+          positionTooltip();
+        }
+      }
+
+      function onPartPoint(event, id) {
+        if (event.pointerType === 'touch') {
+          if (event.buttons !== 1) return;
+          pointerCoords = null;
+        } else {
+          if (!hoverMql.matches) return;
+          pointerCoords = { x: event.clientX, y: event.clientY };
+        }
+        setHighlight(id, true, false);
+      }
+
+      function onPartPress(event, id) {
+        if (event.pointerType === 'touch') {
+          pointerCoords = null;
+        } else {
+          pointerCoords = { x: event.clientX, y: event.clientY };
+        }
+        setHighlight(id, true, false);
+      }
+
+      function applyLayoutTargets(immediate) {
+        currentLayout = layoutSankey(cleanedCache[currentQuarter], {
+          width: plotSize.width,
+          height: plotSize.height,
+          nodeWidth: NODE_WIDTH,
+          nodePadding: NODE_PADDING,
+          colors: SANKEY_COLORS
+        });
+
+        currentLayout.nodes.forEach(function (nd) {
+          var sp = nodeSprings.get(nd.id);
+          if (!sp) return;
+          sp.y0.target = nd.y0;
+          sp.y1.target = nd.y1;
+          if (immediate || prefersReduced) {
+            sp.y0.val = nd.y0;
+            sp.y0.vel = 0;
+            sp.y1.val = nd.y1;
+            sp.y1.vel = 0;
+          }
+        });
+
+        currentLayout.links.forEach(function (lk) {
+          var sp = linkSprings.get(lk.id);
+          if (!sp) return;
+          sp.y0.target = lk.y0;
+          sp.y1.target = lk.y1;
+          sp.width.target = lk.width;
+          if (immediate || prefersReduced) {
+            sp.y0.val = lk.y0;
+            sp.y0.vel = 0;
+            sp.y1.val = lk.y1;
+            sp.y1.vel = 0;
+            sp.width.val = lk.width;
+            sp.width.vel = 0;
+          }
+        });
+
+        reorderHitPaths();
+        syncNodeButtonsAndAria();
+        applyEmphasisOpacities();
+
+        if (tooltipOpen) {
+          renderTooltipContent();
+          positionTooltip();
+        }
+
+        if (immediate || prefersReduced) {
+          renderGeometryFrame(performance.now());
+        } else {
+          scheduleTick();
+        }
+      }
+
+      function setQuarter(nextQuarter) {
+        if (nextQuarter !== 'q2' && nextQuarter !== 'q3') return;
+        if (nextQuarter === currentQuarter) return;
+
+        // Finish any initial dash-offset draw-in before morphing paths
+        if (!entranceDone) {
+          entranceDone = true;
+          currentLayout.links.forEach(function (lk) {
+            var flow = flowEls.get(lk.id);
+            if (flow) {
+              flow.style.strokeDasharray = '';
+              flow.style.strokeDashoffset = '';
+            }
+          });
+          currentLayout.nodes.forEach(function (nd) {
+            var rect = rectEls.get(nd.id);
+            var lbl = labelEls.get(nd.id);
+            if (rect) rect.style.transition = '';
+            if (lbl) lbl.text.style.transition = '';
+          });
+        }
+
+        currentQuarter = nextQuarter;
+        updatePeriodText();
+        updateSrTable();
+        updateTabPillTarget(false);
+        applyLayoutTargets(false);
+      }
+
+      function tick(now) {
+        rafId = 0;
+        var dt = lastFrameTime ? Math.min(0.032, Math.max(0.001, (now - lastFrameTime) / 1000)) : 0.016;
+        lastFrameTime = now;
+
+        var allSettled = true;
+
+        if (!stepSpring(pillSpring.x, SPRING_TABS, dt)) allSettled = false;
+        if (!stepSpring(pillSpring.w, SPRING_TABS, dt)) allSettled = false;
+        renderTabPill();
+
+        nodeSprings.forEach(function (sp) {
+          if (!stepSpring(sp.y0, SPRING_LAYOUT, dt)) allSettled = false;
+          if (!stepSpring(sp.y1, SPRING_LAYOUT, dt)) allSettled = false;
+        });
+
+        linkSprings.forEach(function (sp) {
+          if (!stepSpring(sp.y0, SPRING_LAYOUT, dt)) allSettled = false;
+          if (!stepSpring(sp.y1, SPRING_LAYOUT, dt)) allSettled = false;
+          if (!stepSpring(sp.width, SPRING_LAYOUT, dt)) allSettled = false;
+        });
+
+        if (!entranceDone) allSettled = false;
+
+        renderGeometryFrame(now);
+
+        if (!allSettled) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          lastFrameTime = 0;
+        }
+      }
+
+      function scheduleTick() {
+        if (!rafId) {
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      // Event bindings: Segmented Tabs
+      tabQ2.addEventListener('click', function () { setQuarter('q2'); });
+      tabQ3.addEventListener('click', function () { setQuarter('q3'); });
+
+      tablistEl.addEventListener('keydown', function (e) {
+        var next = null;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          next = currentQuarter === 'q2' ? 'q3' : 'q2';
+        } else if (e.key === 'Home') {
+          next = 'q2';
+        } else if (e.key === 'End') {
+          next = 'q3';
+        }
+        if (!next) return;
+        e.preventDefault();
+        setQuarter(next);
+        tabBtns[next].focus();
+      });
+
+      // Event bindings: Plot pointer leave, blur, keyboard navigation, outside dismiss
+      plotEl.addEventListener('pointerleave', function (e) {
+        if (e.pointerType === 'touch') return;
+        pointerCoords = null;
+        setHighlight(null, false, false);
+      });
+
+      plotEl.addEventListener('focusout', function (e) {
+        if (e.relatedTarget && plotEl.contains(e.relatedTarget)) return;
+        focusedNodeId = null;
+        setHighlight(null, false, true);
+      });
+
+      plotEl.addEventListener('keydown', function (e) {
+        var target = e.target;
+        if (!target || !target.dataset || !target.dataset.sankeyNode) return;
+        var curId = target.dataset.sankeyNode;
+        var current = null;
+        for (var i = 0; i < currentLayout.nodes.length; i++) {
+          if (currentLayout.nodes[i].id === curId) {
+            current = currentLayout.nodes[i];
+            break;
+          }
+        }
+        if (!current) return;
+
+        if (e.key === 'Escape') {
+          if (!tooltipOpen && !activeId) return;
+          e.preventDefault();
+          setHighlight(null, false, true);
+          return;
+        }
+
+        function nodeCenter(nd) {
+          return (nd.y0 + nd.y1) / 2;
+        }
+        function colNodes(d) {
+          return currentLayout.nodes.filter(function (nd) { return nd.depth === d; });
+        }
+
+        var nextNode = null;
+        if (e.key === 'Home') {
+          nextNode = currentLayout.nodes[0];
+        } else if (e.key === 'End') {
+          nextNode = currentLayout.nodes[currentLayout.nodes.length - 1];
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          var same = colNodes(current.depth);
+          var idx = same.indexOf(current) + (e.key === 'ArrowUp' ? -1 : 1);
+          if (idx >= 0 && idx < same.length) nextNode = same[idx];
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          var dir = e.key === 'ArrowLeft' ? -1 : 1;
+          for (var d = current.depth + dir; d >= 0 && d < currentLayout.columns && !nextNode; d += dir) {
+            var cList = colNodes(d);
+            for (var ci = 0; ci < cList.length; ci++) {
+              var cand = cList[ci];
+              if (!nextNode || Math.abs(nodeCenter(cand) - nodeCenter(current)) < Math.abs(nodeCenter(nextNode) - nodeCenter(current))) {
+                nextNode = cand;
+              }
+            }
+          }
+        } else {
+          return;
+        }
+
+        e.preventDefault();
+        pointerCoords = null;
+        if (nextNode && nextNode !== current) {
+          var nextBtn = btnEls.get(nextNode.id);
+          if (nextBtn) nextBtn.focus();
+        } else {
+          setHighlight(current.id, true, true);
+        }
+      });
+
+      document.addEventListener('pointerdown', function (e) {
+        if (!tooltipOpen) return;
+        if (plotEl.contains(e.target)) return;
+        pointerCoords = null;
+        setHighlight(null, false, false);
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && (tooltipOpen || activeId)) {
+          pointerCoords = null;
+          setHighlight(null, false, true);
+        }
+      });
+
+      scrollerEl.addEventListener('scroll', function () {
+        if (tooltipOpen && !pointerCoords) positionTooltip();
+      }, { passive: true });
+
+      window.addEventListener('resize', function () {
+        if (tooltipOpen) positionTooltip();
+      });
+
+      reduceMql.addEventListener('change', function (e) {
+        prefersReduced = e.matches;
+        if (prefersReduced) {
+          updateTabPillTarget(true);
+          applyLayoutTargets(true);
+        }
+      });
+
+      // Initialize everything
+      updatePeriodText();
+      updateSrTable();
+      buildInitialSvgDom();
+      updateTabPillTarget(true);
+
+      if (initialActiveParam && resolveActive(initialActiveParam)) {
+        if (btnEls.has(initialActiveParam)) {
+          rovingNodeId = initialActiveParam;
+          syncRovingTabindex();
+        }
+        setHighlight(initialActiveParam, true, true);
+      } else {
+        applyEmphasisOpacities();
+      }
+
+      renderGeometryFrame(performance.now());
+      if (!entranceDone) {
+        scheduleTick();
+      }
+
+      // Observe plot dimensions & font settlement
+      if (typeof ResizeObserver !== 'undefined') {
+        var plotObserver = new ResizeObserver(function (entries) {
+          var entry = entries[0];
+          if (!entry) return;
+          var nextW = Math.round( plotEl.clientWidth );
+          var nextH = Math.round( plotEl.clientHeight );
+          if (nextW > 0 && nextH > 0 && (nextW !== plotSize.width || nextH !== plotSize.height)) {
+            plotSize.width = nextW;
+            plotSize.height = nextH;
+            flowLengths.clear();
+            applyLayoutTargets(true);
+          }
+          updateTabPillTarget(true);
+        });
+        plotObserver.observe(plotEl);
+        plotObserver.observe(tablistEl);
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          updateTabPillTarget(true);
+          if (tooltipOpen) positionTooltip();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
