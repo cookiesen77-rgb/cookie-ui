@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Geometry — Fan Card Flip-Out</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var t = params.get("theme");
+      if (t === "dark" || t === "light") {
+        document.documentElement.dataset.theme = t;
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+      --bg: #f5f4f0;
+      --fg: #111215;
+      --fg-rgb: 17, 18, 21;
+      --muted: #585960;
+      --muted-2: #8a8b94;
+      --card-back-bg: #f8f7f3;
+      --card-back-border: rgba(17, 18, 21, 0.22);
+      --card-back-stroke: rgba(17, 18, 21, 0.68);
+      --card-front-bg: #111215;
+      --card-front-fg: #ffffff;
+      --card-shadow: 0 20px 44px rgba(17, 18, 21, 0.24), 0 4px 12px rgba(17, 18, 21, 0.12);
+      --focus: #111215;
+      --fan-scale: 1;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #000000;
+        --fg: #ffffff;
+        --fg-rgb: 255, 255, 255;
+        --muted: #a6a6ab;
+        --muted-2: #7c7c84;
+        --card-back-bg: #050505;
+        --card-back-border: rgba(255, 255, 255, 0.28);
+        --card-back-stroke: rgba(255, 255, 255, 0.72);
+        --card-front-bg: #ffffff;
+        --card-front-fg: #080808;
+        --card-shadow: 0 22px 48px rgba(0, 0, 0, 0.72), 0 4px 12px rgba(0, 0, 0, 0.45);
+        --focus: #ffffff;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #000000;
+      --fg: #ffffff;
+      --fg-rgb: 255, 255, 255;
+      --muted: #a6a6ab;
+      --muted-2: #7c7c84;
+      --card-back-bg: #050505;
+      --card-back-border: rgba(255, 255, 255, 0.28);
+      --card-back-stroke: rgba(255, 255, 255, 0.72);
+      --card-front-bg: #ffffff;
+      --card-front-fg: #080808;
+      --card-shadow: 0 22px 48px rgba(0, 0, 0, 0.72), 0 4px 12px rgba(0, 0, 0, 0.45);
+      --focus: #ffffff;
+    }
+
+    :root[data-theme="light"] {
+      --bg: #f5f4f0;
+      --fg: #111215;
+      --fg-rgb: 17, 18, 21;
+      --muted: #585960;
+      --muted-2: #8a8b94;
+      --card-back-bg: #f8f7f3;
+      --card-back-border: rgba(17, 18, 21, 0.22);
+      --card-back-stroke: rgba(17, 18, 21, 0.68);
+      --card-front-bg: #111215;
+      --card-front-fg: #ffffff;
+      --card-shadow: 0 20px 44px rgba(17, 18, 21, 0.24), 0 4px 12px rgba(17, 18, 21, 0.12);
+      --focus: #111215;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      overflow-x: clip;
+      background: var(--bg);
+      color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100svh;
+      min-height: 540px;
+      background: var(--bg);
+      color: var(--fg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(20px, 4.2vw, 34px) clamp(20px, 5vw, 48px);
+    }
+
+    .note-top {
+      margin: 0;
+      max-width: 340px;
+      font: 400 11.5px/1.45 var(--font-sans);
+      color: var(--muted);
+      letter-spacing: -0.005em;
+      position: relative;
+      z-index: 20;
+    }
+
+    .centerpiece {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .headline {
+      position: absolute;
+      left: 50%;
+      top: 43%;
+      transform: translate(-50%, -50%);
+      z-index: 2;
+      margin: 0;
+      white-space: nowrap;
+      user-select: none;
+      pointer-events: none;
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-size: clamp(46px, 12.2vw, 130px);
+      line-height: 0.96;
+      letter-spacing: -0.025em;
+      color: var(--fg);
+      font-optical-sizing: auto;
+    }
+
+    .deck-viewport {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 340px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .deck {
+      position: relative;
+      width: 660px;
+      height: 340px;
+      flex-shrink: 0;
+      perspective: 1100px;
+      perspective-origin: 50% 42%;
+      transform: scale(var(--fan-scale, 1));
+      transform-origin: 50% 50%;
+      touch-action: pan-y;
+    }
+
+    .card-slot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 96px;
+      height: 154px;
+      margin-left: -48px;
+      margin-top: -77px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      outline: none;
+      transform-style: preserve-3d;
+      will-change: transform;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .card-slot:focus-visible .face {
+      outline: 2px solid var(--focus);
+      outline-offset: 4px;
+    }
+
+    .card-3d {
+      display: block;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    .face {
+      position: absolute;
+      inset: 0;
+      border-radius: 10px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      display: grid;
+      place-items: center;
+    }
+
+    .face.back {
+      background: var(--card-back-bg);
+      border: 1px solid var(--card-back-border);
+    }
+
+    .face.back svg {
+      width: 34px;
+      height: 34px;
+      fill: none;
+      stroke: var(--card-back-stroke);
+      stroke-width: 1.45;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+
+    .face.front {
+      transform: rotateY(180deg);
+      background: var(--card-front-bg);
+      color: var(--card-front-fg);
+      box-shadow: var(--card-shadow);
+    }
+
+    .face.front svg {
+      width: 38px;
+      height: 38px;
+      fill: currentColor;
+      stroke: none;
+    }
+
+    .footer-notes {
+      position: relative;
+      z-index: 20;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: end;
+      font: 400 11px/1.45 var(--font-sans);
+    }
+
+    .note-left {
+      margin: 0;
+      max-width: 240px;
+      color: var(--muted);
+    }
+
+    .note-right {
+      margin: 0;
+      justify-self: start;
+      color: var(--muted-2);
+      white-space: pre-line;
+    }
+
+    @media (max-width: 480px) {
+      .footer-notes {
+        grid-template-columns: 1.25fr 0.75fr;
+        gap: 12px;
+        font-size: 10.5px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .card-slot,
+      .card-3d {
+        transition: transform 160ms ease-out;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" id="stage">
+    <p class="note-top">
+      Depth, tilt, pivot and backface — real spatial planes composed on the stage and responsive down to the last frame.
+    </p>
+
+    <section class="centerpiece" aria-label="3D geometry interactive card fan">
+      <h1 class="headline" aria-hidden="true">3D geometry</h1>
+      <div class="deck-viewport">
+        <div class="deck" id="deck" role="group" aria-label="Ten spatial cards arranged in a curved fan"></div>
+      </div>
+    </section>
+
+    <footer class="footer-notes">
+      <p class="note-left">Scrub across the arc. Each plane solves its own spring — you keep the rhythm.</p>
+      <p class="note-right">Motion is geometry,
+not decoration.</p>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var SUITS = [
+        {
+          name: "Spade",
+          path: "M 18 2.8 C 11.8 9.8 4.8 14.8 4.8 21.4 C 4.8 26.0 8.4 28.9 12.6 28.9 C 14.9 28.9 16.7 27.8 17.6 26.2 L 14.6 33.2 L 21.4 33.2 L 18.4 26.2 C 19.3 27.8 21.1 28.9 23.4 28.9 C 27.6 28.9 31.2 26.0 31.2 21.4 C 31.2 14.8 24.2 9.8 18 2.8 Z"
+        },
+        {
+          name: "Heart",
+          path: "M 18 32.4 C 18 32.4 4.5 23.4 4.5 13.3 C 4.5 8.1 8.4 4.5 13.0 4.5 C 15.7 4.5 17.3 5.9 18 7.7 C 18.7 5.9 20.3 4.5 23.0 4.5 C 27.6 4.5 31.5 8.1 31.5 13.3 C 31.5 23.4 18 32.4 18 32.4 Z"
+        },
+        {
+          name: "Diamond",
+          path: "M 18 3.2 L 30.2 18 L 18 32.8 L 5.8 18 Z"
+        },
+        {
+          name: "Star",
+          path: "M 18 4.2 L 21.47 13.83 L 31.70 14.15 L 23.61 20.42 L 26.46 30.25 L 18 24.50 L 9.54 30.25 L 12.39 20.42 L 4.30 14.15 L 14.53 13.83 Z"
+        }
+      ];
+
+      var CARD_COUNT = 10;
+      var deckEl = document.getElementById("deck");
+      var stageEl = document.getElementById("stage");
+      var params = new URLSearchParams(window.location.search);
+
+      var reduceMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
+      var isReduced = reduceMedia.matches;
+      reduceMedia.addEventListener("change", function (e) {
+        isReduced = e.matches;
+      });
+
+      var fanScale = 1;
+      function updateScale() {
+        var vw = document.documentElement.clientWidth || window.innerWidth;
+        fanScale = Math.min(1, Math.max(0.42, (vw - 36) / 650));
+        deckEl.style.setProperty("--fan-scale", fanScale.toFixed(4));
+      }
+      updateScale();
+      window.addEventListener("resize", updateScale);
+
+      var cards = [];
+      for (var i = 0; i < CARD_COUNT; i++) {
+        var suit = SUITS[i % SUITS.length];
+        var t = i - 4.5;
+        var restX = t * 58;
+        var restY = 48 + t * t * 2.25;
+        var restRotZ = t * 3.8;
+
+        var slot = document.createElement("button");
+        slot.type = "button";
+        slot.className = "card-slot";
+        slot.dataset.index = String(i);
+        slot.setAttribute("aria-label", "Card " + (i + 1) + ": " + suit.name);
+        slot.setAttribute("aria-pressed", "false");
+
+        slot.innerHTML =
+          '<span class="card-3d">' +
+            '<span class="face back" aria-hidden="true">' +
+              '<svg viewBox="0 0 36 36" focusable="false"><path d="' + suit.path + '"/></svg>' +
+            '</span>' +
+            '<span class="face front" aria-hidden="true">' +
+              '<svg viewBox="0 0 36 36" focusable="false"><path d="' + suit.path + '"/></svg>' +
+            '</span>' +
+          '</span>';
+
+        deckEl.appendChild(slot);
+
+        cards.push({
+          index: i,
+          slot: slot,
+          inner: slot.firstElementChild,
+          restX: restX,
+          restY: restY,
+          restRotZ: restRotZ,
+          lift: 0,
+          vLift: 0,
+          flip: 0,
+          vFlip: 0,
+          spread: 0,
+          vSpread: 0,
+          prelude: 0,
+          vPrelude: 0
+        });
+      }
+
+      var hoveredIndex = -1;
+      var lockedIndex = -1;
+      var frozenSweep = false;
+
+      function currentActiveIndex() {
+        return hoveredIndex !== -1 ? hoveredIndex : lockedIndex;
+      }
+
+      function syncAria() {
+        for (var i = 0; i < CARD_COUNT; i++) {
+          cards[i].slot.setAttribute("aria-pressed", lockedIndex === i ? "true" : "false");
+        }
+      }
+
+      function computeTarget(i, activeIdx, isHoverScrub) {
+        var isTarget = i === activeIdx;
+        var spreadTarget = 0;
+        var preludeTarget = 0;
+        if (activeIdx !== -1 && !isTarget) {
+          var dist = Math.abs(activeIdx - i) - 1;
+          var mag = 12 * Math.exp(-Math.pow(dist / 1.8, 2));
+          spreadTarget = i < activeIdx ? -mag : mag;
+          if (isHoverScrub && Math.abs(activeIdx - i) === 1) {
+            preludeTarget = -8;
+          }
+        }
+        return {
+          lift: isTarget ? 1 : 0,
+          flip: isTarget ? 180 : 0,
+          spread: spreadTarget,
+          prelude: preludeTarget
+        };
+      }
+
+      function renderCard(c) {
+        var l = c.lift;
+        var x = c.restX + c.spread;
+        var y = c.restY - 114 * l + c.prelude * (1 - Math.min(1, Math.max(0, l)));
+        var z = 60 * l;
+        var rotZ = c.restRotZ * (1 - l);
+        var scale = 1 + 0.07 * l;
+
+        c.slot.style.transform =
+          "translate3d(" + x.toFixed(2) + "px, " + y.toFixed(2) + "px, " + z.toFixed(2) + "px) " +
+          "rotateZ(" + rotZ.toFixed(2) + "deg)";
+        c.inner.style.transform =
+          "rotateY(" + c.flip.toFixed(2) + "deg) scale(" + scale.toFixed(4) + ")";
+
+        var zIdx = l > 0.12 ? 40 + Math.round(l * 30) : 10 + c.index;
+        c.slot.style.zIndex = String(zIdx);
+      }
+
+      function snapToActive(activeIdx) {
+        for (var i = 0; i < CARD_COUNT; i++) {
+          var tgt = computeTarget(i, activeIdx, false);
+          var c = cards[i];
+          c.lift = tgt.lift;
+          c.vLift = 0;
+          c.flip = tgt.flip;
+          c.vFlip = 0;
+          c.spread = tgt.spread;
+          c.vSpread = 0;
+          c.prelude = 0;
+          c.vPrelude = 0;
+          renderCard(c);
+        }
+      }
+
+      // Deterministic URL state support
+      if (params.has("sweep")) {
+        var sw = parseInt(params.get("sweep"), 10);
+        if (!isNaN(sw) && sw >= 0 && sw < CARD_COUNT) {
+          lockedIndex = sw;
+          snapToActive(sw);
+          if (sw - 1 >= 0) {
+            cards[sw - 1].lift = 0.62;
+            cards[sw - 1].flip = 112;
+            renderCard(cards[sw - 1]);
+          }
+          if (sw - 2 >= 0) {
+            cards[sw - 2].lift = 0.18;
+            cards[sw - 2].flip = 32;
+            renderCard(cards[sw - 2]);
+          }
+          frozenSweep = true;
+          syncAria();
+        }
+      } else if (params.has("active")) {
+        var act = parseInt(params.get("active"), 10);
+        if (!isNaN(act) && act >= 0 && act < CARD_COUNT) {
+          lockedIndex = act;
+          snapToActive(act);
+          syncAria();
+        }
+      } else {
+        snapToActive(-1);
+      }
+
+      var rafId = 0;
+      var lastTime = 0;
+      var accumulator = 0;
+      var DT = 1 / 240;
+
+      function stepSpring(val, vel, target, k, c, dt) {
+        var acc = k * (target - val) - c * vel;
+        vel += acc * dt;
+        val += vel * dt;
+        return [val, vel];
+      }
+
+      function tick(now) {
+        rafId = 0;
+        if (frozenSweep) return;
+
+        if (!lastTime) lastTime = now;
+        var elapsed = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        var activeIdx = currentActiveIndex();
+        var isHoverScrub = hoveredIndex !== -1;
+
+        if (isReduced) {
+          snapToActive(activeIdx);
+          return;
+        }
+
+        accumulator += elapsed;
+        while (accumulator >= DT) {
+          accumulator -= DT;
+          for (var i = 0; i < CARD_COUNT; i++) {
+            var card = cards[i];
+            var tgt = computeTarget(i, activeIdx, isHoverScrub);
+            var r1 = stepSpring(card.lift, card.vLift, tgt.lift, 240, 24, DT);
+            card.lift = r1[0];
+            card.vLift = r1[1];
+
+            var r2 = stepSpring(card.flip, card.vFlip, tgt.flip, 205, 21, DT);
+            card.flip = r2[0];
+            card.vFlip = r2[1];
+
+            var r3 = stepSpring(card.spread, card.vSpread, tgt.spread, 260, 26, DT);
+            card.spread = r3[0];
+            card.vSpread = r3[1];
+
+            var r4 = stepSpring(card.prelude, card.vPrelude, tgt.prelude, 280, 28, DT);
+            card.prelude = r4[0];
+            card.vPrelude = r4[1];
+          }
+        }
+
+        var stillMoving = false;
+        for (var j = 0; j < CARD_COUNT; j++) {
+          var c = cards[j];
+          var t = computeTarget(j, activeIdx, isHoverScrub);
+          if (
+            Math.abs(c.lift - t.lift) > 0.0008 ||
+            Math.abs(c.vLift) > 0.002 ||
+            Math.abs(c.flip - t.flip) > 0.06 ||
+            Math.abs(c.vFlip) > 0.08 ||
+            Math.abs(c.spread - t.spread) > 0.04 ||
+            Math.abs(c.prelude - t.prelude) > 0.04
+          ) {
+            stillMoving = true;
+          } else {
+            c.lift = t.lift;
+            c.vLift = 0;
+            c.flip = t.flip;
+            c.vFlip = 0;
+            c.spread = t.spread;
+            c.vSpread = 0;
+            c.prelude = t.prelude;
+            c.vPrelude = 0;
+          }
+          renderCard(c);
+        }
+
+        if (stillMoving) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          lastTime = 0;
+        }
+      }
+
+      function ensureLoop() {
+        frozenSweep = false;
+        if (isReduced) {
+          snapToActive(currentActiveIndex());
+          return;
+        }
+        if (!rafId) {
+          lastTime = 0;
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      // Smooth arc hit-testing prevents hover oscillation as cards lift above the cursor
+      function hitTestFan(clientX, clientY) {
+        var rect = deckEl.getBoundingClientRect();
+        var cx = rect.left + rect.width / 2;
+        var cy = rect.top + rect.height / 2;
+        var lx = (clientX - cx) / fanScale;
+        var ly = (clientY - cy) / fanScale;
+
+        // First check if pointer is directly inside currently active lifted card
+        var cur = currentActiveIndex();
+        if (cur !== -1) {
+          var ac = cards[cur];
+          var ay = ac.restY - 114 * ac.lift;
+          if (Math.abs(lx - ac.restX) <= 52 && Math.abs(ly - ay) <= 82) {
+            return cur;
+          }
+        }
+
+        // Next check resting fan cards from rightmost (top of resting stack) to leftmost
+        for (var i = CARD_COUNT - 1; i >= 0; i--) {
+          var c = cards[i];
+          var dx = lx - c.restX;
+          var dy = ly - c.restY;
+          var rad = (-c.restRotZ * Math.PI) / 180;
+          var rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+          var ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+          if (Math.abs(rx) <= 48 && Math.abs(ry) <= 80) {
+            return i;
+          }
+        }
+        return -1;
+      }
+
+      var hoverMedia = window.matchMedia("(hover: hover)");
+
+      deckEl.addEventListener("pointermove", function (e) {
+        if (e.pointerType === "touch" || !hoverMedia.matches) return;
+        var hit = hitTestFan(e.clientX, e.clientY);
+        if (hit !== hoveredIndex) {
+          hoveredIndex = hit;
+          ensureLoop();
+        }
+      });
+
+      deckEl.addEventListener("pointerleave", function (e) {
+        if (e.pointerType === "touch") return;
+        if (hoveredIndex !== -1) {
+          hoveredIndex = -1;
+          ensureLoop();
+        }
+      });
+
+      deckEl.addEventListener("click", function (e) {
+        var btn = e.target.closest(".card-slot");
+        var idx = btn ? parseInt(btn.dataset.index, 10) : hitTestFan(e.clientX, e.clientY);
+        if (idx >= 0 && idx < CARD_COUNT) {
+          e.stopPropagation();
+          lockedIndex = lockedIndex === idx ? -1 : idx;
+          syncAria();
+          ensureLoop();
+        }
+      });
+
+      stageEl.addEventListener("click", function (e) {
+        if (!e.target.closest(".card-slot") && lockedIndex !== -1) {
+          lockedIndex = -1;
+          hoveredIndex = -1;
+          syncAria();
+          ensureLoop();
+        }
+      });
+
+      window.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          var base = currentActiveIndex();
+          var next;
+          if (base === -1) {
+            next = e.key === "ArrowRight" ? 0 : CARD_COUNT - 1;
+          } else {
+            next = (base + (e.key === "ArrowRight" ? 1 : -1) + CARD_COUNT) % CARD_COUNT;
+          }
+          hoveredIndex = -1;
+          lockedIndex = next;
+          cards[next].slot.focus({ preventScroll: true });
+          syncAria();
+          ensureLoop();
+        } else if (e.key === "Escape") {
+          if (lockedIndex !== -1 || hoveredIndex !== -1) {
+            e.preventDefault();
+            lockedIndex = -1;
+            hoveredIndex = -1;
+            syncAria();
+            ensureLoop();
+          }
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
