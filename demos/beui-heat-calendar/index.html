@@ -1,0 +1,1367 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Heat Calendar（https://beui.dev/charts/heat-calendar · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写，使用确定性模拟提交活跃度数据。
+    Adapted from beUI Heat Calendar (https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite with deterministic simulated activity data.
+  -->
+  <title>Heat Calendar — Activity Grid</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --muted-fg: #6b6b6b;
+      --border: rgba(23, 23, 23, 0.08);
+      --border-strong: rgba(23, 23, 23, 0.14);
+      --hcal-accent: oklch(72% 0.18 195);
+      --hcal-empty: color-mix(in srgb, var(--fg) 6%, transparent);
+      --tooltip-bg: #fcfcfc;
+      --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.16);
+      --focus-ring: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --muted-fg: #949494;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.15);
+        --hcal-accent: oklch(80% 0.18 195);
+        --hcal-empty: color-mix(in srgb, var(--fg) 6%, transparent);
+        --tooltip-bg: #1c1c1c;
+        --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+        --focus-ring: #f2f2f2;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --muted-fg: #949494;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --hcal-accent: oklch(80% 0.18 195);
+      --hcal-empty: color-mix(in srgb, var(--fg) 6%, transparent);
+      --tooltip-bg: #1c1c1c;
+      --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+      --focus-ring: #f2f2f2;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .hcal-sr-only {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .hcal-font-warm {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .hcal-warm-s400 { font-family: var(--font-sans); font-weight: 400; }
+    .hcal-warm-s500 { font-family: var(--font-sans); font-weight: 500; }
+    .hcal-warm-m400 { font-family: var(--font-mono); font-weight: 400; }
+    .hcal-warm-m500 { font-family: var(--font-mono); font-weight: 500; }
+
+    .hcal-stage {
+      min-height: 100vh;
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: var(--bg);
+      color: var(--fg);
+      overflow-x: clip;
+    }
+
+    .hcal-root {
+      width: fit-content;
+      max-width: 100%;
+    }
+
+    .hcal-grid {
+      position: relative;
+      display: grid;
+      width: 316px;
+      max-width: 100%;
+      grid-template-columns: repeat(16, minmax(0, 1fr));
+      grid-template-rows: 12px repeat(7, auto);
+      gap: 4px;
+      user-select: none;
+    }
+
+    .hcal-month {
+      white-space: nowrap;
+      font-size: 11px;
+      line-height: 1;
+      font-weight: 400;
+      color: var(--muted-fg);
+      transition: color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+
+    .hcal-month.is-hot {
+      color: var(--fg);
+    }
+
+    .hcal-cell-wrap {
+      position: relative;
+      display: block;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      opacity: 1;
+      transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .hcal-cell-wrap.is-dim {
+      opacity: 0.25;
+    }
+
+    .hcal-cell-btn {
+      appearance: none;
+      position: absolute;
+      inset: -2px;
+      display: block;
+      padding: 0;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      cursor: pointer;
+      outline: none;
+      transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .hcal-cell-btn:active {
+      transform: scale(0.9);
+    }
+
+    .hcal-cell-btn:focus-visible {
+      box-shadow: 0 0 0 2px var(--focus-ring);
+      z-index: 6;
+    }
+
+    .hcal-cell-tile {
+      pointer-events: none;
+      position: absolute;
+      inset: 2px;
+      display: block;
+      border-radius: 4px;
+      transform-origin: 50% 50%;
+      transition: box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform, opacity;
+    }
+
+    .hcal-cell-tile.is-end {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--fg);
+    }
+
+    .hcal-hover-ring {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      display: block;
+      border-radius: inherit;
+      border: 1.5px solid color-mix(in srgb, var(--fg) 55%, transparent);
+      opacity: 0;
+      transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .hcal-hover-ring.is-visible {
+      opacity: 1;
+    }
+
+    .hcal-tooltip-pos {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 30;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform, opacity;
+    }
+
+    .hcal-tooltip-pos.is-open {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .hcal-tooltip-pos.is-instant {
+      transition: none;
+    }
+
+    .hcal-tooltip {
+      display: inline-flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--tooltip-bg);
+      padding: 4px 12px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--fg);
+      box-shadow: var(--tooltip-shadow);
+    }
+
+    .hcal-tip-count {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono count ticker verified */
+    }
+
+    .hcal-ticker {
+      display: inline-flex;
+      align-items: baseline;
+    }
+
+    .hcal-digit-slot {
+      position: relative;
+      display: inline-block;
+      height: 1.1em;
+      line-height: 1.1em;
+      width: 1ch;
+      text-align: center;
+      clip-path: inset(0);
+    }
+
+    .hcal-digit-ghost {
+      visibility: hidden;
+    }
+
+    .hcal-digit-col {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: transform 350ms cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform;
+    }
+
+    .hcal-digit-col.is-instant {
+      transition: none;
+    }
+
+    .hcal-digit-glyph {
+      display: flex;
+      height: 1.1em;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .hcal-tip-date,
+    .hcal-tip-days {
+      color: var(--muted-fg);
+    }
+
+    .hcal-tip-days[hidden] {
+      display: none;
+    }
+
+    .hcal-legend {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hcal-range-label {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+    }
+
+    .hcal-scale {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .hcal-scale-word {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+    }
+
+    .hcal-scale-word.is-less {
+      margin-right: 2px;
+    }
+
+    .hcal-scale-word.is-more {
+      margin-left: 2px;
+    }
+
+    .hcal-swatch {
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border: 0;
+      padding: 0;
+      border-radius: 3px;
+      cursor: pointer;
+      outline: none;
+      transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .hcal-swatch.is-active {
+      transform: scale(1.25);
+    }
+
+    .hcal-swatch:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hcal-month,
+      .hcal-cell-wrap,
+      .hcal-cell-btn,
+      .hcal-cell-tile,
+      .hcal-hover-ring,
+      .hcal-tooltip-pos,
+      .hcal-digit-col,
+      .hcal-swatch {
+        transition: none !important;
+      }
+      .hcal-cell-btn:active,
+      .hcal-swatch.is-active {
+        transform: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="hcal-font-warm" aria-hidden="true">
+    <span class="hcal-warm-s400">Sep 7 – Dec 22 less more days</span>
+    <span class="hcal-warm-s500">Activity commits</span>
+    <span class="hcal-warm-m400">0123456789</span>
+    <span class="hcal-warm-m500">154 commits</span>
+  </div>
+
+  <main class="hcal-stage">
+    <section class="hcal-root" aria-label="Commit activity heat calendar">
+      <div class="hcal-grid" id="hcalGrid">
+        <div class="hcal-tooltip-pos is-instant" id="hcalTooltipPos">
+          <div class="hcal-tooltip" id="hcalTooltip" role="tooltip">
+            <span class="hcal-tip-count">
+              <span class="hcal-ticker" id="hcalTicker" aria-hidden="true"></span>
+              <span class="hcal-sr-only" id="hcalTickerSr">0</span>
+              <span>commits</span>
+            </span>
+            <span class="hcal-tip-date" id="hcalTipDate"></span>
+            <span class="hcal-tip-days" id="hcalTipDays" hidden></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hcal-legend">
+        <span class="hcal-range-label" id="hcalRangeLabel"></span>
+        <span class="hcal-scale" id="hcalScale">
+          <span class="hcal-scale-word is-less">less</span>
+          <span id="hcalSwatches" style="display:inline-flex;align-items:center;gap:4px;"></span>
+          <span class="hcal-scale-word is-more">more</span>
+        </span>
+      </div>
+
+      <div class="hcal-sr-only" aria-live="polite" id="hcalLive"></div>
+      <div class="hcal-sr-only">
+        <table aria-label="Weekly commit activity summary">
+          <thead>
+            <tr>
+              <th scope="col">Week</th>
+              <th scope="col">Range</th>
+              <th scope="col">Commits</th>
+            </tr>
+          </thead>
+          <tbody id="hcalSrBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var WEEKS = 16;
+      var MAX_COUNT = 14;
+      var UNIT = 'commits';
+      var DEFAULT_END = '2026-12-22';
+      var STEPS = [0, 24, 46, 70, 94];
+      var LIFT = [1.3, 1.08, 1.03];
+
+      // SPRING_PRESS: stiffness = 500, damping = 30, mass = 0.6
+      var SPRING_K = 500;
+      var SPRING_D = 30;
+      var SPRING_M = 0.6;
+      var EPS_SCALE = 0.002;
+      var EPS_VEL = 0.05;
+
+      var params = new URLSearchParams(window.location.search);
+      var forcedTheme = params.get('theme');
+      if (forcedTheme !== 'light' && forcedTheme !== 'dark') {
+        forcedTheme = null;
+      }
+      var isStatic = params.get('static') === '1' || (params.has('static') && params.get('static') !== '0');
+      var endParam = params.get('end') || DEFAULT_END;
+      var hoverParam = params.get('hover');
+      var spanParam = params.get('span');
+      var stepParam = params.get('step');
+
+      // Font prewarm
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load("400 12px 'Inter'", 'Sep Oct Nov Dec days'),
+          document.fonts.load("500 12px 'Inter'", 'Activity'),
+          document.fonts.load("400 12px 'JetBrains Mono'", '0123456789'),
+          document.fonts.load("500 12px 'JetBrains Mono'", '154 commits')
+        ]).catch(function () {});
+      }
+
+      var darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+      if (darkMql.addEventListener) {
+        darkMql.addEventListener('change', function () {
+          if (!forcedTheme) {
+            document.documentElement.removeAttribute('data-theme');
+          }
+        });
+      }
+
+      var reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var hoverMql = window.matchMedia('(hover: hover) and (pointer: fine)');
+      var isReduced = reduceMql.matches;
+      var canHover = hoverMql.matches;
+
+      // UTC date helpers
+      function parseUtcDate(str) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((str || '').trim());
+        if (m) {
+          var y = parseInt(m[1], 10);
+          var mo = parseInt(m[2], 10) - 1;
+          var da = parseInt(m[3], 10);
+          var dt = new Date(Date.UTC(y, mo, da));
+          if (!Number.isNaN(dt.getTime())) return dt;
+        }
+        return new Date(Date.UTC(2026, 11, 22));
+      }
+
+      function startOfDay(d) {
+        var x = new Date(d.getTime());
+        x.setUTCHours(0, 0, 0, 0);
+        return x;
+      }
+
+      function addDays(d, n) {
+        var x = new Date(d.getTime());
+        x.setUTCDate(x.getUTCDate() + n);
+        return x;
+      }
+
+      function mondayOf(d) {
+        return addDays(startOfDay(d), -((d.getUTCDay() + 6) % 7));
+      }
+
+      var fmtDay = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'UTC',
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric'
+      });
+      var fmtMonth = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'UTC',
+        month: 'short'
+      });
+      var fmtRange = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'UTC',
+        month: 'short',
+        day: 'numeric'
+      });
+
+      var endDate = startOfDay(parseUtcDate(endParam));
+      var startDate = addDays(mondayOf(endDate), -(WEEKS - 1) * 7);
+
+      function demoLevel(week, day) {
+        var s = Math.sin(week * 12.9898 + day * 78.233) * 43758.5453;
+        var r = s - Math.floor(s);
+        return day >= 5 ? Math.max(0, r - 0.55) * 1.4 : r;
+      }
+
+      var values = [];
+      for (var vw = 0; vw < WEEKS; vw++) {
+        var colVals = [];
+        for (var vd = 0; vd < 7; vd++) {
+          colVals.push(demoLevel(vw, vd));
+        }
+        values.push(colVals);
+      }
+
+      function levelAt(w, d) {
+        return Math.max(0, Math.min(1, values[w][d]));
+      }
+
+      function bucketOf(v) {
+        return Math.min(4, Math.floor(v * 5));
+      }
+
+      function fillOf(b) {
+        return b === 0
+          ? 'var(--hcal-empty)'
+          : 'color-mix(in srgb, var(--hcal-accent) ' + STEPS[b] + '%, transparent)';
+      }
+
+      function countOf(v) {
+        return Math.round(v * MAX_COUNT);
+      }
+
+      function dateOf(w, d) {
+        return addDays(startDate, w * 7 + d);
+      }
+
+      function isFuture(w, d) {
+        return dateOf(w, d).getTime() > endDate.getTime();
+      }
+
+      function isValidCell(cell) {
+        return Boolean(
+          cell &&
+          Number.isInteger(cell.w) &&
+          Number.isInteger(cell.d) &&
+          cell.w >= 0 &&
+          cell.w < WEEKS &&
+          cell.d >= 0 &&
+          cell.d < 7 &&
+          !isFuture(cell.w, cell.d)
+        );
+      }
+
+      function parseCellToken(token) {
+        if (!token) return null;
+        var parts = token.trim().split('-');
+        if (parts.length !== 2) return null;
+        var w = parseInt(parts[0], 10);
+        var d = parseInt(parts[1], 10);
+        var c = { w: w, d: d };
+        return isValidCell(c) ? c : null;
+      }
+
+      function cellIndex(c) {
+        return c.w * 7 + c.d;
+      }
+
+      function sameCell(a, b) {
+        return Boolean(a && b && a.w === b.w && a.d === b.d);
+      }
+
+      // Month headers
+      var cols = [];
+      for (var cw = 0; cw < WEEKS; cw++) {
+        var cDate = addDays(startDate, cw * 7);
+        var cm = cDate.getUTCMonth();
+        var fresh = cw === 0 || addDays(startDate, (cw - 1) * 7).getUTCMonth() !== cm;
+        cols.push({
+          id: 'w' + cw,
+          w: cw,
+          m: cm,
+          label: fresh ? fmtMonth.format(cDate) : null,
+          el: null
+        });
+      }
+      if ((cols[1] && cols[1].label) || (cols[2] && cols[2].label)) {
+        cols[0].label = null;
+      }
+
+      // DOM refs
+      var gridEl = document.getElementById('hcalGrid');
+      var tooltipPosEl = document.getElementById('hcalTooltipPos');
+      var tooltipEl = document.getElementById('hcalTooltip');
+      var tickerEl = document.getElementById('hcalTicker');
+      var tickerSrEl = document.getElementById('hcalTickerSr');
+      var tipDateEl = document.getElementById('hcalTipDate');
+      var tipDaysEl = document.getElementById('hcalTipDays');
+      var rangeLabelEl = document.getElementById('hcalRangeLabel');
+      var scaleEl = document.getElementById('hcalScale');
+      var swatchesEl = document.getElementById('hcalSwatches');
+      var liveEl = document.getElementById('hcalLive');
+      var srBodyEl = document.getElementById('hcalSrBody');
+
+      rangeLabelEl.textContent = fmtRange.format(startDate) + ' \u2013 ' + fmtRange.format(endDate);
+
+      // Build month labels + cells before tooltipPosEl so tooltip stays last child in DOM order
+      var cellRecords = [];
+      var cellMap = new Map();
+      var mountTime = performance.now();
+      var settled = Boolean(isStatic || isReduced);
+      var settleTimerId = null;
+
+      for (var mi = 0; mi < cols.length; mi++) {
+        if (cols[mi].label) {
+          var mSpan = document.createElement('span');
+          mSpan.className = 'hcal-month';
+          mSpan.style.gridColumn = String(cols[mi].w + 1);
+          mSpan.style.gridRow = '1';
+          mSpan.textContent = cols[mi].label;
+          gridEl.insertBefore(mSpan, tooltipPosEl);
+          cols[mi].el = mSpan;
+        }
+      }
+
+      for (var w = 0; w < WEEKS; w++) {
+        for (var d = 0; d < 7; d++) {
+          if (isFuture(w, d)) continue;
+          var dt = dateOf(w, d);
+          var val = levelAt(w, d);
+          var bkt = bucketOf(val);
+          var cnt = countOf(val);
+          var idx = w * 7 + d;
+          var key = w + '-' + d;
+
+          var wrap = document.createElement('span');
+          wrap.className = 'hcal-cell-wrap';
+          wrap.style.gridColumn = String(w + 1);
+          wrap.style.gridRow = String(d + 2);
+
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hcal-cell-btn';
+          btn.setAttribute('data-heat-cell', key);
+          btn.setAttribute('aria-label', cnt + ' ' + UNIT + ' on ' + fmtDay.format(dt));
+          btn.setAttribute('aria-pressed', 'false');
+          btn.tabIndex = -1;
+
+          var tile = document.createElement('span');
+          tile.className = 'hcal-cell-tile';
+          tile.style.background = fillOf(bkt);
+
+          var ring = document.createElement('span');
+          ring.className = 'hcal-hover-ring';
+          tile.appendChild(ring);
+          btn.appendChild(tile);
+          wrap.appendChild(btn);
+          gridEl.insertBefore(wrap, tooltipPosEl);
+
+          var initScale = settled ? 1 : 0.4;
+          var initOpacity = settled ? 1 : 0;
+          tile.style.transform = 'scale(' + initScale + ')';
+          tile.style.opacity = String(initOpacity);
+
+          var rec = {
+            w: w,
+            d: d,
+            idx: idx,
+            key: key,
+            date: dt,
+            val: val,
+            bucket: bkt,
+            count: cnt,
+            wrap: wrap,
+            btn: btn,
+            tile: tile,
+            ring: ring,
+            scale: initScale,
+            targetScale: 1,
+            velocity: 0,
+            opacity: initOpacity,
+            delayUntil: settled ? 0 : mountTime + (w + d) * 18
+          };
+          cellRecords.push(rec);
+          cellMap.set(key, rec);
+        }
+      }
+
+      // Build SR weekly summary table
+      var srHtml = '';
+      for (var sw = 0; sw < WEEKS; sw++) {
+        var wkStart = dateOf(sw, 0);
+        var wkEnd = wkStart;
+        var wkSum = 0;
+        for (var sd = 0; sd < 7; sd++) {
+          if (!isFuture(sw, sd)) {
+            wkEnd = dateOf(sw, sd);
+            wkSum += countOf(levelAt(sw, sd));
+          }
+        }
+        srHtml +=
+          '<tr><td>Week ' + (sw + 1) + '</td><td>' +
+          fmtRange.format(wkStart) + ' \u2013 ' + fmtRange.format(wkEnd) +
+          '</td><td>' + wkSum + ' ' + UNIT + '</td></tr>';
+      }
+      srBodyEl.innerHTML = srHtml;
+
+      // Build 5 legend swatches
+      var swatchBtns = [];
+      for (var bi = 0; bi < STEPS.length; bi++) {
+        (function (levelIdx) {
+          var sBtn = document.createElement('button');
+          sBtn.type = 'button';
+          sBtn.className = 'hcal-swatch';
+          sBtn.style.background = fillOf(levelIdx);
+          sBtn.setAttribute('aria-label', 'Show activity level ' + levelIdx);
+          sBtn.setAttribute('aria-pressed', 'false');
+
+          sBtn.addEventListener('pointerenter', function () {
+            if (canHover) {
+              activeStep = levelIdx;
+              renderState(false);
+            }
+          });
+          sBtn.addEventListener('focus', function () {
+            activeStep = levelIdx;
+            renderState(true);
+          });
+          sBtn.addEventListener('blur', function () {
+            if (activeStep === levelIdx && lockedStep !== levelIdx) {
+              activeStep = lockedStep;
+              renderState(true);
+            }
+          });
+          sBtn.addEventListener('click', function () {
+            if (lockedStep === levelIdx) {
+              lockedStep = null;
+              activeStep = null;
+            } else {
+              lockedStep = levelIdx;
+              activeStep = levelIdx;
+            }
+            renderState(false);
+          });
+
+          swatchesEl.appendChild(sBtn);
+          swatchBtns.push(sBtn);
+        })(bi);
+      }
+
+      scaleEl.addEventListener('pointerleave', function () {
+        if (activeStep !== lockedStep) {
+          activeStep = lockedStep;
+          renderState(false);
+        }
+      });
+
+      // State
+      var hoverCell = parseCellToken(hoverParam);
+      var selection = null;
+      if (spanParam) {
+        var spanParts = spanParam.split(',');
+        var sStart = parseCellToken(spanParts[0]);
+        var sEnd = spanParts.length > 1 ? parseCellToken(spanParts[1]) : null;
+        if (sStart) {
+          selection = sEnd && !sameCell(sStart, sEnd) ? { start: sStart, end: sEnd } : { start: sStart, end: null };
+        }
+      }
+
+      var lockedStep = null;
+      var activeStep = null;
+      if (stepParam !== null && stepParam !== '') {
+        var parsedStep = parseInt(stepParam, 10);
+        if (Number.isInteger(parsedStep) && parsedStep >= 0 && parsedStep <= 4) {
+          lockedStep = parsedStep;
+          activeStep = parsedStep;
+        }
+      }
+
+      var rovingKey = '0-0';
+      if (selection && selection.end) {
+        rovingKey = selection.end.w + '-' + selection.end.d;
+      } else if (selection && selection.start) {
+        rovingKey = selection.start.w + '-' + selection.start.d;
+      } else if (hoverCell) {
+        rovingKey = hoverCell.w + '-' + hoverCell.d;
+      }
+
+      function syncRovingTabindex() {
+        for (var i = 0; i < cellRecords.length; i++) {
+          var r = cellRecords[i];
+          r.btn.tabIndex = r.key === rovingKey ? 0 : -1;
+        }
+      }
+
+      // Place-value-keyed NumberTicker
+      var digitSlots = new Map();
+      var lastTickerStr = null;
+
+      function updateNumberTicker(numValue, instant) {
+        var str = String(Math.max(0, Math.round(numValue)));
+        tickerSrEl.textContent = str;
+        var chars = str.split('');
+        var len = chars.length;
+        var wantedIds = new Set();
+
+        // Remove slots no longer needed
+        var orderedNodes = [];
+        for (var i = 0; i < len; i++) {
+          var ch = chars[i];
+          var placeId = 'g-' + (len - 1 - i);
+          wantedIds.add(placeId);
+          var digit = parseInt(ch, 10);
+          var slotObj = digitSlots.get(placeId);
+          var useNoAnim = Boolean(instant || isStatic || isReduced || lastTickerStr === null);
+
+          if (!slotObj) {
+            var slotEl = document.createElement('span');
+            slotEl.className = 'hcal-digit-slot';
+            var ghostEl = document.createElement('span');
+            ghostEl.className = 'hcal-digit-ghost';
+            ghostEl.textContent = ch;
+
+            var colEl = document.createElement('span');
+            colEl.className = 'hcal-digit-col' + (useNoAnim ? ' is-instant' : '');
+            for (var n = 0; n <= 9; n++) {
+              var gEl = document.createElement('span');
+              gEl.className = 'hcal-digit-glyph';
+              gEl.textContent = String(n);
+              colEl.appendChild(gEl);
+            }
+            var startDigit = useNoAnim ? digit : 0;
+            colEl.style.transform = 'translateY(-' + (startDigit * 1.1).toFixed(2) + 'em)';
+            slotEl.appendChild(ghostEl);
+            slotEl.appendChild(colEl);
+
+            slotObj = {
+              id: placeId,
+              slotEl: slotEl,
+              ghostEl: ghostEl,
+              colEl: colEl,
+              digit: startDigit
+            };
+            digitSlots.set(placeId, slotObj);
+
+            if (!useNoAnim && startDigit !== digit) {
+              (function (targetObj, targetD) {
+                window.requestAnimationFrame(function () {
+                  targetObj.colEl.classList.remove('is-instant');
+                  targetObj.colEl.style.transform = 'translateY(-' + (targetD * 1.1).toFixed(2) + 'em)';
+                  targetObj.digit = targetD;
+                });
+              })(slotObj, digit);
+            }
+          } else {
+            slotObj.ghostEl.textContent = ch;
+            if (useNoAnim) {
+              slotObj.colEl.classList.add('is-instant');
+              slotObj.colEl.style.transform = 'translateY(-' + (digit * 1.1).toFixed(2) + 'em)';
+              slotObj.digit = digit;
+            } else if (slotObj.digit !== digit) {
+              slotObj.colEl.classList.remove('is-instant');
+              slotObj.colEl.style.transform = 'translateY(-' + (digit * 1.1).toFixed(2) + 'em)';
+              slotObj.digit = digit;
+            }
+          }
+          orderedNodes.push(slotObj.slotEl);
+        }
+
+        digitSlots.forEach(function (obj, id) {
+          if (!wantedIds.has(id)) {
+            if (obj.slotEl.parentNode === tickerEl) {
+              tickerEl.removeChild(obj.slotEl);
+            }
+            digitSlots.delete(id);
+          }
+        });
+
+        for (var oi = 0; oi < orderedNodes.length; oi++) {
+          var node = orderedNodes[oi];
+          if (tickerEl.children[oi] !== node) {
+            tickerEl.insertBefore(node, tickerEl.children[oi] || null);
+          }
+        }
+        lastTickerStr = str;
+      }
+
+      var tooltipWasOpen = false;
+
+      function positionTooltip(tipCell, instant) {
+        if (!tipCell) {
+          tooltipPosEl.classList.remove('is-open');
+          tooltipWasOpen = false;
+          return;
+        }
+        var rec = cellMap.get(tipCell.w + '-' + tipCell.d);
+        if (!rec) {
+          tooltipPosEl.classList.remove('is-open');
+          tooltipWasOpen = false;
+          return;
+        }
+
+        var useNoAnim = Boolean(instant || !tooltipWasOpen || isStatic || isReduced);
+        if (useNoAnim) {
+          tooltipPosEl.classList.add('is-instant');
+        } else {
+          tooltipPosEl.classList.remove('is-instant');
+        }
+
+        tooltipPosEl.classList.add('is-open');
+        tooltipWasOpen = true;
+
+        var gridRect = gridEl.getBoundingClientRect();
+        var wrapRect = rec.wrap.getBoundingClientRect();
+        var tipRect = tooltipEl.getBoundingClientRect();
+        var vw = document.documentElement.clientWidth || window.innerWidth;
+
+        var vpLeft = wrapRect.left + wrapRect.width / 2 - tipRect.width / 2;
+        vpLeft = Math.max(8, Math.min(vw - tipRect.width - 8, vpLeft));
+
+        var vpTop = wrapRect.top - 8 - tipRect.height;
+        if (vpTop < 8) {
+          vpTop = wrapRect.bottom + 8;
+        }
+
+        var localX = vpLeft - gridRect.left;
+        var localY = vpTop - gridRect.top;
+        tooltipPosEl.style.transform = 'translate3d(' + localX.toFixed(1) + 'px,' + localY.toFixed(1) + 'px,0)';
+      }
+
+      function computeDerived() {
+        var pinned = selection ? selection.start : null;
+        var spanEnd = selection && selection.end ? selection.end : null;
+        var spanTo = spanEnd || (pinned ? (hoverCell || pinned) : null);
+        var span = null;
+        if (pinned && spanTo) {
+          span = {
+            lo: Math.min(cellIndex(pinned), cellIndex(spanTo)),
+            hi: Math.max(cellIndex(pinned), cellIndex(spanTo))
+          };
+        }
+        var spanTotal = 0;
+        if (span) {
+          for (var i = span.lo; i <= span.hi; i++) {
+            var sw = Math.floor(i / 7);
+            var sd = i % 7;
+            if (isFuture(sw, sd)) break;
+            spanTotal += countOf(levelAt(sw, sd));
+          }
+        }
+        var hot = hoverCell || spanEnd || pinned;
+        var tip = spanEnd || hoverCell || pinned;
+        var hotMonth = hot ? dateOf(hot.w, hot.d).getUTCMonth() : null;
+        var days = span ? span.hi - span.lo + 1 : 1;
+
+        return {
+          pinned: pinned,
+          spanEnd: spanEnd,
+          span: span,
+          spanTotal: spanTotal,
+          hot: hot,
+          tip: tip,
+          hotMonth: hotMonth,
+          days: days
+        };
+      }
+
+      var rafId = null;
+      var lastFrameTs = 0;
+
+      function onSpringFrame(now) {
+        rafId = null;
+        var rawDt = lastFrameTs ? (now - lastFrameTs) / 1000 : 1 / 60;
+        lastFrameTs = now;
+        var dt = Math.min(0.032, Math.max(0.001, rawDt));
+        var subDt = dt / 4;
+
+        var anyActive = false;
+
+        for (var i = 0; i < cellRecords.length; i++) {
+          var rec = cellRecords[i];
+          if (now < rec.delayUntil) {
+            anyActive = true;
+            continue;
+          }
+
+          if (rec.opacity < 1) {
+            rec.opacity = Math.min(1, rec.opacity + dt * 5.5);
+            rec.tile.style.opacity = rec.opacity.toFixed(3);
+            if (rec.opacity < 1) anyActive = true;
+          }
+
+          var dx0 = rec.scale - rec.targetScale;
+          if (Math.abs(dx0) < EPS_SCALE && Math.abs(rec.velocity) < EPS_VEL) {
+            if (rec.scale !== rec.targetScale) {
+              rec.scale = rec.targetScale;
+              rec.velocity = 0;
+              rec.tile.style.transform = 'scale(' + rec.scale.toFixed(4) + ')';
+            }
+            continue;
+          }
+
+          for (var s = 0; s < 4; s++) {
+            var dx = rec.scale - rec.targetScale;
+            var force = -SPRING_K * dx - SPRING_D * rec.velocity;
+            rec.velocity += (force / SPRING_M) * subDt;
+            rec.scale += rec.velocity * subDt;
+          }
+
+          if (Math.abs(rec.scale - rec.targetScale) < EPS_SCALE && Math.abs(rec.velocity) < EPS_VEL) {
+            rec.scale = rec.targetScale;
+            rec.velocity = 0;
+          } else {
+            anyActive = true;
+          }
+          rec.tile.style.transform = 'scale(' + rec.scale.toFixed(4) + ')';
+        }
+
+        if (anyActive) {
+          rafId = window.requestAnimationFrame(onSpringFrame);
+        } else {
+          lastFrameTs = 0;
+        }
+      }
+
+      function ensureSpringLoop() {
+        if (rafId !== null) return;
+        var now = performance.now();
+        var needsWork = false;
+        for (var i = 0; i < cellRecords.length; i++) {
+          var rec = cellRecords[i];
+          if (
+            now < rec.delayUntil ||
+            rec.opacity < 1 ||
+            Math.abs(rec.scale - rec.targetScale) >= EPS_SCALE ||
+            Math.abs(rec.velocity) >= EPS_VEL
+          ) {
+            needsWork = true;
+            break;
+          }
+        }
+        if (!needsWork) return;
+        lastFrameTs = 0;
+        rafId = window.requestAnimationFrame(onSpringFrame);
+      }
+
+      function stopSpringLoop() {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+          lastFrameTs = 0;
+        }
+      }
+
+      function renderState(instant) {
+        var d = computeDerived();
+        var now = performance.now();
+
+        // Month labels
+        for (var mi = 0; mi < cols.length; mi++) {
+          if (cols[mi].el) {
+            cols[mi].el.classList.toggle('is-hot', d.hotMonth === cols[mi].m);
+          }
+        }
+
+        // Legend swatches
+        for (var si = 0; si < swatchBtns.length; si++) {
+          var isStepOn = activeStep === si;
+          swatchBtns[si].classList.toggle('is-active', isStepOn);
+          swatchBtns[si].setAttribute('aria-pressed', isStepOn ? 'true' : 'false');
+        }
+
+        // Cells
+        for (var ci = 0; ci < cellRecords.length; ci++) {
+          var rec = cellRecords[ci];
+          var on = sameCell(d.hot, rec);
+          var isEnd = d.span
+            ? rec.idx === d.span.lo || rec.idx === d.span.hi
+            : sameCell(d.pinned, rec);
+          var dim =
+            (activeStep !== null && activeStep !== rec.bucket) ||
+            (d.span !== null && (rec.idx < d.span.lo || rec.idx > d.span.hi));
+
+          var dist = d.hot ? Math.max(Math.abs(d.hot.w - rec.w), Math.abs(d.hot.d - rec.d)) : 9;
+          var lift = isReduced || !canHover ? 1 : dist < LIFT.length ? LIFT[dist] : 1;
+
+          rec.wrap.classList.toggle('is-dim', dim);
+          rec.wrap.style.zIndex = lift > 1 ? String(LIFT.length - dist) : '0';
+
+          rec.tile.classList.toggle('is-end', isEnd);
+          rec.ring.classList.toggle('is-visible', Boolean(on && !isEnd));
+          rec.btn.setAttribute('aria-pressed', isEnd ? 'true' : 'false');
+          if (sameCell(d.tip, rec)) {
+            rec.btn.setAttribute('aria-describedby', 'hcalTooltip');
+          } else {
+            rec.btn.removeAttribute('aria-describedby');
+          }
+
+          if (settled) {
+            if (isStatic || isReduced) {
+              rec.targetScale = 1;
+              rec.scale = 1;
+              rec.velocity = 0;
+              rec.opacity = 1;
+              rec.delayUntil = 0;
+              rec.tile.style.opacity = '1';
+              rec.tile.style.transform = 'scale(1)';
+            } else if (Math.abs(rec.targetScale - lift) > 0.0001) {
+              rec.targetScale = lift;
+              rec.delayUntil = now + Math.min(dist, 3) * 30;
+            }
+          }
+        }
+
+        // Tooltip
+        if (d.tip) {
+          var tipRec = cellMap.get(d.tip.w + '-' + d.tip.d);
+          var displayNum = d.days > 1 ? d.spanTotal : (tipRec ? tipRec.count : 0);
+          updateNumberTicker(displayNum, Boolean(instant || !tooltipWasOpen));
+
+          if (d.days > 1 && d.span) {
+            var sDate = addDays(startDate, d.span.lo);
+            var eDate = addDays(startDate, d.span.hi);
+            tipDateEl.textContent = fmtRange.format(sDate) + ' \u2013 ' + fmtRange.format(eDate);
+            tipDaysEl.hidden = false;
+            tipDaysEl.textContent = d.days + ' days';
+          } else if (tipRec) {
+            tipDateEl.textContent = fmtDay.format(tipRec.date);
+            tipDaysEl.hidden = true;
+          }
+          positionTooltip(d.tip, Boolean(instant));
+        } else {
+          positionTooltip(null, true);
+        }
+
+        if (!isStatic && !isReduced) {
+          ensureSpringLoop();
+        }
+      }
+
+      function selectCell(cell) {
+        var pinned = selection ? selection.start : null;
+        var spanEnd = selection && selection.end ? selection.end : null;
+        if (spanEnd) {
+          selection = null;
+          liveEl.textContent = 'Selection cleared';
+        } else if (pinned && sameCell(pinned, cell)) {
+          selection = null;
+          liveEl.textContent = 'Selection cleared';
+        } else if (pinned) {
+          selection = { start: pinned, end: cell };
+          renderState(false);
+          var d = computeDerived();
+          liveEl.textContent = d.spanTotal + ' ' + UNIT + ' across ' + d.days + ' days';
+          return;
+        } else {
+          selection = { start: cell, end: null };
+          liveEl.textContent = 'Anchored on ' + fmtDay.format(dateOf(cell.w, cell.d));
+        }
+        renderState(false);
+      }
+
+      function findMaxValidDay(w) {
+        for (var d = 6; d >= 0; d--) {
+          if (!isFuture(w, d)) return d;
+        }
+        return -1;
+      }
+
+      function moveFocusTo(w, d) {
+        var key = w + '-' + d;
+        var rec = cellMap.get(key);
+        if (!rec) return;
+        rovingKey = key;
+        syncRovingTabindex();
+        rec.btn.focus();
+      }
+
+      // Bind cell events
+      for (var bi2 = 0; bi2 < cellRecords.length; bi2++) {
+        (function (rec) {
+          rec.btn.addEventListener('pointerenter', function () {
+            hoverCell = { w: rec.w, d: rec.d };
+            renderState(false);
+          });
+          rec.btn.addEventListener('focus', function () {
+            rovingKey = rec.key;
+            syncRovingTabindex();
+            hoverCell = { w: rec.w, d: rec.d };
+            renderState(true);
+          });
+          rec.btn.addEventListener('blur', function () {
+            if (sameCell(hoverCell, rec)) {
+              hoverCell = null;
+              renderState(true);
+            }
+          });
+          rec.btn.addEventListener('click', function () {
+            rovingKey = rec.key;
+            syncRovingTabindex();
+            selectCell({ w: rec.w, d: rec.d });
+          });
+          rec.btn.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+              if (selection) {
+                e.preventDefault();
+                selection = null;
+                liveEl.textContent = 'Selection cleared';
+                renderState(false);
+              }
+              return;
+            }
+            var nw = rec.w;
+            var nd = rec.d;
+            if (e.key === 'ArrowRight') {
+              if (rec.w < WEEKS - 1) {
+                var maxD = findMaxValidDay(rec.w + 1);
+                if (maxD >= 0) {
+                  nw = rec.w + 1;
+                  nd = Math.min(rec.d, maxD);
+                }
+              }
+            } else if (e.key === 'ArrowLeft') {
+              if (rec.w > 0) {
+                nw = rec.w - 1;
+              }
+            } else if (e.key === 'ArrowUp') {
+              if (rec.d > 0) {
+                nd = rec.d - 1;
+              }
+            } else if (e.key === 'ArrowDown') {
+              if (rec.d < 6 && !isFuture(rec.w, rec.d + 1)) {
+                nd = rec.d + 1;
+              }
+            } else if (e.key === 'Home') {
+              nw = 0;
+              nd = 0;
+            } else if (e.key === 'End') {
+              var lastRec = cellRecords[cellRecords.length - 1];
+              nw = lastRec.w;
+              nd = lastRec.d;
+            } else {
+              return;
+            }
+            if (nw !== rec.w || nd !== rec.d) {
+              e.preventDefault();
+              moveFocusTo(nw, nd);
+            }
+          });
+        })(cellRecords[bi2]);
+      }
+
+      gridEl.addEventListener('pointerleave', function () {
+        if (hoverCell !== null) {
+          hoverCell = null;
+          renderState(false);
+        }
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && (selection || lockedStep !== null)) {
+          selection = null;
+          lockedStep = null;
+          activeStep = null;
+          liveEl.textContent = 'Selection cleared';
+          renderState(false);
+        }
+      });
+
+      window.addEventListener('resize', function () {
+        var d = computeDerived();
+        if (d.tip) positionTooltip(d.tip, true);
+      });
+
+      if (reduceMql.addEventListener) {
+        reduceMql.addEventListener('change', function (e) {
+          isReduced = e.matches;
+          if (isReduced) {
+            settled = true;
+            if (settleTimerId) {
+              window.clearTimeout(settleTimerId);
+              settleTimerId = null;
+            }
+            stopSpringLoop();
+          }
+          renderState(true);
+        });
+      }
+
+      if (hoverMql.addEventListener) {
+        hoverMql.addEventListener('change', function (e) {
+          canHover = e.matches;
+          renderState(true);
+        });
+      }
+
+      // Entrance diagonal wave settle timer: (16 + 7) * 18 + 500 = 914ms
+      if (!settled) {
+        settleTimerId = window.setTimeout(function () {
+          settled = true;
+          settleTimerId = null;
+          renderState(false);
+        }, (WEEKS + 7) * 18 + 500);
+      }
+
+      syncRovingTabindex();
+      renderState(true);
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          var d = computeDerived();
+          if (d.tip) positionTooltip(d.tip, true);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
