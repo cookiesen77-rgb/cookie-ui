@@ -1,0 +1,1600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>优惠券粒子消散 · Coupon dissolve</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Coupon dissolve」（原设计 Mehran，https://bencho.dev/finds/aethermaker-coupon-dissolve），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --sheet-bg: #ffffff;
+  --sheet-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px rgba(0, 0, 0, 0.08), inset 0 0 0 1px rgba(23, 24, 26, 0.07);
+  --ink: #141518;
+  --muted: #585c66;
+  --box-bg: #fafafb;
+  --box-border: rgba(23, 24, 26, 0.10);
+  --line-soft: rgba(23, 24, 26, 0.08);
+  --radio-on: #141518;
+  --radio-dot: #ffffff;
+  --radio-off: #7c808b;
+  --banner-bg: #f2f4f6;
+  --banner-border: rgba(23, 24, 26, 0.08);
+  --seal-bg: #16a34a;
+  --seal-tick: #ffffff;
+  --save-green: #15803d;
+  --close-bg: rgba(23, 24, 26, 0.08);
+  --close-bg-hover: rgba(23, 24, 26, 0.14);
+  --close-ink: #3c4049;
+  --cta-bg: #141518;
+  --cta-bg-hover: #27292f;
+  --cta-ink: #ffffff;
+  --ticket-ink: #16171a;
+  --ticket-rim: rgba(20, 21, 24, 0.12);
+  --focus: #2231dd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --sheet-bg: #0b0b0e;
+    --sheet-shadow: 0 18px 44px rgba(0, 0, 0, 0.62), inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+    --ink: #f5f5f7;
+    --muted: #9b9ea8;
+    --box-bg: #111216;
+    --box-border: rgba(255, 255, 255, 0.11);
+    --line-soft: rgba(255, 255, 255, 0.08);
+    --radio-on: #ffffff;
+    --radio-dot: #0b0b0e;
+    --radio-off: #6b6e78;
+    --banner-bg: #1b1c22;
+    --banner-border: rgba(255, 255, 255, 0.09);
+    --seal-bg: #6ee79c;
+    --seal-tick: #0a2615;
+    --save-green: #6ee79c;
+    --close-bg: rgba(255, 255, 255, 0.10);
+    --close-bg-hover: rgba(255, 255, 255, 0.18);
+    --close-ink: #d4d6dd;
+    --cta-bg: #ffffff;
+    --cta-bg-hover: #e7e8ec;
+    --cta-ink: #111113;
+    --ticket-ink: #16171a;
+    --ticket-rim: rgba(255, 255, 255, 0.45);
+    --focus: #8f98ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: var(--stage);
+  color: var(--ink);
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sheet {
+  position: relative;
+  width: min(360px, calc(100vw - 28px));
+  border-radius: 24px;
+  padding: 18px 20px 16px;
+  background: var(--sheet-bg);
+  box-shadow: var(--sheet-shadow);
+  overflow: hidden;
+  user-select: none;
+}
+
+.fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 20px;
+}
+
+.sec-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.ghost-action {
+  padding: 2px 6px;
+  margin-right: -6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: 500 12px/18px Inter, system-ui, sans-serif;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+@media (hover: hover) {
+  .ghost-action:hover {
+    color: var(--ink);
+    background: var(--line-soft);
+  }
+}
+
+.ghost-action[data-strong] {
+  color: var(--ink);
+}
+
+.ghost-action:focus-visible,
+.ticket:focus-visible,
+.remove-btn:focus-visible,
+.ship-opt:focus-visible,
+.order-btn:focus-visible,
+.code-submit:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 优惠券区槽位：未用态横条、已用态绿色横幅、手动输入码三态共用 50px 高度，零布局跳动 */
+.coupon-slot {
+  position: relative;
+  height: 50px;
+  margin-top: 10px;
+}
+
+.coupon-strip {
+  position: absolute;
+  inset: 1px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 84%, transparent 100%);
+}
+
+.ticket {
+  position: relative;
+  flex: 0 0 132px;
+  width: 132px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ticket-ink);
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms ease;
+}
+
+@media (hover: hover) {
+  .ticket:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.ticket:active {
+  transform: scale(0.97);
+}
+
+.ticket-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.ticket-body {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.ticket-left {
+  width: 84px;
+  padding-left: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.ticket-brand {
+  font-size: 8px;
+  line-height: 10px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  opacity: 0.62;
+}
+
+.ticket-code {
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ticket-right {
+  width: 48px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.applied-banner {
+  position: absolute;
+  inset: 0;
+  height: 50px;
+  border-radius: 14px;
+  padding: 0 11px 0 12px;
+  background: var(--banner-bg);
+  box-shadow: inset 0 0 0 1px var(--banner-border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px) scale(0.97);
+}
+
+.seal-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: block;
+}
+
+.banner-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.banner-title {
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.banner-sub {
+  margin-top: 1px;
+  font-size: 11.5px;
+  line-height: 15px;
+  font-weight: 500;
+  color: var(--save-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.remove-btn {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--close-bg);
+  color: var(--close-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 140ms ease, transform 110ms ease;
+}
+
+@media (hover: hover) {
+  .remove-btn:hover {
+    background: var(--close-bg-hover);
+  }
+}
+
+.remove-btn:active {
+  transform: scale(0.92);
+}
+
+/* 手动输入优惠码抽屉（由 Add a coupon 触发） */
+.code-drawer {
+  position: absolute;
+  inset: 0;
+  height: 50px;
+  border-radius: 14px;
+  padding: 0 8px 0 12px;
+  background: var(--banner-bg);
+  box-shadow: inset 0 0 0 1px var(--box-border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.code-drawer[hidden] {
+  display: none;
+}
+
+.code-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 12.5px/18px Inter, system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  outline: none;
+}
+
+.code-input::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+  text-transform: none;
+}
+
+.code-submit {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  font: 600 12px/16px Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+/* 配送区块 */
+.delivery-sec {
+  margin-top: 15px;
+}
+
+.address-line {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.address-line strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.delivery-box {
+  margin-top: 9px;
+  border-radius: 14px;
+  background: var(--box-bg);
+  box-shadow: inset 0 0 0 1px var(--box-border);
+  overflow: hidden;
+}
+
+.ship-opt {
+  width: 100%;
+  height: 46px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease;
+}
+
+.ship-opt + .ship-opt {
+  border-top: 1px solid var(--line-soft);
+}
+
+@media (hover: hover) {
+  .ship-opt:hover {
+    background: var(--line-soft);
+  }
+}
+
+.ship-opt:focus-visible {
+  outline-offset: -2px;
+}
+
+.radio-dot {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--radio-off);
+  display: grid;
+  place-items: center;
+  transition: border-color 140ms ease;
+}
+
+.radio-dot::after {
+  content: '';
+  width: 8.5px;
+  height: 8.5px;
+  border-radius: 50%;
+  background: var(--radio-on);
+  transform: scale(0);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ship-opt[aria-checked="true"] .radio-dot {
+  border-color: var(--radio-on);
+}
+
+.ship-opt[aria-checked="true"] .radio-dot::after {
+  transform: scale(1);
+}
+
+.ship-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.ship-name {
+  display: block;
+  font-size: 12.5px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.ship-eta {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--muted);
+}
+
+.ship-cost {
+  font-size: 12.5px;
+  line-height: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 底部结算栏 */
+.footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 55px;
+}
+
+.total-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.total-label {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.total-row {
+  display: flex;
+  align-items: center;
+  margin-top: 2px;
+  height: 24px;
+}
+
+.mini-slot {
+  width: 0;
+  height: 19px;
+  overflow: hidden;
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.mini-ticket {
+  position: relative;
+  width: 50px;
+  height: 19px;
+  flex: none;
+  color: var(--ticket-ink);
+}
+
+.mini-svg {
+  position: absolute;
+  inset: 0;
+  width: 50px;
+  height: 19px;
+  display: block;
+}
+
+.mini-body {
+  position: relative;
+  z-index: 1;
+  width: 50px;
+  height: 19px;
+  display: flex;
+  align-items: center;
+}
+
+.mini-code {
+  width: 32px;
+  padding-left: 4px;
+  font-size: 6.7px;
+  line-height: 8px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.mini-pct {
+  width: 18px;
+  text-align: center;
+  font-size: 6.7px;
+  line-height: 8px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.price-roller {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.digit-col {
+  position: relative;
+  display: inline-block;
+  height: 24px;
+  overflow: hidden;
+}
+
+.digit-strip {
+  display: flex;
+  flex-direction: column;
+  will-change: transform, filter;
+}
+
+.digit-strip > span,
+.static-ch {
+  display: block;
+  height: 24px;
+  line-height: 24px;
+}
+
+.savings {
+  height: 15px;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 500;
+  color: var(--save-green);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.order-btn {
+  height: 42px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  font: 600 13.5px/18px Inter, system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease, transform 110ms ease-out;
+}
+
+@media (hover: hover) {
+  .order-btn:hover {
+    background: var(--cta-bg-hover);
+  }
+}
+
+.order-btn:active {
+  transform: scale(0.96);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket,
+  .remove-btn,
+  .ship-opt,
+  .radio-dot,
+  .radio-dot::after,
+  .order-btn,
+  .ghost-action {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="sheet" id="sheet">
+  <canvas class="fx-canvas" id="fxCanvas" width="0" height="0" aria-hidden="true"></canvas>
+
+  <!-- 1. 优惠券区 -->
+  <section aria-label="Coupons">
+    <div class="sec-head">
+      <h2 class="sec-title">Coupons</h2>
+      <button class="ghost-action" id="addCouponBtn" type="button">Add a coupon</button>
+    </div>
+
+    <div class="coupon-slot" id="couponSlot">
+      <div class="coupon-strip" id="couponStrip" role="group" aria-label="Available coupons"></div>
+
+      <div class="applied-banner" id="appliedBanner">
+        <svg class="seal-icon" id="sealSvg" viewBox="0 0 24 24" aria-hidden="true"></svg>
+        <div class="banner-text">
+          <div class="banner-title" id="bannerTitle">KIVO70 applied</div>
+          <div class="banner-sub" id="bannerSub">70% off · −$103.60</div>
+        </div>
+        <button class="remove-btn" id="removeBtn" type="button" aria-label="Remove coupon">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 3 L9 9 M9 3 L3 9"/>
+          </svg>
+        </button>
+      </div>
+
+      <form class="code-drawer" id="codeDrawer" hidden>
+        <input class="code-input" id="codeInput" type="text" maxlength="12" placeholder="Try KIVO70, KIVO50, KIVO25" aria-label="Coupon code">
+        <button class="code-submit" type="submit">Apply</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- 2. 配送区 -->
+  <section class="delivery-sec" aria-label="Delivery">
+    <div class="sec-head">
+      <h2 class="sec-title">Delivery</h2>
+      <button class="ghost-action" id="changeAddrBtn" type="button" data-strong>Change</button>
+    </div>
+    <p class="address-line" id="addressLine"><strong>Home,</strong> 48 Crosby Street, New York NY 10012</p>
+
+    <div class="delivery-box" id="deliveryBox" role="radiogroup" aria-label="Delivery speed">
+      <button class="ship-opt" type="button" role="radio" data-ship="0" aria-checked="true">
+        <span class="radio-dot" aria-hidden="true"></span>
+        <span class="ship-copy">
+          <span class="ship-name">Standard</span>
+          <span class="ship-eta">3–5 business days</span>
+        </span>
+        <span class="ship-cost">Free</span>
+      </button>
+      <button class="ship-opt" type="button" role="radio" data-ship="1" aria-checked="false" tabindex="-1">
+        <span class="radio-dot" aria-hidden="true"></span>
+        <span class="ship-copy">
+          <span class="ship-name">Express</span>
+          <span class="ship-eta">1–2 business days</span>
+        </span>
+        <span class="ship-cost">$12.00</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- 3. 底部结算栏 -->
+  <div class="footer">
+    <div class="total-col">
+      <span class="total-label">Total</span>
+      <div class="total-row" id="totalRow">
+        <div class="mini-slot" id="miniSlot" aria-hidden="true">
+          <div class="mini-ticket" id="miniTicket">
+            <svg class="mini-svg" viewBox="0 0 50 19" aria-hidden="true">
+              <defs>
+                <linearGradient id="miniHolo" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#f0d6e4"/>
+                  <stop offset="26%" stop-color="#f5e4d6"/>
+                  <stop offset="52%" stop-color="#d8f2e8"/>
+                  <stop offset="78%" stop-color="#ddd8f7"/>
+                  <stop offset="100%" stop-color="#f2d3ec"/>
+                </linearGradient>
+              </defs>
+              <path d="M4 0 H30 A2 2 0 0 0 34 0 H46 A4 4 0 0 1 50 4 V15 A4 4 0 0 1 46 19 H34 A2 2 0 0 0 30 19 H4 A4 4 0 0 1 0 15 V4 A4 4 0 0 1 4 0 Z" fill="url(#miniHolo)" stroke="rgba(255,255,255,0.75)" stroke-width="0.8"/>
+              <line x1="32" y1="2.8" x2="32" y2="16.2" stroke="rgba(22,23,26,0.22)" stroke-width="0.7" stroke-dasharray="1.6 1.4"/>
+            </svg>
+            <div class="mini-body">
+              <span class="mini-code" id="miniCode">KIVO70</span>
+              <span class="mini-pct" id="miniPct">70%</span>
+            </div>
+          </div>
+        </div>
+        <div class="price-roller" id="priceRoller" aria-label="$148.00"></div>
+      </div>
+      <div class="savings" id="savingsLine">You save $103.60</div>
+    </div>
+
+    <button class="order-btn" id="orderBtn" type="button">Place order</button>
+  </div>
+
+  <span class="sr-only" id="liveMsg" aria-live="polite"></span>
+</div>
+
+<script>
+const BASE_CENTS = 14800 // $148.00
+const SHIP_CENTS = [0, 1200]
+const ADDRESSES = [
+  ['Home,', ' 48 Crosby Street, New York NY 10012'],
+  ['Studio,', ' 214 Mercer Street, New York NY 10012'],
+]
+const COUPONS = [
+  {
+    code: 'KIVO70',
+    pct: 70,
+    stops: ['#f0d6e4', '#f5e4d6', '#d8f2e8', '#ddd8f7', '#f2d3ec'],
+  },
+  {
+    code: 'KIVO50',
+    pct: 50,
+    stops: ['#e5ddfb', '#dcd4fa', '#ebe6fe', '#d3cdf8', '#e7defc'],
+  },
+  {
+    code: 'KIVO25',
+    pct: 25,
+    stops: ['#ebedf2', '#e2f0ec', '#f2f3f6', '#e5e7f2', '#f0e7f1'],
+  },
+]
+
+const LIGHT_PARTICLE_COLORS = [
+  '#6941f5', '#0ea5e9', '#df46a3', '#10b981',
+  '#8b5cf6', '#ec4899', '#2563eb', '#6366f1',
+]
+const DARK_PARTICLE_COLORS = [
+  '#ffffff', '#e9d5ff', '#bae6fd', '#fbcfe8',
+  '#a7f3d0', '#c4b5fd', '#f9a8d4', '#93c5fd',
+]
+
+const TOTAL_MS = 2250
+const PARTICLE_COUNT = 720
+
+const sheet = document.getElementById('sheet')
+const canvas = document.getElementById('fxCanvas')
+const ctx = canvas.getContext('2d')
+const couponStrip = document.getElementById('couponStrip')
+const appliedBanner = document.getElementById('appliedBanner')
+const bannerTitle = document.getElementById('bannerTitle')
+const bannerSub = document.getElementById('bannerSub')
+const removeBtn = document.getElementById('removeBtn')
+const addCouponBtn = document.getElementById('addCouponBtn')
+const codeDrawer = document.getElementById('codeDrawer')
+const codeInput = document.getElementById('codeInput')
+const changeAddrBtn = document.getElementById('changeAddrBtn')
+const addressLine = document.getElementById('addressLine')
+const deliveryBox = document.getElementById('deliveryBox')
+const totalRow = document.getElementById('totalRow')
+const miniSlot = document.getElementById('miniSlot')
+const miniTicket = document.getElementById('miniTicket')
+const miniCode = document.getElementById('miniCode')
+const miniPct = document.getElementById('miniPct')
+const priceRoller = document.getElementById('priceRoller')
+const savingsLine = document.getElementById('savingsLine')
+const orderBtn = document.getElementById('orderBtn')
+const liveMsg = document.getElementById('liveMsg')
+
+const darkMedia = matchMedia('(prefers-color-scheme: dark)')
+const reduceMedia = matchMedia('(prefers-reduced-motion: reduce)')
+
+// 生成 8 瓣圆润锯齿印章 SVG
+;(function buildSeal() {
+  const seal = document.getElementById('sealSvg')
+  const pts = []
+  const lobes = 8
+  for (let i = 0; i < lobes * 2; i++) {
+    const a = (i * Math.PI) / lobes - Math.PI / 2
+    const r = i % 2 === 0 ? 10.6 : 8.4
+    pts.push([12 + r * Math.cos(a), 12 + r * Math.sin(a)])
+  }
+  let d = ''
+  for (let i = 0; i < pts.length; i++) {
+    const p0 = pts[(i - 1 + pts.length) % pts.length]
+    const p1 = pts[i]
+    const p2 = pts[(i + 1) % pts.length]
+    const mx1 = (p0[0] + p1[0]) / 2
+    const my1 = (p0[1] + p1[1]) / 2
+    const mx2 = (p1[0] + p2[0]) / 2
+    const my2 = (p1[1] + p2[1]) / 2
+    if (i === 0) d += `M ${mx1.toFixed(2)} ${my1.toFixed(2)}`
+    d += ` Q ${p1[0].toFixed(2)} ${p1[1].toFixed(2)} ${mx2.toFixed(2)} ${my2.toFixed(2)}`
+  }
+  d += ' Z'
+  seal.innerHTML = `<path d="${d}" fill="var(--seal-bg)"/><path d="M8.4 12.2 L10.8 14.6 L15.7 9.5" fill="none" stroke="var(--seal-tick)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
+})()
+
+// 构造 3 张带真实几何打孔缺口的全息优惠券
+const ticketBtns = COUPONS.map((c, idx) => {
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.className = 'ticket'
+  btn.setAttribute('aria-label', `Apply coupon ${c.code} for ${c.pct}% off`)
+  const gid = `holoGrad${idx}`
+  const sid = `holoSheen${idx}`
+  const stopsHtml = c.stops
+    .map((col, i) => `<stop offset="${Math.round((i / (c.stops.length - 1)) * 100)}%" stop-color="${col}"/>`)
+    .join('')
+  const ticketPath =
+    'M10 0 H80 A4 4 0 0 0 88 0 H122 A10 10 0 0 1 132 10 V38 A10 10 0 0 1 122 48 H88 A4 4 0 0 0 80 48 H10 A10 10 0 0 1 0 38 V10 A10 10 0 0 1 10 0 Z'
+  btn.innerHTML = `
+    <svg class="ticket-svg" viewBox="0 0 132 48" aria-hidden="true">
+      <defs>
+        <linearGradient id="${gid}" x1="0%" y1="0%" x2="100%" y2="85%">
+          ${stopsHtml}
+        </linearGradient>
+        <linearGradient id="${sid}" x1="15%" y1="0%" x2="82%" y2="100%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/>
+          <stop offset="38%" stop-color="#ffffff" stop-opacity="0"/>
+          <stop offset="56%" stop-color="#ffffff" stop-opacity="0.52"/>
+          <stop offset="76%" stop-color="#7dd3fc" stop-opacity="0.24"/>
+          <stop offset="100%" stop-color="#f9a8d4" stop-opacity="0.22"/>
+        </linearGradient>
+      </defs>
+      <path d="${ticketPath}" fill="url(#${gid})"/>
+      <path d="${ticketPath}" fill="url(#${sid})"/>
+      <path d="${ticketPath}" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="1.2"/>
+      <path d="${ticketPath}" fill="none" stroke="var(--ticket-rim)" stroke-width="0.7"/>
+      <line x1="84" y1="6.5" x2="84" y2="41.5" stroke="rgba(22,23,26,0.18)" stroke-width="1" stroke-dasharray="2.4 2.2"/>
+    </svg>
+    <div class="ticket-body">
+      <div class="ticket-left">
+        <span class="ticket-brand">kivo</span>
+        <span class="ticket-code">${c.code}</span>
+      </div>
+      <div class="ticket-right">${c.pct}%</div>
+    </div>
+  `
+  btn.addEventListener('click', () => triggerDissolve(idx))
+  couponStrip.appendChild(btn)
+  return btn
+})
+
+// 确定性伪随机数 Mulberry32(42) 生成 720 颗粒子
+function mulberry32(seed) {
+  let a = seed >>> 0
+  return function () {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const rng = mulberry32(42)
+const COLS_GRID = 36
+const ROWS_GRID = 20
+const PARTICLES = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
+  const gx = i % COLS_GRID
+  const gy = Math.floor(i / COLS_GRID)
+  const u0 = Math.min(1, Math.max(0, (gx + 0.15 + rng() * 0.7) / COLS_GRID))
+  const v0 = Math.min(1, Math.max(0, (gy + 0.15 + rng() * 0.7) / ROWS_GRID))
+  const jitterA = rng()
+  const jitterB = rng()
+  // 双随机平均使粒子向彗尾中轴线自然聚拢，外侧留少量游离星尘
+  const coreBias = (rng() + rng() - 1)
+  const isOutlier = rng() < 0.09
+  const lateralOffset = isOutlier ? (rng() - 0.5) * 2.9 : coreBias * 1.05
+  const phase = rng() * Math.PI * 2
+  const size = 0.58 + Math.pow(rng(), 1.7) * 0.96
+  const colorIdx = Math.floor(rng() * 8)
+  const isStar = rng() < 0.065
+  const dustLag = rng() < 0.18 ? rng() * 115 : 0
+  return {
+    u0,
+    v0,
+    tStart: u0 * 480 + jitterA * 50 + dustLag,
+    dur: 940 + jitterB * 240,
+    lateralOffset,
+    phase,
+    size,
+    colorIdx,
+    isStar,
+  }
+})
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
+
+function formatDollars(cents) {
+  return `$${(cents / 100).toFixed(2)}`
+}
+
+let shipIndex = 0
+let addrIndex = 0
+let appliedIndex = -1 // -1 未用，0..2 已选或正在消散的券
+let currentTimelineMs = 0
+let animRaf = 0
+let interactivePriceRaf = 0
+
+function calcAmounts(couponIdx = appliedIndex) {
+  const gross = BASE_CENTS + SHIP_CENTS[shipIndex]
+  if (couponIdx < 0) {
+    return { gross, saved: 0, final: gross, pct: 0, code: '' }
+  }
+  const c = COUPONS[couponIdx]
+  const saved = Math.round((gross * c.pct) / 100)
+  return { gross, saved, final: gross - saved, pct: c.pct, code: c.code }
+}
+
+// ---------- 竖向数字滚轮（同时支持时间线精确插值与独立平滑滚动） ----------
+let rollerFromStr = formatDollars(BASE_CENTS)
+let rollerToStr = formatDollars(BASE_CENTS)
+let rollerCols = []
+
+function buildPriceColumns(fromStr, toStr) {
+  rollerFromStr = fromStr
+  rollerToStr = toStr
+  priceRoller.replaceChildren()
+  priceRoller.setAttribute('aria-label', toStr)
+
+  // 右对齐补齐位数（例如 "$148.00" -> "$44.40"：长度 7 -> 6，首位旧数字滚出并收窄宽度）
+  const maxLen = Math.max(fromStr.length, toStr.length)
+  const padFrom = fromStr.padStart(maxLen, ' ')
+  const padTo = toStr.padStart(maxLen, ' ')
+
+  rollerCols = []
+  let digitOrder = 0
+
+  for (let i = 0; i < maxLen; i++) {
+    const chA = padFrom[i]
+    const chB = padTo[i]
+    const isDigitA = chA >= '0' && chA <= '9'
+    const isDigitB = chB >= '0' && chB <= '9'
+
+    if (!isDigitA && !isDigitB && chA === chB) {
+      const sp = document.createElement('span')
+      sp.className = 'static-ch'
+      sp.textContent = chB
+      priceRoller.appendChild(sp)
+      continue
+    }
+
+    const col = document.createElement('span')
+    col.className = 'digit-col'
+    const strip = document.createElement('span')
+    strip.className = 'digit-strip'
+
+    if (isDigitA && isDigitB) {
+      for (let d = 0; d <= 9; d++) {
+        const cell = document.createElement('span')
+        cell.textContent = String(d)
+        strip.appendChild(cell)
+      }
+      col.appendChild(strip)
+      priceRoller.appendChild(col)
+      rollerCols.push({
+        kind: 'digit',
+        col,
+        strip,
+        fromD: Number(chA),
+        toD: Number(chB),
+        order: digitOrder++,
+      })
+    } else {
+      // 增删千/百位或货币符移位列（如 '1' -> ' ' 或 '$' 顺移）
+      const cellA = document.createElement('span')
+      cellA.textContent = chA === ' ' ? '\u00a0' : chA
+      const cellB = document.createElement('span')
+      cellB.textContent = chB === ' ' ? '\u00a0' : chB
+      strip.append(cellA, cellB)
+      col.appendChild(strip)
+      priceRoller.appendChild(col)
+      // 测量单字符自然宽度以便平滑收拢空白前导位
+      const sampleCh = chA === ' ' ? chB : chA
+      const wCh = sampleCh === '$' ? 12.2 : 12.4
+      rollerCols.push({
+        kind: 'pair',
+        col,
+        strip,
+        fromBlank: chA === ' ',
+        toBlank: chB === ' ',
+        naturalW: wCh,
+        order: digitOrder++,
+      })
+    }
+  }
+}
+
+function setPriceRollProgress(globalMs, startMs = 1600, colDuration = 380, stagger = 35) {
+  for (const item of rollerCols) {
+    const local = clamp01((globalMs - (startMs + item.order * stagger)) / colDuration)
+    const e = easeOutCubic(local)
+    const blur = Math.sin(local * Math.PI) * 1.25
+
+    if (item.kind === 'digit') {
+      const cur = item.fromD + (item.toD - item.fromD) * e
+      item.strip.style.transform = `translateY(${(-cur * 24).toFixed(2)}px)`
+      item.strip.style.filter = blur > 0.06 && item.fromD !== item.toD ? `blur(${blur.toFixed(2)}px)` : 'none'
+    } else {
+      item.strip.style.transform = `translateY(${(-e * 24).toFixed(2)}px)`
+      item.strip.style.filter = blur > 0.06 ? `blur(${blur.toFixed(2)}px)` : 'none'
+      const w0 = item.fromBlank ? 0 : item.naturalW
+      const w1 = item.toBlank ? 0 : item.naturalW
+      item.col.style.width = `${(w0 + (w1 - w0) * e).toFixed(2)}px`
+      item.col.style.opacity = (item.toBlank ? 1 - e : item.fromBlank ? e : 1).toFixed(3)
+    }
+  }
+}
+
+function animateStandalonePrice(nextStr) {
+  cancelAnimationFrame(interactivePriceRaf)
+  if (reduceMedia.matches || nextStr === rollerToStr) {
+    buildPriceColumns(nextStr, nextStr)
+    setPriceRollProgress(9999, 0, 1, 0)
+    return
+  }
+  const prevStr = rollerToStr
+  buildPriceColumns(prevStr, nextStr)
+  setPriceRollProgress(0, 0, 360, 32)
+  let t0 = null
+  const totalDur = 360 + rollerCols.length * 32 + 40
+  const step = (now) => {
+    if (t0 === null) t0 = now
+    const elapsed = now - t0
+    setPriceRollProgress(elapsed, 0, 360, 32)
+    if (elapsed < totalDur) {
+      interactivePriceRaf = requestAnimationFrame(step)
+    } else {
+      buildPriceColumns(nextStr, nextStr)
+      setPriceRollProgress(9999, 0, 1, 0)
+      interactivePriceRaf = 0
+    }
+  }
+  interactivePriceRaf = requestAnimationFrame(step)
+}
+
+// ---------- Canvas 分辨率同步（从 0×0 起算，兼容 1x / 2x DPR） ----------
+let bufW = 0
+let bufH = 0
+let sheetW = 360
+let sheetH = 356
+
+function syncCanvasSize() {
+  const rect = sheet.getBoundingClientRect()
+  const w = rect.width || sheet.offsetWidth || 360
+  const h = rect.height || sheet.offsetHeight || 356
+  sheetW = w
+  sheetH = h
+  const dpr = Math.min(2.5, window.devicePixelRatio || 1)
+  const targetW = Math.max(1, Math.round(w * dpr))
+  const targetH = Math.max(1, Math.round(h * dpr))
+  if (bufW !== targetW || bufH !== targetH) {
+    bufW = targetW
+    bufH = targetH
+    canvas.width = targetW
+    canvas.height = targetH
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+}
+
+function cubicPoint(p0, p1, p2, p3, s) {
+  const inv = 1 - s
+  const b0 = inv * inv * inv
+  const b1 = 3 * inv * inv * s
+  const b2 = 3 * inv * s * s
+  const b3 = s * s * s
+  return [
+    b0 * p0[0] + b1 * p1[0] + b2 * p2[0] + b3 * p3[0],
+    b0 * p0[1] + b1 * p1[1] + b2 * p2[1] + b3 * p3[1],
+  ]
+}
+
+function cubicTangent(p0, p1, p2, p3, s) {
+  const inv = 1 - s
+  const tx =
+    3 * inv * inv * (p1[0] - p0[0]) +
+    6 * inv * s * (p2[0] - p1[0]) +
+    3 * s * s * (p3[0] - p2[0])
+  const ty =
+    3 * inv * inv * (p1[1] - p0[1]) +
+    6 * inv * s * (p2[1] - p1[1]) +
+    3 * s * s * (p3[1] - p2[1])
+  const len = Math.hypot(tx, ty) || 1
+  return [tx / len, ty / len]
+}
+
+function drawFourStar(x, y, r, color, alpha) {
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  ctx.beginPath()
+  const outer = r * 2.85
+  const inner = r * 0.34
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4
+    const rad = i % 2 === 0 ? outer : inner
+    const px = x + Math.cos(a) * rad
+    const py = y + Math.sin(a) * rad
+    if (i === 0) ctx.moveTo(px, py)
+    else ctx.lineTo(px, py)
+  }
+  ctx.closePath()
+  ctx.fill()
+  ctx.restore()
+}
+
+function measureEndpoints(couponIdx) {
+  const sRect = sheet.getBoundingClientRect()
+  const tBtn = ticketBtns[Math.max(0, couponIdx)]
+  const tRect = tBtn.getBoundingClientRect()
+  const rowRect = totalRow.getBoundingClientRect()
+
+  const ticketLeft = tRect.left - sRect.left
+  const ticketTop = tRect.top - sRect.top
+  const ticketW = tRect.width || 132
+  const ticketH = tRect.height || 48
+
+  // 粒子流汇聚在 Total 下方左侧券标起点（窄束收口，不遮盖右侧原总价数字）
+  const miniLeft = rowRect.left - sRect.left - 3
+  const miniTop = rowRect.top - sRect.top + ((rowRect.height || 24) - 14) / 2
+  const miniW = 24
+  const miniH = 14
+
+  return { ticketLeft, ticketTop, ticketW, ticketH, miniLeft, miniTop, miniW, miniH }
+}
+
+function drawParticlesAt(tMs, couponIdx) {
+  syncCanvasSize()
+  ctx.clearRect(0, 0, sheetW, sheetH)
+  if (couponIdx < 0 || tMs <= 0 || tMs >= 1820) return
+
+  const isDark = darkMedia.matches
+  const palette = isDark ? DARK_PARTICLE_COLORS : LIGHT_PARTICLE_COLORS
+  const ep = measureEndpoints(couponIdx)
+  const p1 = [sheetW * 0.65, sheetH * 0.36]
+  const p2 = [sheetW * 0.56, sheetH * 0.77]
+
+  ctx.save()
+
+  for (let i = 0; i < PARTICLES.length; i++) {
+    const pt = PARTICLES[i]
+    const rawElapsed = tMs - pt.tStart
+
+    // 波前剥离前 40ms 在券面边缘起泡闪烁
+    if (rawElapsed < -40 || rawElapsed > pt.dur) continue
+
+    const p0 = [
+      ep.ticketLeft + pt.u0 * ep.ticketW,
+      ep.ticketTop + pt.v0 * ep.ticketH,
+    ]
+    const p3 = [
+      ep.miniLeft + pt.u0 * ep.miniW,
+      ep.miniTop + pt.v0 * ep.miniH,
+    ]
+
+    let x, y, alpha, scale
+    if (rawElapsed < 0) {
+      const pre = 1 + rawElapsed / 40
+      x = p0[0] + pt.lateralOffset * 2 * pre
+      y = p0[1] + Math.sin(pt.phase) * 1.8 * pre
+      alpha = pre * 0.85
+      scale = 0.7 + 0.3 * pre
+    } else {
+      const p = clamp01(rawElapsed / pt.dur)
+      const s = easeInOutCubic(p)
+      const [bx, by] = cubicPoint(p0, p1, p2, p3, s)
+      const [tx, ty] = cubicTangent(p0, p1, p2, p3, s)
+      const nx = -ty
+      const ny = tx
+      const spread = Math.sin(s * Math.PI)
+      const sway = (pt.lateralOffset * 13.5 + Math.sin(s * 9 + pt.phase) * 2.6) * spread
+      x = bx + nx * sway
+      y = by + ny * sway
+
+      const fadeIn = clamp01(p / 0.08)
+      const fadeOut = Math.pow(clamp01((1 - p) / 0.22), 1.35)
+      const twinkle = 0.74 + 0.26 * Math.sin(tMs * 0.02 + pt.phase * 3)
+      alpha = fadeIn * fadeOut * twinkle
+      const endTaper = 1 - 0.45 * clamp01((p - 0.75) / 0.25)
+      scale = (0.78 + 0.34 * spread) * endTaper
+    }
+
+    if (alpha <= 0.02) continue
+    const col = palette[pt.colorIdx]
+    const rad = pt.size * scale
+
+    if (pt.isStar) {
+      // 柔和星芒外晕 + 锐利四芒星核
+      const glowR = rad * 4.2
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, glowR)
+      grad.addColorStop(0, col)
+      grad.addColorStop(1, 'rgba(124, 92, 250, 0)')
+      ctx.globalAlpha = alpha * (isDark ? 0.36 : 0.28)
+      ctx.fillStyle = grad
+      ctx.beginPath()
+      ctx.arc(x, y, glowR, 0, Math.PI * 2)
+      ctx.fill()
+
+      drawFourStar(x, y, rad * 1.15, col, alpha * 0.96)
+      ctx.globalAlpha = alpha
+      ctx.fillStyle = '#ffffff'
+      ctx.beginPath()
+      ctx.arc(x, y, rad * 0.48, 0, Math.PI * 2)
+      ctx.fill()
+    } else {
+      ctx.globalAlpha = alpha * (isDark ? 0.92 : 0.88)
+      ctx.fillStyle = col
+      ctx.beginPath()
+      ctx.arc(x, y, rad, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+
+  ctx.restore()
+}
+
+// ---------- 核心时间线单帧渲染函数 renderAt(tMs, couponIdx) ----------
+function renderAt(tMs, couponIdx) {
+  currentTimelineMs = tMs
+  appliedIndex = couponIdx
+
+  // 未用优惠券初始静止态
+  if (couponIdx < 0 || tMs <= 0) {
+    couponStrip.style.opacity = '1'
+    couponStrip.style.pointerEvents = 'auto'
+    ticketBtns.forEach((btn) => {
+      btn.style.clipPath = 'none'
+      btn.style.opacity = '1'
+      btn.style.transform = ''
+    })
+    appliedBanner.style.opacity = '0'
+    appliedBanner.style.pointerEvents = 'none'
+    appliedBanner.style.transform = 'translateY(6px) scale(0.97)'
+
+    miniSlot.style.width = '0px'
+    miniTicket.style.clipPath = 'inset(0 100% 0 0)'
+
+    const { gross } = calcAmounts(-1)
+    const grossStr = formatDollars(gross)
+    if (rollerFromStr !== grossStr || rollerToStr !== grossStr) {
+      buildPriceColumns(grossStr, grossStr)
+    }
+    setPriceRollProgress(9999, 0, 1, 0)
+
+    savingsLine.style.opacity = '0'
+    savingsLine.style.transform = 'translateY(6px)'
+    drawParticlesAt(0, -1)
+    return
+  }
+
+  const c = COUPONS[couponIdx]
+  const { gross, saved, final } = calcAmounts(couponIdx)
+  const grossStr = formatDollars(gross)
+  const finalStr = formatDollars(final)
+
+  // 更新迷你券标、应用横幅与节省文案内容
+  miniCode.textContent = c.code
+  miniPct.textContent = `${c.pct}%`
+  bannerTitle.textContent = `${c.code} applied`
+  bannerSub.textContent = `${c.pct}% off · −${formatDollars(saved)}`
+  savingsLine.textContent = `You save ${formatDollars(saved)}`
+
+  // 1. 0–560ms 被点券自左向右擦除；1740–2040ms 其余未点券淡出退场
+  const wipe = clamp01(tMs / 560)
+  const othersFade = 1 - easeOutCubic(clamp01((tMs - 1740) / 300))
+  couponStrip.style.pointerEvents = tMs > 10 ? 'none' : 'auto'
+  couponStrip.style.opacity = othersFade.toFixed(4)
+
+  ticketBtns.forEach((btn, idx) => {
+    if (idx === couponIdx) {
+      btn.style.clipPath = wipe >= 1 ? 'inset(0 0 0 100%)' : `inset(0 0 0 ${(wipe * 100).toFixed(2)}%)`
+      btn.style.opacity = wipe >= 1 ? '0' : '1'
+    } else {
+      btn.style.clipPath = 'none'
+      btn.style.opacity = '1'
+    }
+  })
+
+  // 2. 粒子流绘制
+  drawParticlesAt(tMs, couponIdx)
+
+  // 3. 1350–1750ms 迷你全息券标凝结展开（宽 0 -> 50px + 8px 间距 = 58px）
+  const miniP = easeOutCubic(clamp01((tMs - 1350) / 400))
+  miniSlot.style.width = `${(miniP * 58).toFixed(2)}px`
+  miniTicket.style.clipPath = `inset(0 ${((1 - miniP) * 100).toFixed(2)}% 0 0)`
+
+  // 4. 1600–2080ms 总价数字滚轮 + 1720–2060ms 绿色节省文案淡入
+  if (rollerFromStr !== grossStr || rollerToStr !== finalStr) {
+    buildPriceColumns(grossStr, finalStr)
+  }
+  setPriceRollProgress(tMs, 1600, 380, 35)
+
+  const saveP = easeOutCubic(clamp01((tMs - 1720) / 340))
+  savingsLine.style.opacity = saveP.toFixed(4)
+  savingsLine.style.transform = `translateY(${((1 - saveP) * 6).toFixed(2)}px)`
+
+  // 5. 1800–2220ms 顶部绿色已用横幅浮现
+  const banP = easeOutCubic(clamp01((tMs - 1800) / 420))
+  appliedBanner.style.opacity = banP.toFixed(4)
+  appliedBanner.style.transform = `translateY(${((1 - banP) * 6).toFixed(2)}px) scale(${(0.97 + 0.03 * banP).toFixed(4)})`
+  appliedBanner.style.pointerEvents = banP > 0.85 ? 'auto' : 'none'
+}
+
+// ---------- 交互控制 ----------
+function triggerDissolve(couponIdx) {
+  if (animRaf) cancelAnimationFrame(animRaf)
+  cancelAnimationFrame(interactivePriceRaf)
+  closeCodeDrawer(false)
+
+  const c = COUPONS[couponIdx]
+  if (reduceMedia.matches) {
+    renderAt(TOTAL_MS, couponIdx)
+    const { saved, final } = calcAmounts(couponIdx)
+    liveMsg.textContent = `${c.code} applied. New total ${formatDollars(final)}, you save ${formatDollars(saved)}.`
+    return
+  }
+
+  let start = null
+  const frame = (now) => {
+    if (start === null) start = now
+    const elapsed = Math.min(TOTAL_MS, now - start)
+    renderAt(elapsed, couponIdx)
+    if (elapsed < TOTAL_MS) {
+      animRaf = requestAnimationFrame(frame)
+    } else {
+      animRaf = 0
+      const { saved, final } = calcAmounts(couponIdx)
+      liveMsg.textContent = `${c.code} applied. New total ${formatDollars(final)}, you save ${formatDollars(saved)}.`
+    }
+  }
+  animRaf = requestAnimationFrame(frame)
+}
+
+function removeCoupon() {
+  if (appliedIndex < 0) return
+  if (animRaf) {
+    cancelAnimationFrame(animRaf)
+    animRaf = 0
+  }
+  const prevFinalStr = formatDollars(calcAmounts(appliedIndex).final)
+  const restoredGrossStr = formatDollars(calcAmounts(-1).gross)
+  appliedIndex = -1
+  currentTimelineMs = 0
+
+  if (reduceMedia.matches) {
+    renderAt(0, -1)
+    liveMsg.textContent = `Coupon removed. Total ${restoredGrossStr}.`
+    ticketBtns[0].focus()
+    return
+  }
+
+  // 平滑收起横幅与迷你券标，同时价格滚轮滚回原价
+  let start = null
+  const DUR = 360
+  buildPriceColumns(prevFinalStr, restoredGrossStr)
+  drawParticlesAt(0, -1)
+
+  const step = (now) => {
+    if (start === null) start = now
+    const p = clamp01((now - start) / DUR)
+    const e = easeOutCubic(p)
+
+    appliedBanner.style.opacity = (1 - e).toFixed(4)
+    appliedBanner.style.transform = `translateY(${(e * 6).toFixed(2)}px) scale(${(1 - 0.03 * e).toFixed(4)})`
+    appliedBanner.style.pointerEvents = 'none'
+
+    couponStrip.style.opacity = e.toFixed(4)
+    ticketBtns.forEach((btn) => {
+      btn.style.clipPath = 'none'
+      btn.style.opacity = '1'
+    })
+
+    miniSlot.style.width = `${((1 - e) * 58).toFixed(2)}px`
+    miniTicket.style.clipPath = `inset(0 ${(e * 100).toFixed(2)}% 0 0)`
+
+    savingsLine.style.opacity = (1 - e).toFixed(4)
+    savingsLine.style.transform = `translateY(${(e * 6).toFixed(2)}px)`
+
+    setPriceRollProgress(now - start, 0, 300, 24)
+
+    if (p < 1) {
+      animRaf = requestAnimationFrame(step)
+    } else {
+      animRaf = 0
+      renderAt(0, -1)
+      liveMsg.textContent = `Coupon removed. Total ${restoredGrossStr}.`
+      ticketBtns[0].focus()
+    }
+  }
+  animRaf = requestAnimationFrame(step)
+}
+
+removeBtn.addEventListener('click', removeCoupon)
+
+// Add a coupon 手动输入抽屉
+function openCodeDrawer() {
+  if (animRaf) return
+  codeDrawer.hidden = false
+  codeInput.value = ''
+  codeInput.focus()
+}
+
+function closeCodeDrawer(refocus = true) {
+  if (codeDrawer.hidden) return
+  codeDrawer.hidden = true
+  if (refocus) addCouponBtn.focus()
+}
+
+addCouponBtn.addEventListener('click', () => {
+  if (!codeDrawer.hidden) closeCodeDrawer(true)
+  else openCodeDrawer()
+})
+
+codeDrawer.addEventListener('submit', (e) => {
+  e.preventDefault()
+  const val = codeInput.value.trim().toUpperCase()
+  const found = COUPONS.findIndex((c) => c.code === val)
+  const targetIdx = found >= 0 ? found : 0
+  closeCodeDrawer(false)
+  if (appliedIndex >= 0) {
+    renderAt(0, -1)
+  }
+  triggerDissolve(targetIdx)
+})
+
+codeInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    closeCodeDrawer(true)
+  }
+})
+
+// Change 切换预设配送地址
+changeAddrBtn.addEventListener('click', () => {
+  addrIndex = (addrIndex + 1) % ADDRESSES.length
+  const [tag, rest] = ADDRESSES[addrIndex]
+  addressLine.innerHTML = `<strong>${tag}</strong>${rest}`
+  liveMsg.textContent = `Delivery address changed to ${tag} ${rest.trim()}`
+})
+
+// Delivery 配送方式单选组
+const shipBtns = [...deliveryBox.querySelectorAll('.ship-opt')]
+function selectShipping(nextIdx) {
+  if (nextIdx === shipIndex) return
+  shipIndex = nextIdx
+  shipBtns.forEach((btn, i) => {
+    const on = i === shipIndex
+    btn.setAttribute('aria-checked', String(on))
+    btn.tabIndex = on ? 0 : -1
+  })
+
+  if (animRaf) {
+    cancelAnimationFrame(animRaf)
+    animRaf = 0
+    if (appliedIndex >= 0) renderAt(TOTAL_MS, appliedIndex)
+  }
+
+  const { saved, final, pct, code } = calcAmounts(appliedIndex)
+  if (appliedIndex >= 0) {
+    bannerTitle.textContent = `${code} applied`
+    bannerSub.textContent = `${pct}% off · −${formatDollars(saved)}`
+    savingsLine.textContent = `You save ${formatDollars(saved)}`
+  }
+  const nextPriceStr = formatDollars(final)
+  animateStandalonePrice(nextPriceStr)
+  liveMsg.textContent = `Delivery set to ${shipIndex === 0 ? 'Standard' : 'Express'}. Total ${nextPriceStr}.`
+}
+
+shipBtns.forEach((btn, idx) => {
+  btn.addEventListener('click', () => selectShipping(idx))
+})
+
+deliveryBox.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault()
+    const next = (shipIndex + 1) % shipBtns.length
+    selectShipping(next)
+    shipBtns[next].focus()
+  }
+})
+
+// Place order 按钮反馈
+let orderTimer = 0
+orderBtn.addEventListener('click', () => {
+  clearTimeout(orderTimer)
+  orderBtn.textContent = 'Order placed'
+  liveMsg.textContent = 'Order placed'
+  orderTimer = setTimeout(() => {
+    orderBtn.textContent = 'Place order'
+  }, 1400)
+})
+
+// 监听尺寸与深浅主题切换，实时重绘粒子帧
+const ro = new ResizeObserver(() => {
+  syncCanvasSize()
+  if (appliedIndex >= 0 && currentTimelineMs > 0 && currentTimelineMs < 1820 && !animRaf) {
+    drawParticlesAt(currentTimelineMs, appliedIndex)
+  }
+})
+ro.observe(sheet)
+
+darkMedia.addEventListener('change', () => {
+  if (appliedIndex >= 0 && currentTimelineMs > 0 && currentTimelineMs < 1820 && !animRaf) {
+    drawParticlesAt(currentTimelineMs, appliedIndex)
+  }
+})
+
+// ---------- 初始化与 URL 定格参数：?dissolve=<ms>、?applied=0|1|2、?idle ----------
+const q = new URLSearchParams(location.search)
+
+function applyUrlState() {
+  syncCanvasSize()
+  if (q.has('idle')) {
+    renderAt(0, -1)
+    return
+  }
+  if (q.has('applied')) {
+    const raw = q.get('applied')
+    const idx = raw === '' ? 0 : clamp(Number(raw) || 0, 0, COUPONS.length - 1)
+    renderAt(TOTAL_MS, idx)
+    return
+  }
+  if (q.has('dissolve')) {
+    const ms = clamp(Number(q.get('dissolve') || 1080), 0, TOTAL_MS)
+    const idx = clamp(Number(q.get('coupon') || 0), 0, COUPONS.length - 1)
+    renderAt(ms, idx)
+    return
+  }
+  renderAt(0, -1)
+}
+
+buildPriceColumns(formatDollars(BASE_CENTS), formatDollars(BASE_CENTS))
+applyUrlState()
+document.fonts.ready.then(applyUrlState)
+</script>
+</body>
+</html>
