@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap">
+<title>Thinking Bot · 思考小机器人</title>
+<!--
+  技法复刻：参考 Cue 组件 Thinking Bot（https://www.cuedesign.space/?c=cue390），代码自写，文案与图标全部替换，MIT。
+  技法：开场三枚圆点先做波浪弹跳再向中心聚拢融合，弹性撑开为圆角机器人头部并睁开双眼；
+  随后在四个思考阶段循环切换自绘 SVG 道具（灯泡、圆框眼镜、放大镜、学士帽）与眼神姿态，
+  右侧状态词以逐字符高斯光波扫光，并在切词时配合垂直滑入滑出与宽度平滑自适应。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bot-fill: #757571;
+  --dot-l: #757571;
+  --dot-m: #cfcfcb;
+  --dot-r: #b7b7b2;
+  --eye-fill: #ffffff;
+  --prop-ink: #232321;
+  --prop-muted: #6e6e6a;
+  --lens-glass: rgba(255, 255, 255, 0.14);
+  --lens-mag: rgba(255, 255, 255, 0.22);
+  --txt-rest-r: 163;
+  --txt-rest-g: 163;
+  --txt-rest-b: 159;
+  --txt-peak-r: 28;
+  --txt-peak-g: 28;
+  --txt-peak-b: 28;
+  --txt-reduced: #52524f;
+  --ring: #232321;
+  --font: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111112;
+    --bot-fill: #9c9c96;
+    --dot-l: #9c9c96;
+    --dot-m: #52524f;
+    --dot-r: #70706c;
+    --eye-fill: #111112;
+    --prop-ink: #e8e8e4;
+    --prop-muted: #b8b8b2;
+    --lens-glass: rgba(255, 255, 255, 0.12);
+    --lens-mag: rgba(255, 255, 255, 0.18);
+    --txt-rest-r: 110;
+    --txt-rest-g: 110;
+    --txt-rest-b: 106;
+    --txt-peak-r: 244;
+    --txt-peak-g: 244;
+    --txt-peak-b: 240;
+    --txt-reduced: #c4c4be;
+    --ring: #e8e8e4;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111112;
+  --bot-fill: #9c9c96;
+  --dot-l: #9c9c96;
+  --dot-m: #52524f;
+  --dot-r: #70706c;
+  --eye-fill: #111112;
+  --prop-ink: #e8e8e4;
+  --prop-muted: #b8b8b2;
+  --lens-glass: rgba(255, 255, 255, 0.12);
+  --lens-mag: rgba(255, 255, 255, 0.18);
+  --txt-rest-r: 110;
+  --txt-rest-g: 110;
+  --txt-rest-b: 106;
+  --txt-peak-r: 244;
+  --txt-peak-g: 244;
+  --txt-peak-b: 240;
+  --txt-reduced: #c4c4be;
+  --ring: #e8e8e4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.stage {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  padding: 16px;
+}
+
+.tbt {
+  display: inline-flex;
+  align-items: center;
+  gap: 12.8px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tbt:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 8px;
+  border-radius: 12px;
+}
+
+.tbt-svg {
+  width: 41.6px;
+  height: 41.6px;
+  overflow: visible;
+  flex-shrink: 0;
+  display: block;
+}
+
+.tbt-lab {
+  position: relative;
+  display: block;
+  height: 28.8px;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 28.8px;
+  letter-spacing: -0.24px;
+  color: rgb(var(--txt-rest-r), var(--txt-rest-g), var(--txt-rest-b));
+  transition: width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+  white-space: nowrap;
+}
+
+.tbt-w {
+  display: inline-block;
+  height: 28.8px;
+  line-height: 28.8px;
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.tbt-w.is-entering {
+  transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tbt-w.is-from {
+  transform: translateY(8px);
+  opacity: 0;
+}
+
+.tbt-w.is-leaving {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transform: translateY(-8px);
+  opacity: 0;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tbt-ch {
+  display: inline-block;
+}
+
+/* 道具进退场过渡 */
+.prop {
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.42s cubic-bezier(0.3, 1.35, 0.45, 1), opacity 0.26s ease;
+}
+
+.prop-bulb {
+  transform-origin: 4.8px -6.8px;
+  transform: translate(0, 2.5px) scale(0.4);
+}
+.prop-bulb.is-on {
+  opacity: 1;
+  transform: translate(0, 0) scale(1);
+}
+
+.prop-glasses {
+  transform-origin: 0px 0.2px;
+  transform: translateY(-6px) scale(0.75);
+}
+.prop-glasses.is-on {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.prop-mag {
+  transform-origin: 4.5px 2.8px;
+  transform: translate(2px, 3px) scale(0.45);
+}
+.prop-mag.is-on {
+  opacity: 1;
+  transform: translate(0, 0) scale(1);
+}
+
+.prop-cap {
+  transform-origin: 0px -6.5px;
+  transform: translateY(-6.5px) rotate(-14deg) scale(0.6);
+}
+.prop-cap.is-on {
+  opacity: 1;
+  transform: translateY(0) rotate(-6deg) scale(1);
+}
+
+.tbt-no-anim *,
+.tbt-no-anim *::before,
+.tbt-no-anim *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tbt-lab {
+    transition: none;
+    color: var(--txt-reduced);
+  }
+  .tbt-ch {
+    color: var(--txt-reduced) !important;
+  }
+  .tbt-w.is-entering,
+  .tbt-w.is-leaving,
+  .prop {
+    transition: opacity 0.12s linear;
+  }
+  .tbt-w.is-from,
+  .tbt-w.is-leaving {
+    transform: none;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stage">
+  <button type="button" class="tbt" id="botBtn" aria-label="Assistant status: click or use arrow keys to cycle stage">
+    <svg class="tbt-svg" viewBox="-13 -13 26 26" aria-hidden="true">
+      <g id="rig">
+        <!-- 开场左右两颗圆点（汇聚时向中心收拢淡出） -->
+        <circle id="dotL" cx="-7" cy="1.2" r="2.5" fill="var(--dot-l)" opacity="0"/>
+        <circle id="dotR" cx="7" cy="1.2" r="2.5" fill="var(--dot-r)" opacity="0"/>
+
+        <!-- 中心点 ↔ 机器人圆角头部 -->
+        <rect id="headRect" x="-8.2" y="-5.8" width="16.4" height="12.6" rx="6.2" ry="6.2" fill="var(--bot-fill)"/>
+
+        <!-- 机器人双眼 -->
+        <g id="eyesGroup">
+          <ellipse id="eyeL" cx="-2.85" cy="0.1" rx="1.15" ry="1.85" fill="var(--eye-fill)"/>
+          <ellipse id="eyeR" cx="2.85" cy="0.1" rx="1.15" ry="1.85" fill="var(--eye-fill)"/>
+        </g>
+
+        <!-- 阶段 1：Ideating 灯泡（右上角微发光） -->
+        <g id="propBulb" class="prop prop-bulb">
+          <g id="bulbFloat">
+            <path d="M4.8 -12.6c-1.85 0-3.25 1.38-3.25 3.12 0 1.12.56 1.98 1.24 2.66.36.36.56.78.6 1.22h2.82c.04-.44.24-.86.6-1.22.68-.68 1.24-1.54 1.24-2.66 0-1.74-1.4-3.12-3.25-3.12z" fill="var(--prop-muted)"/>
+            <path d="M4.1 -7.0v-1.7l.7.65.7-.65v1.7" fill="none" stroke="var(--eye-fill)" stroke-width="0.62" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="3.55" y="-5.45" width="2.5" height="1.25" rx="0.5" fill="var(--prop-ink)"/>
+            <path d="M4.05 -3.95h1.5" stroke="var(--prop-ink)" stroke-width="0.65" stroke-linecap="round"/>
+          </g>
+        </g>
+
+        <!-- 阶段 2：Studying 圆框眼镜 -->
+        <g id="propGlasses" class="prop prop-glasses">
+          <path d="M-8.1 -0.2L-5.6 0.15M5.6 0.15L8.1 -0.2" stroke="var(--prop-ink)" stroke-width="1.05" stroke-linecap="round"/>
+          <circle cx="-3.0" cy="0.2" r="2.62" fill="var(--lens-glass)" stroke="var(--prop-ink)" stroke-width="1.15"/>
+          <circle cx="3.0" cy="0.2" r="2.62" fill="var(--lens-glass)" stroke="var(--prop-ink)" stroke-width="1.15"/>
+          <path d="M-0.38 0.08Q0 -0.45 0.38 0.08" fill="none" stroke="var(--prop-ink)" stroke-width="1.05" stroke-linecap="round"/>
+        </g>
+
+        <!-- 阶段 3：Scanning 放大镜 -->
+        <g id="propMag" class="prop prop-mag">
+          <g id="magSweep">
+            <line x1="6.35" y1="4.55" x2="8.85" y2="7.05" stroke="var(--prop-ink)" stroke-width="1.65" stroke-linecap="round"/>
+            <circle cx="4.1" cy="2.3" r="3.05" fill="var(--lens-mag)" stroke="var(--prop-ink)" stroke-width="1.3"/>
+            <path d="M2.65 0.95A2.0 2.0 0 0 1 4.45 0.35" fill="none" stroke="var(--eye-fill)" stroke-width="0.7" stroke-linecap="round" opacity="0.85"/>
+          </g>
+        </g>
+
+        <!-- 阶段 4：Learning 学士帽 -->
+        <g id="propCap" class="prop prop-cap">
+          <path d="M-4.6 -5.0Q0 -3.65 4.6 -5.0L3.9 -7.2Q0 -8.0 -3.9 -7.2Z" fill="var(--prop-ink)"/>
+          <polygon points="0,-10.2 8.2,-7.3 0,-4.45 -8.2,-7.3" fill="var(--prop-ink)"/>
+          <g id="capTassel">
+            <path d="M0 -7.3L5.7 -6.25Q6.45 -4.6 6.4 -2.4" fill="none" stroke="var(--prop-muted)" stroke-width="0.78" stroke-linecap="round"/>
+            <circle cx="6.4" cy="-2.2" r="0.72" fill="var(--prop-muted)"/>
+          </g>
+        </g>
+      </g>
+    </svg>
+
+    <span class="tbt-lab" id="labelBox" role="status" aria-live="polite"></span>
+  </button>
+</main>
+
+<script>
+(() => {
+  const PHASES = [
+    { key: 'ideating', word: 'Ideating', propId: 'propBulb',    gaze: [0.55, -0.55] },
+    { key: 'studying', word: 'Studying', propId: 'propGlasses', gaze: [0.0, 0.1] },
+    { key: 'scanning', word: 'Scanning', propId: 'propMag',     gaze: [0.75, 0.45] },
+    { key: 'learning', word: 'Learning', propId: 'propCap',     gaze: [0.0, -0.2] },
+  ];
+
+  const INTRO_MS = 850;
+  const STAGE_MS = 4200;
+  const SHIMMER_PERIOD = 1500;
+
+  const botBtn = document.getElementById('botBtn');
+  const rig = document.getElementById('rig');
+  const dotL = document.getElementById('dotL');
+  const dotR = document.getElementById('dotR');
+  const headRect = document.getElementById('headRect');
+  const eyesGroup = document.getElementById('eyesGroup');
+  const eyeL = document.getElementById('eyeL');
+  const eyeR = document.getElementById('eyeR');
+  const bulbFloat = document.getElementById('bulbFloat');
+  const magSweep = document.getElementById('magSweep');
+  const capTassel = document.getElementById('capTassel');
+  const labelBox = document.getElementById('labelBox');
+
+  const propEls = {
+    propBulb: document.getElementById('propBulb'),
+    propGlasses: document.getElementById('propGlasses'),
+    propMag: document.getElementById('propMag'),
+    propCap: document.getElementById('propCap'),
+  };
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'dark' || urlTheme === 'light') {
+    document.documentElement.dataset.theme = urlTheme;
+  }
+
+  const urlPhase = (params.get('phase') || '').toLowerCase();
+  const isFrozen = params.has('freeze') || params.has('t');
+  const frozenT = params.has('t') ? parseFloat(params.get('t')) : 0.45;
+
+  let mode = 'bot'; // 'dots' | 'intro' | 'bot'
+  let phaseIdx = 0;
+  let introStart = 0;
+  let phaseStart = 0;
+  let activeWordEl = null;
+  let activeCharSpans = [];
+  let eyeX = 0;
+  let eyeY = 0.1;
+  let nextBlinkAt = 2400;
+  let blinkStart = -1000;
+
+  function getThemeColors() {
+    const cs = getComputedStyle(document.documentElement);
+    return {
+      rest: [
+        parseFloat(cs.getPropertyValue('--txt-rest-r')) || 163,
+        parseFloat(cs.getPropertyValue('--txt-rest-g')) || 163,
+        parseFloat(cs.getPropertyValue('--txt-rest-b')) || 159,
+      ],
+      peak: [
+        parseFloat(cs.getPropertyValue('--txt-peak-r')) || 28,
+        parseFloat(cs.getPropertyValue('--txt-peak-g')) || 28,
+        parseFloat(cs.getPropertyValue('--txt-peak-b')) || 28,
+      ],
+    };
+  }
+
+  let palette = getThemeColors();
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    palette = getThemeColors();
+    applyShimmer(currentWaveProgress(performance.now()));
+  });
+
+  function buildWordSpan(word) {
+    const wrap = document.createElement('span');
+    wrap.className = 'tbt-w';
+    const spans = [];
+    for (const ch of word) {
+      const s = document.createElement('span');
+      s.className = 'tbt-ch';
+      s.textContent = ch === ' ' ? '\u00a0' : ch;
+      wrap.appendChild(s);
+      spans.push(s);
+    }
+    return { wrap, spans };
+  }
+
+  function setWord(word, instant = false) {
+    const { wrap, spans } = buildWordSpan(word);
+    if (instant || !activeWordEl) {
+      labelBox.innerHTML = '';
+      labelBox.appendChild(wrap);
+      activeWordEl = wrap;
+      activeCharSpans = spans;
+      labelBox.style.width = `${wrap.getBoundingClientRect().width.toFixed(2)}px`;
+      return;
+    }
+
+    const prev = activeWordEl;
+    prev.classList.remove('is-entering', 'is-from');
+    prev.classList.add('is-leaving');
+    const cleanup = () => prev.remove();
+    prev.addEventListener('transitionend', cleanup, { once: true });
+    setTimeout(cleanup, 340);
+
+    wrap.classList.add('is-entering', 'is-from');
+    labelBox.appendChild(wrap);
+    const nextW = wrap.getBoundingClientRect().width;
+    labelBox.style.width = `${nextW.toFixed(2)}px`;
+    void wrap.offsetWidth;
+    wrap.classList.remove('is-from');
+
+    activeWordEl = wrap;
+    activeCharSpans = spans;
+  }
+
+  function syncProps(showPropKey) {
+    for (const [id, el] of Object.entries(propEls)) {
+      el.classList.toggle('is-on', id === showPropKey);
+    }
+  }
+
+  function applyShimmer(u) {
+    if (!activeCharSpans.length) return;
+    if (reduceMotion.matches) {
+      for (const s of activeCharSpans) s.style.color = '';
+      return;
+    }
+    const n = activeCharSpans.length;
+    const center = -1.6 + u * (n + 3.2);
+    const [r0, g0, b0] = palette.rest;
+    const [r1, g1, b1] = palette.peak;
+    for (let i = 0; i < n; i++) {
+      const d = (i - center) / 1.15;
+      const w = Math.exp(-0.5 * d * d);
+      const r = Math.round(r0 + (r1 - r0) * w);
+      const g = Math.round(g0 + (g1 - g0) * w);
+      const b = Math.round(b0 + (b1 - b0) * w);
+      activeCharSpans[i].style.color = `rgb(${r}, ${g}, ${b})`;
+    }
+  }
+
+  function currentWaveProgress(now) {
+    if (isFrozen) {
+      return Number.isFinite(frozenT) ? ((frozenT % 1) + 1) % 1 : 0.45;
+    }
+    return ((now % SHIMMER_PERIOD) / SHIMMER_PERIOD);
+  }
+
+  // 弹性过冲插值：0 -> 1 带微回弹
+  function springOut(t) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+
+  function renderDotsPose(waveT) {
+    rig.setAttribute('transform', 'translate(0, 0)');
+    syncProps(null);
+    eyesGroup.setAttribute('opacity', '0');
+
+    const bL = Math.sin(waveT * 7.5) * 1.15;
+    const bM = Math.sin(waveT * 7.5 - 0.95) * 1.15;
+    const bR = Math.sin(waveT * 7.5 - 1.9) * 1.15;
+
+    dotL.setAttribute('opacity', '1');
+    dotR.setAttribute('opacity', '1');
+    dotL.setAttribute('cx', '-7');
+    dotL.setAttribute('cy', (0.6 + bL).toFixed(3));
+    dotL.setAttribute('r', '2.5');
+    dotR.setAttribute('cx', '7');
+    dotR.setAttribute('cy', (0.6 + bR).toFixed(3));
+    dotR.setAttribute('r', '2.5');
+
+    headRect.setAttribute('x', '-2.5');
+    headRect.setAttribute('y', (-1.9 + bM).toFixed(3));
+    headRect.setAttribute('width', '5');
+    headRect.setAttribute('height', '5');
+    headRect.setAttribute('rx', '2.5');
+    headRect.setAttribute('ry', '2.5');
+    headRect.setAttribute('fill', 'var(--dot-m)');
+  }
+
+  function renderIntroFrame(elapsed) {
+    if (elapsed < 340) {
+      renderDotsPose(elapsed / 1000);
+      return;
+    }
+    if (elapsed < 560) {
+      // 三点向中心聚拢融合
+      const k = (elapsed - 340) / 220;
+      const ease = k * k * (3 - 2 * k);
+      const dist = 7 * (1 - ease);
+      dotL.setAttribute('opacity', (1 - ease * 0.85).toFixed(3));
+      dotR.setAttribute('opacity', (1 - ease * 0.85).toFixed(3));
+      dotL.setAttribute('cx', (-dist).toFixed(3));
+      dotR.setAttribute('cx', dist.toFixed(3));
+      dotL.setAttribute('cy', '0.5');
+      dotR.setAttribute('cy', '0.5');
+
+      const r = 2.5 + ease * 0.9;
+      headRect.setAttribute('x', (-r).toFixed(3));
+      headRect.setAttribute('y', (0.5 - r).toFixed(3));
+      headRect.setAttribute('width', (r * 2).toFixed(3));
+      headRect.setAttribute('height', (r * 2).toFixed(3));
+      headRect.setAttribute('rx', r.toFixed(3));
+      headRect.setAttribute('ry', r.toFixed(3));
+      headRect.setAttribute('fill', 'var(--bot-fill)');
+      eyesGroup.setAttribute('opacity', '0');
+      return;
+    }
+
+    // 中心圆弹性撑开为机器人头部 (560..850ms)
+    const k = Math.min(1, (elapsed - 560) / 290);
+    const s = Math.max(0, springOut(k));
+    dotL.setAttribute('opacity', '0');
+    dotR.setAttribute('opacity', '0');
+
+    const w = 6.8 + (16.4 - 6.8) * s;
+    const h = 6.8 + (12.6 - 6.8) * s;
+    const rx = Math.min(w / 2, h / 2, 3.4 + (6.2 - 3.4) * Math.min(1, k * 1.15));
+    headRect.setAttribute('x', (-w / 2).toFixed(3));
+    headRect.setAttribute('y', (0.5 - h / 2).toFixed(3));
+    headRect.setAttribute('width', w.toFixed(3));
+    headRect.setAttribute('height', h.toFixed(3));
+    headRect.setAttribute('rx', rx.toFixed(3));
+    headRect.setAttribute('ry', rx.toFixed(3));
+    headRect.setAttribute('fill', 'var(--bot-fill)');
+
+    const eyeAlpha = Math.max(0, Math.min(1, (k - 0.35) / 0.5));
+    eyesGroup.setAttribute('opacity', eyeAlpha.toFixed(3));
+    eyeL.setAttribute('ry', (1.85 * eyeAlpha).toFixed(3));
+    eyeR.setAttribute('ry', (1.85 * eyeAlpha).toFixed(3));
+  }
+
+  function snapFullBotGeometry() {
+    dotL.setAttribute('opacity', '0');
+    dotR.setAttribute('opacity', '0');
+    headRect.setAttribute('x', '-8.2');
+    headRect.setAttribute('y', '-5.8');
+    headRect.setAttribute('width', '16.4');
+    headRect.setAttribute('height', '12.6');
+    headRect.setAttribute('rx', '6.2');
+    headRect.setAttribute('ry', '6.2');
+    headRect.setAttribute('fill', 'var(--bot-fill)');
+    eyesGroup.setAttribute('opacity', '1');
+  }
+
+  function renderBotPose(now, staticPose = false) {
+    snapFullBotGeometry();
+    const ph = PHASES[phaseIdx];
+    syncProps(ph.propId);
+
+    if (staticPose || reduceMotion.matches) {
+      rig.setAttribute('transform', 'translate(0, 0) rotate(0)');
+      const [gx, gy] = ph.gaze;
+      eyeL.setAttribute('cx', (-2.85 + gx * 0.45).toFixed(3));
+      eyeR.setAttribute('cx', (2.85 + gx * 0.45).toFixed(3));
+      eyeL.setAttribute('cy', (0.1 + gy * 0.45).toFixed(3));
+      eyeR.setAttribute('cy', (0.1 + gy * 0.45).toFixed(3));
+      eyeL.setAttribute('ry', '1.85');
+      eyeR.setAttribute('ry', '1.85');
+      bulbFloat.setAttribute('opacity', '1');
+      bulbFloat.setAttribute('transform', 'translate(0, 0)');
+      magSweep.setAttribute('transform', 'translate(0, 0)');
+      capTassel.setAttribute('transform', 'rotate(0 5.7 -6.25)');
+      return;
+    }
+
+    const t = now / 1000;
+    const bobY = Math.sin(t * (Math.PI * 2 / 2.4)) * 0.72;
+    const tilt = Math.sin(t * (Math.PI * 2 / 3.2) + 0.5) * 2.4;
+    rig.setAttribute('transform', `translate(0, ${bobY.toFixed(3)}) rotate(${tilt.toFixed(3)})`);
+
+    // 不同阶段视线动态微调
+    let targetX = ph.gaze[0];
+    let targetY = ph.gaze[1];
+    if (ph.key === 'studying') {
+      // 在镜片后左右缓慢扫读
+      targetX = Math.sin(t * 2.2) * 0.68;
+      targetY = 0.15;
+    } else if (ph.key === 'scanning') {
+      const mx = Math.cos(t * 2.1) * 0.65;
+      const my = Math.sin(t * 2.1) * 0.55;
+      magSweep.setAttribute('transform', `translate(${mx.toFixed(3)}, ${my.toFixed(3)})`);
+      targetX = 0.55 + mx * 0.45;
+      targetY = 0.35 + my * 0.45;
+    } else if (ph.key === 'ideating') {
+      const pulse = 0.82 + 0.18 * Math.sin(t * 4.2);
+      const lift = Math.sin(t * 2.8) * 0.45;
+      bulbFloat.setAttribute('opacity', pulse.toFixed(3));
+      bulbFloat.setAttribute('transform', `translate(0, ${lift.toFixed(3)})`);
+    } else if (ph.key === 'learning') {
+      const sway = Math.sin(t * 2.7) * 5.5;
+      capTassel.setAttribute('transform', `rotate(${sway.toFixed(2)} 5.7 -6.25)`);
+    }
+
+    eyeX += (targetX - eyeX) * 0.12;
+    eyeY += (targetY - eyeY) * 0.12;
+    eyeL.setAttribute('cx', (-2.85 + eyeX).toFixed(3));
+    eyeR.setAttribute('cx', (2.85 + eyeX).toFixed(3));
+    eyeL.setAttribute('cy', (0.1 + eyeY).toFixed(3));
+    eyeR.setAttribute('cy', (0.1 + eyeY).toFixed(3));
+
+    // 自然眨眼 (140ms)
+    if (now >= nextBlinkAt) {
+      blinkStart = now;
+      nextBlinkAt = now + 3000 + (Math.sin(now) * 0.5 + 0.5) * 800;
+    }
+    let blinkScale = 1;
+    const bElapsed = now - blinkStart;
+    if (bElapsed >= 0 && bElapsed <= 140) {
+      const bp = bElapsed / 70;
+      blinkScale = bp <= 1 ? (1 - 0.9 * bp) : (0.1 + 0.9 * (bp - 1));
+    }
+    const ry = (1.85 * blinkScale).toFixed(3);
+    eyeL.setAttribute('ry', ry);
+    eyeR.setAttribute('ry', ry);
+  }
+
+  function goToPhase(idx, instant = false) {
+    phaseIdx = ((idx % PHASES.length) + PHASES.length) % PHASES.length;
+    mode = 'bot';
+    phaseStart = performance.now();
+    setWord(PHASES[phaseIdx].word, instant);
+    snapFullBotGeometry();
+    syncProps(PHASES[phaseIdx].propId);
+    if (instant || isFrozen || reduceMotion.matches) {
+      renderBotPose(phaseStart, isFrozen || reduceMotion.matches);
+      applyShimmer(currentWaveProgress(phaseStart));
+    }
+  }
+
+  function replayIntro() {
+    if (reduceMotion.matches) {
+      goToPhase(0, false);
+      return;
+    }
+    mode = 'intro';
+    phaseIdx = 0;
+    introStart = performance.now();
+    syncProps(null);
+    setWord(PHASES[0].word, false);
+    ensureLoop();
+  }
+
+  botBtn.addEventListener('click', () => {
+    goToPhase(phaseIdx + 1, false);
+    ensureLoop();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      goToPhase(phaseIdx + 1, false);
+      ensureLoop();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      goToPhase(phaseIdx - 1, false);
+      ensureLoop();
+    } else if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      replayIntro();
+    }
+  });
+
+  // ---------- 初始化（含 URL 截图参数 ?phase=... &freeze） ----------
+  function init() {
+    botBtn.classList.add('tbt-no-anim');
+
+    const matchedIdx = PHASES.findIndex((p) => p.key === urlPhase);
+    if (urlPhase === 'dots') {
+      mode = 'dots';
+      phaseIdx = 0;
+      setWord(PHASES[0].word, true);
+      renderDotsPose(0);
+      applyShimmer(currentWaveProgress(0));
+    } else if (matchedIdx >= 0) {
+      goToPhase(matchedIdx, true);
+    } else if (reduceMotion.matches || isFrozen) {
+      goToPhase(0, true);
+    } else {
+      mode = 'intro';
+      phaseIdx = 0;
+      introStart = performance.now();
+      setWord(PHASES[0].word, true);
+      renderIntroFrame(0);
+      applyShimmer(currentWaveProgress(0));
+    }
+
+    // 字体加载完毕后重校准一次容器精确宽度
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (activeWordEl) {
+          labelBox.style.width = `${activeWordEl.getBoundingClientRect().width.toFixed(2)}px`;
+        }
+      });
+    }
+
+    void botBtn.offsetWidth;
+    requestAnimationFrame(() => {
+      botBtn.classList.remove('tbt-no-anim');
+    });
+  }
+
+  let rafId = 0;
+
+  function tick(now) {
+    if (mode === 'dots') {
+      renderDotsPose(isFrozen ? 0 : now / 1000);
+    } else if (mode === 'intro') {
+      const elapsed = now - introStart;
+      if (elapsed >= INTRO_MS) {
+        mode = 'bot';
+        phaseStart = now;
+        renderBotPose(now, false);
+      } else {
+        renderIntroFrame(elapsed);
+      }
+    } else {
+      if (!isFrozen && now - phaseStart >= STAGE_MS) {
+        phaseIdx = (phaseIdx + 1) % PHASES.length;
+        phaseStart = now;
+        setWord(PHASES[phaseIdx].word, false);
+      }
+      renderBotPose(now, isFrozen);
+    }
+
+    applyShimmer(currentWaveProgress(now));
+
+    if (!isFrozen && !reduceMotion.matches && document.visibilityState !== 'hidden') {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = 0;
+    }
+  }
+
+  function ensureLoop() {
+    const now = performance.now();
+    if (isFrozen || reduceMotion.matches) {
+      if (mode === 'dots') renderDotsPose(0);
+      else renderBotPose(now, true);
+      applyShimmer(currentWaveProgress(now));
+      return;
+    }
+    if (!rafId && document.visibilityState !== 'hidden') {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  reduceMotion.addEventListener('change', () => {
+    if (reduceMotion.matches && mode === 'intro') {
+      mode = 'bot';
+    }
+    ensureLoop();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    } else {
+      ensureLoop();
+    }
+  });
+
+  init();
+  ensureLoop();
+})();
+</script>
+</body>
+</html>
