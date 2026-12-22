@@ -1,0 +1,1608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smoke Thruster Node · 双喷口体积烟雾推进与爆破节点</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #eceef2;
+  --dot: rgba(22, 24, 30, 0.085);
+  --surface: #ffffff;
+  --surface-2: #f3f4f8;
+  --fg: #16181d;
+  --fg-rgb: 22, 24, 29;
+  --muted: #5c616e;
+  --border: rgba(20, 22, 28, 0.10);
+  --border-strong: rgba(20, 22, 28, 0.16);
+  --accent: #4856e8;
+  --select-ring: #4856e8;
+  --select-glow: rgba(72, 86, 232, 0.20);
+  --wire-text: #8754c9;
+  --wire-img: #248f72;
+  --danger: #d93b3b;
+  --focus: #4856e8;
+  --node-shadow: 0 10px 26px rgba(16, 18, 26, 0.08), 0 2px 6px rgba(16, 18, 26, 0.04);
+  --hero-shadow: 0 18px 38px rgba(16, 18, 26, 0.16), 0 4px 10px rgba(16, 18, 26, 0.08);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #171719;
+    --dot: rgba(255, 255, 255, 0.062);
+    --surface: #262729;
+    --surface-2: #313336;
+    --fg: #eceef2;
+    --fg-rgb: 236, 238, 242;
+    --muted: #9699a2;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --accent: #6370f6;
+    --select-ring: #6370f6;
+    --select-glow: rgba(99, 112, 246, 0.26);
+    --wire-text: #a87ce0;
+    --wire-img: #57b89c;
+    --danger: #f06565;
+    --focus: #7c88ff;
+    --node-shadow: 0 12px 30px rgba(0, 0, 0, 0.36), 0 2px 6px rgba(0, 0, 0, 0.24);
+    --hero-shadow: 0 22px 48px rgba(0, 0, 0, 0.56), 0 6px 14px rgba(0, 0, 0, 0.38);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #171719;
+  --dot: rgba(255, 255, 255, 0.062);
+  --surface: #262729;
+  --surface-2: #313336;
+  --fg: #eceef2;
+  --fg-rgb: 236, 238, 242;
+  --muted: #9699a2;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --accent: #6370f6;
+  --select-ring: #6370f6;
+  --select-glow: rgba(99, 112, 246, 0.26);
+  --wire-text: #a87ce0;
+  --wire-img: #57b89c;
+  --danger: #f06565;
+  --focus: #7c88ff;
+  --node-shadow: 0 12px 30px rgba(0, 0, 0, 0.36), 0 2px 6px rgba(0, 0, 0, 0.24);
+  --hero-shadow: 0 22px 48px rgba(0, 0, 0, 0.56), 0 6px 14px rgba(0, 0, 0, 0.38);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: center center;
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+.canvas-viewport {
+  position: relative;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
+}
+
+/* Top corner minimal HUD pills */
+.hud-pill {
+  position: fixed;
+  top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  z-index: 20;
+}
+
+.hud-left {
+  left: 14px;
+}
+
+.hud-right {
+  right: 14px;
+}
+
+.hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--wire-img);
+}
+
+.hud-dot[data-mode="flight"] {
+  background: #f5a524;
+  box-shadow: 0 0 8px rgba(245, 165, 36, 0.65);
+}
+
+.hud-dot[data-mode="deleted"] {
+  background: var(--danger);
+}
+
+.hud-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
+  letter-spacing: -0.01em;
+}
+
+.hud-status {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* 960x600 fixed virtual canvas scaled cleanly for all viewports including 390x844 */
+.world {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 960px;
+  height: 600px;
+  --world-scale: min(1, calc(100vw / 960px), calc((100svh - 24px) / 600px));
+  transform: translate(-50%, -50%) scale(var(--world-scale));
+  transform-origin: center center;
+}
+
+.wires-svg {
+  position: absolute;
+  inset: 0;
+  width: 960px;
+  height: 600px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.wire-path {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transition: opacity 220ms ease;
+}
+
+.wire-text {
+  stroke: var(--wire-text);
+  opacity: 0.85;
+}
+
+.wire-img {
+  stroke: var(--wire-img);
+  opacity: 0.78;
+}
+
+/* Volumetric Smoke 2D Canvas */
+.smoke-canvas {
+  position: absolute;
+  inset: 0;
+  width: 960px;
+  height: 600px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.world[data-smoke-over="true"] .smoke-canvas {
+  z-index: 6;
+}
+
+/* Workflow Nodes */
+.node-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--node-shadow);
+  padding: 9px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  cursor: grab;
+  touch-action: none;
+  z-index: 2;
+  will-change: transform, opacity;
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.node-card:active {
+  cursor: grabbing;
+}
+
+.node-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.node-card[data-selected="true"] {
+  border-color: var(--select-ring);
+  box-shadow:
+    0 0 0 1.5px var(--select-ring),
+    0 0 24px var(--select-glow),
+    var(--node-shadow);
+}
+
+.node-hero {
+  z-index: 5;
+  box-shadow: var(--hero-shadow);
+}
+
+.node-hero[data-selected="true"] {
+  box-shadow:
+    0 0 0 1.5px var(--select-ring),
+    0 0 26px var(--select-glow),
+    var(--hero-shadow);
+}
+
+.node-card[data-deleted="true"] {
+  pointer-events: none;
+}
+
+.node-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  gap: 6px;
+}
+
+.node-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.node-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
+.node-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 15px;
+  color: var(--fg);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-dots {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 1px;
+  opacity: 0.7;
+}
+
+.node-art {
+  width: 100%;
+  height: 100px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+
+.node-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.node-textbox {
+  width: 100%;
+  flex: 1 1 auto;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 9px 10px;
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 15px;
+  color: var(--muted);
+  letter-spacing: -0.005em;
+}
+
+.node-hero .node-textbox {
+  color: rgba(var(--fg-rgb), 0.80);
+}
+
+.node-foot {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 400;
+  line-height: 13px;
+  color: var(--muted);
+}
+
+/* Color grade mini controls */
+.grade-controls {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.grade-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.grade-val {
+  font-weight: 500;
+  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swatch-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #e6a93b;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.mini-track {
+  flex: 1 1 auto;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(var(--fg-rgb), 0.12);
+  position: relative;
+  max-width: 78px;
+}
+
+.mini-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: rgba(var(--fg-rgb), 0.55);
+}
+
+.mini-knob {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--fg);
+  transform: translate(-50%, -50%);
+}
+
+/* Subtle dual thruster nozzle vents under hero node */
+.nozzle-vent {
+  position: absolute;
+  bottom: -2px;
+  width: 18px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: rgba(var(--fg-rgb), 0.20);
+  pointer-events: none;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.nozzle-vent.left {
+  left: calc(15% - 9px);
+}
+
+.nozzle-vent.right {
+  right: calc(15% - 9px);
+}
+
+.node-hero[data-firing="true"] .nozzle-vent {
+  background: #fff7eb;
+  box-shadow: 0 3px 10px rgba(255, 232, 198, 0.9);
+}
+
+/* Connection Ports */
+.port {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1.6px solid var(--wire-img);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.port::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: var(--wire-img);
+  transform: translate(-50%, -50%);
+}
+
+.port.text {
+  border-color: var(--wire-text);
+}
+
+.port.text::after {
+  background: var(--wire-text);
+}
+
+/* Bottom Minimal Dock Toolbar */
+.dock {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  z-index: 25;
+  max-width: calc(100vw - 16px);
+}
+
+.dock-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.dock-btn:hover:not(:disabled) {
+  background: rgba(var(--fg-rgb), 0.08);
+}
+
+.dock-btn[data-active="true"] {
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.dock-btn[data-danger="true"] {
+  color: var(--danger);
+}
+
+.dock-btn[data-danger="true"]:hover:not(:disabled) {
+  background: rgba(240, 101, 101, 0.12);
+}
+
+.dock-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.dock-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.dock-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+  margin: 0 2px;
+}
+
+.dock-zoom {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 0 8px 0 4px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 460px) {
+  .dock-zoom, .dock-sep, .hud-right {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-btn, .node-card, .wire-path {
+    transition-duration: 120ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="canvas-viewport">
+  <div class="hud-pill hud-left">
+    <span class="hud-dot" id="hudDot"></span>
+    <span class="hud-title">Flow · Smoke Thruster</span>
+  </div>
+  <div class="hud-pill hud-right">
+    <span class="hud-status" id="hudStatus">5 nodes · Ready</span>
+  </div>
+
+  <!-- Shared SVG Artwork Defs (100% original surreal architectural studio scene) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="studioWallCool" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#9cb0bf"/>
+        <stop offset="58%" stop-color="#758899"/>
+        <stop offset="100%" stop-color="#455360"/>
+      </linearGradient>
+      <linearGradient id="studioWallWarm" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#aeb7bd"/>
+        <stop offset="58%" stop-color="#7e8890"/>
+        <stop offset="100%" stop-color="#4b4b4c"/>
+      </linearGradient>
+      <linearGradient id="studioFloor" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#536270"/>
+        <stop offset="100%" stop-color="#2c353e"/>
+      </linearGradient>
+      <symbol id="surrealStudioScene" viewBox="0 0 160 100">
+        <!-- Floor shadow ellipse under levitating plaster sculpture -->
+        <ellipse cx="81" cy="76" rx="22" ry="4.5" fill="rgba(14,18,22,0.38)"/>
+        <!-- Background dark monolith plinths & amber studio monoliths -->
+        <rect x="13" y="55" width="9" height="24" rx="1" fill="#1d2024"/>
+        <rect x="26" y="59" width="6" height="19" rx="2" fill="#d99126"/>
+        <rect x="35" y="52" width="11" height="27" rx="1" fill="#23272c"/>
+        <rect x="51" y="58" width="5" height="19" rx="2" fill="#e6a030"/>
+        <rect x="105" y="56" width="6" height="21" rx="2" fill="#d88e22"/>
+        <rect x="115" y="51" width="12" height="27" rx="1" fill="#1f2328"/>
+        <rect x="131" y="57" width="6" height="22" rx="2" fill="#ebaa3b"/>
+        <rect x="140" y="54" width="9" height="25" rx="1" fill="#1b1e23"/>
+        <!-- Center dark altar block + foreground amber figure column -->
+        <path d="M58 72 L64 65 L100 65 L104 72 L104 83 L58 83 Z" fill="#1c1e22"/>
+        <path d="M64 65 L100 65 L97 70 L61 70 Z" fill="#2c3037"/>
+        <rect x="70" y="57" width="9" height="31" rx="3.5" fill="#ea9f28"/>
+        <circle cx="74.5" cy="53.5" r="3" fill="#252321"/>
+        <!-- Right foreground amber figure & dark cube -->
+        <rect x="119" y="67" width="15" height="16" rx="2" fill="#191b1f"/>
+        <path d="M112 72 Q117 65 121 73 L119 84 L110 84 Z" fill="#e39724"/>
+        <!-- Levitating Ivory Plaster Arch / Winged Monolith in upper studio -->
+        <g transform="translate(80, 29)">
+          <path d="M-16 4 C-14 -8, -3 -12, 8 -8 C15 -5, 19 -11, 22 -14 C21 -4, 14 5, 4 7 L8 18 L5 18 L1 7 L-8 7 L-12 18 L-15 18 L-11 6 C-15 6, -17 5, -16 4 Z" fill="#f2f1ec"/>
+          <path d="M-14 4 C-8 7, 4 7, 13 1 C9 6, 1 8, -10 7 Z" fill="#bfc3c7"/>
+          <circle cx="19" cy="-12" r="2.6" fill="#f7f6f2"/>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="world" id="world" data-smoke-over="false">
+    <!-- Layer 1: Dynamic Cubic Bezier Connection Wires -->
+    <svg class="wires-svg" id="wiresSvg" viewBox="0 0 960 600" aria-hidden="true">
+      <path class="wire-path wire-text" id="wirePromptRender"/>
+      <path class="wire-path wire-img" id="wireRefRender"/>
+      <path class="wire-path wire-img" id="wireRefGrade"/>
+      <path class="wire-path wire-img" id="wireGradeRender"/>
+      <path class="wire-path wire-text" id="wireHeroRender"/>
+    </svg>
+
+    <!-- Layer 2: Static / Draggable Workflow Nodes -->
+    <!-- Node 1: Reference -->
+    <article class="node-card" id="node-ref" style="width:182px;height:160px;" tabindex="0" role="button" aria-label="Reference image node">
+      <div class="node-head">
+        <div class="node-head-left">
+          <svg class="node-icon" viewBox="0 0 16 16" fill="none"><rect x="2" y="2.5" width="12" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/><circle cx="5.6" cy="6.2" r="1.1" fill="currentColor"/><path d="M3 12l3.4-3.2 2.5 2.2 2.1-1.8 2 2.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          <span class="node-title">Reference</span>
+        </div>
+        <span class="node-dots">···</span>
+      </div>
+      <div class="node-art">
+        <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="160" height="68" fill="url(#studioWallCool)"/>
+          <rect y="68" width="160" height="32" fill="url(#studioFloor)"/>
+          <use href="#surrealStudioScene"/>
+        </svg>
+      </div>
+      <div class="node-foot">
+        <span>+ Add caption</span>
+        <span>1024×640</span>
+      </div>
+      <span class="port img" style="left:100%;top:80px;"></span>
+    </article>
+
+    <!-- Node 2: Prompt -->
+    <article class="node-card" id="node-prompt" style="width:186px;height:150px;" tabindex="0" role="button" aria-label="Main prompt node">
+      <div class="node-head">
+        <div class="node-head-left">
+          <svg class="node-icon" viewBox="0 0 16 16" fill="none"><path d="M3.5 4h9M8 4v8.5M5.5 12.5h5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
+          <span class="node-title">Prompt</span>
+        </div>
+        <span class="node-dots">···</span>
+      </div>
+      <div class="node-textbox">
+        Minimal studio hall with floating white plaster arch, warm amber columns, soft overhead bounce light, 50mm lens.
+      </div>
+      <div class="node-foot">
+        <span>+ Add token</span>
+        <span>TXT</span>
+      </div>
+      <span class="port text" style="left:100%;top:54px;"></span>
+    </article>
+
+    <!-- Node 3: Color Grade -->
+    <article class="node-card" id="node-grade" style="width:186px;height:208px;" tabindex="0" role="button" aria-label="Color Grade node">
+      <div class="node-head">
+        <div class="node-head-left">
+          <svg class="node-icon" viewBox="0 0 16 16" fill="none"><path d="M3 4.5h10M3 8h10M3 11.5h10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6" cy="4.5" r="1.5" fill="var(--surface)" stroke="currentColor" stroke-width="1.2"/><circle cx="10.5" cy="8" r="1.5" fill="var(--surface)" stroke="currentColor" stroke-width="1.2"/><circle cx="7.5" cy="11.5" r="1.5" fill="var(--surface)" stroke="currentColor" stroke-width="1.2"/></svg>
+          <span class="node-title">Color Grade</span>
+        </div>
+        <span class="node-dots">···</span>
+      </div>
+      <div class="node-art" style="height:88px;">
+        <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="160" height="68" fill="url(#studioWallWarm)"/>
+          <rect y="68" width="160" height="32" fill="url(#studioFloor)"/>
+          <use href="#surrealStudioScene"/>
+          <rect width="160" height="100" fill="rgba(230, 169, 59, 0.08)"/>
+        </svg>
+      </div>
+      <div class="grade-controls">
+        <div class="grade-row">
+          <span>Tint</span>
+          <span class="grade-val"><span class="swatch-dot"></span>#E6A93B</span>
+        </div>
+        <div class="grade-row">
+          <span>Grain</span>
+          <span class="mini-track"><span class="mini-fill" style="width:28%"></span><span class="mini-knob" style="left:28%"></span></span>
+          <span class="grade-val">24%</span>
+        </div>
+        <div class="grade-row">
+          <span>Contrast</span>
+          <span class="mini-track"><span class="mini-fill" style="width:68%"></span><span class="mini-knob" style="left:68%"></span></span>
+          <span class="grade-val">68%</span>
+        </div>
+      </div>
+      <span class="port img" style="left:0%;top:68px;"></span>
+      <span class="port img" style="left:100%;top:68px;"></span>
+    </article>
+
+    <!-- Node 4: Render Output -->
+    <article class="node-card" id="node-render" style="width:184px;height:164px;" tabindex="0" role="button" aria-label="Render Studio v2 output node">
+      <div class="node-head">
+        <div class="node-head-left">
+          <svg class="node-icon" viewBox="0 0 16 16" fill="none"><path d="M8 2.2l1.4 3.4 3.4 1.4-3.4 1.4L8 11.8 6.6 8.4 3.2 7l3.4-1.4L8 2.2z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>
+          <span class="node-title">Render · Studio v2</span>
+        </div>
+        <span class="node-dots">···</span>
+      </div>
+      <div class="node-art">
+        <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="160" height="68" fill="url(#studioWallCool)"/>
+          <rect y="68" width="160" height="32" fill="url(#studioFloor)"/>
+          <use href="#surrealStudioScene"/>
+          <!-- Volumetric floor mist added by Draft Prompt -->
+          <ellipse cx="80" cy="83" rx="68" ry="12" fill="rgba(236, 240, 246, 0.16)"/>
+        </svg>
+      </div>
+      <div class="node-foot">
+        <span>+ Variation</span>
+        <span>1.4s</span>
+      </div>
+      <span class="port text" style="left:0%;top:50px;"></span>
+      <span class="port img" style="left:0%;top:78px;"></span>
+      <span class="port img" style="left:0%;top:106px;"></span>
+      <span class="port img" style="left:100%;top:66px;"></span>
+    </article>
+
+    <!-- Layer 3: High-Density Volumetric Dual-Thruster Smoke Canvas -->
+    <canvas class="smoke-canvas" id="smokeCanvas" width="1920" height="1200"></canvas>
+
+    <!-- Layer 4: Protagonist Dual-Thruster Hero Node -->
+    <article
+      class="node-card node-hero"
+      id="node-hero"
+      style="width:170px;height:132px;"
+      data-selected="true"
+      data-firing="false"
+      data-deleted="false"
+      tabindex="0"
+      role="button"
+      aria-label="Draft Prompt thruster node. Drag to move, press L to launch with dual smoke thrusters, or Delete to blast away."
+    >
+      <div class="node-head">
+        <div class="node-head-left">
+          <svg class="node-icon" viewBox="0 0 16 16" fill="none"><path d="M3.5 4h9M8 4v8.5M5.5 12.5h5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
+          <span class="node-title">Draft Prompt</span>
+        </div>
+        <span class="node-dots">···</span>
+      </div>
+      <div class="node-textbox">
+        Add volumetric mist drifting across the studio floor and boost rim light.
+      </div>
+      <div class="node-foot">
+        <span>Thruster · Dual</span>
+        <span>MOD</span>
+      </div>
+      <span class="port text" style="left:100%;top:48px;"></span>
+      <span class="nozzle-vent left"></span>
+      <span class="nozzle-vent right"></span>
+    </article>
+  </div>
+
+  <!-- Minimal Bottom Dock -->
+  <div class="dock" role="toolbar" aria-label="Node thruster actions">
+    <button class="dock-btn" id="flyBtn" type="button" data-active="true">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.2c2.6 1.8 4 4.6 4 7.8l-2.2 1.6-1.8-1.4-1.8 1.4L4 10c0-3.2 1.4-6 4-7.8z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>
+      <span>Fly node</span>
+    </button>
+    <button class="dock-btn" id="deleteBtn" type="button" data-danger="true">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 4.5h9M6 4.5V3.2h4v1.3M5 6.2l.5 6.6h5l.5-6.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Smoke delete</span>
+    </button>
+    <button class="dock-btn" id="respawnBtn" type="button">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 1 1.3 3.3M3.2 12V8.5h3.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Respawn</span>
+    </button>
+    <span class="dock-sep" aria-hidden="true"></span>
+    <span class="dock-zoom">100%</span>
+  </div>
+
+  <div class="sr-only" id="liveRegion" aria-live="polite"></div>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'dark' || themeParam === 'light') {
+    document.documentElement.dataset.theme = themeParam;
+  }
+
+  const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let isReducedMotion = reducedQuery.matches;
+  reducedQuery.addEventListener?.('change', (e) => {
+    isReducedMotion = e.matches;
+  });
+
+  function isDarkTheme() {
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit === 'dark') return true;
+    if (explicit === 'light') return false;
+    return darkMedia.matches;
+  }
+
+  // Deterministic Mulberry32 PRNG
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const world = document.getElementById('world');
+  const smokeCanvas = document.getElementById('smokeCanvas');
+  const ctx = smokeCanvas.getContext('2d');
+  const hudDot = document.getElementById('hudDot');
+  const hudStatus = document.getElementById('hudStatus');
+  const flyBtn = document.getElementById('flyBtn');
+  const deleteBtn = document.getElementById('deleteBtn');
+  const respawnBtn = document.getElementById('respawnBtn');
+  const liveRegion = document.getElementById('liveRegion');
+
+  const wireEls = {
+    promptRender: document.getElementById('wirePromptRender'),
+    refRender: document.getElementById('wireRefRender'),
+    refGrade: document.getElementById('wireRefGrade'),
+    gradeRender: document.getElementById('wireGradeRender'),
+    heroRender: document.getElementById('wireHeroRender'),
+  };
+
+  // Pre-generate 6 scalloped multi-lobe cauliflower cloud brushes with built-in dark underside pocket + crisp billowing lobes
+  let cloudSpritesDark = [];
+  let cloudSpritesLight = [];
+
+  function buildSculptedCloudSprites(forDark) {
+    const rng = mulberry32(90215);
+    const sprites = [];
+    const size = 168;
+    const half = size / 2;
+
+    for (let s = 0; s < 6; s++) {
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const g = c.getContext('2d');
+
+      // Asymmetric perimeter cauliflower lobes (distinct scalloped ears, not a round blur)
+      const lobes = [];
+      const lobeCount = 8;
+      const baseAngle = rng() * Math.PI * 2;
+      for (let i = 0; i < lobeCount; i++) {
+        // Non-uniform angles & distances create pronounced cloud indentations
+        const ang = baseAngle + (i / lobeCount) * Math.PI * 2 + (rng() - 0.5) * 0.58;
+        const prominent = (i % 2 === 0) ? 1.15 : 0.72;
+        const dist = (0.20 + rng() * 0.24) * half * prominent;
+        const rad = (0.25 + rng() * 0.20) * half * (0.85 + 0.3 * rng());
+        lobes.push({
+          x: half + Math.cos(ang) * dist,
+          y: half + Math.sin(ang) * dist,
+          r: rad,
+        });
+      }
+      // Two inner structural lobes
+      lobes.push({ x: half - 6 + rng() * 12, y: half - 5 + rng() * 10, r: half * 0.44 });
+      lobes.push({ x: half + (rng() - 0.5) * 14, y: half + (rng() - 0.5) * 14, r: half * 0.36 });
+
+      // Layer 1: Soft dark volumetric underside shadow (shifted down-right for 3D cloud depth)
+      for (const lb of lobes) {
+        const sx = lb.x + 5.5;
+        const sy = lb.y + 8.5;
+        const sr = lb.r * 1.04;
+        const sg = g.createRadialGradient(sx, sy, sr * 0.12, sx, sy, sr);
+        if (forDark) {
+          sg.addColorStop(0, 'rgba(68, 74, 88, 0.34)');
+          sg.addColorStop(0.55, 'rgba(78, 84, 98, 0.22)');
+          sg.addColorStop(0.85, 'rgba(78, 84, 98, 0.07)');
+          sg.addColorStop(1, 'rgba(78, 84, 98, 0)');
+        } else {
+          sg.addColorStop(0, 'rgba(66, 74, 92, 0.38)');
+          sg.addColorStop(0.55, 'rgba(82, 90, 108, 0.24)');
+          sg.addColorStop(0.85, 'rgba(82, 90, 108, 0.08)');
+          sg.addColorStop(1, 'rgba(82, 90, 108, 0)');
+        }
+        g.fillStyle = sg;
+        g.beginPath();
+        g.arc(sx, sy, sr, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      // Layer 2: Mid-tone slate-silver cloud body (gives sculptural grey transitions inside folds)
+      for (const lb of lobes) {
+        const mx = lb.x + 1.5;
+        const my = lb.y + 2.5;
+        const mg = g.createRadialGradient(mx, my, lb.r * 0.1, mx, my, lb.r);
+        if (forDark) {
+          mg.addColorStop(0, 'rgba(186, 193, 206, 0.36)');
+          mg.addColorStop(0.60, 'rgba(164, 171, 184, 0.24)');
+          mg.addColorStop(0.88, 'rgba(148, 155, 168, 0.08)');
+          mg.addColorStop(1, 'rgba(148, 155, 168, 0)');
+        } else {
+          mg.addColorStop(0, 'rgba(152, 160, 176, 0.36)');
+          mg.addColorStop(0.60, 'rgba(130, 138, 154, 0.22)');
+          mg.addColorStop(0.88, 'rgba(118, 126, 142, 0.08)');
+          mg.addColorStop(1, 'rgba(118, 126, 142, 0)');
+        }
+        g.fillStyle = mg;
+        g.beginPath();
+        g.arc(mx, my, lb.r, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      // Layer 3: Crisp illuminated white cauliflower crowns (shifted up-left with fuller plateau for distinct lobe edges)
+      for (const lb of lobes) {
+        const lx = lb.x - 2.5;
+        const ly = lb.y - 3.5;
+        const lr = lb.r * 0.90;
+        const lg = g.createRadialGradient(lx - lr * 0.18, ly - lr * 0.18, lr * 0.05, lx, ly, lr);
+        if (forDark) {
+          lg.addColorStop(0, 'rgba(255, 255, 255, 0.56)');
+          lg.addColorStop(0.52, 'rgba(242, 245, 251, 0.38)');
+          lg.addColorStop(0.82, 'rgba(218, 224, 234, 0.13)');
+          lg.addColorStop(1, 'rgba(210, 216, 228, 0)');
+        } else {
+          lg.addColorStop(0, 'rgba(252, 253, 255, 0.66)');
+          lg.addColorStop(0.52, 'rgba(226, 231, 240, 0.40)');
+          lg.addColorStop(0.82, 'rgba(176, 184, 198, 0.14)');
+          lg.addColorStop(1, 'rgba(166, 174, 188, 0)');
+        }
+        g.fillStyle = lg;
+        g.beginPath();
+        g.arc(lx, ly, lr, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      sprites.push(c);
+    }
+    return sprites;
+  }
+
+  cloudSpritesDark = buildSculptedCloudSprites(true);
+  cloudSpritesLight = buildSculptedCloudSprites(false);
+
+  // Node definitions & live coordinates in 960x600 world
+  const INITIAL_NODES = {
+    ref: { id: 'node-ref', x: 42, y: 148, w: 182, h: 160, angle: 0, scale: 1, opacity: 1, deleted: false },
+    prompt: { id: 'node-prompt', x: 264, y: 44, w: 186, h: 150, angle: 0, scale: 1, opacity: 1, deleted: false },
+    grade: { id: 'node-grade', x: 314, y: 242, w: 186, h: 208, angle: 0, scale: 1, opacity: 1, deleted: false },
+    render: { id: 'node-render', x: 740, y: 144, w: 184, h: 164, angle: 0, scale: 1, opacity: 1, deleted: false },
+    hero: { id: 'node-hero', x: 524, y: 382, w: 170, h: 132, angle: 0, scale: 1, opacity: 1, deleted: false },
+  };
+
+  const HERO_IDLE = { x: 524, y: 382 };
+  const HERO_DOCK = { x: 524, y: 138 };
+
+  const nodes = {};
+  const nodeEls = {};
+  for (const [key, cfg] of Object.entries(INITIAL_NODES)) {
+    nodes[key] = { ...cfg };
+    nodeEls[key] = document.getElementById(cfg.id);
+  }
+
+  let selectedKey = 'hero';
+  let simMode = 'idle'; // idle | launching | docked | deleting | deleted
+  let simTime = 0;
+  let frozenShowcase = false;
+  let activeDeleteKey = 'hero';
+  let deleteOrigin = { x: 524, y: 138 };
+  let rng = mulberry32(20261222);
+
+  // Volumetric smoke particle pool
+  const particles = [];
+
+  function announce(msg) {
+    liveRegion.textContent = msg;
+  }
+
+  function selectNode(key) {
+    if (nodes[key]?.deleted) return;
+    selectedKey = key;
+    for (const [k, el] of Object.entries(nodeEls)) {
+      el.dataset.selected = k === key ? 'true' : 'false';
+    }
+    deleteBtn.disabled = !!nodes[selectedKey]?.deleted;
+  }
+
+  // Transform a local point (lx, ly) inside a rotated/scaled node to 960x600 world coords
+  function nodePointToWorld(n, lx, ly) {
+    const cx = n.x + n.w * 0.5;
+    const cy = n.y + n.h * 0.5;
+    const dx = (lx - n.w * 0.5) * n.scale;
+    const dy = (ly - n.h * 0.5) * n.scale;
+    const rad = (n.angle * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+    return {
+      x: cx + dx * c - dy * s,
+      y: cy + dx * s + dy * c,
+    };
+  }
+
+  function cubicWirePath(p1, p2) {
+    const span = Math.max(58, Math.abs(p2.x - p1.x) * 0.44);
+    return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${(p1.x + span).toFixed(1)} ${p1.y.toFixed(1)}, ${(p2.x - span).toFixed(1)} ${p2.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+
+  function updateNodesAndWires() {
+    for (const [k, n] of Object.entries(nodes)) {
+      const el = nodeEls[k];
+      el.dataset.deleted = n.deleted ? 'true' : 'false';
+      el.style.opacity = n.deleted ? '0' : n.opacity.toFixed(3);
+      el.style.transform = `translate3d(${n.x.toFixed(2)}px, ${n.y.toFixed(2)}px, 0) rotate(${n.angle.toFixed(2)}deg) scale(${n.scale.toFixed(3)})`;
+    }
+
+    const activeCount = Object.values(nodes).filter((n) => !n.deleted).length;
+    if (simMode === 'launching') {
+      hudDot.dataset.mode = 'flight';
+      hudStatus.textContent = `${activeCount} nodes · Thrusters active`;
+    } else if (simMode === 'deleting' || activeCount < 5) {
+      hudDot.dataset.mode = 'deleted';
+      hudStatus.textContent = `${activeCount} nodes · Press R to respawn`;
+    } else {
+      hudDot.dataset.mode = 'ready';
+      hudStatus.textContent = `${activeCount} nodes · Ready`;
+    }
+
+    // Wire 1: Prompt -> Render (purple top)
+    const showPromptWire = !nodes.prompt.deleted && !nodes.render.deleted;
+    wireEls.promptRender.style.opacity = showPromptWire ? String(0.85 * Math.min(nodes.prompt.opacity, nodes.render.opacity)) : '0';
+    if (showPromptWire) {
+      wireEls.promptRender.setAttribute(
+        'd',
+        cubicWirePath(nodePointToWorld(nodes.prompt, nodes.prompt.w, 54), nodePointToWorld(nodes.render, 0, 50))
+      );
+    }
+
+    // Wire 2: Ref -> Render (teal mid)
+    const showRefRender = !nodes.ref.deleted && !nodes.render.deleted;
+    wireEls.refRender.style.opacity = showRefRender ? String(0.76 * Math.min(nodes.ref.opacity, nodes.render.opacity)) : '0';
+    if (showRefRender) {
+      wireEls.refRender.setAttribute(
+        'd',
+        cubicWirePath(nodePointToWorld(nodes.ref, nodes.ref.w, 80), nodePointToWorld(nodes.render, 0, 78))
+      );
+    }
+
+    // Wire 3: Ref -> Grade (teal)
+    const showRefGrade = !nodes.ref.deleted && !nodes.grade.deleted;
+    wireEls.refGrade.style.opacity = showRefGrade ? String(0.78 * Math.min(nodes.ref.opacity, nodes.grade.opacity)) : '0';
+    if (showRefGrade) {
+      wireEls.refGrade.setAttribute(
+        'd',
+        cubicWirePath(nodePointToWorld(nodes.ref, nodes.ref.w, 80), nodePointToWorld(nodes.grade, 0, 68))
+      );
+    }
+
+    // Wire 4: Grade -> Render (teal bottom)
+    const showGradeRender = !nodes.grade.deleted && !nodes.render.deleted;
+    wireEls.gradeRender.style.opacity = showGradeRender ? String(0.78 * Math.min(nodes.grade.opacity, nodes.render.opacity)) : '0';
+    if (showGradeRender) {
+      wireEls.gradeRender.setAttribute(
+        'd',
+        cubicWirePath(nodePointToWorld(nodes.grade, nodes.grade.w, 68), nodePointToWorld(nodes.render, 0, 106))
+      );
+    }
+
+    // Wire 5: Hero -> Render (purple top)
+    const showHeroRender = !nodes.hero.deleted && !nodes.render.deleted;
+    const heroWireAlpha = simMode === 'deleting' && activeDeleteKey === 'hero'
+      ? Math.max(0, 1 - simTime / 0.28)
+      : Math.min(nodes.hero.opacity, nodes.render.opacity);
+    wireEls.heroRender.style.opacity = showHeroRender ? String((0.9 * heroWireAlpha).toFixed(3)) : '0';
+    if (showHeroRender) {
+      wireEls.heroRender.setAttribute(
+        'd',
+        cubicWirePath(nodePointToWorld(nodes.hero, nodes.hero.w, 48), nodePointToWorld(nodes.render, 0, 50))
+      );
+    }
+  }
+
+  // Cubic Bezier evaluation for hero node flight trajectory
+  function evalCubic2D(p0, p1, p2, p3, u) {
+    const m = 1 - u;
+    const m2 = m * m;
+    const u2 = u * u;
+    return {
+      x: m2 * m * p0.x + 3 * m2 * u * p1.x + 3 * m * u2 * p2.x + u2 * u * p3.x,
+      y: m2 * m * p0.y + 3 * m2 * u * p1.y + 3 * m * u2 * p2.y + u2 * u * p3.y,
+    };
+  }
+
+  // Emit sculpted macro cloud clusters with Karman vortex curl oscillation
+  function emitThrusterPair(node, power, timeSec) {
+    const rad = (node.angle * Math.PI) / 180;
+    const dirX = -Math.sin(rad);
+    const dirY = Math.cos(rad);
+    const perpX = Math.cos(rad);
+    const perpY = Math.sin(rad);
+
+    const nozzles = [
+      { lx: node.w * 0.17, ly: node.h + 2, side: -1, phase: 0.3 },
+      { lx: node.w * 0.83, ly: node.h + 2, side: 1, phase: 2.4 },
+    ];
+
+    const countPerNozzle = isReducedMotion ? 1 : 3;
+    for (const nz of nozzles) {
+      const origin = nodePointToWorld(node, nz.lx, nz.ly);
+      for (let i = 0; i < countPerNozzle; i++) {
+        const sub = i / countPerNozzle;
+        const tLocal = timeSec - sub * 0.016;
+        // Serpentine vortex whip at nozzle exit
+        const vortexAngle = Math.sin(tLocal * 11.5 + nz.phase) * 0.21 + nz.side * 0.045 + (rng() - 0.5) * 0.22;
+        const speed = (285 + rng() * 155) * power;
+        const lateralKick = Math.cos(tLocal * 11.5 + nz.phase) * 54;
+
+        const vx = (dirX * Math.cos(vortexAngle) - dirY * Math.sin(vortexAngle)) * speed + perpX * lateralKick;
+        const vy = (dirX * Math.sin(vortexAngle) + dirY * Math.cos(vortexAngle)) * speed + perpY * lateralKick;
+        const billow = 0.78 + rng() * 0.56;
+
+        particles.push({
+          x: origin.x + (rng() - 0.5) * 9 - dirX * sub * 12,
+          y: origin.y + (rng() - 0.5) * 9 - dirY * sub * 12,
+          vx,
+          vy,
+          perpX,
+          perpY,
+          spawnTime: tLocal,
+          nozzlePhase: nz.phase,
+          r0: (13 + rng() * 6) * billow,
+          r1: (54 + rng() * 34) * billow,
+          age: sub * 0.016,
+          life: 1.08 + rng() * 0.48,
+          rot: rng() * Math.PI * 2,
+          vrot: (Math.sin(tLocal * 9 + nz.phase) * 1.9) + (rng() - 0.5) * 1.4,
+          spriteIdx: Math.floor(rng() * 6),
+          turbulencePhase: nz.phase + rng() * 2.4,
+          core: i === 0 ? 1 : 0,
+          drag: 1.95 + rng() * 0.45,
+        });
+      }
+    }
+  }
+
+  // Emit explosive twin-wing smoke burst for Smoke Delete (matching ov_016)
+  function emitDeleteBurst(node, intensity) {
+    const nozzles = [
+      { lx: node.w * 0.18, ly: node.h * 0.62, side: -1 },
+      { lx: node.w * 0.82, ly: node.h * 0.62, side: 1 },
+    ];
+    const count = isReducedMotion ? 5 : 14;
+    for (const nz of nozzles) {
+      const origin = nodePointToWorld(node, nz.lx, nz.ly);
+      for (let i = 0; i < count; i++) {
+        // Winged outward-and-up/down billowing plumes
+        const baseAng = nz.side < 0
+          ? Math.PI * (0.72 + rng() * 0.52)
+          : Math.PI * (-0.24 + rng() * 0.52);
+        const speed = (160 + rng() * 260) * intensity;
+        particles.push({
+          x: origin.x + (rng() - 0.5) * 18,
+          y: origin.y + (rng() - 0.5) * 18,
+          vx: Math.cos(baseAng) * speed,
+          vy: Math.sin(baseAng) * speed + 24,
+          r0: 16 + rng() * 10,
+          r1: 64 + rng() * 36,
+          age: 0,
+          life: 1.0 + rng() * 0.6,
+          rot: rng() * Math.PI * 2,
+          vrot: (rng() - 0.5) * 2.4,
+          spriteIdx: Math.floor(rng() * 6),
+          turbulencePhase: rng() * 6.28,
+          core: i < 2 ? 1 : 0,
+          drag: 2.4 + rng() * 0.6,
+        });
+      }
+    }
+  }
+
+  function stepSimulation(dt) {
+    if (simMode === 'launching') {
+      simTime += dt;
+      const hero = nodes.hero;
+      hero.deleted = false;
+      hero.opacity = 1;
+      hero.scale = 1;
+
+      if (simTime < 1.56) {
+        // Balanced flight curve rising through open center-right gap between Color Grade (x<=500) and Render (x>=740)
+        // At showcase t=0.78s (u=0.5, eased=0.5): hero lands cleanly at ~(547, 268), tilted +18.4deg with zero node overlap!
+        const u = Math.min(1, simTime / 1.56);
+        const eased = u < 0.5
+          ? 2 * u * u
+          : 1 - Math.pow(-2 * u + 2, 2) / 2;
+
+        const pos = evalCubic2D(
+          HERO_IDLE,
+          { x: 564, y: 342 },
+          { x: 562, y: 196 },
+          HERO_DOCK,
+          eased
+        );
+        hero.x = pos.x;
+        hero.y = pos.y;
+
+        const bankBell = Math.sin(Math.min(1, simTime / 1.48) * Math.PI);
+        hero.angle = isReducedMotion ? 0 : 18.5 * Math.pow(bankBell, 0.78);
+
+        const power = simTime < 1.38 ? 1.0 : Math.max(0, (1.56 - simTime) / 0.18);
+        nodeEls.hero.dataset.firing = power > 0.15 ? 'true' : 'false';
+        if (power > 0.05) {
+          emitThrusterPair(hero, power, simTime);
+        }
+      } else {
+        // Spring settle at docked hover slot
+        nodeEls.hero.dataset.firing = 'false';
+        const settleT = simTime - 1.56;
+        hero.x = HERO_DOCK.x;
+        hero.y = HERO_DOCK.y + (isReducedMotion ? 0 : Math.exp(-5.5 * settleT) * Math.sin(settleT * 15) * 4);
+        hero.angle = isReducedMotion ? 0 : Math.exp(-6 * settleT) * Math.sin(settleT * 16) * -3.5;
+        if (simTime >= 2.55) {
+          hero.x = HERO_DOCK.x;
+          hero.y = HERO_DOCK.y;
+          hero.angle = 0;
+          simMode = 'docked';
+          selectNode('hero');
+        }
+      }
+    } else if (simMode === 'deleting') {
+      simTime += dt;
+      const target = nodes[activeDeleteKey];
+      if (target) {
+        if (simTime < 0.34) {
+          emitDeleteBurst(target, Math.max(0.3, 1.15 - simTime * 2.1));
+        }
+        const p = Math.min(1, simTime / 0.62);
+        const accel = p * p;
+        target.y = deleteOrigin.y + accel * 210;
+        target.x = deleteOrigin.x + (isReducedMotion ? 0 : Math.sin(p * 8) * 6);
+        target.angle = isReducedMotion ? 0 : p * 14;
+        target.scale = 1 - p * 0.18;
+        target.opacity = Math.max(0, 1 - p * 1.35);
+        if (p >= 1) {
+          target.deleted = true;
+          target.opacity = 0;
+        }
+      }
+      if (simTime >= 1.45) {
+        simMode = 'deleted';
+        world.dataset.smokeOver = 'false';
+        deleteBtn.disabled = true;
+      }
+    }
+
+    // Update all volumetric smoke particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.age += dt;
+      if (pt.age >= pt.life) {
+        particles.splice(i, 1);
+        continue;
+      }
+      const damp = Math.exp(-pt.drag * dt);
+      pt.vx *= damp;
+      pt.vy *= damp;
+
+      // Strong lateral Karman vortex S-curl billowing along plume axis
+      const px = pt.perpX ?? 1;
+      const py = pt.perpY ?? 0;
+      const sWave = Math.sin(pt.age * 10.5 - (pt.spawnTime || 0) * 9.0 + (pt.nozzlePhase || 0)) * 275;
+      const secondaryCurl = Math.cos(pt.age * 6.8 + pt.turbulencePhase) * 95;
+      pt.vx += (px * sWave + secondaryCurl) * dt;
+      pt.vy += (py * sWave + Math.sin(pt.turbulencePhase + pt.age * 5.2) * 65 - 16) * dt;
+
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.rot += pt.vrot * dt * 0.75;
+
+      // Floor plane outward billowing spread near bottom edge
+      if (pt.y > 528) {
+        const push = (pt.y - 528) * 2.0 * dt;
+        pt.vx += (pt.vx >= 0 ? 1 : -1) * 72 * dt;
+        pt.vy -= push * 20;
+      }
+    }
+  }
+
+  function renderSmoke() {
+    ctx.setTransform(2, 0, 0, 2, 0, 0); // 1920x1200 backing store -> 960x600 logical
+    ctx.clearRect(0, 0, 960, 600);
+    if (particles.length === 0) return;
+
+    const dark = isDarkTheme();
+    const sprites = dark ? cloudSpritesDark : cloudSpritesLight;
+
+    // Draw older expanded billows first, newer sculpted nozzle puffs layered over them
+    for (let i = 0; i < particles.length; i++) {
+      const pt = particles[i];
+      const u = pt.age / pt.life;
+      const grow = 1 - Math.pow(1 - u, 1.95);
+      const radius = pt.r0 + (pt.r1 - pt.r0) * grow;
+      const fadeIn = Math.min(1, u / 0.05);
+      const fadeOut = Math.pow(1 - u, 1.38);
+      const alpha = fadeIn * fadeOut * (dark ? 0.90 : 0.92);
+      if (alpha <= 0.006) continue;
+
+      if (dark && pt.y > 445) {
+        const reflY = 592 - (pt.y - 445) * 0.24;
+        const reflAlpha = alpha * 0.16 * Math.min(1, (pt.y - 445) / 110);
+        if (reflAlpha > 0.006) {
+          ctx.save();
+          ctx.globalAlpha = reflAlpha;
+          ctx.translate(pt.x, reflY);
+          ctx.scale(1.28, 0.62);
+          ctx.drawImage(sprites[pt.spriteIdx], -radius, -radius, radius * 2, radius * 2);
+          ctx.restore();
+        }
+      }
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.rot);
+      ctx.drawImage(sprites[pt.spriteIdx], -radius, -radius, radius * 2, radius * 2);
+      ctx.restore();
+
+      if (pt.core && u < 0.16) {
+        const coreAlpha = (1 - u / 0.16) * (dark ? 0.46 : 0.38);
+        const cg = ctx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, radius * 0.58);
+        cg.addColorStop(0, `rgba(255, 255, 255, ${coreAlpha.toFixed(3)})`);
+        cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, radius * 0.58, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Interactive actions
+  function triggerLaunch(deterministicSeed = true) {
+    frozenShowcase = false;
+    world.dataset.smokeOver = 'false';
+    if (deterministicSeed) rng = mulberry32(20261222);
+    particles.length = 0;
+
+    const hero = nodes.hero;
+    hero.deleted = false;
+    hero.opacity = 1;
+    hero.scale = 1;
+    hero.x = HERO_IDLE.x;
+    hero.y = HERO_IDLE.y;
+    hero.angle = 0;
+    selectNode('hero');
+
+    if (isReducedMotion) {
+      hero.x = HERO_DOCK.x;
+      hero.y = HERO_DOCK.y;
+      simMode = 'docked';
+      emitThrusterPair(hero, 0.5, 0.2);
+      updateNodesAndWires();
+      renderSmoke();
+    } else {
+      simMode = 'launching';
+      simTime = 0;
+    }
+    flyBtn.dataset.active = 'true';
+    announce('Launching Draft Prompt node with dual smoke thrusters.');
+  }
+
+  function triggerSmokeDelete(key = selectedKey, deterministicSeed = false) {
+    const targetKey = nodes[key] && !nodes[key].deleted ? key : 'hero';
+    if (nodes[targetKey].deleted) return;
+
+    frozenShowcase = false;
+    if (deterministicSeed) rng = mulberry32(20261299);
+    nodeEls.hero.dataset.firing = 'false';
+    world.dataset.smokeOver = 'true';
+
+    activeDeleteKey = targetKey;
+    deleteOrigin = { x: nodes[targetKey].x, y: nodes[targetKey].y };
+    simMode = 'deleting';
+    simTime = 0;
+    flyBtn.dataset.active = 'false';
+
+    if (isReducedMotion) {
+      emitDeleteBurst(nodes[targetKey], 0.6);
+      nodes[targetKey].deleted = true;
+      nodes[targetKey].opacity = 0;
+      simMode = 'deleted';
+      deleteBtn.disabled = true;
+      updateNodesAndWires();
+      renderSmoke();
+    }
+    announce('Deleted node in a burst of volumetric smoke. Press R to respawn.');
+  }
+
+  function respawnAll() {
+    frozenShowcase = false;
+    world.dataset.smokeOver = 'false';
+    nodeEls.hero.dataset.firing = 'false';
+    particles.length = 0;
+    for (const [k, cfg] of Object.entries(INITIAL_NODES)) {
+      Object.assign(nodes[k], cfg);
+    }
+    simMode = 'idle';
+    simTime = 0;
+    flyBtn.dataset.active = 'true';
+    selectNode('hero');
+    updateNodesAndWires();
+    renderSmoke();
+    announce('All 5 workflow nodes restored.');
+  }
+
+  // Pointer dragging for all 5 nodes
+  function worldCoordsFromClient(clientX, clientY) {
+    const rect = world.getBoundingClientRect();
+    const sx = rect.width / 960 || 1;
+    const sy = rect.height / 600 || 1;
+    return {
+      x: (clientX - rect.left) / sx,
+      y: (clientY - rect.top) / sy,
+    };
+  }
+
+  let dragState = null;
+  for (const [key, el] of Object.entries(nodeEls)) {
+    el.addEventListener('pointerdown', (e) => {
+      if (nodes[key].deleted) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      frozenShowcase = false;
+      selectNode(key);
+      if (key === 'hero' && simMode === 'launching') {
+        simMode = 'docked';
+        nodes.hero.angle = 0;
+        nodeEls.hero.dataset.firing = 'false';
+      }
+      el.setPointerCapture(e.pointerId);
+      const p = worldCoordsFromClient(e.clientX, e.clientY);
+      dragState = {
+        key,
+        id: e.pointerId,
+        ox: p.x - nodes[key].x,
+        oy: p.y - nodes[key].y,
+      };
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      if (!dragState || dragState.key !== key || dragState.id !== e.pointerId) return;
+      const p = worldCoordsFromClient(e.clientX, e.clientY);
+      nodes[key].x = Math.max(8, Math.min(952 - nodes[key].w, p.x - dragState.ox));
+      nodes[key].y = Math.max(8, Math.min(586 - nodes[key].h, p.y - dragState.oy));
+      updateNodesAndWires();
+    });
+
+    const endDrag = (e) => {
+      if (dragState && dragState.key === key && dragState.id === e.pointerId) {
+        dragState = null;
+      }
+    };
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
+
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectNode(key);
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        selectNode(key);
+        triggerSmokeDelete(key, false);
+      }
+    });
+  }
+
+  // Toolbar buttons & global keyboard shortcuts
+  flyBtn.addEventListener('click', () => triggerLaunch(true));
+  deleteBtn.addEventListener('click', () => triggerSmokeDelete(selectedKey, false));
+  respawnBtn.addEventListener('click', () => respawnAll());
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'l' || e.key === 'L') {
+      e.preventDefault();
+      triggerLaunch(true);
+    } else if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      respawnAll();
+    } else if ((e.key === 'Backspace' || e.key === 'Delete') && document.activeElement === document.body) {
+      e.preventDefault();
+      triggerSmokeDelete(selectedKey, false);
+    }
+  });
+
+  // Deterministic URL query state setup (?state=idle|showcase|docked|deleting, ?t=0.78)
+  const initState = params.get('state');
+  const customT = parseFloat(params.get('t') ?? '');
+
+  if (initState === 'showcase') {
+    const targetSec = Number.isFinite(customT) ? Math.max(0.05, Math.min(2.5, customT)) : 0.78;
+    rng = mulberry32(20261222);
+    particles.length = 0;
+    simMode = 'launching';
+    simTime = 0;
+    const fixedDt = 1 / 60;
+    const steps = Math.round(targetSec / fixedDt);
+    for (let i = 0; i < steps; i++) {
+      stepSimulation(fixedDt);
+    }
+    frozenShowcase = true;
+    selectNode('hero');
+    updateNodesAndWires();
+    renderSmoke();
+  } else if (initState === 'docked') {
+    nodes.hero.x = HERO_DOCK.x;
+    nodes.hero.y = HERO_DOCK.y;
+    nodes.hero.angle = 0;
+    simMode = 'docked';
+    selectNode('hero');
+    updateNodesAndWires();
+    renderSmoke();
+  } else if (initState === 'deleting') {
+    nodes.hero.x = HERO_DOCK.x;
+    nodes.hero.y = HERO_DOCK.y;
+    selectNode('hero');
+    triggerSmokeDelete('hero', true);
+    const targetSec = Number.isFinite(customT) ? Math.max(0.05, Math.min(1.3, customT)) : 0.28;
+    const fixedDt = 1 / 60;
+    const steps = Math.round(targetSec / fixedDt);
+    for (let i = 0; i < steps; i++) {
+      stepSimulation(fixedDt);
+    }
+    frozenShowcase = true;
+    updateNodesAndWires();
+    renderSmoke();
+  } else {
+    selectNode('hero');
+    updateNodesAndWires();
+    renderSmoke();
+  }
+
+  // Main 60Hz fixed-step simulation loop
+  const STEP = 1 / 60;
+  let lastNow = performance.now();
+  let acc = 0;
+
+  function tick(now) {
+    const elapsed = Math.min(0.06, Math.max(0, (now - lastNow) / 1000));
+    lastNow = now;
+
+    if (!frozenShowcase) {
+      acc += elapsed;
+      let didStep = false;
+      while (acc >= STEP) {
+        if (simMode === 'launching' || simMode === 'deleting' || particles.length > 0) {
+          stepSimulation(STEP);
+          didStep = true;
+        }
+        acc -= STEP;
+      }
+      if (didStep) {
+        updateNodesAndWires();
+        renderSmoke();
+      }
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  darkMedia.addEventListener?.('change', () => renderSmoke());
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
