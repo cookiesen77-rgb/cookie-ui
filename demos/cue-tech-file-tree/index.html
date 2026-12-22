@@ -1,0 +1,2177 @@
+<!doctype html>
+<!-- 技法复刻：参考 Cue 组件 Inline File Tree Explorer（https://www.cuedesign.space/?c=cue301），代码自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inline File Tree Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<script>
+  (() => {
+    const p = new URLSearchParams(location.search);
+    const t = p.get('theme');
+    if (t === 'dark' || t === 'light') {
+      document.documentElement.dataset.theme = t;
+    }
+    if (p.get('static') === '1') {
+      document.documentElement.classList.add('is-static');
+    }
+  })();
+</script>
+<style>
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --stage-bg: #3a3a3c;
+  --shell-bg: #000000;
+  --pane-bg: #141416;
+  --surface: #1c1c1e;
+  --surface-sel: #2c2c2e;
+  --row-hover: rgba(255, 255, 255, 0.045);
+  --btn-hover: rgba(255, 255, 255, 0.08);
+  --menu-sep: rgba(255, 255, 255, 0.08);
+  --menu-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+
+  --fg-hi: #ffffff;
+  --fg-on-hi: #000000;
+  --fg-body: #d1d1d6;
+  --fg-soft: #8e8e93;
+  --fg-dim: #5a5a5f;
+  --guide: #26262a;
+
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, 0.13);
+  --mod: #ffb020;
+  --add: #30d158;
+  --danger: #ff453a;
+
+  --code-fg: #8e8e93;
+  --code-kw: #d1d1d6;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --stage-bg: #dcdce1;
+    --shell-bg: #f2f2f7;
+    --pane-bg: #ffffff;
+    --surface: #f2f2f7;
+    --surface-sel: #ececf1;
+    --row-hover: rgba(0, 0, 0, 0.035);
+    --btn-hover: rgba(0, 0, 0, 0.06);
+    --menu-sep: rgba(0, 0, 0, 0.08);
+    --menu-shadow: 0 10px 28px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.06);
+
+    --fg-hi: #000000;
+    --fg-on-hi: #ffffff;
+    --fg-body: #3a3a3c;
+    --fg-soft: #6e6e73;
+    --fg-dim: #7c7c82;
+    --guide: #e0e0e5;
+
+    --accent: #0a6cff;
+    --accent-soft: rgba(10, 108, 255, 0.1);
+    --mod: #d98a00;
+    --add: #28a745;
+    --danger: #e5372d;
+
+    --code-fg: #6e6e73;
+    --code-kw: #1c1c1e;
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --stage-bg: #dcdce1;
+  --shell-bg: #f2f2f7;
+  --pane-bg: #ffffff;
+  --surface: #f2f2f7;
+  --surface-sel: #ececf1;
+  --row-hover: rgba(0, 0, 0, 0.035);
+  --btn-hover: rgba(0, 0, 0, 0.06);
+  --menu-sep: rgba(0, 0, 0, 0.08);
+  --menu-shadow: 0 10px 28px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.06);
+
+  --fg-hi: #000000;
+  --fg-on-hi: #ffffff;
+  --fg-body: #3a3a3c;
+  --fg-soft: #6e6e73;
+  --fg-dim: #7c7c82;
+  --guide: #e0e0e5;
+
+  --accent: #0a6cff;
+  --accent-soft: rgba(10, 108, 255, 0.1);
+  --mod: #d98a00;
+  --add: #28a745;
+  --danger: #e5372d;
+
+  --code-fg: #6e6e73;
+  --code-kw: #1c1c1e;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--stage-bg);
+  padding: 32px 16px;
+  font-family: var(--sans);
+  color: var(--fg-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-preload,
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.explorer-shell {
+  position: relative;
+  width: 100%;
+  max-width: 1080px;
+  height: 600px;
+  background: var(--shell-bg);
+  border-radius: 30px;
+  padding: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.tree-pane {
+  background: var(--pane-bg);
+  border-radius: 22px;
+  padding: 14px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+
+.tree-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 12px;
+  height: 48px;
+}
+
+.proj-meta {
+  margin-right: auto;
+  min-width: 0;
+}
+
+.proj-name {
+  display: block;
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--fg-hi);
+  letter-spacing: -0.01em;
+}
+
+.proj-branch {
+  font: 500 10.5px/1.2 var(--mono);
+  color: var(--fg-dim);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.branch-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--add);
+  flex: none;
+}
+
+.top-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--fg-soft);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.top-btn:hover {
+  background: var(--btn-hover);
+  color: var(--fg-hi);
+}
+
+.top-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.top-btn svg {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.top-btn.is-flipped svg {
+  transform: rotate(180deg);
+}
+
+.tree-search {
+  margin: 0 4px 8px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+  color: var(--fg-soft);
+  transition: box-shadow 0.2s ease;
+}
+
+.tree-search:focus-within,
+.tree-search.is-focused {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.search-ico {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--fg-dim);
+}
+
+.search-input {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--fg-hi);
+  flex: 1;
+  min-width: 0;
+  outline: none;
+}
+
+.search-input::placeholder {
+  color: var(--fg-dim);
+}
+
+.search-count {
+  font: 500 10.5px/1 var(--mono);
+  font-style: normal;
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+
+.search-clear {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: var(--fg-soft);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  padding: 0;
+}
+
+.search-clear:hover {
+  background: var(--btn-hover);
+  color: var(--fg-hi);
+}
+
+.search-clear:focus-visible {
+  outline: 1.5px solid var(--accent);
+}
+
+.tree-rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  outline: none;
+  padding-bottom: 6px;
+  border-radius: 10px;
+  scrollbar-width: none;
+}
+
+.tree-rows::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.tree-rows:focus-visible {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.tree-empty {
+  padding: 36px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--fg-dim);
+}
+
+.tree-row {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-right: 8px;
+  border-radius: 9px;
+  font-size: 13px;
+  position: relative;
+  color: var(--fg-body);
+  user-select: none;
+  cursor: pointer;
+  transition: background-color 0.14s ease, opacity 0.2s ease, box-shadow 0.14s ease;
+}
+
+.tree-row:hover {
+  background: var(--row-hover);
+}
+
+.tree-row.is-selected {
+  background: var(--surface-sel);
+  color: var(--fg-hi);
+}
+
+.tree-rows:focus-visible .tree-row.is-selected {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.tree-row.is-dragging {
+  opacity: 0.45;
+}
+
+.tree-row.is-drop {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--guide);
+  pointer-events: none;
+}
+
+.chev {
+  width: 14px;
+  height: 14px;
+  color: var(--fg-dim);
+  flex: none;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tree-row.is-shut .chev {
+  transform: rotate(-90deg);
+}
+
+.row-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--fg-soft);
+  flex: none;
+}
+
+.row-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.tree-row.is-dir .row-stem {
+  font-weight: 500;
+  color: var(--fg-hi);
+}
+
+.row-ext {
+  font: 500 9.5px/1 var(--mono);
+  color: var(--fg-dim);
+  margin-left: 1.5px;
+}
+
+.row-label mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.row-tail {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.drop-tag {
+  font: 500 10px/1 var(--mono);
+  color: var(--accent);
+}
+
+.row-count {
+  font: 500 10.5px/1 var(--mono);
+  color: var(--fg-dim);
+}
+
+.row-status {
+  font: 600 10.5px/1 var(--mono);
+}
+
+.row-status.st-M {
+  color: var(--mod);
+}
+
+.row-status.st-A {
+  color: var(--add);
+}
+
+.more-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--fg-soft);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.tree-row:hover .more-btn,
+.tree-row.is-selected .more-btn,
+.tree-row:focus-within .more-btn,
+.more-btn.is-open {
+  opacity: 1;
+}
+
+.more-btn:hover,
+.more-btn.is-open {
+  background: var(--btn-hover);
+  color: var(--fg-hi);
+}
+
+.more-btn:focus-visible {
+  opacity: 1;
+  outline: 1.5px solid var(--accent);
+}
+
+.rename-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.row-rename {
+  appearance: none;
+  border: 0;
+  outline: none;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--shell-bg);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  padding: 0 7px;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--fg-hi);
+}
+
+.row-rename.is-bad {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+
+.rename-err {
+  font: 500 10px/1 var(--mono);
+  color: var(--danger);
+  white-space: nowrap;
+}
+
+.tree-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 2px;
+  font: 500 10.5px/1.2 var(--mono);
+  color: var(--fg-dim);
+  min-height: 26px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ctx-menu {
+  position: absolute;
+  z-index: 30;
+  width: 190px;
+  background: var(--surface-sel);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: var(--menu-shadow);
+  animation: popIn 0.15s ease-out;
+}
+
+.ctx-menu[hidden] {
+  display: none;
+}
+
+.ctx-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--fg-body);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.ctx-item:hover,
+.ctx-item:focus-visible {
+  background: var(--btn-hover);
+  color: var(--fg-hi);
+  outline: none;
+}
+
+.ctx-item:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.ctx-item.is-danger {
+  color: var(--danger);
+}
+
+.ctx-item.is-danger:hover,
+.ctx-item.is-danger:focus-visible {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.ctx-kbd {
+  font: 500 10.5px/1 var(--mono);
+  color: var(--fg-dim);
+}
+
+.ctx-sep {
+  border: 0;
+  height: 1px;
+  background: var(--menu-sep);
+  margin: 5px 4px;
+}
+
+.undo-bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-sel);
+  box-shadow: var(--menu-shadow);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 0 14px;
+  font-size: 12.5px;
+  color: var(--fg-body);
+  z-index: 20;
+  animation: popIn 0.16s ease-out;
+}
+
+.undo-bar[hidden] {
+  display: none;
+}
+
+.undo-msg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.undo-action {
+  appearance: none;
+  border: 0;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--fg-hi);
+  color: var(--fg-on-hi);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.undo-action:hover {
+  opacity: 0.9;
+}
+
+.undo-action:active {
+  transform: scale(0.97);
+}
+
+.undo-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Right Preview Pane */
+.preview-pane {
+  background: var(--pane-bg);
+  border-radius: 22px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.crumb {
+  font: 500 11px/1.3 var(--mono);
+  color: var(--fg-dim);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.crumb b {
+  font-weight: 500;
+  color: var(--fg-hi);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font: 500 10.5px/1.3 var(--mono);
+  color: var(--fg-dim);
+}
+
+.meta .st-M {
+  color: var(--mod);
+}
+
+.meta .st-A {
+  color: var(--add);
+}
+
+.code-view {
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 14px 0;
+  font: 400 12px/1.75 var(--mono);
+  color: var(--code-fg);
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.code-line {
+  padding: 0 18px;
+  white-space: pre;
+  display: flex;
+  gap: 18px;
+}
+
+.code-line.is-changed {
+  background: color-mix(in srgb, var(--mod) 8%, transparent);
+  box-shadow: inset 2px 0 0 var(--mod);
+}
+
+.code-line.is-added {
+  background: color-mix(in srgb, var(--add) 8%, transparent);
+  box-shadow: inset 2px 0 0 var(--add);
+}
+
+.ln {
+  color: var(--fg-dim);
+  opacity: 0.7;
+  width: 18px;
+  text-align: right;
+  flex: none;
+  user-select: none;
+}
+
+.tok-kw {
+  color: var(--code-kw);
+}
+
+.tok-cm {
+  color: var(--fg-dim);
+}
+
+.preview-empty {
+  background: var(--surface);
+  border-radius: 16px;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--fg-dim);
+}
+
+html.is-static *,
+html.is-static *::before,
+html.is-static *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 720px) {
+  body {
+    padding: 20px 10px;
+  }
+
+  .explorer-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview-pane {
+    display: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="font-preload" aria-hidden="true">
+  <span style="font-family:var(--sans);font-weight:400">kestrel</span>
+  <span style="font-family:var(--sans);font-weight:500">kestrel</span>
+  <span style="font-family:var(--sans);font-weight:600">Undo</span>
+  <span style="font-family:var(--mono);font-weight:400">code</span>
+  <span style="font-family:var(--mono);font-weight:500">main</span>
+  <span style="font-family:var(--mono);font-weight:600">M</span>
+</div>
+
+<div class="sr-only" id="live-status" aria-live="polite"></div>
+
+<main class="explorer-shell" aria-label="Project file explorer">
+  <section class="tree-pane" id="tree-pane">
+    <header class="tree-top">
+      <div class="proj-meta">
+        <b class="proj-name">kestrel-ui</b>
+        <span class="proj-branch">
+          <span class="branch-dot" aria-hidden="true"></span>
+          <span id="branch-summary">main · 3 changes</span>
+        </span>
+      </div>
+      <button type="button" class="top-btn" id="btn-new-file" aria-label="New file" title="New file">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9.5 2H4.2A1.2 1.2 0 0 0 3 3.2v9.6A1.2 1.2 0 0 0 4.2 14h7.6a1.2 1.2 0 0 0 1.2-1.2V5.5L9.5 2Z"/>
+          <path d="M9.2 2v3.6H13"/>
+          <path d="M8 8.2v3.2M6.4 9.8h3.2"/>
+        </svg>
+      </button>
+      <button type="button" class="top-btn" id="btn-new-folder" aria-label="New folder" title="New folder">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3.1l1.4 1.6h5.1A1.2 1.2 0 0 1 14 5.8v6.2a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 12V4.2Z"/>
+          <path d="M8 7.4v3.2M6.4 9h3.2"/>
+        </svg>
+      </button>
+      <button type="button" class="top-btn" id="btn-fold-all" aria-label="Collapse all" title="Collapse all">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.5 7.2L8 3.8l3.5 3.4"/>
+          <path d="M4.5 11.8L8 8.4l3.5 3.4"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="tree-search" id="search-box">
+      <svg class="search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="7.2" cy="7.2" r="4.6"/>
+        <path d="M10.7 10.7L13.8 13.8"/>
+      </svg>
+      <input type="text" class="search-input" id="search-input" placeholder="Search files" aria-label="Search files" autocomplete="off" spellcheck="false">
+      <em class="search-count" id="search-count" hidden></em>
+      <button type="button" class="search-clear" id="search-clear" aria-label="Clear search" hidden>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="tree-rows" id="tree-rows" role="tree" tabindex="0" aria-label="Project files"></div>
+
+    <footer class="tree-foot" id="tree-foot">↑↓ move · ←→ fold · F2 rename · ⌫ delete</footer>
+
+    <div class="ctx-menu" id="ctx-menu" role="menu" hidden>
+      <button type="button" class="ctx-item" role="menuitem" data-cmd="rename">
+        <span>Rename</span>
+        <span class="ctx-kbd">F2</span>
+      </button>
+      <button type="button" class="ctx-item" role="menuitem" data-cmd="copy">
+        <span>Copy path</span>
+        <span class="ctx-kbd" id="copy-kbd"></span>
+      </button>
+      <hr class="ctx-sep">
+      <button type="button" class="ctx-item is-danger" role="menuitem" data-cmd="delete">
+        <span>Delete</span>
+        <span class="ctx-kbd">⌫</span>
+      </button>
+    </div>
+
+    <div class="undo-bar" id="undo-bar" role="status" hidden>
+      <span class="undo-msg" id="undo-msg">Deleted Action.tsx</span>
+      <button type="button" class="undo-action" id="undo-btn">Undo</button>
+    </div>
+  </section>
+
+  <section class="preview-pane" id="preview-pane" aria-label="File preview"></section>
+</main>
+
+<script>
+(() => {
+  let uidCounter = 100;
+  const nextId = () => `n${++uidCounter}`;
+
+  const INITIAL_TREE = [
+    {
+      id: 'd-assets',
+      type: 'dir',
+      name: 'assets',
+      open: false,
+      children: [
+        {
+          id: 'f-brand',
+          type: 'file',
+          name: 'brand.svg',
+          lines: [
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">',
+            '  <rect x="2" y="2" width="20" height="20" rx="6" fill="#141416"/>',
+            '  <path d="M8 16L12 7l4 9" stroke="#fff" stroke-width="1.8"/>',
+            '  <circle cx="12" cy="14" r="1.5" fill="#0a84ff"/>',
+            '</svg>',
+          ],
+        },
+        {
+          id: 'f-grid',
+          type: 'file',
+          name: 'grid.svg',
+          lines: [
+            '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">',
+            '  <path d="M16 0H0v16" fill="none" stroke="#26262a"/>',
+            '  <circle cx="8" cy="8" r="1" fill="#5a5a5f"/>',
+            '</svg>',
+          ],
+        },
+      ],
+    },
+    {
+      id: 'd-src',
+      type: 'dir',
+      name: 'src',
+      open: true,
+      children: [
+        {
+          id: 'd-routes',
+          type: 'dir',
+          name: 'routes',
+          open: false,
+          children: [
+            {
+              id: 'f-shell',
+              type: 'file',
+              name: 'shell.tsx',
+              lines: [
+                '// Root application frame and theme provider',
+                'import type { ReactNode } from "react";',
+                '',
+                'export function AppShell({ children }: { children: ReactNode }) {',
+                '  return (',
+                '    <div className="kestrel-frame">',
+                '      <main>{children}</main>',
+                '    </div>',
+                '  );',
+                '}',
+              ],
+            },
+            {
+              id: 'f-home',
+              type: 'file',
+              name: 'home.tsx',
+              status: 'M',
+              changed: [4, 9],
+              lines: [
+                '// Workspace overview route',
+                'import { Action } from "../blocks/core/Action";',
+                'import { Banner } from "../blocks/Banner";',
+                '',
+                'export function HomeRoute() {',
+                '  return (',
+                '    <section className="home-grid">',
+                '      <Banner title="Kestrel Workspace" />',
+                '      <Action tone="solid" scale="md">Deploy</Action>',
+                '    </section>',
+                '  );',
+                '}',
+              ],
+            },
+          ],
+        },
+        {
+          id: 'd-blocks',
+          type: 'dir',
+          name: 'blocks',
+          open: true,
+          children: [
+            {
+              id: 'd-core',
+              type: 'dir',
+              name: 'core',
+              open: true,
+              children: [
+                {
+                  id: 'f-action',
+                  type: 'file',
+                  name: 'Action.tsx',
+                  status: 'M',
+                  changed: [6, 12],
+                  sizeKb: '0.4 KB',
+                  lines: [
+                    '// Compact action control with three visual tones',
+                    'import { forwardRef } from "react";',
+                    '',
+                    'type ActionProps = {',
+                    '  tone?: "solid" | "outline" | "quiet";',
+                    '  scale?: "sm" | "md" | "lg";',
+                    '  busy?: boolean;',
+                    '};',
+                    '',
+                    'export const Action = forwardRef<HTMLButtonElement, ActionProps>(',
+                    '  ({ tone = "solid", scale = "md", busy, ...rest }, ref) => (',
+                    '    <button ref={ref} data-scale={scale} data-tone={tone}',
+                    '      aria-busy={busy} {...rest} />',
+                    '  )',
+                    ');',
+                  ],
+                },
+                {
+                  id: 'f-panel',
+                  type: 'file',
+                  name: 'Panel.tsx',
+                  lines: [
+                    '// Elevated surface card container',
+                    'import type { HTMLAttributes } from "react";',
+                    '',
+                    'export function Panel(props: HTMLAttributes<HTMLDivElement>) {',
+                    '  return <div className="kestrel-panel" {...props} />;',
+                    '}',
+                  ],
+                },
+                {
+                  id: 'f-field',
+                  type: 'file',
+                  name: 'Field.tsx',
+                  lines: [
+                    '// Accessible text input with inline hint',
+                    'import { forwardRef } from "react";',
+                    '',
+                    'type FieldProps = { label: string; hint?: string };',
+                    '',
+                    'export const Field = forwardRef<HTMLInputElement, FieldProps>(',
+                    '  ({ label, hint, ...rest }, ref) => (',
+                    '    <label className="kestrel-field">',
+                    '      <span>{label}</span>',
+                    '      <input ref={ref} {...rest} />',
+                    '    </label>',
+                    '  )',
+                    ');',
+                  ],
+                },
+              ],
+            },
+            {
+              id: 'f-bottombar',
+              type: 'file',
+              name: 'BottomBar.tsx',
+              lines: [
+                '// Pinned status bar for keyboard shortcuts',
+                'export function BottomBar({ hint }: { hint: string }) {',
+                '  return (',
+                '    <footer className="bottom-bar">',
+                '      <span>{hint}</span>',
+                '    </footer>',
+                '  );',
+                '}',
+              ],
+            },
+            {
+              id: 'f-banner',
+              type: 'file',
+              name: 'Banner.tsx',
+              lines: [
+                '// Compact release callout strip',
+                'export function Banner({ title }: { title: string }) {',
+                '  return (',
+                '    <header className="release-banner">',
+                '      <strong>{title}</strong>',
+                '    </header>',
+                '  );',
+                '}',
+              ],
+            },
+            {
+              id: 'f-tabstrip',
+              type: 'file',
+              name: 'TabStrip.tsx',
+              lines: [
+                '// Segmented tab switcher with roving tabindex',
+                'type TabStripProps = { items: string[]; active: number };',
+                '',
+                'export function TabStrip({ items, active }: TabStripProps) {',
+                '  return (',
+                '    <nav role="tablist" className="tab-strip">',
+                '      {items.map((item, i) => (',
+                '        <button key={item} role="tab" aria-selected={i === active}>{item}</button>',
+                '      ))}',
+                '    </nav>',
+                '  );',
+                '}',
+              ],
+            },
+          ],
+        },
+        {
+          id: 'd-state',
+          type: 'dir',
+          name: 'state',
+          open: false,
+          children: [
+            {
+              id: 'f-usekeys',
+              type: 'file',
+              name: 'useKeys.ts',
+              lines: [
+                '// Global shortcut listener hook',
+                'import { useEffect } from "react";',
+                '',
+                'export function useKeys(key: string, handler: () => void) {',
+                '  useEffect(() => {',
+                '    const onKey = (e: KeyboardEvent) => { if (e.key === key) handler(); };',
+                '    window.addEventListener("keydown", onKey);',
+                '    return () => window.removeEventListener("keydown", onKey);',
+                '  }, [key, handler]);',
+                '}',
+              ],
+            },
+            {
+              id: 'f-usetree',
+              type: 'file',
+              name: 'useTree.ts',
+              status: 'A',
+              changed: [1, 2, 3, 4],
+              lines: [
+                '// Immutable tree traversal and move helpers',
+                'export type TreeItem = { id: string; name: string; open?: boolean };',
+                '',
+                'export function sortNodes<T extends TreeItem>(list: T[]): T[] {',
+                '  return [...list].sort((a, b) => a.name.localeCompare(b.name));',
+                '}',
+              ],
+            },
+            {
+              id: 'f-usetoast',
+              type: 'file',
+              name: 'useToast.ts',
+              lines: [
+                '// Ephemeral undo bar controller',
+                'import { useState } from "react";',
+                '',
+                'export function useUndoNotice() {',
+                '  const [label, setLabel] = useState<string | null>(null);',
+                '  return { label, show: setLabel, clear: () => setLabel(null) };',
+                '}',
+              ],
+            },
+          ],
+        },
+        {
+          id: 'd-theme',
+          type: 'dir',
+          name: 'theme',
+          open: false,
+          children: [
+            {
+              id: 'f-tokens',
+              type: 'file',
+              name: 'tokens.css',
+              lines: [
+                '/* Core surface and accent palette */',
+                ':root {',
+                '  --radius-card: 22px;',
+                '  --radius-row: 9px;',
+                '  --accent-primary: #0a84ff;',
+                '}',
+              ],
+            },
+            {
+              id: 'f-reset',
+              type: 'file',
+              name: 'reset.css',
+              lines: [
+                '/* Minimal box-sizing and typography reset */',
+                '*, *::before, *::after {',
+                '  box-sizing: border-box;',
+                '  margin: 0;',
+                '}',
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'f-pkg',
+      type: 'file',
+      name: 'package.json',
+      lines: [
+        '{',
+        '  "name": "kestrel-ui",',
+        '  "version": "0.4.2",',
+        '  "private": true,',
+        '  "scripts": {',
+        '    "dev": "vite",',
+        '    "build": "tsc && vite build"',
+        '  }',
+        '}',
+      ],
+    },
+    {
+      id: 'f-readme',
+      type: 'file',
+      name: 'README.md',
+      lines: [
+        '# kestrel-ui',
+        '',
+        'Lightweight interface primitives and keyboard-first tree controls.',
+        '',
+        '## Commands',
+        '- `pnpm dev` — start local workbench',
+        '- `pnpm build` — bundle production library',
+      ],
+    },
+  ];
+
+  const treeData = structuredClone(INITIAL_TREE);
+  const params = new URLSearchParams(location.search);
+  const isStatic = params.get('static') === '1';
+
+  let selectedId = 'f-action';
+  let previewFileId = 'f-action';
+  let searchQuery = params.get('search') || '';
+  let renamingId = null;
+  let draftNodeId = null;
+  let menuTargetId = null;
+  let dragSourceId = null;
+  let dropTargetDirId = null;
+  let lastDeleted = null;
+  let undoTimer = null;
+  let undoPinned = false;
+
+  const treePane = document.getElementById('tree-pane');
+  const branchSummary = document.getElementById('branch-summary');
+  const btnNewFile = document.getElementById('btn-new-file');
+  const btnNewFolder = document.getElementById('btn-new-folder');
+  const btnFoldAll = document.getElementById('btn-fold-all');
+  const searchBox = document.getElementById('search-box');
+  const searchInput = document.getElementById('search-input');
+  const searchCount = document.getElementById('search-count');
+  const searchClear = document.getElementById('search-clear');
+  const treeRowsEl = document.getElementById('tree-rows');
+  const ctxMenu = document.getElementById('ctx-menu');
+  const copyKbd = document.getElementById('copy-kbd');
+  const undoBar = document.getElementById('undo-bar');
+  const undoMsg = document.getElementById('undo-msg');
+  const undoBtn = document.getElementById('undo-btn');
+  const previewPane = document.getElementById('preview-pane');
+  const liveStatus = document.getElementById('live-status');
+
+  const ICON_CHEV = `<svg class="chev" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.75 5.25L7 8.5L10.25 5.25"/></svg>`;
+  const ICON_DIR = `<svg class="row-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.3A1.3 1.3 0 0 1 3.3 3h2.9l1.4 1.6h5.1A1.3 1.3 0 0 1 14 5.9v5.8a1.3 1.3 0 0 1-1.3 1.3H3.3A1.3 1.3 0 0 1 2 11.7V4.3Z"/></svg>`;
+  const ICON_FILE = `<svg class="row-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.3 2H4.3A1.3 1.3 0 0 0 3 3.3v9.4A1.3 1.3 0 0 0 4.3 14h7.4a1.3 1.3 0 0 0 1.3-1.3V5.7L9.3 2Z"/><path d="M9 2v3.8h4"/></svg>`;
+  const ICON_MORE = `<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><circle cx="3" cy="7" r="1.1"/><circle cx="7" cy="7" r="1.1"/><circle cx="11" cy="7" r="1.1"/></svg>`;
+
+  function announce(msg) {
+    liveStatus.textContent = msg;
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }[ch]));
+  }
+
+  function findNodeInfo(id, list = treeData, parent = null, pathArr = []) {
+    for (let i = 0; i < list.length; i++) {
+      const node = list[i];
+      const curPath = [...pathArr, node.name];
+      if (node.id === id) {
+        return { node, list, index: i, parent, path: curPath };
+      }
+      if (node.type === 'dir' && node.children) {
+        const hit = findNodeInfo(id, node.children, node, curPath);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+
+  function isDescendant(ancestorId, targetId) {
+    if (ancestorId === targetId) return true;
+    const info = findNodeInfo(ancestorId);
+    if (!info || info.node.type !== 'dir') return false;
+    const walk = (children) => {
+      for (const ch of children) {
+        if (ch.id === targetId) return true;
+        if (ch.type === 'dir' && ch.children && walk(ch.children)) return true;
+      }
+      return false;
+    };
+    return walk(info.node.children || []);
+  }
+
+  function countChanges(list = treeData) {
+    let total = 0;
+    for (const n of list) {
+      if (n.id === draftNodeId) continue;
+      if (n.status === 'M' || n.status === 'A') total++;
+      if (n.type === 'dir' && n.children) total += countChanges(n.children);
+    }
+    return total;
+  }
+
+  function anyDirOpen(list = treeData) {
+    for (const n of list) {
+      if (n.type === 'dir') {
+        if (n.open) return true;
+        if (n.children && anyDirOpen(n.children)) return true;
+      }
+    }
+    return false;
+  }
+
+  function highlightMatch(text, q) {
+    if (!q) return escapeHtml(text);
+    const lower = text.toLowerCase();
+    const needle = q.toLowerCase();
+    let out = '';
+    let pos = 0;
+    while (pos < text.length) {
+      const idx = lower.indexOf(needle, pos);
+      if (idx === -1) {
+        out += escapeHtml(text.slice(pos));
+        break;
+      }
+      out += escapeHtml(text.slice(pos, idx));
+      out += `<mark>${escapeHtml(text.slice(idx, idx + needle.length))}</mark>`;
+      pos = idx + needle.length;
+    }
+    return out;
+  }
+
+  function splitName(node) {
+    if (node.type === 'dir') return { stem: node.name, ext: '' };
+    const dot = node.name.lastIndexOf('.');
+    if (dot <= 0) return { stem: node.name, ext: '' };
+    return { stem: node.name.slice(0, dot), ext: node.name.slice(dot) };
+  }
+
+  function getVisibleRows() {
+    const q = searchQuery.trim().toLowerCase();
+    const rows = [];
+    let matchNodesCount = 0;
+
+    if (!q) {
+      const walk = (list, depth) => {
+        for (const node of list) {
+          rows.push({ node, depth, effectiveOpen: Boolean(node.open) });
+          if (node.type === 'dir' && node.open && node.children) {
+            walk(node.children, depth + 1);
+          }
+        }
+      };
+      walk(treeData, 0);
+      return { rows, matchNodesCount: 0 };
+    }
+
+    const filterWalk = (list, depth) => {
+      const collected = [];
+      for (const node of list) {
+        const selfMatches = node.name.toLowerCase().includes(q);
+        if (selfMatches) matchNodesCount++;
+        if (node.type === 'dir') {
+          const childRows = filterWalk(node.children || [], depth + 1);
+          if (selfMatches || childRows.length > 0) {
+            const effectiveOpen = childRows.length > 0 ? true : Boolean(node.open);
+            collected.push({ node, depth, effectiveOpen });
+            if (effectiveOpen) {
+              collected.push(...childRows);
+            }
+          }
+        } else if (selfMatches) {
+          collected.push({ node, depth, effectiveOpen: false });
+        }
+      }
+      return collected;
+    };
+
+    return { rows: filterWalk(treeData, 0), matchNodesCount };
+  }
+
+  function highlightCodeLine(raw) {
+    const trimmed = raw.trimStart();
+    if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) {
+      return `<span class="tok-cm">${escapeHtml(raw)}</span>`;
+    }
+    const escaped = escapeHtml(raw);
+    return escaped.replace(
+      /\b(import|from|type|export|const|let|function|return|interface|default|extends|true|false)\b/g,
+      '<span class="tok-kw">$1</span>'
+    );
+  }
+
+  function renderPreview() {
+    const info = previewFileId ? findNodeInfo(previewFileId) : null;
+    if (!info || info.node.type !== 'file') {
+      previewPane.innerHTML = `<div class="preview-empty">Pick a file to see it here</div>`;
+      return;
+    }
+
+    const { node, path } = info;
+    const ext = node.name.includes('.') ? node.name.split('.').pop() : 'txt';
+    const lines = node.lines || [''];
+    const bytes = lines.join('\n').length;
+    const kb = node.sizeKb || `${Math.max(0.1, bytes / 1024).toFixed(1)} KB`;
+
+    const crumbHtml = path
+      .map((seg, i) => (i === path.length - 1 ? `<b>${escapeHtml(seg)}</b>` : `<span>${escapeHtml(seg)}</span>`))
+      .join(' <span aria-hidden="true">›</span> ');
+
+    let statusHtml = '';
+    if (node.status === 'M') {
+      const cnt = (node.changed || []).length || 1;
+      statusHtml = `<span class="st-M">M · ${cnt} ${cnt === 1 ? 'line' : 'lines'} changed</span>`;
+    } else if (node.status === 'A') {
+      statusHtml = `<span class="st-A">A · new file</span>`;
+    }
+
+    const changedSet = new Set(node.changed || []);
+    const codeRowsHtml = lines
+      .map((line, idx) => {
+        const ln = idx + 1;
+        let cls = 'code-line';
+        if (changedSet.has(ln)) {
+          cls += node.status === 'A' ? ' is-added' : ' is-changed';
+        }
+        return `<div class="${cls}"><span class="ln">${ln}</span><span>${highlightCodeLine(line)}</span></div>`;
+      })
+      .join('');
+
+    previewPane.innerHTML = `
+      <div class="crumb">${crumbHtml}</div>
+      <div class="meta">
+        <span>${escapeHtml(ext)} · ${lines.length} lines · ${kb}</span>
+        ${statusHtml}
+      </div>
+      <div class="code-view" tabindex="0" aria-label="Source code for ${escapeHtml(node.name)}">${codeRowsHtml}</div>
+    `;
+  }
+
+  function renderAll() {
+    const chg = countChanges();
+    branchSummary.textContent = `main · ${chg} ${chg === 1 ? 'change' : 'changes'}`;
+
+    const hasOpen = anyDirOpen();
+    btnFoldAll.classList.toggle('is-flipped', !hasOpen);
+    btnFoldAll.setAttribute('aria-label', hasOpen ? 'Collapse all' : 'Expand all');
+    btnFoldAll.setAttribute('title', hasOpen ? 'Collapse all' : 'Expand all');
+
+    const q = searchQuery.trim();
+    const { rows, matchNodesCount } = getVisibleRows();
+
+    if (q) {
+      searchCount.hidden = false;
+      searchCount.textContent = `${matchNodesCount} ${matchNodesCount === 1 ? 'match' : 'matches'}`;
+      searchClear.hidden = false;
+    } else {
+      searchCount.hidden = true;
+      searchClear.hidden = true;
+    }
+
+    treeRowsEl.innerHTML = '';
+    if (rows.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'tree-empty';
+      empty.textContent = `No files matching "${q}"`;
+      treeRowsEl.appendChild(empty);
+      renderPreview();
+      return;
+    }
+
+    for (const { node, depth, effectiveOpen } of rows) {
+      const row = document.createElement('div');
+      const isDir = node.type === 'dir';
+      const isSel = node.id === selectedId;
+      const isRenaming = node.id === renamingId;
+      const isDrop = isDir && node.id === dropTargetDirId;
+
+      row.className = [
+        'tree-row',
+        isDir ? 'is-dir' : 'is-file',
+        isDir && !effectiveOpen ? 'is-shut' : '',
+        isSel ? 'is-selected' : '',
+        isDrop ? 'is-drop' : '',
+      ].filter(Boolean).join(' ');
+
+      row.dataset.id = node.id;
+      row.setAttribute('role', 'treeitem');
+      row.setAttribute('aria-level', String(depth + 1));
+      row.setAttribute('aria-selected', isSel ? 'true' : 'false');
+      if (isDir) {
+        row.setAttribute('aria-expanded', effectiveOpen ? 'true' : 'false');
+      }
+      row.style.paddingLeft = `${10 + depth * 16}px`;
+      row.draggable = !isRenaming;
+
+      let guidesHtml = '';
+      for (let k = 0; k < depth; k++) {
+        guidesHtml += `<span class="guide" style="left:${17 + k * 16}px" aria-hidden="true"></span>`;
+      }
+
+      if (isRenaming) {
+        row.innerHTML = `
+          ${guidesHtml}
+          ${isDir ? ICON_CHEV : ''}
+          ${isDir ? ICON_DIR : ICON_FILE}
+          <div class="rename-wrap">
+            <input type="text" class="row-rename" value="${escapeHtml(node.name)}" aria-label="Rename ${escapeHtml(node.name)}" spellcheck="false" autocomplete="off">
+            <span class="rename-err" hidden></span>
+          </div>
+        `;
+      } else {
+        const { stem, ext } = splitName(node);
+        const childCount = isDir && !effectiveOpen ? (node.children || []).length : 0;
+        row.innerHTML = `
+          ${guidesHtml}
+          ${isDir ? ICON_CHEV : ''}
+          ${isDir ? ICON_DIR : ICON_FILE}
+          <span class="row-label"><span class="row-stem">${highlightMatch(stem, q)}</span>${ext ? `<span class="row-ext">${highlightMatch(ext, q)}</span>` : ''}</span>
+          <span class="row-tail">
+            ${isDrop ? `<span class="drop-tag">Drop here</span>` : ''}
+            ${childCount > 0 ? `<span class="row-count">${childCount}</span>` : ''}
+            ${node.status ? `<span class="row-status st-${node.status}">${node.status}</span>` : ''}
+            <button type="button" class="more-btn${menuTargetId === node.id && !ctxMenu.hidden ? ' is-open' : ''}" tabindex="-1" aria-label="Actions for ${escapeHtml(node.name)}">${ICON_MORE}</button>
+          </span>
+        `;
+      }
+
+      // Row click
+      row.addEventListener('click', (e) => {
+        if (isRenaming) return;
+        if (e.target.closest('.more-btn')) {
+          e.stopPropagation();
+          openContextMenu(node.id, e.target.closest('.more-btn'));
+          return;
+        }
+        closeContextMenu();
+        selectNode(node.id, true);
+        if (isDir) {
+          node.open = !effectiveOpen;
+          renderAll();
+        }
+        treeRowsEl.focus({ preventScroll: true });
+      });
+
+      row.addEventListener('dblclick', (e) => {
+        if (isRenaming || e.target.closest('.more-btn')) return;
+        if (!isDir) startRename(node.id);
+      });
+
+      row.addEventListener('contextmenu', (e) => {
+        if (isRenaming) return;
+        e.preventDefault();
+        selectNode(node.id, node.type === 'file');
+        const btn = row.querySelector('.more-btn') || row;
+        openContextMenu(node.id, btn);
+      });
+
+      // Drag and drop
+      row.addEventListener('dragstart', (e) => {
+        if (isRenaming) {
+          e.preventDefault();
+          return;
+        }
+        dragSourceId = node.id;
+        row.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', node.id);
+        }
+      });
+
+      row.addEventListener('dragend', () => {
+        dragSourceId = null;
+        if (dropTargetDirId) {
+          dropTargetDirId = null;
+          renderAll();
+        } else {
+          row.classList.remove('is-dragging');
+        }
+      });
+
+      row.addEventListener('dragover', (e) => {
+        if (!dragSourceId) return;
+        const info = findNodeInfo(node.id);
+        if (!info) return;
+        const targetDir = node.type === 'dir' ? node : info.parent;
+        if (!targetDir) return;
+        const dragInfo = findNodeInfo(dragSourceId);
+        if (!dragInfo) return;
+        if (isDescendant(dragSourceId, targetDir.id)) return;
+        if (dragInfo.parent && dragInfo.parent.id === targetDir.id) return;
+
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        if (dropTargetDirId !== targetDir.id) {
+          dropTargetDirId = targetDir.id;
+          updateDropClasses();
+        }
+      });
+
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (!dragSourceId || !dropTargetDirId) return;
+        moveNodeToFolder(dragSourceId, dropTargetDirId);
+        dragSourceId = null;
+        dropTargetDirId = null;
+      });
+
+      treeRowsEl.appendChild(row);
+
+      if (isRenaming) {
+        const input = row.querySelector('.row-rename');
+        const errSpan = row.querySelector('.rename-err');
+        setupRenameInput(node, input, errSpan);
+      }
+    }
+
+    renderPreview();
+  }
+
+  function updateDropClasses() {
+    for (const el of treeRowsEl.querySelectorAll('.tree-row')) {
+      const isTarget = el.dataset.id === dropTargetDirId;
+      el.classList.toggle('is-drop', isTarget);
+      const tail = el.querySelector('.row-tail');
+      if (!tail) continue;
+      const existing = tail.querySelector('.drop-tag');
+      if (isTarget && !existing) {
+        const tag = document.createElement('span');
+        tag.className = 'drop-tag';
+        tag.textContent = 'Drop here';
+        tail.prepend(tag);
+      } else if (!isTarget && existing) {
+        existing.remove();
+      }
+    }
+  }
+
+  function moveNodeToFolder(sourceId, folderId) {
+    const src = findNodeInfo(sourceId);
+    const dst = findNodeInfo(folderId);
+    if (!src || !dst || dst.node.type !== 'dir') return;
+    if (isDescendant(sourceId, folderId)) return;
+
+    src.list.splice(src.index, 1);
+    dst.node.children = dst.node.children || [];
+    dst.node.children.push(src.node);
+    dst.node.open = true;
+    selectedId = src.node.id;
+    if (src.node.type === 'file') previewFileId = src.node.id;
+    announce(`Moved ${src.node.name} into ${dst.node.name}`);
+    renderAll();
+  }
+
+  function selectNode(id, updatePreview = true) {
+    const info = findNodeInfo(id);
+    if (!info) return;
+    selectedId = id;
+    if (updatePreview) {
+      previewFileId = info.node.type === 'file' ? id : null;
+    }
+    renderAll();
+  }
+
+  function validateRename(node, rawVal) {
+    const trimmed = rawVal.trim();
+    if (!trimmed) return 'Required';
+    if (trimmed.includes('/') || trimmed.includes('\\')) return 'Invalid';
+    const info = findNodeInfo(node.id);
+    if (!info) return null;
+    const conflict = info.list.some(
+      (sib) => sib.id !== node.id && sib.name.toLowerCase() === trimmed.toLowerCase()
+    );
+    return conflict ? 'Exists' : null;
+  }
+
+  function setupRenameInput(node, input, errSpan) {
+    let settled = false;
+
+    requestAnimationFrame(() => {
+      input.focus({ preventScroll: true });
+      const dot = node.type === 'file' ? node.name.lastIndexOf('.') : -1;
+      if (dot > 0) {
+        input.setSelectionRange(0, dot);
+      } else {
+        input.select();
+      }
+    });
+
+    input.addEventListener('input', () => {
+      const err = validateRename(node, input.value);
+      input.classList.toggle('is-bad', Boolean(err));
+      if (err) {
+        errSpan.hidden = false;
+        errSpan.textContent = err;
+      } else {
+        errSpan.hidden = true;
+      }
+    });
+
+    const commit = () => {
+      if (settled) return;
+      const err = validateRename(node, input.value);
+      if (err) {
+        if (draftNodeId === node.id && !input.value.trim()) {
+          cancel();
+          return;
+        }
+        input.classList.add('is-bad');
+        errSpan.hidden = false;
+        errSpan.textContent = err;
+        input.focus();
+        return;
+      }
+      settled = true;
+      node.name = input.value.trim();
+      renamingId = null;
+      const wasDraft = draftNodeId === node.id;
+      draftNodeId = null;
+      if (node.type === 'file') previewFileId = node.id;
+      announce(`${wasDraft ? 'Created' : 'Renamed to'} ${node.name}`);
+      renderAll();
+      treeRowsEl.focus({ preventScroll: true });
+    };
+
+    const cancel = () => {
+      if (settled) return;
+      settled = true;
+      renamingId = null;
+      if (draftNodeId === node.id) {
+        const info = findNodeInfo(node.id);
+        if (info) info.list.splice(info.index, 1);
+        draftNodeId = null;
+      }
+      renderAll();
+      treeRowsEl.focus({ preventScroll: true });
+    };
+
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancel();
+      }
+    });
+
+    input.addEventListener('blur', () => {
+      if (!settled && !params.has('rename')) {
+        const err = validateRename(node, input.value);
+        if (err) cancel();
+        else commit();
+      }
+    });
+  }
+
+  function startRename(id) {
+    closeContextMenu();
+    const info = findNodeInfo(id);
+    if (!info) return;
+    selectedId = id;
+    renamingId = id;
+    renderAll();
+  }
+
+  function createDraft(kind) {
+    closeContextMenu();
+    if (searchQuery) {
+      searchQuery = '';
+      searchInput.value = '';
+    }
+    const selInfo = selectedId ? findNodeInfo(selectedId) : null;
+    let targetList = treeData;
+    if (selInfo) {
+      if (selInfo.node.type === 'dir') {
+        selInfo.node.open = true;
+        selInfo.node.children = selInfo.node.children || [];
+        targetList = selInfo.node.children;
+      } else if (selInfo.parent) {
+        selInfo.parent.open = true;
+        targetList = selInfo.parent.children;
+      }
+    }
+
+    const base = kind === 'dir' ? 'untitled' : 'Untitled.tsx';
+    let candidate = base;
+    let n = 2;
+    while (targetList.some((s) => s.name.toLowerCase() === candidate.toLowerCase())) {
+      candidate = kind === 'dir' ? `untitled-${n}` : `Untitled${n}.tsx`;
+      n++;
+    }
+
+    const newNode = kind === 'dir'
+      ? { id: nextId(), type: 'dir', name: candidate, open: true, children: [] }
+      : {
+          id: nextId(),
+          type: 'file',
+          name: candidate,
+          status: 'A',
+          changed: [1, 2, 3],
+          lines: [
+            '// Newly created component module',
+            'export function Component() {',
+            '  return <div />;',
+            '}',
+          ],
+        };
+
+    targetList.unshift(newNode);
+    draftNodeId = newNode.id;
+    selectedId = newNode.id;
+    renamingId = newNode.id;
+    renderAll();
+  }
+
+  function deleteNode(id, keepPinned = false) {
+    closeContextMenu();
+    const info = findNodeInfo(id);
+    if (!info) return;
+
+    const { rows } = getVisibleRows();
+    const visIdx = rows.findIndex((r) => r.node.id === id);
+
+    info.list.splice(info.index, 1);
+    lastDeleted = {
+      node: info.node,
+      parentId: info.parent ? info.parent.id : null,
+      index: info.index,
+      wasPreviewed: previewFileId === id || isDescendantOfNode(info.node, previewFileId),
+    };
+
+    if (lastDeleted.wasPreviewed) {
+      previewFileId = null;
+    }
+
+    const afterRows = getVisibleRows().rows;
+    if (afterRows.length > 0) {
+      const nextRow = afterRows[Math.min(Math.max(0, visIdx), afterRows.length - 1)];
+      selectedId = nextRow.node.id;
+    } else {
+      selectedId = null;
+    }
+
+    showUndoBar(`Deleted ${info.node.name}`, keepPinned);
+    announce(`Deleted ${info.node.name}. Undo available.`);
+    renderAll();
+  }
+
+  function isDescendantOfNode(rootNode, targetId) {
+    if (!targetId || rootNode.type !== 'dir' || !rootNode.children) return false;
+    for (const ch of rootNode.children) {
+      if (ch.id === targetId || isDescendantOfNode(ch, targetId)) return true;
+    }
+    return false;
+  }
+
+  function showUndoBar(text, keepPinned = false) {
+    undoPinned = keepPinned || isStatic;
+    undoMsg.textContent = text;
+    undoBar.hidden = false;
+    scheduleUndoDismiss();
+  }
+
+  function scheduleUndoDismiss() {
+    if (undoTimer) {
+      clearTimeout(undoTimer);
+      undoTimer = null;
+    }
+    if (undoPinned) return;
+    undoTimer = setTimeout(() => {
+      undoBar.hidden = true;
+      lastDeleted = null;
+    }, 6000);
+  }
+
+  function undoDelete() {
+    if (!lastDeleted) return;
+    let targetList = treeData;
+    if (lastDeleted.parentId) {
+      const pInfo = findNodeInfo(lastDeleted.parentId);
+      if (pInfo && pInfo.node.type === 'dir') {
+        pInfo.node.open = true;
+        pInfo.node.children = pInfo.node.children || [];
+        targetList = pInfo.node.children;
+      }
+    }
+    const insertIdx = Math.min(lastDeleted.index, targetList.length);
+    targetList.splice(insertIdx, 0, lastDeleted.node);
+    selectedId = lastDeleted.node.id;
+    if (lastDeleted.node.type === 'file') {
+      previewFileId = lastDeleted.node.id;
+    }
+    announce(`Restored ${lastDeleted.node.name}`);
+    lastDeleted = null;
+    undoBar.hidden = true;
+    if (undoTimer) clearTimeout(undoTimer);
+    renderAll();
+    treeRowsEl.focus({ preventScroll: true });
+  }
+
+  function openContextMenu(id, anchorEl) {
+    menuTargetId = id;
+    copyKbd.textContent = '';
+    ctxMenu.hidden = false;
+
+    const paneRect = treePane.getBoundingClientRect();
+    const anchorRect = anchorEl.getBoundingClientRect();
+    const menuW = 190;
+    const menuH = ctxMenu.offsetHeight || 118;
+
+    let left = anchorRect.right - paneRect.left - menuW;
+    left = Math.max(8, Math.min(paneRect.width - menuW - 8, left));
+    let top = anchorRect.bottom - paneRect.top + 4;
+    if (top + menuH > paneRect.height - 8) {
+      top = Math.max(8, anchorRect.top - paneRect.top - menuH - 4);
+    }
+
+    ctxMenu.style.left = `${left.toFixed(0)}px`;
+    ctxMenu.style.top = `${top.toFixed(0)}px`;
+
+    for (const btn of treeRowsEl.querySelectorAll('.more-btn')) {
+      btn.classList.toggle('is-open', btn.closest('.tree-row')?.dataset.id === id);
+    }
+
+    if (!isStatic && !params.has('menu')) {
+      const first = ctxMenu.querySelector('.ctx-item');
+      if (first) first.focus({ preventScroll: true });
+    }
+  }
+
+  function closeContextMenu() {
+    if (ctxMenu.hidden) return;
+    ctxMenu.hidden = true;
+    menuTargetId = null;
+    for (const btn of treeRowsEl.querySelectorAll('.more-btn.is-open')) {
+      btn.classList.remove('is-open');
+    }
+  }
+
+  // Context menu actions
+  ctxMenu.addEventListener('click', async (e) => {
+    const item = e.target.closest('.ctx-item');
+    if (!item || !menuTargetId) return;
+    const cmd = item.dataset.cmd;
+    const targetId = menuTargetId;
+    if (cmd === 'rename') {
+      startRename(targetId);
+    } else if (cmd === 'delete') {
+      deleteNode(targetId);
+      treeRowsEl.focus({ preventScroll: true });
+    } else if (cmd === 'copy') {
+      const info = findNodeInfo(targetId);
+      if (info) {
+        const relPath = info.path.join('/');
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(relPath);
+          }
+        } catch {}
+        copyKbd.textContent = 'Copied';
+        announce(`Copied path ${relPath}`);
+        setTimeout(() => {
+          closeContextMenu();
+          treeRowsEl.focus({ preventScroll: true });
+        }, 320);
+      }
+    }
+  });
+
+  ctxMenu.addEventListener('keydown', (e) => {
+    const items = Array.from(ctxMenu.querySelectorAll('.ctx-item'));
+    const idx = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(idx + 1) % items.length].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(idx - 1 + items.length) % items.length].focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeContextMenu();
+      treeRowsEl.focus({ preventScroll: true });
+    }
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    document.documentElement.classList.remove('is-static');
+    if (!ctxMenu.hidden && !ctxMenu.contains(e.target) && !e.target.closest('.more-btn')) {
+      closeContextMenu();
+    }
+  });
+
+  // Top bar buttons
+  btnNewFile.addEventListener('click', () => createDraft('file'));
+  btnNewFolder.addEventListener('click', () => createDraft('dir'));
+  btnFoldAll.addEventListener('click', () => {
+    closeContextMenu();
+    const collapse = anyDirOpen();
+    const setOpen = (list, state) => {
+      for (const n of list) {
+        if (n.type === 'dir') {
+          n.open = state;
+          if (n.children) setOpen(n.children, state);
+        }
+      }
+    };
+    if (collapse) {
+      setOpen(treeData, false);
+      announce('Collapsed all folders');
+    } else {
+      for (const id of ['d-src', 'd-blocks', 'd-core']) {
+        const info = findNodeInfo(id);
+        if (info) info.node.open = true;
+      }
+      announce('Expanded workspace folders');
+    }
+    renderAll();
+  });
+
+  // Search events
+  searchInput.addEventListener('input', () => {
+    searchBox.classList.remove('is-focused');
+    searchQuery = searchInput.value;
+    closeContextMenu();
+    renderAll();
+  });
+
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (searchQuery) {
+        e.preventDefault();
+        searchQuery = '';
+        searchInput.value = '';
+        renderAll();
+      } else {
+        treeRowsEl.focus();
+      }
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      treeRowsEl.focus();
+    }
+  });
+
+  searchClear.addEventListener('click', () => {
+    searchBox.classList.remove('is-focused');
+    searchQuery = '';
+    searchInput.value = '';
+    renderAll();
+    searchInput.focus();
+  });
+
+  // Undo bar events
+  undoBtn.addEventListener('click', undoDelete);
+  undoBar.addEventListener('pointerenter', () => {
+    if (undoTimer) clearTimeout(undoTimer);
+  });
+  undoBar.addEventListener('pointerleave', scheduleUndoDismiss);
+  undoBar.addEventListener('focusin', () => {
+    if (undoTimer) clearTimeout(undoTimer);
+  });
+  undoBar.addEventListener('focusout', scheduleUndoDismiss);
+
+  // Tree keyboard navigation
+  treeRowsEl.addEventListener('keydown', (e) => {
+    if (renamingId) return;
+    const { rows } = getVisibleRows();
+    if (!rows.length) return;
+    let curIdx = rows.findIndex((r) => r.node.id === selectedId);
+    if (curIdx < 0) curIdx = 0;
+    const current = rows[curIdx];
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = rows[Math.min(rows.length - 1, curIdx + 1)];
+      selectNode(next.node.id, true);
+      treeRowsEl.querySelector(`[data-id="${next.node.id}"]`)?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prev = rows[Math.max(0, curIdx - 1)];
+      selectNode(prev.node.id, true);
+      treeRowsEl.querySelector(`[data-id="${prev.node.id}"]`)?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (current.node.type === 'dir') {
+        if (!current.effectiveOpen) {
+          current.node.open = true;
+          renderAll();
+        } else if (current.node.children && current.node.children.length > 0) {
+          selectNode(current.node.children[0].id, true);
+        }
+      }
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (current.node.type === 'dir' && current.effectiveOpen && !searchQuery.trim()) {
+        current.node.open = false;
+        renderAll();
+      } else {
+        const info = findNodeInfo(current.node.id);
+        if (info && info.parent) {
+          selectNode(info.parent.id, true);
+        }
+      }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (current.node.type === 'dir') {
+        current.node.open = !current.effectiveOpen;
+        renderAll();
+      } else {
+        selectNode(current.node.id, true);
+      }
+    } else if (e.key === 'F2') {
+      e.preventDefault();
+      startRename(current.node.id);
+    } else if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault();
+      deleteNode(current.node.id);
+    }
+  });
+
+  // Global "/" shortcut to focus search
+  document.addEventListener('keydown', (e) => {
+    const tag = document.activeElement?.tagName;
+    if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    }
+  });
+
+  // Apply initial URL query state
+  if (searchQuery) {
+    searchInput.value = searchQuery;
+    searchBox.classList.add('is-focused');
+  }
+
+  renderAll();
+
+  if (params.get('deleted') === '1') {
+    deleteNode('f-action', true);
+  } else if (params.get('rename') === '1') {
+    startRename(selectedId);
+  } else if (params.get('menu') === '1') {
+    const targetRow = treeRowsEl.querySelector(`[data-id="${selectedId}"]`);
+    const anchor = targetRow?.querySelector('.more-btn') || targetRow;
+    if (anchor) openContextMenu(selectedId, anchor);
+  }
+})();
+</script>
+</body>
+</html>
