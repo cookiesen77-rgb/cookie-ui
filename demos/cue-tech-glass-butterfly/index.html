@@ -1,0 +1,1406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>GlassButterfly Interactive Sculpture</title>
+<!--
+  技法复刻：参考 Cue 组件 GlassButterfly Interactive Sculpture（https://www.cuedesign.space/?c=cue366），代码自写，MIT。
+  技法：纯 Canvas 2D 自写 3D 透视投影与曲面法线折射着色器（参数化双曲率吹制玻璃四翼 + 虚拟棚拍软箱反射/折射环境映射 + 边缘双层厚度焦散与 RGB 棱镜色散微边 + 后翅扇形蚀刻放射翅脉 + 暖铜镜面躯干胶囊），配合顶部 Dark / Light 材质胶囊切换、360° 惯性拖拽旋转、滚轮变焦与键盘操控。
+-->
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --fg: #ffffff;
+  --fg-rgb: 255, 255, 255;
+  --surface: rgba(255, 255, 255, 0.1);
+  --muted: rgba(255, 255, 255, 0.6);
+  --accent: #c69b7f;
+  --tog-bg: rgba(255, 255, 255, 0.1);
+  --tog-border: rgba(255, 255, 255, 0.14);
+  --thumb-bg: #ffffff;
+  --btn-on: #000000;
+  --btn-off: rgba(255, 255, 255, 0.6);
+  --focus-ring: #ffffff;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #111111;
+  --fg-rgb: 17, 17, 17;
+  --surface: rgba(0, 0, 0, 0.06);
+  --muted: rgba(0, 0, 0, 0.55);
+  --accent: #6f7671;
+  --tog-bg: rgba(0, 0, 0, 0.06);
+  --tog-border: rgba(0, 0, 0, 0.1);
+  --thumb-bg: #111111;
+  --btn-on: #ffffff;
+  --btn-off: rgba(0, 0, 0, 0.55);
+  --focus-ring: #111111;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --fg: #ffffff;
+  --fg-rgb: 255, 255, 255;
+  --surface: rgba(255, 255, 255, 0.1);
+  --muted: rgba(255, 255, 255, 0.6);
+  --accent: #c69b7f;
+  --tog-bg: rgba(255, 255, 255, 0.1);
+  --tog-border: rgba(255, 255, 255, 0.14);
+  --thumb-bg: #ffffff;
+  --btn-on: #000000;
+  --btn-off: rgba(255, 255, 255, 0.6);
+  --focus-ring: #ffffff;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+.gbf {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  transition: background 0.4s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gbf-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.gbf-canvas.is-grabbing {
+  cursor: grabbing;
+}
+
+.gbf-canvas:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+
+.gbf-tog {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--tog-bg);
+  border: 1px solid var(--tog-border);
+  isolation: isolate;
+  transition: background 0.4s ease, border-color 0.4s ease;
+}
+
+.gbf-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background: var(--thumb-bg);
+  z-index: 0;
+  pointer-events: none;
+  transition:
+    transform 0.35s cubic-bezier(0.3, 0.7, 0.2, 1),
+    background 0.4s ease;
+}
+
+html[data-theme="light"] .gbf-thumb {
+  transform: translateX(100%);
+}
+
+.gbf-tog button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  height: 30px;
+  border: 0;
+  margin: 0;
+  background: none;
+  padding: 7px 18px;
+  border-radius: 999px;
+  color: var(--btn-off);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: normal;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.3s ease;
+}
+
+.gbf-tog button.on {
+  color: var(--btn-on);
+}
+
+.gbf-tog button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.gbf-sr {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+  font-weight: 400;
+}
+
+.gbf-instant,
+.gbf-instant *,
+.gbf-instant *::before,
+.gbf-instant *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gbf,
+  .gbf-tog,
+  .gbf-thumb,
+  .gbf-tog button {
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="gbf gbf-instant" id="stage">
+  <div class="gbf-tog" role="radiogroup" aria-label="Stage backdrop">
+    <i class="gbf-thumb" aria-hidden="true"></i>
+    <button type="button" role="radio" id="btnDark" class="on" aria-checked="true" data-mode="dark">Dark</button>
+    <button type="button" role="radio" id="btnLight" aria-checked="false" data-mode="light">Light</button>
+  </div>
+  <canvas
+    class="gbf-canvas"
+    id="butterflyCanvas"
+    width="0"
+    height="0"
+    tabindex="0"
+    role="application"
+    aria-label="Interactive 3D glass butterfly sculpture. Drag or use arrow keys to rotate, scroll to tilt, Space to toggle wing motion."
+  ></canvas>
+  <span class="gbf-sr" id="themeLive" aria-live="polite">Dark backdrop</span>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const rawTheme = (params.get('theme') || params.get('state') || '').toLowerCase();
+  const isStatic =
+    params.get('static') === '1' ||
+    params.get('static') === 'true' ||
+    rawTheme === 'static';
+  const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  let currentMode = rawTheme === 'light' ? 'light' : 'dark';
+  let materialBlend = currentMode === 'light' ? 1 : 0; // 0 = dark silver mirror glass, 1 = light obsidian glass
+  let targetBlend = materialBlend;
+
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('butterflyCanvas');
+  const btnDark = document.getElementById('btnDark');
+  const btnLight = document.getElementById('btnLight');
+  const themeLive = document.getElementById('themeLive');
+  const ctx = canvas.getContext('2d');
+
+  // Offscreen refraction buffer (initialized from 0 to prevent 1x DPR skip)
+  const refractCanvas = document.createElement('canvas');
+  refractCanvas.width = 0;
+  refractCanvas.height = 0;
+  const refractCtx = refractCanvas.getContext('2d');
+  let refractImg = null;
+  let refractU32 = null;
+  let refractZ = null;
+  let rw = 0;
+  let rh = 0;
+
+  let cw = 0;
+  let ch = 0;
+  let cssW = 0;
+  let cssH = 0;
+  let dpr = 0;
+
+  function applyTheme(mode, announce = false) {
+    currentMode = mode === 'light' ? 'light' : 'dark';
+    targetBlend = currentMode === 'light' ? 1 : 0;
+    if (isStatic || reduceQuery.matches) {
+      materialBlend = targetBlend;
+    }
+    document.documentElement.dataset.theme = currentMode;
+    const isDark = currentMode === 'dark';
+    btnDark.classList.toggle('on', isDark);
+    btnLight.classList.toggle('on', !isDark);
+    btnDark.setAttribute('aria-checked', isDark ? 'true' : 'false');
+    btnLight.setAttribute('aria-checked', !isDark ? 'true' : 'false');
+    if (announce) {
+      themeLive.textContent = isDark ? 'Dark backdrop' : 'Light backdrop';
+    }
+  }
+
+  applyTheme(currentMode, false);
+  requestAnimationFrame(() => {
+    stage.classList.remove('gbf-instant');
+  });
+
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+
+  // ---------- Classic Pose & Interactive State ----------
+  const DEFAULT_YAW = Number.isFinite(Number(params.get('yaw'))) && params.has('yaw')
+    ? Number(params.get('yaw'))
+    : -0.245;
+  const DEFAULT_PITCH = Number.isFinite(Number(params.get('pitch'))) && params.has('pitch')
+    ? Number(params.get('pitch'))
+    : 0.075;
+  const DEFAULT_ROLL = Number.isFinite(Number(params.get('roll'))) && params.has('roll')
+    ? Number(params.get('roll'))
+    : 0.242;
+  const DEFAULT_FLAP = Number.isFinite(Number(params.get('flap'))) && params.has('flap')
+    ? Number(params.get('flap'))
+    : 0.255;
+
+  let userYaw = 0;
+  let userPitch = 0;
+  let velYaw = 0;
+  let velPitch = 0;
+  let hoverYaw = 0;
+  let hoverPitch = 0;
+  let targetHoverYaw = 0;
+  let targetHoverPitch = 0;
+  let zoom = 1.0;
+  let targetZoom = 1.0;
+  let wingMotionPaused = false;
+  let isDragging = false;
+  let activePointerId = -1;
+  let lastDragX = 0;
+  let lastDragY = 0;
+  let animTime = 0;
+  let lastTs = 0;
+
+  // ---------- Parametric 3D Curved Blown-Glass Wing Geometry ----------
+  // Coordinate space (units of S = height * 0.42):
+  //   +X = right, +Y = up (towards head/antennae), +Z = towards viewer.
+  // Cubic Bezier evaluation for wing boundary curves:
+  function cubic2D(p0, p1, p2, p3, t) {
+    const mt = 1 - t;
+    const mt2 = mt * mt;
+    const t2 = t * t;
+    const a = mt2 * mt;
+    const b = 3 * mt2 * t;
+    const c = 3 * mt * t2;
+    const d = t2 * t;
+    return [
+      a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
+      a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1],
+    ];
+  }
+
+  // Right Forewing outline (counter-clockwise from upper root -> apex -> outer belly -> lower margin -> lower root)
+  // Sampled smoothly around perimeter, then parameterized as (u = radial 0..1 from hinge, v = angular 0..1 bottom->top)
+  const FW_UPPER = [
+    [0.028, 0.235],
+    [0.145, 0.540],
+    [0.335, 0.945],
+    [0.452, 1.005],
+  ];
+  const FW_OUTER_TOP = [
+    [0.452, 1.005],
+    [0.545, 1.022],
+    [0.742, 0.675],
+    [0.785, 0.485],
+  ];
+  const FW_OUTER_BOT = [
+    [0.785, 0.485],
+    [0.822, 0.315],
+    [0.700, 0.105],
+    [0.485, 0.032],
+  ];
+  const FW_LOWER = [
+    [0.485, 0.032],
+    [0.330, -0.015],
+    [0.140, -0.012],
+    [0.030, 0.008],
+  ];
+
+  // Right Hindwing outline
+  const HW_UPPER = [
+    [0.030, -0.004],
+    [0.190, 0.024],
+    [0.455, 0.025],
+    [0.590, -0.105],
+  ];
+  const HW_OUTER = [
+    [0.590, -0.105],
+    [0.715, -0.228],
+    [0.728, -0.515],
+    [0.605, -0.642],
+  ];
+  const HW_LOWER = [
+    [0.605, -0.642],
+    [0.485, -0.748],
+    [0.305, -0.625],
+    [0.175, -0.430],
+  ];
+  const HW_INNER = [
+    [0.175, -0.430],
+    [0.088, -0.295],
+    [0.042, -0.145],
+    [0.030, -0.004],
+  ];
+
+  function evalForewingOuter(v) {
+    // v in [0, 1]: 0 = lower margin tip->outer->apex (1)
+    if (v < 0.28) {
+      const t = 1 - v / 0.28;
+      return cubic2D(FW_LOWER[0], FW_LOWER[1], FW_LOWER[2], [0.065, 0.005], t * 0.82);
+    }
+    if (v < 0.64) {
+      const t = (v - 0.28) / 0.36;
+      return cubic2D(FW_LOWER[0], [0.700, 0.105], [0.822, 0.315], FW_OUTER_BOT[0], t);
+    }
+    const t = (v - 0.64) / 0.36;
+    return cubic2D(FW_OUTER_TOP[3], FW_OUTER_TOP[2], FW_OUTER_TOP[1], FW_OUTER_TOP[0], t);
+  }
+
+  function evalForewingRoot(v) {
+    return [0.028, lerp(0.008, 0.235, v)];
+  }
+
+  function evalForewingPoint(u, v) {
+    // u in [0, 1] from root to outer perimeter; v in [0, 1] from bottom edge to leading upper edge
+    const root = evalForewingRoot(v);
+    let outer;
+    if (v >= 0.999) {
+      outer = FW_UPPER[3];
+    } else {
+      outer = evalForewingOuter(v);
+    }
+    // Blend along leading edge so v=1 exactly follows FW_UPPER cubic curve!
+    const leadPt = cubic2D(FW_UPPER[0], FW_UPPER[1], FW_UPPER[2], FW_UPPER[3], u);
+    const lowPt = cubic2D(FW_LOWER[3], FW_LOWER[2], FW_LOWER[1], FW_LOWER[0], u);
+
+    const linX = lerp(root[0], outer[0], u);
+    const linY = lerp(root[1], outer[1], u);
+
+    // Coons-like boundary-preserving blend so u=0, u=1, v=0, v=1 match exact Bezier contours
+    const leadWeight = Math.pow(v, 3.2);
+    const lowWeight = Math.pow(1 - v, 3.2);
+    const leadEnd = lerp(root[0], FW_UPPER[3][0], u);
+    const leadEndY = lerp(root[1], FW_UPPER[3][1], u);
+    const lowEnd = lerp(root[0], FW_LOWER[0][0], u);
+    const lowEndY = lerp(root[1], FW_LOWER[0][1], u);
+
+    const x = linX + leadWeight * (leadPt[0] - leadEnd) + lowWeight * (lowPt[0] - lowEnd);
+    const y = linY + leadWeight * (leadPt[1] - leadEndY) + lowWeight * (lowPt[1] - lowEndY);
+
+    // Blown-glass 3D thickness camber z(u, v):
+    // Smooth shallow crystal camber + longitudinal refraction ridge + subtle outer rim roll
+    const edgeDist = Math.min(u, 1 - u, v * 1.15, (1 - v) * 1.15);
+    const dome = Math.sin(u * Math.PI) * Math.sin(clamp(v * 0.92 + 0.04, 0, 1) * Math.PI) * 0.046;
+    const midCaustic = Math.exp(-Math.pow((u - 0.36) / 0.075, 2)) * Math.sin(v * Math.PI) * 0.014;
+    const lobeWave = Math.exp(-Math.pow((u - 0.78) / 0.085, 2)) * Math.sin(v * Math.PI) * 0.018;
+    const apexTilt = -smoothstep(0.60, 0.98, v) * smoothstep(0.22, 0.92, u) * 0.082;
+    const rimBevel = smoothstep(0.0, 0.08, edgeDist) * 0.012;
+    const z = dome + midCaustic + lobeWave + apexTilt + rimBevel;
+
+    return [x, y, z, edgeDist];
+  }
+
+  function evalHindwingPoint(u, v) {
+    // Parameterize hindwing smoothly from root hinge [0.030, -0.04] out to perimeter loop
+    // v in [0, 1]: 0 = inner trailing margin (HW_INNER) -> bottom tip (v=0.45) -> outer belly -> upper margin (v=1)
+    const root = [0.030, lerp(-0.085, -0.004, v)];
+    let rim;
+    if (v < 0.46) {
+      const t = v / 0.46;
+      rim = cubic2D([0.155, -0.395], [0.285, -0.615], [0.485, -0.748], HW_LOWER[0], t);
+    } else if (v < 0.86) {
+      const t = (v - 0.46) / 0.40;
+      rim = cubic2D(HW_OUTER[3], HW_OUTER[2], HW_OUTER[1], HW_OUTER[0], t);
+    } else {
+      const t = (v - 0.86) / 0.14;
+      rim = cubic2D(HW_UPPER[3], [0.52, -0.02], [0.39, 0.02], [0.30, 0.022], t);
+    }
+
+    const innerCurve = cubic2D([0.030, -0.085], [0.048, -0.185], [0.092, -0.305], [0.155, -0.395], u);
+    const upperCurve = cubic2D(HW_UPPER[0], HW_UPPER[1], [0.23, 0.025], [0.30, 0.022], u);
+
+    const linX = lerp(root[0], rim[0], u);
+    const linY = lerp(root[1], rim[1], u);
+    const lowW = Math.pow(1 - v, 3.4);
+    const highW = Math.pow(v, 3.4);
+
+    const x =
+      linX +
+      lowW * (innerCurve[0] - lerp(root[0], 0.155, u)) +
+      highW * (upperCurve[0] - lerp(root[0], 0.30, u));
+    const y =
+      linY +
+      lowW * (innerCurve[1] - lerp(root[1], -0.395, u)) +
+      highW * (upperCurve[1] - lerp(root[1], 0.022, u));
+
+    const edgeDist = Math.min(u, 1 - u, v * 1.15, (1 - v) * 1.15);
+    const dome = Math.sin(u * Math.PI) * Math.sin(clamp(v * 0.9 + 0.05, 0, 1) * Math.PI) * 0.036;
+    const lobeWave = Math.exp(-Math.pow((u - 0.77) / 0.085, 2)) * Math.sin(v * Math.PI) * 0.017;
+    const innerTilt = (1 - smoothstep(0.08, 0.58, v)) * (1 - smoothstep(0.15, 0.85, u)) * 0.045;
+    const rimBevel = smoothstep(0.0, 0.08, edgeDist) * 0.011;
+    const z = dome + lobeWave - innerTilt + rimBevel - 0.012; // nestled slightly behind forewing overlap
+
+    return [x, y, z, edgeDist];
+  }
+
+  // Prebuild wing meshes (NU x NV vertices per wing) with analytical normals
+  const NU = 26;
+  const NV = 24;
+
+  function buildWingMesh(evalFn, sideSign, isHind) {
+    const cols = NU + 1;
+    const rows = NV + 1;
+    const pts = new Array(cols * rows);
+    const eps = 0.008;
+
+    for (let iu = 0; iu <= NU; iu++) {
+      const u = iu / NU;
+      for (let iv = 0; iv <= NV; iv++) {
+        const v = iv / NV;
+        const p = evalFn(u, v);
+        const pu1 = evalFn(Math.min(1, u + eps), v);
+        const pu0 = evalFn(Math.max(0, u - eps), v);
+        const pv1 = evalFn(u, Math.min(1, v + eps));
+        const pv0 = evalFn(u, Math.max(0, v - eps));
+
+        const du = Math.min(1, u + eps) - Math.max(0, u - eps) || eps;
+        const dv = Math.min(1, v + eps) - Math.max(0, v - eps) || eps;
+
+        const tux = ((pu1[0] - pu0[0]) / du) * sideSign;
+        const tuy = (pu1[1] - pu0[1]) / du;
+        const tuz = (pu1[2] - pu0[2]) / du;
+
+        const tvx = ((pv1[0] - pv0[0]) / dv) * sideSign;
+        const tvy = (pv1[1] - pv0[1]) / dv;
+        const tvz = (pv1[2] - pv0[2]) / dv;
+
+        // Cross product so normal faces +Z (front glass face)
+        let nx = (tuy * tvz - tuz * tvy) * sideSign;
+        let ny = (tuz * tvx - tux * tvz) * sideSign;
+        let nz = (tux * tvy - tuy * tvx) * sideSign;
+        if (nz < 0) {
+          nx = -nx;
+          ny = -ny;
+          nz = -nz;
+        }
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        pts[iu * rows + iv] = {
+          x: p[0] * sideSign,
+          y: p[1],
+          z: p[2],
+          nx: nx / nLen,
+          ny: ny / nLen,
+          nz: nz / nLen,
+          u,
+          v,
+          edge: p[3],
+        };
+      }
+    }
+
+    // Perimeter outline vertices in smooth loop order for crisp vector clipping & Fresnel rim
+    const perimeter = [];
+    const steps = 38;
+    if (!isHind) {
+      for (const seg of [FW_UPPER, FW_OUTER_TOP, FW_OUTER_BOT, FW_LOWER]) {
+        for (let i = 0; i < steps; i++) {
+          const t = i / steps;
+          const xy = cubic2D(seg[0], seg[1], seg[2], seg[3], t);
+          perimeter.push([xy[0] * sideSign, xy[1], 0.008]);
+        }
+      }
+    } else {
+      for (const seg of [HW_UPPER, HW_OUTER, HW_LOWER, HW_INNER]) {
+        for (let i = 0; i < steps; i++) {
+          const t = i / steps;
+          const xy = cubic2D(seg[0], seg[1], seg[2], seg[3], t);
+          perimeter.push([xy[0] * sideSign, xy[1], -0.006]);
+        }
+      }
+    }
+
+    return {
+      sideSign,
+      isHind,
+      cols,
+      rows,
+      pts,
+      perimeter,
+      projPts: pts.map(() => ({ sx: 0, sy: 0, z: 0, nx: 0, ny: 0, nz: 1 })),
+      projPerim: perimeter.map(() => [0, 0, 0]),
+      avgZ: 0,
+    };
+  }
+
+  const wings = [
+    buildWingMesh(evalHindwingPoint, -1, true),  // Left Hindwing
+    buildWingMesh(evalHindwingPoint, 1, true),   // Right Hindwing
+    buildWingMesh(evalForewingPoint, -1, false), // Left Forewing
+    buildWingMesh(evalForewingPoint, 1, false),  // Right Forewing
+  ];
+
+  // ---------- 3D Math & Projection ----------
+  function makeRotationMatrix(yaw, pitch, roll) {
+    // R = Rz(roll) * Rx(pitch) * Ry(yaw)
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cr = Math.cos(roll), sr = Math.sin(roll);
+
+    return [
+      cr * cy - sr * sp * sy, -sr * cp, cr * sy + sr * sp * cy,
+      sr * cy + cr * sp * sy,  cr * cp, sr * sy - cr * sp * cy,
+     -cp * sy,                 sp,      cp * cy,
+    ];
+  }
+
+  function transformVec(m, x, y, z) {
+    return [
+      m[0] * x + m[1] * y + m[2] * z,
+      m[3] * x + m[4] * y + m[5] * z,
+      m[6] * x + m[7] * y + m[8] * z,
+    ];
+  }
+
+  const CAM_DIST = 3.6;
+
+  function projectPoint(wx, wy, wz, cx, cy, scale) {
+    const persp = CAM_DIST / Math.max(0.6, CAM_DIST - wz);
+    return [
+      cx + wx * scale * persp,
+      cy - wy * scale * persp,
+      wz,
+      persp,
+    ];
+  }
+
+  function applyFlap(x, y, z, sideSign, flapRad) {
+    // Rotate wing around hinge x = 0.028 * sideSign by flapRad towards +Z
+    const hingeX = 0.028 * sideSign;
+    const dx = (x - hingeX) * sideSign; // positive outward distance
+    const cf = Math.cos(flapRad);
+    const sf = Math.sin(flapRad);
+    const nxOut = dx * cf - z * sf;
+    const nzOut = dx * sf + z * cf;
+    return [hingeX + nxOut * sideSign, y, nzOut];
+  }
+
+  function applyFlapNormal(nx, ny, nz, sideSign, flapRad) {
+    const cf = Math.cos(flapRad);
+    const sf = Math.sin(flapRad);
+    const dx = nx * sideSign;
+    const rx = dx * cf - nz * sf;
+    const rz = dx * sf + nz * cf;
+    return [rx * sideSign, ny, rz];
+  }
+
+  // ---------- Studio Blown-Glass Refraction Pixel Shader ----------
+  // Evaluates studio softbox reflection + internal glass refraction + edge thickness caustics
+  function shadeGlassPixel(nx, ny, nz, u, v, edge, sideSign, isHind, blend) {
+    const invLen = 1 / (Math.hypot(nx, ny, nz) || 1);
+    nx *= invLen;
+    ny *= invLen;
+    nz *= invLen;
+
+    // View vector V = (0, 0, 1) -> Fresnel Schlick
+    const ndotv = clamp(Math.abs(nz), 0, 1);
+    const fresnel = 0.14 + 0.86 * Math.pow(1 - ndotv, 3.2);
+
+    // Reflected direction R = (2*nz*nx, 2*nz*ny, 2*nz*nz - 1)
+    const rx = 2 * nz * nx;
+    const ry = 2 * nz * ny;
+
+    // Studio softbox horizon function:
+    // Front studio diffuser illuminates front-facing glass; high upturned apex (ry > 0.34)
+    // and steep inward-right shadow baffle (nx < -0.44) reflect deep studio obsidian void.
+    const ripple =
+      Math.sin(u * 19.0 + v * 6.5) * 0.016 +
+      Math.sin(v * 25.0 - u * 10.2) * 0.011;
+
+    const topCeiling = ry - 0.25 + ripple * 0.8;
+    const sideBaffle = -nx - 0.435 + (isHind ? (0.50 - v) * 0.28 : (0.34 - u) * 0.24) + ripple;
+    const horizon = Math.max(topCeiling, sideBaffle);
+
+    // Crisp studio softbox edge
+    const darkMask = smoothstep(-0.022, 0.038, horizon);
+
+    // Outer lobe & mid-wing subtle refraction caustic bands
+    const causticWave = Math.sin(v * 16.0 + u * 7.5) * 0.016;
+    const outerCaustic =
+      Math.exp(-Math.pow((u - (0.79 + causticWave)) / 0.026, 2)) *
+      smoothstep(0.06, 0.22, v) *
+      smoothstep(0.97, 0.80, v);
+    const innerCaustic = !isHind
+      ? Math.exp(-Math.pow((u - (0.40 - causticWave * 0.6)) / 0.022, 2)) *
+        smoothstep(0.04, 0.20, v) *
+        smoothstep(0.92, 0.70, v) *
+        0.58
+      : 0;
+    const totalCaustic = clamp(outerCaustic + innerCaustic, 0, 1);
+
+    // Inner glass thickness rim highlight (u > 0.92 or edge < 0.055)
+    const rimBand = (1 - smoothstep(0.012, 0.058, edge)) * 0.65;
+
+    // Soft studio silver gradient across the lit softbox reflection
+    const softGrad = clamp(0.5 + nx * 0.35 - ny * 0.28 + u * 0.16, 0, 1);
+
+    // ---- Dark Backdrop Material: High-Contrast Mirror Silver-White Glass ----
+    let dLum = lerp(208, 236, softGrad);
+    // Bright studio core sheen
+    dLum += Math.pow(clamp(1 - Math.abs(horizon + 0.14) * 2.2, 0, 1), 2) * 14;
+    // Caustic grey refraction groove inside outer lobe
+    dLum -= totalCaustic * 44;
+    // Rim thickness reflection
+    dLum = lerp(dLum, 224, rimBand * 0.45);
+    // Deep studio black reflection region
+    const darkVoid = 4 + fresnel * 11;
+    const dr = lerp(dLum * 0.992, darkVoid, darkMask);
+    const dg = lerp(dLum * 1.004, darkVoid + 1, darkMask);
+    const db = lerp(dLum * 0.996, darkVoid + 2, darkMask);
+
+    // ---- Light Backdrop Material: Smoked Sage-Obsidian Crystal Glass ----
+    // Body is translucent smoked sage-grey (#6e7570 -> #888f8a) with pitch-black (#050607) reflections
+    let lBaseR = lerp(110, 138, softGrad);
+    let lBaseG = lerp(117, 145, softGrad);
+    let lBaseB = lerp(112, 140, softGrad);
+    // Subtle dark caustic ribbon along outer lobe (clearly visible in Light mode)
+    const lCaustic = totalCaustic * 0.76;
+    lBaseR = lerp(lBaseR, 34, lCaustic);
+    lBaseG = lerp(lBaseG, 38, lCaustic);
+    lBaseB = lerp(lBaseB, 36, lCaustic);
+    // Deep obsidian reflection region
+    const lr = lerp(lBaseR, 5, darkMask);
+    const lg = lerp(lBaseG, 6, darkMask);
+    const lb = lerp(lBaseB, 7, darkMask);
+
+    const r = clamp(Math.round(lerp(dr, lr, blend)), 0, 255);
+    const g = clamp(Math.round(lerp(dg, lg, blend)), 0, 255);
+    const b = clamp(Math.round(lerp(db, lb, blend)), 0, 255);
+
+    // Little-endian ABGR for Uint32Array ImageData
+    return (255 << 24) | (b << 16) | (g << 8) | r;
+  }
+
+  function ensureRefractBuffer(w, h) {
+    if (w === rw && h === rh && refractImg) return;
+    rw = w;
+    rh = h;
+    refractCanvas.width = w;
+    refractCanvas.height = h;
+    refractImg = refractCtx.createImageData(w, h);
+    refractU32 = new Uint32Array(refractImg.data.buffer);
+    refractZ = new Float32Array(w * h);
+  }
+
+  function rasterizeTri(a, b, c, wing, ox, oy, rScale, blend) {
+    const ax = (a.sx - ox) * rScale, ay = (a.sy - oy) * rScale;
+    const bx = (b.sx - ox) * rScale, by = (b.sy - oy) * rScale;
+    const cx = (c.sx - ox) * rScale, cy = (c.sy - oy) * rScale;
+
+    const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+    const maxX = Math.min(rw - 1, Math.ceil(Math.max(ax, bx, cx)));
+    const minY = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+    const maxY = Math.min(rh - 1, Math.ceil(Math.max(ay, by, cy)));
+    if (minX > maxX || minY > maxY) return;
+
+    const denom = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if (Math.abs(denom) < 1e-4) return;
+    const invD = 1 / denom;
+
+    const s1 = by - cy, s2 = cx - bx;
+    const t1 = cy - ay, t2 = ax - cx;
+
+    for (let py = minY; py <= maxY; py++) {
+      const yc = py + 0.5 - cy;
+      const rowIdx = py * rw;
+      for (let px = minX; px <= maxX; px++) {
+        const xc = px + 0.5 - cx;
+        const w0 = (s1 * xc + s2 * yc) * invD;
+        if (w0 < -0.002) continue;
+        const w1 = (t1 * xc + t2 * yc) * invD;
+        if (w1 < -0.002) continue;
+        const w2 = 1 - w0 - w1;
+        if (w2 < -0.002) continue;
+
+        const z = w0 * a.z + w1 * b.z + w2 * c.z;
+        const idx = rowIdx + px;
+        if (z < refractZ[idx]) continue;
+        refractZ[idx] = z;
+
+        const nx = w0 * a.nx + w1 * b.nx + w2 * c.nx;
+        const ny = w0 * a.ny + w1 * b.ny + w2 * c.ny;
+        const nz = w0 * a.nz + w1 * b.nz + w2 * c.nz;
+        const u = w0 * a.u + w1 * b.u + w2 * c.u;
+        const v = w0 * a.v + w1 * b.v + w2 * c.v;
+        const edge = w0 * a.edge + w1 * b.edge + w2 * c.edge;
+
+        refractU32[idx] = shadeGlassPixel(
+          nx,
+          ny,
+          nz,
+          u,
+          v,
+          edge,
+          wing.sideSign,
+          wing.isHind,
+          blend
+        );
+      }
+    }
+  }
+
+  function traceProjectedPerimeter(c, perim, dx = 0, dy = 0) {
+    const n = perim.length;
+    if (!n) return;
+    c.beginPath();
+    c.moveTo(perim[0][0] + dx, perim[0][1] + dy);
+    for (let i = 1; i < n; i++) {
+      c.lineTo(perim[i][0] + dx, perim[i][1] + dy);
+    }
+    c.closePath();
+  }
+
+  // ---------- Render Single Wing ----------
+  function drawWing(wing, rotM, flapRad, cx, cy, scale, blend) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+
+    for (let i = 0; i < wing.pts.length; i++) {
+      const p = wing.pts[i];
+      const fp = applyFlap(p.x, p.y, p.z, wing.sideSign, flapRad);
+      const fn = applyFlapNormal(p.nx, p.ny, p.nz, wing.sideSign, flapRad);
+      const wp = transformVec(rotM, fp[0], fp[1], fp[2]);
+      const wn = transformVec(rotM, fn[0], fn[1], fn[2]);
+      const sp = projectPoint(wp[0], wp[1], wp[2], cx, cy, scale);
+
+      const dst = wing.projPts[i];
+      dst.sx = sp[0];
+      dst.sy = sp[1];
+      dst.z = wp[2];
+      dst.nx = wn[0];
+      dst.ny = wn[1];
+      dst.nz = wn[2];
+      dst.u = p.u;
+      dst.v = p.v;
+      dst.edge = p.edge;
+
+      if (sp[0] < minX) minX = sp[0];
+      if (sp[0] > maxX) maxX = sp[0];
+      if (sp[1] < minY) minY = sp[1];
+      if (sp[1] > maxY) maxY = sp[1];
+    }
+
+    for (let i = 0; i < wing.perimeter.length; i++) {
+      const p = wing.perimeter[i];
+      const fp = applyFlap(p[0], p[1], p[2], wing.sideSign, flapRad);
+      const wp = transformVec(rotM, fp[0], fp[1], fp[2]);
+      const sp = projectPoint(wp[0], wp[1], wp[2], cx, cy, scale);
+      wing.projPerim[i][0] = sp[0];
+      wing.projPerim[i][1] = sp[1];
+      wing.projPerim[i][2] = wp[2];
+    }
+
+    // Clamp bounding box to screen
+    const pad = 6;
+    const ox = Math.max(0, Math.floor(minX - pad));
+    const oy = Math.max(0, Math.floor(minY - pad));
+    const ex = Math.min(cssW, Math.ceil(maxX + pad));
+    const ey = Math.min(cssH, Math.ceil(maxY + pad));
+    const boxW = ex - ox;
+    const boxH = ey - oy;
+    if (boxW <= 2 || boxH <= 2) return;
+
+    // Rasterize smooth 3D glass refraction buffer at 1x CSS resolution (or 0.85x while actively dragging)
+    const rScale = isDragging ? 0.82 : 1.0;
+    const bufW = Math.max(4, Math.ceil(boxW * rScale));
+    const bufH = Math.max(4, Math.ceil(boxH * rScale));
+    ensureRefractBuffer(bufW, bufH);
+    refractU32.fill(0);
+    refractZ.fill(-1e9);
+
+    const rows = wing.rows;
+    for (let iu = 0; iu < NU; iu++) {
+      for (let iv = 0; iv < NV; iv++) {
+        const i00 = iu * rows + iv;
+        const i10 = (iu + 1) * rows + iv;
+        const i01 = iu * rows + (iv + 1);
+        const i11 = (iu + 1) * rows + (iv + 1);
+        const p00 = wing.projPts[i00];
+        const p10 = wing.projPts[i10];
+        const p01 = wing.projPts[i01];
+        const p11 = wing.projPts[i11];
+        rasterizeTri(p00, p10, p11, wing, ox, oy, rScale, blend);
+        rasterizeTri(p00, p11, p01, wing, ox, oy, rScale, blend);
+      }
+    }
+    refractCtx.putImageData(refractImg, 0, 0);
+
+    // Draw clipped to razor-sharp HiDPI vector wing contour
+    ctx.save();
+    traceProjectedPerimeter(ctx, wing.projPerim);
+    ctx.clip();
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(refractCanvas, 0, 0, bufW, bufH, ox, oy, boxW, boxH);
+
+    // 1. Etched radial fan veins on hindwings (11 delicate glass striations in mid-inner region)
+    if (wing.isHind) {
+      const veinCount = 11;
+      ctx.lineCap = 'round';
+      for (let k = 0; k < veinCount; k++) {
+        const t = k / (veinCount - 1);
+        const vStart = lerp(0.36, 0.56, t);
+        const vEnd = lerp(0.24, 0.58, t);
+        const uStart = 0.20;
+        const uEnd = lerp(0.60, 0.50, Math.abs(t - 0.5) * 1.4);
+
+        const pA = evalHindwingPoint(uStart, vStart);
+        const pM = evalHindwingPoint((uStart + uEnd) * 0.5, (vStart + vEnd) * 0.5);
+        const pB = evalHindwingPoint(uEnd, vEnd);
+
+        const fA = applyFlap(pA[0] * wing.sideSign, pA[1], pA[2], wing.sideSign, flapRad);
+        const fM = applyFlap(pM[0] * wing.sideSign, pM[1], pM[2], wing.sideSign, flapRad);
+        const fB = applyFlap(pB[0] * wing.sideSign, pB[1], pB[2], wing.sideSign, flapRad);
+
+        const sA = projectPoint(...transformVec(rotM, fA[0], fA[1], fA[2]), cx, cy, scale);
+        const sM = projectPoint(...transformVec(rotM, fM[0], fM[1], fM[2]), cx, cy, scale);
+        const sB = projectPoint(...transformVec(rotM, fB[0], fB[1], fB[2]), cx, cy, scale);
+
+        const g = ctx.createLinearGradient(sA[0], sA[1], sB[0], sB[1]);
+        if (blend < 0.5) {
+          const isRight = wing.sideSign > 0;
+          const col = isRight ? '148, 155, 160' : '64, 68, 72';
+          g.addColorStop(0, `rgba(${col}, 0.05)`);
+          g.addColorStop(0.25, `rgba(${col}, 0.44)`);
+          g.addColorStop(0.78, `rgba(${col}, 0.28)`);
+          g.addColorStop(1, `rgba(${col}, 0)`);
+        } else {
+          g.addColorStop(0, 'rgba(18, 20, 22, 0.08)');
+          g.addColorStop(0.3, 'rgba(18, 20, 22, 0.55)');
+          g.addColorStop(0.82, 'rgba(18, 20, 22, 0.26)');
+          g.addColorStop(1, 'rgba(18, 20, 22, 0)');
+        }
+
+        ctx.strokeStyle = g;
+        ctx.lineWidth = Math.max(0.8, scale * 0.0028);
+        ctx.beginPath();
+        ctx.moveTo(sA[0], sA[1]);
+        ctx.quadraticCurveTo(sM[0], sM[1], sB[0], sB[1]);
+        ctx.stroke();
+      }
+    }
+
+    // 2. Inner blown-glass wall thickness double-edge reflection
+    const darkAlpha = 1 - blend;
+    if (darkAlpha > 0.02) {
+      // Prismatic cyan & warm amber chromatic dispersion along inner margin & curved rim
+      traceProjectedPerimeter(ctx, wing.projPerim, 1.35 * wing.sideSign, 0.5);
+      ctx.lineWidth = Math.max(1.2, scale * 0.0045);
+      ctx.strokeStyle = `rgba(72, 178, 246, ${(0.42 * darkAlpha).toFixed(3)})`;
+      ctx.stroke();
+
+      traceProjectedPerimeter(ctx, wing.projPerim, -1.15 * wing.sideSign, -0.45);
+      ctx.lineWidth = Math.max(1.1, scale * 0.0042);
+      ctx.strokeStyle = `rgba(232, 132, 78, ${(0.34 * darkAlpha).toFixed(3)})`;
+      ctx.stroke();
+
+      // Translucent glass wall thickness inner band (~5px inside perimeter)
+      traceProjectedPerimeter(ctx, wing.projPerim);
+      ctx.lineWidth = Math.max(4.5, scale * 0.024);
+      ctx.strokeStyle = `rgba(175, 182, 180, ${(0.28 * darkAlpha).toFixed(3)})`;
+      ctx.stroke();
+    }
+
+    if (blend > 0.02) {
+      // Obsidian bevel inner shadow & fine silver inner rim glint in Light mode
+      traceProjectedPerimeter(ctx, wing.projPerim);
+      ctx.lineWidth = Math.max(4.2, scale * 0.022);
+      ctx.strokeStyle = `rgba(10, 12, 14, ${(0.55 * blend).toFixed(3)})`;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+
+    // 3. Razor-sharp outer Fresnel contour rim
+    traceProjectedPerimeter(ctx, wing.projPerim);
+    ctx.lineJoin = 'round';
+    if (blend < 0.5) {
+      ctx.lineWidth = Math.max(1.15, scale * 0.0038);
+      ctx.strokeStyle = `rgba(232, 238, 242, ${lerp(0.86, 0.25, blend * 2).toFixed(3)})`;
+      ctx.stroke();
+    } else {
+      ctx.lineWidth = Math.max(1.6, scale * 0.0052);
+      ctx.strokeStyle = `rgba(11, 12, 14, ${lerp(0.35, 0.94, (blend - 0.5) * 2).toFixed(3)})`;
+      ctx.stroke();
+
+      // Subtle inner silver specular hair-line on obsidian glass edge
+      ctx.save();
+      traceProjectedPerimeter(ctx, wing.projPerim);
+      ctx.clip();
+      traceProjectedPerimeter(ctx, wing.projPerim, -0.8, 0.8);
+      ctx.lineWidth = Math.max(0.9, scale * 0.0028);
+      ctx.strokeStyle = `rgba(215, 222, 220, ${(0.42 * blend).toFixed(3)})`;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ---------- 3D Curved Glass Antennae ----------
+  function drawAntennae(rotM, cx, cy, scale, blend) {
+    const antennae = [
+      // Left antenna: rises gracefully from head and sweeps out-left
+      [
+        [-0.012, 0.285, 0.018],
+        [-0.055, 0.520, 0.065],
+        [-0.195, 0.745, 0.090],
+        [-0.355, 0.822, 0.060],
+      ],
+      // Right antenna: rises steeply and hooks delicately outward-right
+      [
+        [0.012, 0.285, 0.018],
+        [0.052, 0.535, 0.068],
+        [0.145, 0.775, 0.092],
+        [0.295, 0.842, 0.058],
+      ],
+    ];
+
+    const segs = 28;
+    ctx.lineCap = 'round';
+
+    for (const ctrl of antennae) {
+      const pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const mt = 1 - t;
+        const a = mt * mt * mt;
+        const b = 3 * mt * mt * t;
+        const c = 3 * mt * t * t;
+        const d = t * t * t;
+        const lx = a * ctrl[0][0] + b * ctrl[1][0] + c * ctrl[2][0] + d * ctrl[3][0];
+        const ly = a * ctrl[0][1] + b * ctrl[1][1] + c * ctrl[2][1] + d * ctrl[3][1];
+        const lz = a * ctrl[0][2] + b * ctrl[1][2] + c * ctrl[2][2] + d * ctrl[3][2];
+        const wp = transformVec(rotM, lx, ly, lz);
+        pts.push(projectPoint(wp[0], wp[1], wp[2], cx, cy, scale));
+      }
+
+      for (let i = 0; i < segs; i++) {
+        const u = i / segs;
+        const w = lerp(scale * 0.0064, scale * 0.0024, u);
+        ctx.lineWidth = Math.max(0.85, w);
+        if (blend < 0.5) {
+          const alpha = lerp(0.72, 0.42, u) * (1 - blend * 0.5);
+          ctx.strokeStyle = `rgba(176, 184, 190, ${alpha.toFixed(3)})`;
+        } else {
+          const alpha = lerp(0.92, 0.68, u);
+          ctx.strokeStyle = `rgba(20, 22, 25, ${alpha.toFixed(3)})`;
+        }
+        ctx.beginPath();
+        ctx.moveTo(pts[i][0], pts[i][1]);
+        ctx.lineTo(pts[i + 1][0], pts[i + 1][1]);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // ---------- 3D Cylindrical Thorax Capsule (Warm Champagne Copper + Mirror Spine) ----------
+  function drawThorax(rotM, cx, cy, scale, blend) {
+    const topW = transformVec(rotM, 0, 0.278, 0.030);
+    const botW = transformVec(rotM, 0, -0.312, 0.022);
+    const pTop = projectPoint(topW[0], topW[1], topW[2], cx, cy, scale);
+    const pBot = projectPoint(botW[0], botW[1], botW[2], cx, cy, scale);
+
+    const dx = pBot[0] - pTop[0];
+    const dy = pBot[1] - pTop[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const ang = Math.atan2(dy, dx);
+    const radius = Math.max(4.5, scale * 0.0205);
+
+    ctx.save();
+    ctx.translate(pTop[0], pTop[1]);
+    ctx.rotate(ang);
+
+    const darkAlpha = 1 - blend;
+
+    // Subtle prismatic RGB dispersion fringe along the wing-root shadow side (below/right of thorax)
+    if (darkAlpha > 0.02) {
+      const dispGrad = ctx.createLinearGradient(0, -radius * 1.9, 0, -radius * 0.7);
+      dispGrad.addColorStop(0, `rgba(50, 155, 245, 0)`);
+      dispGrad.addColorStop(0.45, `rgba(68, 178, 252, ${(0.46 * darkAlpha).toFixed(3)})`);
+      dispGrad.addColorStop(0.78, `rgba(235, 118, 72, ${(0.38 * darkAlpha).toFixed(3)})`);
+      dispGrad.addColorStop(1, `rgba(235, 118, 72, 0)`);
+      ctx.fillStyle = dispGrad;
+      ctx.beginPath();
+      ctx.roundRect(len * 0.06, -radius * 1.85, len * 0.88, radius * 1.15, radius);
+      ctx.fill();
+    }
+
+    // Capsule clipping path
+    ctx.beginPath();
+    ctx.roundRect(-radius * 0.35, -radius, len + radius * 0.7, radius * 2, radius);
+
+    // Cylinder lateral metallic-glass gradient
+    const cylGrad = ctx.createLinearGradient(0, -radius, 0, radius);
+    if (blend < 0.5) {
+      cylGrad.addColorStop(0.00, '#e5dcd2');
+      cylGrad.addColorStop(0.14, '#a67b5e');
+      cylGrad.addColorStop(0.28, '#c99e80');
+      cylGrad.addColorStop(0.44, '#fbfaf7');
+      cylGrad.addColorStop(0.56, '#ffffff');
+      cylGrad.addColorStop(0.72, '#be9376');
+      cylGrad.addColorStop(0.88, '#7b553d');
+      cylGrad.addColorStop(1.00, '#d8cfc6');
+    } else {
+      cylGrad.addColorStop(0.00, '#090a0c');
+      cylGrad.addColorStop(0.22, '#17191c');
+      cylGrad.addColorStop(0.44, '#6e7472');
+      cylGrad.addColorStop(0.50, '#dce2df');
+      cylGrad.addColorStop(0.57, '#4d5250');
+      cylGrad.addColorStop(0.80, '#121417');
+      cylGrad.addColorStop(1.00, '#07080a');
+    }
+
+    ctx.fillStyle = cylGrad;
+    ctx.fill();
+
+    // Fine outer glass rim around thorax capsule
+    ctx.lineWidth = Math.max(1, scale * 0.0032);
+    ctx.strokeStyle = blend < 0.5
+      ? 'rgba(244, 236, 228, 0.78)'
+      : 'rgba(10, 11, 13, 0.92)';
+    ctx.stroke();
+
+    // Crisp central specular glass tube highlight
+    ctx.beginPath();
+    ctx.roundRect(radius * 0.35, -radius * 0.24, Math.max(2, len - radius * 0.7), radius * 0.48, radius * 0.24);
+    ctx.fillStyle = blend < 0.5
+      ? 'rgba(255, 255, 255, 0.92)'
+      : 'rgba(232, 238, 235, 0.72)';
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // ---------- Main Frame Render ----------
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    const nextW = Math.max(1, Math.round(rect.width));
+    const nextH = Math.max(1, Math.round(rect.height));
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const pxW = Math.max(1, Math.round(nextW * nextDpr));
+    const pxH = Math.max(1, Math.round(nextH * nextDpr));
+
+    if (pxW !== cw || pxH !== ch || nextW !== cssW || nextH !== cssH || nextDpr !== dpr) {
+      cw = pxW;
+      ch = pxH;
+      cssW = nextW;
+      cssH = nextH;
+      dpr = nextDpr;
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+  }
+
+  function renderFrame(ts) {
+    resize();
+
+    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+    lastTs = ts;
+
+    const motionAllowed = !isStatic && !reduceQuery.matches;
+
+    // Smooth material transition between Dark mirror glass & Light obsidian glass
+    if (Math.abs(targetBlend - materialBlend) > 0.001) {
+      if (!motionAllowed) {
+        materialBlend = targetBlend;
+      } else {
+        materialBlend += (targetBlend - materialBlend) * Math.min(1, dt * 7.5);
+      }
+    } else {
+      materialBlend = targetBlend;
+    }
+
+    // Inertia & hover smoothing
+    if (!isDragging) {
+      userYaw += velYaw;
+      userPitch = clamp(userPitch + velPitch, -1.25, 1.25);
+      velYaw *= 0.92;
+      velPitch *= 0.92;
+      if (Math.abs(velYaw) < 1e-5) velYaw = 0;
+      if (Math.abs(velPitch) < 1e-5) velPitch = 0;
+    }
+
+    hoverYaw += (targetHoverYaw - hoverYaw) * 0.09;
+    hoverPitch += (targetHoverPitch - hoverPitch) * 0.09;
+    zoom += (targetZoom - zoom) * 0.14;
+
+    if (motionAllowed && !wingMotionPaused) {
+      animTime += dt;
+    }
+
+    // Breathing wing flap (~4.6s period) + subtle floating drift (~8s period)
+    const idleFlap = motionAllowed && !wingMotionPaused
+      ? Math.sin((animTime * Math.PI * 2) / 4.6) * 0.13
+      : 0;
+    const idleYaw = motionAllowed && !wingMotionPaused
+      ? Math.sin((animTime * Math.PI * 2) / 8.2) * 0.055
+      : 0;
+    const idlePitch = motionAllowed && !wingMotionPaused
+      ? Math.cos((animTime * Math.PI * 2) / 7.4) * 0.035
+      : 0;
+
+    const totalYaw = DEFAULT_YAW + userYaw + hoverYaw + idleYaw;
+    const totalPitch = clamp(DEFAULT_PITCH + userPitch + hoverPitch + idlePitch, -1.35, 1.35);
+    const totalRoll = DEFAULT_ROLL;
+    const flapRad = clamp(DEFAULT_FLAP + idleFlap, 0.03, 0.95);
+
+    const rotM = makeRotationMatrix(totalYaw, totalPitch, totalRoll);
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const topClear = 68;
+    const usableH = Math.max(180, cssH - topClear);
+    const cx = cssW * 0.502;
+    const cy = topClear + usableH * 0.475;
+    const scale = (usableH / 832) * 900 * 0.398 * zoom;
+
+    // Depth-sort wings + antennae + thorax (painter's order)
+    for (const w of wings) {
+      const mid = w.pts[Math.floor(NU * 0.5) * w.rows + Math.floor(NV * 0.5)];
+      const fp = applyFlap(mid.x, mid.y, mid.z, w.sideSign, flapRad);
+      const wp = transformVec(rotM, fp[0], fp[1], fp[2]);
+      w.avgZ = wp[2] - (w.isHind ? 0.015 : 0);
+    }
+
+    const thoraxCenterZ = transformVec(rotM, 0, 0, 0.026)[2];
+    const sortedWings = wings.slice().sort((a, b) => a.avgZ - b.avgZ);
+
+    // 1. Back-layer antennae
+    drawAntennae(rotM, cx, cy, scale, materialBlend);
+
+    // 2. Wings behind thorax, then thorax, then wings in front of thorax (or thorax on top when front-facing)
+    let thoraxDrawn = false;
+    const frontFacing = transformVec(rotM, 0, 0, 1)[2] >= -0.15;
+
+    for (const w of sortedWings) {
+      if (!frontFacing && !thoraxDrawn && w.avgZ > thoraxCenterZ) {
+        drawThorax(rotM, cx, cy, scale, materialBlend);
+        thoraxDrawn = true;
+      }
+      drawWing(w, rotM, flapRad, cx, cy, scale, materialBlend);
+    }
+    if (!thoraxDrawn) {
+      drawThorax(rotM, cx, cy, scale, materialBlend);
+    }
+
+    ctx.restore();
+
+    if (!isStatic) {
+      requestAnimationFrame(renderFrame);
+    }
+  }
+
+  // ---------- Interactions ----------
+  function onThemeClick(mode) {
+    applyTheme(mode, true);
+    if (isStatic) renderFrame(performance.now());
+  }
+
+  btnDark.addEventListener('click', () => onThemeClick('dark'));
+  btnLight.addEventListener('click', () => onThemeClick('light'));
+
+  [btnDark, btnLight].forEach((btn) => {
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const nextMode = currentMode === 'dark' ? 'light' : 'dark';
+        onThemeClick(nextMode);
+        (nextMode === 'dark' ? btnDark : btnLight).focus();
+      }
+    });
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    isDragging = true;
+    activePointerId = e.pointerId;
+    lastDragX = e.clientX;
+    lastDragY = e.clientY;
+    velYaw = 0;
+    velPitch = 0;
+    canvas.classList.add('is-grabbing');
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {}
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (isDragging && e.pointerId === activePointerId) {
+      const dx = e.clientX - lastDragX;
+      const dy = e.clientY - lastDragY;
+      lastDragX = e.clientX;
+      lastDragY = e.clientY;
+      const dYaw = dx * 0.0075;
+      const dPitch = dy * 0.0075;
+      userYaw += dYaw;
+      userPitch = clamp(userPitch + dPitch, -1.25, 1.25);
+      velYaw = dYaw * 0.75;
+      velPitch = dPitch * 0.75;
+      if (isStatic) renderFrame(performance.now());
+      return;
+    }
+
+    if (!isStatic && !reduceQuery.matches && cssW > 0 && cssH > 0) {
+      const nx = (e.clientX / cssW) * 2 - 1;
+      const ny = (e.clientY / cssH) * 2 - 1;
+      targetHoverYaw = nx * 0.14;
+      targetHoverPitch = ny * 0.11;
+    }
+  });
+
+  function endDrag(e) {
+    if (!isDragging || (e && e.pointerId !== activePointerId)) return;
+    isDragging = false;
+    activePointerId = -1;
+    canvas.classList.remove('is-grabbing');
+    if (isStatic) renderFrame(performance.now());
+  }
+
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerleave', () => {
+    targetHoverYaw = 0;
+    targetHoverPitch = 0;
+  });
+
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const delta = clamp(e.deltaY, -120, 120);
+      targetZoom = clamp(targetZoom - delta * 0.0011, 0.78, 1.35);
+      userPitch = clamp(userPitch + delta * 0.00045, -1.25, 1.25);
+      if (isStatic) {
+        zoom = targetZoom;
+        renderFrame(performance.now());
+      }
+    },
+    { passive: false }
+  );
+
+  canvas.addEventListener('keydown', (e) => {
+    const step = 0.09;
+    let handled = true;
+    switch (e.key) {
+      case 'ArrowLeft':
+        userYaw -= step;
+        break;
+      case 'ArrowRight':
+        userYaw += step;
+        break;
+      case 'ArrowUp':
+        userPitch = clamp(userPitch - step, -1.25, 1.25);
+        break;
+      case 'ArrowDown':
+        userPitch = clamp(userPitch + step, -1.25, 1.25);
+        break;
+      case '+':
+      case '=':
+        targetZoom = clamp(targetZoom + 0.08, 0.78, 1.35);
+        if (isStatic) zoom = targetZoom;
+        break;
+      case '-':
+      case '_':
+        targetZoom = clamp(targetZoom - 0.08, 0.78, 1.35);
+        if (isStatic) zoom = targetZoom;
+        break;
+      case ' ':
+        wingMotionPaused = !wingMotionPaused;
+        break;
+      case 'r':
+      case 'R':
+        userYaw = 0;
+        userPitch = 0;
+        velYaw = 0;
+        velPitch = 0;
+        targetZoom = 1.0;
+        if (isStatic) zoom = 1.0;
+        break;
+      case 't':
+      case 'T':
+        onThemeClick(currentMode === 'dark' ? 'light' : 'dark');
+        break;
+      default:
+        handled = false;
+    }
+    if (handled) {
+      e.preventDefault();
+      if (isStatic) renderFrame(performance.now());
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (isStatic) renderFrame(performance.now());
+  });
+
+  // Initial render
+  renderFrame(performance.now());
+})();
+</script>
+</body>
+</html>
