@@ -1,0 +1,1028 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stacked conversion funnel flow</title>
+<!--
+  技法复刻：参考 Cue 组件 Stacked Conversion Funnel Flow（https://www.cuedesign.space/?c=cue404），代码自写，MIT。
+  技法：5 层渠道堆叠流转化漏斗，采用平方根总高度映射（Math.sqrt(T[i]/T[0])）兼顾首尾量级可读性，配合首尾平肩切线的单调 Catmull-Rom（dx/3）三次贝塞尔样条；支持悬停/点击/键盘检视单步流失与最佳留存渠道、7d/30d/90d 时间窗及渠道显隐 360ms 连续路径插值形变，以及 ?range=7d|30d|90d&step=0..4|none&hide=...&theme=light|dark&static=1。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --stage-bg: #f3f3f1;
+  --card-bg: linear-gradient(#ffffff, #ffffff);
+  --card-border: rgba(0, 0, 0, 0.05);
+  --ink: #1d1d1f;
+  --muted: #6e6e73;
+  --weak: #8a8a8e;
+  --neg: #d4462a;
+  --pos: #0f8a7e;
+  --sep-line: rgba(255, 255, 255, 0.55);
+  --guide-dash: rgba(255, 255, 255, 0.7);
+  --guide-solid: #1d1d1f;
+  --focus: #2f7fd8;
+  --c0-a: #2f7fd8; --c0-b: #4f5fe0;
+  --c1-a: #6c6ae6; --c1-b: #a85ad6;
+  --c2-a: #25a68f; --c2-b: #5aa94a;
+  --c3-a: #e08a1e; --c3-b: #d9a813;
+  --c4-a: #d4462a; --c4-b: #d23361;
+  --font: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --stage-bg: #0b0b0b;
+    --card-bg: linear-gradient(#181818, #121212);
+    --card-border: rgba(255, 255, 255, 0.06);
+    --ink: #f2f2ef;
+    --muted: #9a9a95;
+    --weak: #6f6f6a;
+    --neg: #f06a52;
+    --pos: #3fc2b2;
+    --sep-line: rgba(255, 255, 255, 0.22);
+    --guide-dash: #232322;
+    --guide-solid: #f2f2ef;
+    --focus: #4ea3ef;
+    --c0-a: #4ea3ef; --c0-b: #6c7ff2;
+    --c1-a: #8b8cf5; --c1-b: #c27de9;
+    --c2-a: #5ccbb6; --c2-b: #8fd27c;
+    --c3-a: #f0a03c; --c3-b: #f3cb4e;
+    --c4-a: #e4572e; --c4-b: #e9486f;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --stage-bg: #0b0b0b;
+  --card-bg: linear-gradient(#181818, #121212);
+  --card-border: rgba(255, 255, 255, 0.06);
+  --ink: #f2f2ef;
+  --muted: #9a9a95;
+  --weak: #6f6f6a;
+  --neg: #f06a52;
+  --pos: #3fc2b2;
+  --sep-line: rgba(255, 255, 255, 0.22);
+  --guide-dash: #232322;
+  --guide-solid: #f2f2ef;
+  --focus: #4ea3ef;
+  --c0-a: #4ea3ef; --c0-b: #6c7ff2;
+  --c1-a: #8b8cf5; --c1-b: #c27de9;
+  --c2-a: #5ccbb6; --c2-b: #8fd27c;
+  --c3-a: #f0a03c; --c3-b: #f3cb4e;
+  --c4-a: #e4572e; --c4-b: #e9486f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--stage-bg);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+.chart-wrap:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--stage-bg);
+}
+
+.card {
+  width: min(920px, 100%);
+  padding: 30px 32px 24px;
+  border-radius: 32px;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  color: var(--ink);
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.metric {
+  min-width: 0;
+}
+
+.metric-label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.154px;
+  color: var(--muted);
+}
+
+.metric-value {
+  margin: 6px 0 0;
+  font-size: 44px;
+  font-weight: 400;
+  line-height: 46.2px;
+  letter-spacing: -1.496px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: monospace digits avoid width shift on step scrub */
+  color: var(--ink);
+}
+
+.metric-value .pct {
+  color: var(--muted);
+}
+
+.metric-sub {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.154px;
+  color: var(--muted);
+}
+
+.metric-sub .drop {
+  color: var(--neg);
+}
+
+.metric-sub .pos {
+  color: var(--pos);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: -10px -9px 0 0;
+  flex: none;
+}
+
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 12px 9px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.078px;
+  color: var(--muted);
+  transition: color 0.16s ease;
+}
+
+.ctrl-btn:hover {
+  color: var(--ink);
+}
+
+.ctrl-btn[aria-pressed="true"] {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.ctrl-btn.range-btn[aria-pressed="true"]::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.theme-btn {
+  margin-left: 12px;
+}
+
+.chart-wrap {
+  position: relative;
+  width: 100%;
+  height: 340px;
+  margin-top: 22px;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.chart-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.svg-pct {
+  font-size: 12px;
+  font-weight: 400;
+  fill: var(--muted);
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums; /* tnum-checked: percentage integers */
+}
+
+.svg-tot {
+  font-size: 13px;
+  font-weight: 400;
+  fill: var(--ink);
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums; /* tnum-checked: comma spacing verified in Inter 400 */
+}
+
+.step-anno {
+  transition: opacity 0.18s ease;
+}
+
+.step-anno.dim {
+  opacity: 0.42;
+}
+
+.steps-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin-top: 12px;
+  text-align: center;
+}
+
+.step-btn {
+  justify-self: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.072px;
+  color: var(--muted);
+  transition: color 0.16s ease;
+}
+
+.step-btn:hover,
+.step-btn.active {
+  color: var(--ink);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+.ch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 8px 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.078px;
+  color: var(--muted);
+  transition: opacity 0.18s ease, color 0.16s ease;
+}
+
+.ch-btn:hover {
+  color: var(--ink);
+}
+
+.ch-btn[aria-pressed="false"] {
+  opacity: 0.5;
+}
+
+.ch-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: linear-gradient(90deg, var(--ca), var(--cb));
+}
+
+.ch-btn[aria-pressed="false"] .ch-dot {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ca);
+}
+
+.ch-count {
+  font-weight: 400;
+  margin-left: 2px;
+  color: var(--weak);
+  font-variant-numeric: tabular-nums; /* tnum-checked: comma spacing verified in Inter 400 */
+}
+
+.ch-count:empty {
+  display: none;
+}
+
+.inspect-hint {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--weak);
+  white-space: nowrap;
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: 22px 16px 18px;
+    border-radius: 22px;
+  }
+  .head {
+    flex-direction: column-reverse;
+    gap: 4px;
+  }
+  .controls {
+    margin: -12px 0 0 -9px;
+  }
+  .theme-btn {
+    margin-left: 2px;
+  }
+  .metric-value {
+    font-size: 34px;
+    line-height: 35.7px;
+    letter-spacing: -1.156px;
+  }
+  .step-btn {
+    font-size: 10.5px;
+    letter-spacing: -0.063px;
+    padding: 2px 0;
+    white-space: nowrap;
+  }
+  .ch-count,
+  .inspect-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ctrl-btn,
+  .step-anno,
+  .step-btn,
+  .ch-btn {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stage">
+  <section class="card" id="card" aria-label="Visitors who billed">
+    <header class="head">
+      <div class="metric" aria-live="polite">
+        <p class="metric-label" id="metricLabel">Enrolled</p>
+        <p class="metric-value" id="metricValue">12,220</p>
+        <p class="metric-sub" id="metricSub">26% of arrivals · <span class="drop">&minus;35,280</span> left after arrived · Digest keeps the most</p>
+      </div>
+      <div class="controls" role="group" aria-label="Time window and color theme">
+        <button type="button" class="ctrl-btn range-btn" data-range="7d" aria-pressed="false">7d</button>
+        <button type="button" class="ctrl-btn range-btn" data-range="30d" aria-pressed="true">30d</button>
+        <button type="button" class="ctrl-btn range-btn" data-range="90d" aria-pressed="false">90d</button>
+        <button type="button" class="ctrl-btn theme-btn" id="themeBtn" aria-label="Switch color theme">Dark</button>
+      </div>
+    </header>
+
+    <div
+      class="chart-wrap"
+      id="chartWrap"
+      tabindex="0"
+      role="img"
+      aria-label="Funnel by channel. Left and right arrows move between steps."
+    >
+      <svg class="chart-svg" id="chartSvg" aria-hidden="true">
+        <defs>
+          <linearGradient id="grad-0" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--c0-a)"/>
+            <stop offset="100%" stop-color="var(--c0-b)"/>
+          </linearGradient>
+          <linearGradient id="grad-1" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--c1-a)"/>
+            <stop offset="100%" stop-color="var(--c1-b)"/>
+          </linearGradient>
+          <linearGradient id="grad-2" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--c2-a)"/>
+            <stop offset="100%" stop-color="var(--c2-b)"/>
+          </linearGradient>
+          <linearGradient id="grad-3" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--c3-a)"/>
+            <stop offset="100%" stop-color="var(--c3-b)"/>
+          </linearGradient>
+          <linearGradient id="grad-4" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--c4-a)"/>
+            <stop offset="100%" stop-color="var(--c4-b)"/>
+          </linearGradient>
+        </defs>
+        <g id="bandsGroup"></g>
+        <g id="sepsGroup"></g>
+        <g id="guidesGroup"></g>
+        <g id="annosGroup"></g>
+      </svg>
+    </div>
+
+    <div class="steps-row" id="stepsRow" role="group" aria-label="Funnel steps"></div>
+
+    <footer class="foot">
+      <div class="legend" id="legend" role="group" aria-label="Acquisition channels"></div>
+      <span class="inspect-hint">Inspect a step</span>
+    </footer>
+  </section>
+</main>
+
+<script>
+(() => {
+  const STEPS = ['Arrived', 'Enrolled', 'Started demo', 'Plan picked', 'Billed'];
+  const CHANNELS = [
+    { key: 'search',  name: 'Search',  ca: 'var(--c0-a)', cb: 'var(--c0-b)', base30: [17600, 5120, 2120, 1060, 730] },
+    { key: 'paid',    name: 'Paid',    ca: 'var(--c1-a)', cb: 'var(--c1-b)', base30: [14000, 2860, 810,  325,  185] },
+    { key: 'partner', name: 'Partner', ca: 'var(--c2-a)', cb: 'var(--c2-b)', base30: [6000,  2070, 1000, 515,  325] },
+    { key: 'digest',  name: 'Digest',  ca: 'var(--c3-a)', cb: 'var(--c3-b)', base30: [4200,  1480, 550,  235,  150] },
+    { key: 'direct',  name: 'Direct',  ca: 'var(--c4-a)', cb: 'var(--c4-b)', base30: [5700,  690,  160,  70,   50]  },
+  ];
+  const RANGE_MULT = { '7d': 0.24, '30d': 1, '90d': 2.9 };
+  // All-channel baseline prior conversion rate (3.03158% - 0.36% = 2.67158%)
+  const PRIOR_CONV_PCT = (1440 / 47500) * 100 - 0.36;
+
+  const params = new URLSearchParams(window.location.search);
+  const rawRange = params.get('range');
+  let activeRange = (rawRange === '7d' || rawRange === '30d' || rawRange === '90d') ? rawRange : '30d';
+
+  const rawStep = params.get('step');
+  let activeStep = 1; // Default: Enrolled (index 1)
+  if (rawStep === 'none') {
+    activeStep = null;
+  } else if (rawStep !== null) {
+    const parsed = parseInt(rawStep, 10);
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 4) activeStep = parsed;
+  }
+  let pinnedStep = params.has('step') && activeStep !== null ? activeStep : null;
+
+  const enabled = [true, true, true, true, true];
+  const hideParam = params.get('hide');
+  if (hideParam) {
+    const hideSet = new Set(hideParam.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean));
+    CHANNELS.forEach((ch, idx) => {
+      if (hideSet.has(ch.key) || hideSet.has(ch.name.toLowerCase())) {
+        enabled[idx] = false;
+      }
+    });
+    if (!enabled.some(Boolean)) enabled[0] = true;
+  }
+
+  const paramTheme = params.get('theme');
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const fineHoverMql = window.matchMedia('(hover: hover) and (pointer: fine)');
+  let themeOverride = (paramTheme === 'dark' || paramTheme === 'light') ? paramTheme : null;
+
+  function isDark() {
+    return themeOverride ? themeOverride === 'dark' : darkMql.matches;
+  }
+
+  const themeBtn = document.getElementById('themeBtn');
+  const metricLabel = document.getElementById('metricLabel');
+  const metricValue = document.getElementById('metricValue');
+  const metricSub = document.getElementById('metricSub');
+  const chartWrap = document.getElementById('chartWrap');
+  const chartSvg = document.getElementById('chartSvg');
+  const bandsGroup = document.getElementById('bandsGroup');
+  const sepsGroup = document.getElementById('sepsGroup');
+  const guidesGroup = document.getElementById('guidesGroup');
+  const annosGroup = document.getElementById('annosGroup');
+  const stepsRow = document.getElementById('stepsRow');
+  const legend = document.getElementById('legend');
+  const rangeBtns = Array.from(document.querySelectorAll('.range-btn'));
+
+  function applyTheme() {
+    if (themeOverride) {
+      document.documentElement.setAttribute('data-theme', themeOverride);
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    themeBtn.textContent = isDark() ? 'Light' : 'Dark';
+  }
+  applyTheme();
+
+  rangeBtns.forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.range === activeRange));
+  });
+
+  // Build SVG elements
+  const NS = 'http://www.w3.org/2000/svg';
+  const bandPaths = CHANNELS.map((_, c) => {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('fill', `url(#grad-${c})`);
+    bandsGroup.appendChild(p);
+    return p;
+  });
+
+  const sepPaths = CHANNELS.slice(0, 4).map(() => {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', 'var(--sep-line)');
+    p.setAttribute('stroke-width', '1');
+    sepsGroup.appendChild(p);
+    return p;
+  });
+
+  const guideLines = STEPS.map(() => {
+    const ln = document.createElementNS(NS, 'line');
+    ln.setAttribute('stroke-width', '1');
+    guidesGroup.appendChild(ln);
+    return ln;
+  });
+
+  const annoGroups = STEPS.map((_, i) => {
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'step-anno');
+    let pctEl = null;
+    if (i > 0) {
+      pctEl = document.createElementNS(NS, 'text');
+      pctEl.setAttribute('class', 'svg-pct');
+      g.appendChild(pctEl);
+    }
+    const totEl = document.createElementNS(NS, 'text');
+    totEl.setAttribute('class', 'svg-tot');
+    g.appendChild(totEl);
+    annosGroup.appendChild(g);
+    return { g, pctEl, totEl };
+  });
+
+  // Build step buttons
+  const stepBtns = STEPS.map((name, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'step-btn';
+    btn.textContent = name;
+    btn.addEventListener('click', () => {
+      if (pinnedStep === i && activeStep === i) {
+        pinnedStep = null;
+        activeStep = null;
+      } else {
+        pinnedStep = i;
+        activeStep = i;
+      }
+      updateUI();
+    });
+    stepsRow.appendChild(btn);
+    return btn;
+  });
+
+  // Build channel legend buttons
+  const chControls = CHANNELS.map((ch, c) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ch-btn';
+    btn.style.setProperty('--ca', ch.ca);
+    btn.style.setProperty('--cb', ch.cb);
+    btn.setAttribute('aria-pressed', String(enabled[c]));
+
+    const dot = document.createElement('i');
+    dot.className = 'ch-dot';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const lbl = document.createElement('span');
+    lbl.textContent = ch.name;
+
+    const cnt = document.createElement('b');
+    cnt.className = 'ch-count';
+
+    btn.append(dot, lbl, cnt);
+    btn.addEventListener('click', () => {
+      const activeCount = enabled.filter(Boolean).length;
+      if (enabled[c] && activeCount <= 1) return;
+      enabled[c] = !enabled[c];
+      btn.setAttribute('aria-pressed', String(enabled[c]));
+      startMorph();
+    });
+    legend.appendChild(btn);
+    return { btn, cnt };
+  });
+
+  function targetMatrix() {
+    const mult = RANGE_MULT[activeRange];
+    return CHANNELS.map((ch, c) =>
+      ch.base30.map((v) => (enabled[c] ? Math.round(v * mult) : 0))
+    );
+  }
+
+  function fullRangeMatrix() {
+    const mult = RANGE_MULT[activeRange];
+    return CHANNELS.map((ch) => ch.base30.map((v) => Math.round(v * mult)));
+  }
+
+  let curVals = targetMatrix().map((row) => row.slice());
+  let fromVals = curVals.map((row) => row.slice());
+  let toVals = curVals.map((row) => row.slice());
+
+  // Cubic-bezier(0.22, 1, 0.36, 1) evaluator
+  function easeOutQuintBezier(t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    const x1 = 0.22, y1 = 1.0, x2 = 0.36, y2 = 1.0;
+    let u = t;
+    for (let k = 0; k < 6; k++) {
+      const inv = 1 - u;
+      const bx = 3 * inv * inv * u * x1 + 3 * inv * u * u * x2 + u * u * u;
+      const dbx = 3 * inv * inv * x1 + 6 * inv * u * (x2 - x1) + 3 * u * u * (1 - x2);
+      if (Math.abs(dbx) < 1e-5) break;
+      u -= (bx - t) / dbx;
+      u = Math.min(1, Math.max(0, u));
+    }
+    const inv = 1 - u;
+    return 3 * inv * inv * u * y1 + 3 * inv * u * u * y2 + u * u * u;
+  }
+
+  // Monotone Catmull-Rom (dx/3) curve builder across 7 knots: [0, cx0..cx4, W]
+  function computeSlopes(xs, ys) {
+    const m = [0, 0, 0, 0, 0, 0, 0];
+    for (let k = 2; k <= 4; k++) {
+      const slope = (ys[k + 1] - ys[k - 1]) / Math.max(1e-4, xs[k + 1] - xs[k - 1]);
+      const dPrev = (ys[k] - ys[k - 1]) / Math.max(1e-4, xs[k] - xs[k - 1]);
+      const dNext = (ys[k + 1] - ys[k]) / Math.max(1e-4, xs[k + 1] - xs[k]);
+      if (dPrev * dNext <= 0) {
+        m[k] = 0;
+      } else {
+        const maxMag = 3 * Math.min(Math.abs(dPrev), Math.abs(dNext));
+        m[k] = Math.sign(slope) * Math.min(Math.abs(slope), maxMag);
+      }
+    }
+    return m;
+  }
+
+  function clampBetween(v, a, b) {
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    return Math.min(hi, Math.max(lo, v));
+  }
+
+  function forwardEdgeCommands(xs, ys, includeMove = true) {
+    const m = computeSlopes(xs, ys);
+    const parts = [];
+    if (includeMove) {
+      parts.push(`M ${xs[0].toFixed(2)} ${ys[0].toFixed(2)}`);
+    }
+    // Flat left shoulder [0 -> cx0]
+    parts.push(`L ${xs[1].toFixed(2)} ${ys[1].toFixed(2)}`);
+    for (let k = 1; k < 5; k++) {
+      const dx = xs[k + 1] - xs[k];
+      const c1x = xs[k] + dx / 3;
+      const c1y = clampBetween(ys[k] + (m[k] * dx) / 3, ys[k], ys[k + 1]);
+      const c2x = xs[k + 1] - dx / 3;
+      const c2y = clampBetween(ys[k + 1] - (m[k + 1] * dx) / 3, ys[k], ys[k + 1]);
+      parts.push(
+        `C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${xs[k + 1].toFixed(2)} ${ys[k + 1].toFixed(2)}`
+      );
+    }
+    // Flat right shoulder [cx4 -> W]
+    parts.push(`L ${xs[6].toFixed(2)} ${ys[6].toFixed(2)}`);
+    return parts.join(' ');
+  }
+
+  function reverseEdgeCommands(xs, ys) {
+    const m = computeSlopes(xs, ys);
+    const parts = [];
+    // From W to cx4
+    parts.push(`L ${xs[5].toFixed(2)} ${ys[5].toFixed(2)}`);
+    for (let k = 4; k >= 1; k--) {
+      const dx = xs[k + 1] - xs[k];
+      const c1x = xs[k] + dx / 3;
+      const c1y = clampBetween(ys[k] + (m[k] * dx) / 3, ys[k], ys[k + 1]);
+      const c2x = xs[k + 1] - dx / 3;
+      const c2y = clampBetween(ys[k + 1] - (m[k + 1] * dx) / 3, ys[k], ys[k + 1]);
+      parts.push(
+        `C ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${xs[k].toFixed(2)} ${ys[k].toFixed(2)}`
+      );
+    }
+    parts.push(`L ${xs[0].toFixed(2)} ${ys[0].toFixed(2)}`);
+    return parts.join(' ');
+  }
+
+  function renderSVG() {
+    const W = Math.max(260, chartWrap.clientWidth || 854);
+    const H = 340;
+    const availH = 306;
+    chartSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+    const cx = [0, 1, 2, 3, 4].map((i) => (W * (i + 0.5)) / 5);
+    const xs = [0, cx[0], cx[1], cx[2], cx[3], cx[4], W];
+
+    const totals = [0, 0, 0, 0, 0];
+    for (let i = 0; i < 5; i++) {
+      let sum = 0;
+      for (let c = 0; c < 5; c++) sum += curVals[c][i];
+      totals[i] = sum;
+    }
+    const T0 = Math.max(1, totals[0]);
+    const totalH = totals.map((t) => availH * Math.sqrt(Math.max(0, t) / T0));
+    const topY = totalH.map((th) => H - th);
+
+    // Build cumulative edges from bottom (H = 340) up to topY
+    const cumEdges = [new Array(5).fill(H)];
+    for (let c = 0; c < 5; c++) {
+      const prev = cumEdges[c];
+      const next = new Array(5);
+      for (let i = 0; i < 5; i++) {
+        const frac = totals[i] > 0 ? curVals[c][i] / totals[i] : 0;
+        next[i] = prev[i] - totalH[i] * frac;
+      }
+      cumEdges.push(next);
+    }
+
+    const expand7 = (arr) => [arr[0], arr[0], arr[1], arr[2], arr[3], arr[4], arr[4]];
+
+    for (let c = 0; c < 5; c++) {
+      const yBot7 = expand7(cumEdges[c]);
+      const yTop7 = expand7(cumEdges[c + 1]);
+      const bandMax = Math.max(...curVals[c]);
+      if (bandMax < 0.25) {
+        bandPaths[c].setAttribute('d', '');
+        bandPaths[c].setAttribute('opacity', '0');
+      } else {
+        const d = `${forwardEdgeCommands(xs, yTop7, true)} L ${W.toFixed(2)} ${yBot7[6].toFixed(2)} ${reverseEdgeCommands(xs, yBot7)} Z`;
+        bandPaths[c].setAttribute('d', d);
+        bandPaths[c].setAttribute('opacity', '1');
+      }
+    }
+
+    // Draw separator lines only between visible adjacent bands
+    const activeBands = [];
+    for (let c = 0; c < 5; c++) {
+      if (Math.max(...curVals[c]) >= 0.5) activeBands.push(c);
+    }
+    for (let s = 0; s < 4; s++) {
+      if (s < activeBands.length - 1) {
+        const c = activeBands[s];
+        const yEdge7 = expand7(cumEdges[c + 1]);
+        sepPaths[s].setAttribute('d', forwardEdgeCommands(xs, yEdge7, true));
+        sepPaths[s].setAttribute('opacity', '1');
+      } else {
+        sepPaths[s].setAttribute('d', '');
+        sepPaths[s].setAttribute('opacity', '0');
+      }
+    }
+
+    // Step guides & top value annotations
+    const tgt = toVals;
+    const snapTotals = [0, 1, 2, 3, 4].map((i) =>
+      tgt.reduce((acc, row) => acc + row[i], 0)
+    );
+    const snapT0 = Math.max(1, snapTotals[0]);
+
+    for (let i = 0; i < 5; i++) {
+      const xStr = cx[i].toFixed(2);
+      const ln = guideLines[i];
+      ln.setAttribute('x1', xStr);
+      ln.setAttribute('x2', xStr);
+      ln.setAttribute('y1', (topY[i] - 6).toFixed(2));
+      ln.setAttribute('y2', String(H));
+
+      const isAct = activeStep === i;
+      if (isAct) {
+        ln.setAttribute('stroke', 'var(--guide-solid)');
+        ln.removeAttribute('stroke-dasharray');
+      } else {
+        ln.setAttribute('stroke', 'var(--guide-dash)');
+        ln.setAttribute('stroke-dasharray', '2 3');
+      }
+
+      const anno = annoGroups[i];
+      anno.g.classList.toggle('dim', activeStep !== null && !isAct);
+      anno.totEl.setAttribute('x', xStr);
+      anno.totEl.setAttribute('y', (topY[i] - 14).toFixed(2));
+      anno.totEl.textContent = Math.round(totals[i]).toLocaleString('en-US');
+
+      if (anno.pctEl) {
+        anno.pctEl.setAttribute('x', xStr);
+        anno.pctEl.setAttribute('y', (topY[i] - 30).toFixed(2));
+        anno.pctEl.textContent = `${Math.round((snapTotals[i] / snapT0) * 100)}%`;
+      }
+    }
+  }
+
+  function updateHeaderAndLegend() {
+    const tgt = targetMatrix();
+    const full = fullRangeMatrix();
+    const T = [0, 1, 2, 3, 4].map((i) => tgt.reduce((acc, row) => acc + row[i], 0));
+    const T0 = Math.max(1, T[0]);
+
+    for (let i = 0; i < 5; i++) {
+      stepBtns[i].classList.toggle('active', activeStep === i);
+    }
+
+    // Legend per-channel counts
+    for (let c = 0; c < 5; c++) {
+      if (activeStep !== null && enabled[c]) {
+        chControls[c].cnt.textContent = full[c][activeStep].toLocaleString('en-US');
+      } else {
+        chControls[c].cnt.textContent = '';
+      }
+    }
+
+    if (activeStep !== null) {
+      const s = activeStep;
+      metricLabel.textContent = STEPS[s];
+      metricValue.textContent = T[s].toLocaleString('en-US');
+      if (s === 0) {
+        const activeCount = enabled.filter(Boolean).length;
+        metricSub.textContent = `Everyone who arrived, across ${activeCount} ${activeCount === 1 ? 'channel' : 'channels'}`;
+      } else {
+        const pctOfArr = Math.round((T[s] / T0) * 100);
+        const dropped = Math.max(0, T[s - 1] - T[s]).toLocaleString('en-US');
+        let bestName = CHANNELS[0].name;
+        let bestRate = -1;
+        for (let c = 0; c < 5; c++) {
+          if (!enabled[c] || tgt[c][s - 1] <= 0) continue;
+          const rate = tgt[c][s] / tgt[c][s - 1];
+          if (rate > bestRate) {
+            bestRate = rate;
+            bestName = CHANNELS[c].name;
+          }
+        }
+        metricSub.innerHTML = `${pctOfArr}% of arrivals · <span class="drop">\u2212${dropped}</span> left after ${STEPS[s - 1].toLowerCase()} · ${bestName} keeps the most`;
+      }
+    } else {
+      metricLabel.textContent = 'Visitors who billed';
+      const convPct = (T[4] / T0) * 100;
+      metricValue.innerHTML = `${convPct.toFixed(2)}<span class="pct">%</span>`;
+      const diffPts = convPct - PRIOR_CONV_PCT;
+      const absPts = Math.abs(diffPts).toFixed(2);
+      const ptsSpan = diffPts >= 0
+        ? `<span class="pos">+${absPts} pts</span>`
+        : `<span class="drop">\u2212${absPts} pts</span>`;
+      metricSub.innerHTML = `${T[4].toLocaleString('en-US')} of ${T[0].toLocaleString('en-US')} accounts · ${ptsSpan} vs prior period`;
+    }
+  }
+
+  function updateUI() {
+    updateHeaderAndLegend();
+    renderSVG();
+  }
+
+  // 360ms interruptible morph loop
+  let animRaf = 0;
+  let animStart = 0;
+  const ANIM_MS = 360;
+
+  function stepMorph(now) {
+    animRaf = 0;
+    const rawT = Math.min(1, (now - animStart) / ANIM_MS);
+    const e = easeOutQuintBezier(rawT);
+    for (let c = 0; c < 5; c++) {
+      for (let i = 0; i < 5; i++) {
+        curVals[c][i] = fromVals[c][i] + (toVals[c][i] - fromVals[c][i]) * e;
+      }
+    }
+    renderSVG();
+    if (rawT < 1) {
+      animRaf = requestAnimationFrame(stepMorph);
+    }
+  }
+
+  function startMorph() {
+    toVals = targetMatrix();
+    updateHeaderAndLegend();
+    if (reducedMql.matches) {
+      if (animRaf) cancelAnimationFrame(animRaf);
+      animRaf = 0;
+      curVals = toVals.map((r) => r.slice());
+      renderSVG();
+      return;
+    }
+    fromVals = curVals.map((r) => r.slice());
+    animStart = performance.now();
+    if (!animRaf) {
+      animRaf = requestAnimationFrame(stepMorph);
+    }
+  }
+
+  // Range & theme buttons
+  rangeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.range;
+      if (next === activeRange) return;
+      activeRange = next;
+      rangeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      startMorph();
+    });
+  });
+
+  themeBtn.addEventListener('click', () => {
+    themeOverride = isDark() ? 'light' : 'dark';
+    applyTheme();
+  });
+
+  darkMql.addEventListener('change', applyTheme);
+
+  // Funnel hover, click, touch & keyboard
+  function stepFromClientX(clientX) {
+    const rect = chartWrap.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const idx = Math.floor((x / Math.max(1, rect.width)) * 5);
+    return Math.min(4, Math.max(0, idx));
+  }
+
+  chartWrap.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' && !fineHoverMql.matches) return;
+    if (e.pointerType === 'mouse') {
+      const next = stepFromClientX(e.clientX);
+      if (next !== activeStep) {
+        activeStep = next;
+        updateUI();
+      }
+    }
+  });
+
+  chartWrap.addEventListener('pointerleave', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    if (activeStep !== pinnedStep) {
+      activeStep = pinnedStep;
+      updateUI();
+    }
+  });
+
+  chartWrap.addEventListener('click', (e) => {
+    const idx = stepFromClientX(e.clientX);
+    if (pinnedStep === idx && activeStep === idx) {
+      pinnedStep = null;
+      activeStep = null;
+    } else {
+      pinnedStep = idx;
+      activeStep = idx;
+    }
+    updateUI();
+  });
+
+  chartWrap.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      activeStep = activeStep === null ? 0 : Math.min(4, activeStep + 1);
+      pinnedStep = activeStep;
+      updateUI();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      activeStep = activeStep === null ? 4 : Math.max(0, activeStep - 1);
+      pinnedStep = activeStep;
+      updateUI();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      pinnedStep = null;
+      activeStep = null;
+      updateUI();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      pinnedStep = 0;
+      activeStep = 0;
+      updateUI();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      pinnedStep = 4;
+      activeStep = 4;
+      updateUI();
+    }
+  });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => renderSVG()).observe(chartWrap);
+  } else {
+    window.addEventListener('resize', renderSVG);
+  }
+
+  updateUI();
+})();
+</script>
+</body>
+</html>
