@@ -2,7 +2,7 @@
 
 - 链接：https://bencho.dev（组件详情 `/blocks/<slug>`）
 - 许可证：付费商业组件库（Pro 订阅解锁全部组件和源码），免费档只开放部分组件的在线预览；网站未给出开源许可证，按「保留所有权利」处理。本仓库不转载它的代码、提示词、素材和文案，只取免费在线预览里**看得见、量得到**的技法与数值，代码全部自写。
-- 读取：2026-12-19，免费在线预览（未登录）；2026-12-20 复测并修正。
+- 读取：2026-12-19，免费在线预览（未登录）；2026-12-20 复测并修正；2026-12-21 第四批只用计算样式、几何与逐帧截图，没有测音效，这批 demo 不带声音。
 
 ## 声明 / Notice
 
@@ -49,3 +49,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-time-scrubber` | [Time scrubber](https://bencho.dev/blocks/time-scrubber) | 每分钟 2px、每 5 分钟一根刻度，scaleY = max(0.55, 1 − 0.45(d/132)²)、opacity = max(0.18, 1 − (d/145.8)²)，两端 22% 渐隐遮罩；松手按速度 × 0.35s 投出再吸附 15 分钟，k80 / c16 弹簧带初速滑到位；读数每位 0–9 竖条 0.22s 过冲滚动 |
 | `bencho-context-meter` | [Context meter](https://bencho.dev/blocks/context-meter) | 一根分段条画 token 窗口、悬停 / 聚焦时其余段淡到 0.22；压缩时各段按 55ms 错峰竖向挤扁（被压段 0.78、其余 0.93）再回弹 1.03、宽度 0.82s 收拢；读数按位右对齐，旧字 155ms 模糊淡出、新字从变化方向 5.4px 带 6.6% 过冲落位、每格晚 70ms；Web Audio 合成的下坠 / 上扬音效 |
 | `bencho-stacked-bars` | [Stacked bars](https://bencho.dev/blocks/stacked-bars) | 20 列 7.7px 堆叠柱（段间 2px、最高列占 100px）加基线下最高 18px 的负向柱；悬停时其余柱混 38% 变淡，1.5px 描环外扩 3px 包住当前列，提示框贴边 8px、放不下翻到另一侧，二者共用 k360 / c32.5 弹簧滑动、从隐藏出现时直接落位；Day / Week 切换柱子 0.6s、每列晚 14ms 重长，总数逐字从下方 5.4px 带模糊回弹落入、每格晚 70ms，配 380Hz 三角波短音 |
+| `bencho-budget-donut` | [Budget donut](https://bencho.dev/blocks/budget-donut) | 立着（R130、俯仰 0.6、厚 24）与躺平（R92）互变：厚度每块晚 28ms 塌陷（k360 / c38），半径、俯仰、逆时针整圈旋转共用 k36 / c12；选中外推 16px 加抬起 12px（k324 / c22.7），总数新字从下方 9px 弹入、每格晚 26ms |

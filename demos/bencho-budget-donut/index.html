@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>预算圆环 · Budget donut</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Budget donut」（https://bencho.dev/blocks/budget-donut）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+  --c0: #3d7bff;
+  --c1: #c86ff0;
+  --c2: #ffb224;
+  --c3: #34c759;
+  --c4: #38bdf8;
+  --thumb: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; --thumb: #3a3b3f; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.card { width: 360px; padding: 20px; border-radius: 20px; background: var(--slab); color: var(--on); user-select: none; }
+.head { display: flex; justify-content: space-between; height: 24px; }
+.title { margin: 0; font: 500 16px/24px Inter, system-ui, sans-serif; letter-spacing: 0.08px; }
+/* 分段切换：外 9 − 内边距 2 = 内 7 */
+.seg {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 32px;
+  padding: 2px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--on) 4%, var(--slab));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on) 9%, var(--slab));
+}
+.seg button {
+  position: relative;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: color-mix(in srgb, var(--on) 60%, var(--slab));
+  font: 500 13px/19.5px Inter, system-ui, sans-serif;
+  cursor: pointer;
+  transition: color 0.16s, scale 0.16s;
+}
+.seg button[aria-checked="true"] { color: var(--on); }
+.seg button:active { scale: 0.96; }
+.thumb {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--thumb);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on) 9%, var(--slab)), 0 1px 2px rgb(0 0 0 / 0.035);
+}
+.plot { position: relative; height: 204px; margin-top: 24px; }
+.plot svg { display: block; overflow: visible; }
+.slice { cursor: pointer; }
+.top { fill: var(--c); transition: fill 0.26s; }
+.wall { fill: color-mix(in oklab, var(--c) 78%, #000); transition: fill 0.26s; } /* theme: fixed */
+.plot[data-picked] .slice:not([data-on]) .top { fill: color-mix(in srgb, var(--on) 10%, var(--slab)); }
+.plot[data-picked] .slice:not([data-on]) .wall { fill: color-mix(in srgb, var(--on) 20%, var(--slab)); }
+.total {
+  position: absolute;
+  inset: 84px 0 auto;
+  display: flex;
+  justify-content: center;
+  height: 36px;
+  font: 500 30px/36px Inter, system-ui, sans-serif;
+  pointer-events: none;
+}
+.wheel { position: relative; display: inline-block; height: 36px; }
+.wheel > span { display: block; }
+.wheel > .old { position: absolute; left: 0; top: 0; }
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 2px; margin-top: 20px; }
+.key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--on);
+  font: 400 12px/18px Inter, system-ui, sans-serif;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, scale 0.16s;
+}
+.key i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); transition: background 0.26s; }
+.key b { font-weight: 400; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--on) 60%, var(--slab)); }
+.key:active { scale: 0.96; }
+@media (hover: hover) { .key:hover { background: color-mix(in srgb, var(--on) 4%, var(--slab)); } }
+.keys[data-picked] .key:not([aria-pressed="true"]) { color: color-mix(in srgb, var(--on) 60%, var(--slab)); }
+.keys[data-picked] .key:not([aria-pressed="true"]) i { background: color-mix(in srgb, var(--on) 20%, var(--slab)); }
+.key[aria-pressed="true"] { background: color-mix(in srgb, var(--on) 6%, var(--slab)); }
+.seg button:focus-visible, .key:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .seg button, .key, .key i, .top, .wall { transition: none; } }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <h3 class="title">Trip cost</h3>
+    <div class="seg" id="seg" role="radiogroup" aria-label="视图">
+      <span class="thumb" id="thumb"></span>
+      <button type="button" role="radio" data-view="3d" aria-checked="true">3D</button>
+      <button type="button" role="radio" data-view="flat" aria-checked="false" tabindex="-1">Flat</button>
+    </div>
+  </div>
+  <div class="plot" id="plot">
+    <svg id="svg" width="320" height="204" viewBox="0 0 320 204" aria-hidden="true"></svg>
+    <div class="total" id="total" aria-hidden="true"></div>
+    <span class="sr" id="said" aria-live="polite"></span>
+  </div>
+  <div class="keys" id="keys" role="group" aria-label="分类"></div>
+</div>
+<script>
+const DATA = [['Stay', 148], ['Meals', 62], ['Rail', 31], ['Tickets', 34], ['Gifts', 97]]
+const SUM = DATA.reduce((s, d) => s + d[1], 0)
+const CX = 160
+const HOLE = 0.68
+const GAP = 5
+const CORNER = 0.085 // 圆角 / 外半径
+const DEPTH = 24
+const STAND = { r: 130, tilt: 0.6, floor: 114.2 } // floor：厚度塌成 0 时圆心的位置
+const FLAT = { r: 92, tilt: 1, floor: 102.2 }
+const PICK = { push: 16, lift: 12, grow: 7 } // 立着时外推加抬起，平着时外缘加宽
+const HOVER = { lift: 3, grow: 2 }
+const TURN = { k: 36, c: 12 } // 半径、俯仰、整圈旋转共用的一根
+const SINK = { k: 360, c: 38 } // 每块的厚度
+const POP = { k: 324, c: 22.7 } // 选中外推，约 8% 过冲
+const NUDGE = { k: 780, c: 56 }
+const SINK_LAG = 28 // 每块晚 28ms
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const $ = (id) => document.getElementById(id)
+const NS = 'http://www.w3.org/2000/svg'
+
+// —— 弹簧：值从当前位置和速度接着走，随时可改目标 ——
+const spring = (x, p) => ({ x, v: 0, to: x, wait: 0, p })
+function advance(s, dt) {
+  if (s.wait > 0) { s.wait -= dt; return true }
+  s.v += (s.p.k * (s.to - s.x) - s.p.c * s.v) * dt
+  s.x += s.v * dt
+  if (Math.abs(s.to - s.x) < 1e-4 && Math.abs(s.v) < 1e-3) { s.x = s.to; s.v = 0; return false }
+  return true
+}
+const flat = spring(0, TURN)
+const slices = DATA.map(([, v], i) => {
+  const g = document.createElementNS(NS, 'g')
+  g.setAttribute('class', 'slice')
+  g.style.setProperty('--c', `var(--c${i})`)
+  const wall = document.createElementNS(NS, 'path')
+  const top = document.createElementNS(NS, 'path')
+  wall.setAttribute('class', 'wall')
+  top.setAttribute('class', 'top')
+  g.append(wall, top)
+  return { i, g, wall, top, share: v / SUM, tall: spring(1, SINK), out: spring(0, POP), near: spring(0, NUDGE) }
+})
+let acc = 0
+for (const s of slices) { s.a0 = acc; acc += s.share * Math.PI * 2; s.a1 = acc }
+
+// —— 一块扇区在盘面上的轮廓：平行缝隙 + 四个圆角，再投影 ——
+function outline(a0, a1, R, r) {
+  const inset = (rad) => Math.asin(GAP / 2 / rad)
+  const c = CORNER * STAND.r * (R / STAND.r)
+  const pts = []
+  const at = (rad, a) => [rad * Math.sin(a), -rad * Math.cos(a)]
+  const corner = (rad, a, side, outer) => {
+    // 圆角圆心：离弧 c、离直边 c；从直边切点转到弧切点
+    const rc = outer ? rad - c : rad + c
+    const da = Math.asin((GAP / 2 + c) / rc)
+    const ac = a + side * da
+    const [cx, cy] = at(rc, ac)
+    const edge = Math.atan2(-Math.cos(a - side * Math.PI / 2), Math.sin(a - side * Math.PI / 2))
+    const arc = outer ? Math.atan2(cy, cx) : Math.atan2(-cy, -cx)
+    let d = arc - edge
+    while (d > Math.PI) d -= Math.PI * 2
+    while (d < -Math.PI) d += Math.PI * 2
+    return { ac, pts: Array.from({ length: 7 }, (_, k) => [cx + c * Math.cos(edge + d * k / 6), cy + c * Math.sin(edge + d * k / 6)]) }
+  }
+  const arc = (rad, from, to) => {
+    const n = Math.max(2, Math.ceil(Math.abs(to - from) / 0.05))
+    for (let k = 1; k < n; k++) pts.push(at(rad, from + (to - from) * k / n))
+  }
+  const o0 = corner(R, a0, 1, true)
+  const o1 = corner(R, a1, -1, true)
+  const i1 = corner(r, a1, -1, false)
+  const i0 = corner(r, a0, 1, false)
+  pts.push(...o0.pts)
+  arc(R, o0.ac, o1.ac)
+  pts.push(...o1.pts.toReversed(), ...i1.pts)
+  arc(r, i1.ac, i0.ac)
+  pts.push(...i0.pts.toReversed())
+  return pts
+}
+const f = (n) => n.toFixed(2)
+const loop = (p) => `M${p.map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`
+
+let picked = null
+let hovered = null
+let order = ''
+function draw() {
+  const m = flat.x
+  const mix = (a, b) => a + (b - a) * m
+  const R = mix(STAND.r, FLAT.r)
+  const tilt = mix(STAND.tilt, FLAT.tilt)
+  const floor = mix(STAND.floor, FLAT.floor)
+  const turn = -m * Math.PI * 2 // 躺平的同时逆时针转满一圈
+  for (const s of slices) {
+    const mid = (s.a0 + s.a1) / 2 + turn
+    const depth = DEPTH * s.tall.x
+    const grow = m * (PICK.grow * s.out.x + HOVER.grow * s.near.x)
+    const push = (1 - m) * PICK.push * s.out.x
+    const y0 = floor - depth - (1 - m) * (PICK.lift * s.out.x + HOVER.lift * s.near.x * (1 - s.out.x))
+    const flatPts = outline(s.a0 + turn, s.a1 + turn, R + grow, R * HOLE)
+    const p = flatPts.map(([x, y]) => [CX + x + push * Math.sin(mid), y0 + (y - push * Math.cos(mid)) * tilt])
+    s.top.setAttribute('d', loop(p))
+    // 侧壁：只有外法线朝下（朝观众）的边看得见，逐边往下拉出四边形；统一绕向，重叠处才不会互相挖空
+    let d = ''
+    if (depth > 0.05) {
+      for (let k = 0; k < p.length; k++) {
+        const [a, b] = [p[k], p[(k + 1) % p.length]]
+        if (b[0] < a[0]) d += `M${f(a[0])} ${f(a[1])}V${f(a[1] + depth)}L${f(b[0])} ${f(b[1] + depth)}V${f(b[1])}Z`
+      }
+    }
+    s.wall.setAttribute('d', d)
+    s.z = -Math.cos(mid) + (s.i === picked ? 10 : 0)
+  }
+  // 远的先画，选中的最后画；次序变了才动 DOM
+  const next = slices.toSorted((a, b) => a.z - b.z)
+  const key = next.map((s) => s.i).join()
+  if (key !== order) { order = key; $('svg').append(...next.map((s) => s.g)) }
+}
+
+let raf = 0
+let last = 0
+const springs = () => [flat, thumbX, thumbW, ...slices.flatMap((s) => [s.tall, s.out, s.near])]
+function step(dt) {
+  let busy = false
+  for (let t = 0; t < dt - 1e-9; t += 1 / 240) for (const s of springs()) busy = advance(s, 1 / 240) || busy
+  return busy
+}
+function tick(now) {
+  const busy = step(Math.min(0.05, (now - last) / 1000))
+  last = now
+  paint()
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+function run() {
+  if (reduce.matches) {
+    for (const s of springs()) Object.assign(s, { x: s.to, v: 0, wait: 0 })
+    paint()
+  } else if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick) }
+}
+function paint() {
+  draw()
+  $('thumb').style.width = `${thumbW.x}px`
+  $('thumb').style.transform = `translateX(${thumbX.x}px)`
+}
+
+// —— 总数：没变的字不动；变了的旧字 150ms 模糊淡出，新字从下方 9px 弹上来，每格晚 26ms ——
+const RISE = 'linear(0, 0.114 6%, 0.312 13%, 0.52 20%, 0.7 27%, 0.838 34%, 0.935 41%, 0.997 48%, 1.035 55%, 1.057 62%, 1.065 69%, 1.06 76%, 1.045 84%, 1.02 92%, 1)'
+let shown = ''
+function setTotal(v, animate = true) {
+  const text = `$${v}`
+  const same = text.length === shown.length
+  const kids = [...text].map((ch, i) => {
+    const old = shown[i]
+    const w = document.createElement('span')
+    w.className = 'wheel'
+    const s = document.createElement('span')
+    s.textContent = ch
+    w.append(s)
+    if (!animate || reduce.matches || (same && old === ch)) return w
+    const delay = i * 26
+    s.animate([{ transform: 'translateY(9px)' }, { transform: 'none' }], { duration: 480, delay, easing: RISE, fill: 'backwards' })
+    s.animate([{ opacity: 0, filter: 'blur(3px)' }, { opacity: 1, filter: 'blur(0)' }], { duration: 210, delay, easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)', fill: 'backwards' })
+    if (old) {
+      const o = document.createElement('span')
+      o.className = 'old'
+      o.textContent = old
+      w.append(o)
+      o.animate([{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(3px)' }], { duration: 150, easing: 'ease-out', fill: 'forwards' }).finished.then(() => o.remove(), () => {})
+    }
+    return w
+  })
+  $('total').replaceChildren(...kids)
+  shown = text
+}
+
+// —— 交互 ——
+const pct = (s) => Math.round(s.share * 100)
+const keys = slices.map((s) => {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'key'
+  b.style.setProperty('--c', `var(--c${s.i})`)
+  b.setAttribute('aria-pressed', 'false')
+  b.innerHTML = `<i></i><span>${DATA[s.i][0]}</span><b>${pct(s)}%</b>`
+  $('keys').append(b)
+  return b
+})
+function hover(i) {
+  if (i === hovered) return
+  hovered = i
+  for (const s of slices) s.near.to = s.i === i ? 1 : 0
+  run()
+}
+function pick(i) {
+  picked = i === picked ? null : i
+  for (const s of slices) {
+    s.out.to = s.i === picked ? 1 : 0
+    s.g.toggleAttribute('data-on', s.i === picked)
+    keys[s.i].setAttribute('aria-pressed', String(s.i === picked))
+  }
+  for (const el of [$('plot'), $('keys')]) el.toggleAttribute('data-picked', picked !== null)
+  setTotal(picked === null ? SUM : DATA[picked][1])
+  $('said').textContent = picked === null ? `合计 $${SUM}` : `${DATA[picked][0]} $${DATA[picked][1]}，占 ${pct(slices[picked])}%`
+  run()
+}
+for (const el of [...slices.map((s) => s.g), ...keys]) {
+  const i = keys.includes(el) ? keys.indexOf(el) : slices.findIndex((s) => s.g === el)
+  el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hover(i) })
+  el.addEventListener('pointerleave', () => hover(null))
+  el.addEventListener('click', () => pick(i))
+}
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked !== null) pick(picked) })
+
+const views = [...$('seg').querySelectorAll('button')]
+const thumbX = spring(0, { k: 420, c: 41 })
+const thumbW = spring(0, { k: 420, c: 41 })
+function setView(view) {
+  const on = views.find((b) => b.dataset.view === view)
+  const lying = view === 'flat'
+  for (const b of views) { b.setAttribute('aria-checked', String(b === on)); b.tabIndex = b === on ? 0 : -1 }
+  thumbX.to = on.offsetLeft
+  thumbW.to = on.offsetWidth
+  // 躺平：先把厚度逐块塌掉，再转；立起：先转，快到位时逐块长高
+  flat.to = lying ? 1 : 0
+  flat.wait = lying ? 0.11 : 0
+  slices.forEach((s, i) => { s.tall.to = lying ? 0 : 1; s.tall.wait = (lying ? 0 : 0.36) + i * SINK_LAG / 1000 })
+  run()
+}
+for (const b of views) b.addEventListener('click', () => setView(b.dataset.view))
+$('seg').addEventListener('keydown', (e) => {
+  if (!/^Arrow/.test(e.key)) return
+  e.preventDefault()
+  const b = views.find((x) => x.getAttribute('aria-checked') !== 'true')
+  setView(b.dataset.view)
+  b.focus()
+})
+
+function settle() {
+  Object.assign(thumbX, { x: views[0].offsetLeft, to: views[0].offsetLeft })
+  Object.assign(thumbW, { x: views[0].offsetWidth, to: views[0].offsetWidth })
+  paint()
+}
+setTotal(SUM, false)
+settle()
+document.fonts.ready.then(settle)
+
+// 截图参数：?pick=0 选中第 0 块；?flat=300 切到平面并停在第 300ms。都走真实弹簧，只是同步推进
+const q = new URLSearchParams(location.search)
+const jump = (sec) => { cancelAnimationFrame(raf); raf = 1; step(sec); paint(); raf = 0 }
+document.fonts.ready.then(() => {
+  if (q.has('pick')) { pick(+q.get('pick')); jump(2) }
+  if (q.has('flat')) { setView('flat'); jump(+q.get('flat') / 1000) ; raf = 1 }
+})
+</script>
+</body>
+</html>
