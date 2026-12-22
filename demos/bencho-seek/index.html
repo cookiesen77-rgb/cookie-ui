@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>展开搜索 · Search</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Search」（https://bencho.dev/blocks/seek）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.seek { display: grid; place-items: center; width: 266px; height: 88px; }
+.skin { position: relative; width: 48px; height: 48px; border-radius: 24px; background: var(--slab); overflow: hidden; transition: scale 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.skin:has(.hit:active) { scale: 0.93; }
+.lens { position: absolute; left: 14px; top: 14px; fill: none; stroke: color-mix(in srgb, var(--on) 68%, var(--slab)); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; transition: stroke 0.22s; }
+.skin:hover .lens, .skin[data-open] .lens { stroke: var(--on); }
+.field {
+  position: absolute;
+  left: 45px;
+  top: 0;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--on);
+  font: 400 16px/24px Inter, system-ui, sans-serif;
+  letter-spacing: -0.16px;
+  opacity: 0;
+  appearance: none;
+}
+.field::placeholder { color: color-mix(in srgb, var(--on) 60%, var(--slab)); opacity: 1; }
+.field::-webkit-search-cancel-button { display: none; }
+.hit { position: absolute; inset: 0; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: none; cursor: pointer; }
+.skin[data-open] .hit { display: none; }
+.skin:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.skin[data-open]:has(:focus-visible) { outline: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--on) 16%, transparent); }
+.hit:focus-visible { outline: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .skin, .lens { transition: none; } }
+</style>
+</head>
+<body>
+<form class="seek" id="seek" role="search">
+  <div class="skin" id="skin">
+    <svg class="lens" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.4" cy="8.4" r="6"/><path d="m13 13 4 4"/></svg>
+    <input class="field" id="field" type="search" placeholder="Find a file" aria-label="搜索" autocomplete="off" tabindex="-1">
+    <button class="hit" id="hit" type="button" aria-label="打开搜索" aria-expanded="false" aria-controls="field"></button>
+  </div>
+  <span class="sr" id="said" aria-live="polite"></span>
+</form>
+<script>
+const SHUT = 48
+const OPEN = 240
+const SPRING = { k: 400, c: 27.2 } // ζ≈0.68：展开时宽出约 12px 再收回，收起时窄进去约 12px 再鼓回来
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const $ = (id) => document.getElementById(id)
+const [seek, skin, field, hit, said] = ['seek', 'skin', 'field', 'hit', 'said'].map($)
+const s = { x: 0, v: 0, to: 0 }
+let alpha = 0 // 输入框的不透明度：展开过了 85px 才淡入，收起立刻淡出
+let raf = 0
+let last = null
+
+function advance(dt) {
+  for (let t = 0; t < dt - 1e-9; t += 1 / 240) {
+    s.v += (SPRING.k * (s.to - s.x) - SPRING.c * s.v) / 240
+    s.x += s.v / 240
+  }
+  const done = Math.abs(s.to - s.x) < 1e-3 && Math.abs(s.v) < 1e-2
+  if (done) { s.x = s.to; s.v = 0 }
+  alpha = s.to ? (s.x > 0.45 ? Math.min(1, alpha + dt / 0.08) : alpha) : Math.max(0, alpha - dt / 0.075)
+  return !done || alpha !== s.to
+}
+function paint() {
+  const w = SHUT + (OPEN - SHUT) * s.x
+  skin.style.width = `${w}px`
+  // 高度不动；宽度比高度还窄的那一瞬，圆角跟着宽度走才不会变成尖头
+  skin.style.borderRadius = `${Math.min(24, w / 2)}px`
+  field.style.width = `${Math.max(0, w - 59)}px`
+  field.style.opacity = String(alpha)
+  field.style.transform = `translateX(${-6 * (1 - alpha)}px)`
+}
+// 首帧没有上一帧可比，按 1/60s 走：rAF 时间戳可能早于触发时刻，相减得 0 或负数会被误判成已静止
+function tick(now) {
+  const busy = advance(last === null ? 1 / 60 : Math.min(0.05, (now - last) / 1000))
+  last = now
+  paint()
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+function set(open, focus) {
+  s.to = open ? 1 : 0
+  skin.toggleAttribute('data-open', open)
+  hit.setAttribute('aria-expanded', String(open))
+  field.tabIndex = open ? 0 : -1
+  if (reduce.matches) { s.x = s.to; s.v = 0; alpha = s.to; paint() }
+  else if (!raf) { last = null; raf = requestAnimationFrame(tick) }
+  if (open) field.focus({ preventScroll: true })
+  else if (focus) hit.focus()
+}
+hit.addEventListener('click', () => set(true))
+skin.addEventListener('click', () => { if (s.to) field.focus() })
+// 有内容就留着，不因为点了别处把写到一半的词藏起来
+field.addEventListener('blur', () => { if (!field.value) set(false) })
+field.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.isComposing) return
+  e.preventDefault()
+  // 第一下清空，第二下收起
+  if (field.value) field.value = ''
+  else set(false, true)
+})
+seek.addEventListener('submit', (e) => {
+  e.preventDefault()
+  if (field.value.trim()) said.textContent = `搜索「${field.value.trim()}」`
+})
+paint()
+
+// 截图参数：?open 展开终态；?open=140 停在第 140ms。走真实弹簧，只是同步推进
+const q = new URLSearchParams(location.search)
+if (q.has('open')) {
+  set(true)
+  field.blur = () => {}
+  cancelAnimationFrame(raf)
+  const ms = q.get('open') ? +q.get('open') : 2000
+  for (let t = 0; t < ms; t += 5) advance(0.005)
+  paint()
+  raf = ms === 2000 ? 0 : 1
+}
+</script>
+</body>
+</html>
