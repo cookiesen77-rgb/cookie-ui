@@ -1,0 +1,1091 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- 改写自 beUI（https://beui.dev/components/motion/qr-code），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。 -->
+  <title>Animated QR Code</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+      --qrc-bg: #fcfcfc;
+      --qrc-fg: #0b0b0b;
+      --qrc-card: #f5f5f5;
+      --qrc-muted-fg: #636363;
+      --qrc-border: rgba(11, 11, 11, 0.08);
+      --qrc-border-strong: rgba(11, 11, 11, 0.14);
+      --qrc-primary: #171717;
+      --qrc-primary-fg: #fafafa;
+      --qrc-focus: #525252;
+      --qrc-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      --qrc-paper: #ffffff; /* theme: fixed */
+      --qrc-dot: #0a0a0a; /* theme: fixed */
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --qrc-bg: #151515;
+        --qrc-fg: #f2f2f2;
+        --qrc-card: #1c1c1c;
+        --qrc-muted-fg: #8c8c8c;
+        --qrc-border: rgba(255, 255, 255, 0.08);
+        --qrc-border-strong: rgba(255, 255, 255, 0.16);
+        --qrc-primary: #f5f5f5;
+        --qrc-primary-fg: #151515;
+        --qrc-focus: #a3a3a3;
+        --qrc-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --qrc-bg: #151515;
+      --qrc-fg: #f2f2f2;
+      --qrc-card: #1c1c1c;
+      --qrc-muted-fg: #8c8c8c;
+      --qrc-border: rgba(255, 255, 255, 0.08);
+      --qrc-border-strong: rgba(255, 255, 255, 0.16);
+      --qrc-primary: #f5f5f5;
+      --qrc-primary-fg: #151515;
+      --qrc-focus: #a3a3a3;
+      --qrc-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--qrc-bg);
+      color: var(--qrc-fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .qrc-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .qrc-font-warm {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .qrc-font-warm-400 {
+      font-family: var(--font-sans);
+      font-weight: 400;
+    }
+
+    .qrc-font-warm-500 {
+      font-family: var(--font-sans);
+      font-weight: 500;
+    }
+
+    .qrc-page {
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: var(--qrc-bg);
+      color: var(--qrc-fg);
+      font-family: var(--font-sans);
+      overflow-x: clip;
+    }
+
+    .qrc-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+      max-width: 360px;
+    }
+
+    .qrc-tabs {
+      display: flex;
+      justify-content: center;
+      max-width: 100%;
+    }
+
+    .qrc-tablist {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 9999px;
+      background: var(--qrc-card);
+      box-shadow: inset 0 0 0 1px var(--qrc-border), var(--qrc-shadow);
+      max-width: 100%;
+    }
+
+    .qrc-pill {
+      position: absolute;
+      top: 4px;
+      left: 0;
+      height: calc(100% - 8px);
+      width: 0;
+      border-radius: 9999px;
+      background: var(--qrc-primary);
+      pointer-events: none;
+      will-change: transform, width;
+    }
+
+    .qrc-tab {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px 12px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--qrc-muted-fg);
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: color 150ms ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .qrc-tab:hover {
+        color: var(--qrc-fg);
+      }
+    }
+
+    .qrc-tab:focus-visible {
+      outline: 2px solid var(--qrc-focus);
+      outline-offset: -2px;
+    }
+
+    .qrc-tab-inv {
+      position: absolute;
+      inset: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--qrc-primary-fg);
+      pointer-events: none;
+      clip-path: inset(0 100% 0 0);
+    }
+
+    .qrc-canvas {
+      display: block;
+      width: 264px;
+      max-width: 100%;
+      height: auto;
+      aspect-ratio: 1 / 1;
+      border-radius: 16px;
+      background: var(--qrc-paper); /* theme: fixed */
+      box-shadow: 0 0 0 1px var(--qrc-border), var(--qrc-shadow);
+    }
+
+    .qrc-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 34px;
+      padding: 0 14px;
+      border: 1px solid var(--qrc-border-strong);
+      border-radius: 9999px;
+      background: var(--qrc-primary);
+      color: var(--qrc-primary-fg);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 16px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: var(--qrc-shadow);
+      transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .qrc-toggle:hover {
+        opacity: 0.92;
+      }
+    }
+
+    .qrc-toggle:active {
+      transform: scale(0.97);
+    }
+
+    .qrc-toggle:focus-visible {
+      outline: 2px solid var(--qrc-focus);
+      outline-offset: 2px;
+    }
+
+    .qrc-toggle-icon {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .qrc-tab,
+      .qrc-toggle {
+        transition: none;
+      }
+      .qrc-toggle:active {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="qrc-font-warm" aria-hidden="true">
+    <span class="qrc-font-warm-400">QR Code 0123456789</span>
+    <span class="qrc-font-warm-500">Swarm Ripple Scan Smoke</span>
+  </div>
+
+  <main class="qrc-page">
+    <div class="qrc-stack">
+      <div class="qrc-tabs">
+        <div class="qrc-tablist" id="qrcTablist" role="tablist" aria-label="Arrival style">
+          <span class="qrc-pill" id="qrcPill" aria-hidden="true"></span>
+          <button type="button" role="tab" class="qrc-tab" data-variant="swarm" aria-selected="true" tabindex="0">
+            <span>Swarm</span>
+            <span class="qrc-tab-inv" aria-hidden="true">Swarm</span>
+          </button>
+          <button type="button" role="tab" class="qrc-tab" data-variant="ripple" aria-selected="false" tabindex="-1">
+            <span>Ripple</span>
+            <span class="qrc-tab-inv" aria-hidden="true">Ripple</span>
+          </button>
+          <button type="button" role="tab" class="qrc-tab" data-variant="scan" aria-selected="false" tabindex="-1">
+            <span>Scan</span>
+            <span class="qrc-tab-inv" aria-hidden="true">Scan</span>
+          </button>
+          <button type="button" role="tab" class="qrc-tab" data-variant="smoke" aria-selected="false" tabindex="-1">
+            <span>Smoke</span>
+            <span class="qrc-tab-inv" aria-hidden="true">Smoke</span>
+          </button>
+        </div>
+      </div>
+
+      <canvas
+        id="qrcCanvas"
+        class="qrc-canvas"
+        role="img"
+        width="264"
+        height="264"
+        aria-label="QR code for https://northstar.example"
+      ></canvas>
+
+      <button type="button" id="qrcToggle" class="qrc-toggle" aria-pressed="true">
+        <svg class="qrc-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          <path d="M14 14h3v3h-3z"></path>
+          <path d="M20 14v3h-1"></path>
+          <path d="M14 20h3"></path>
+          <path d="M20 20h.01"></path>
+        </svg>
+        <span id="qrcToggleLabel">Hide code</span>
+      </button>
+
+      <span class="qrc-sr-only" id="qrcLive" aria-live="polite"></span>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('400 12px Inter');
+        document.fonts.load('500 12px Inter');
+      }
+
+      var QR_VALUE = 'https://northstar.example';
+      var QR_MATRIX = [
+        '1111111000100100001111111',
+        '1000001000100111001000001',
+        '1011101010100000001011101',
+        '1011101010000111101011101',
+        '1011101011101000101011101',
+        '1000001011000011101000001',
+        '1111111010101010101111111',
+        '0000000011100011000000000',
+        '1011111001011111001111100',
+        '1001010101110110100100010',
+        '0111001011001001010011011',
+        '0010100101111001110110001',
+        '0000101101111111111010111',
+        '1101000101100000110101010',
+        '1010101000011001101111011',
+        '1011110110010010000110001',
+        '1010011100111111111110100',
+        '0000000010101100100011000',
+        '1111111001000010101010111',
+        '1000001010100010100011011',
+        '1011101011101111111110100',
+        '1011101011110011101101111',
+        '1011101011101001110001101',
+        '1000001000000001111111001',
+        '1111111011011110001111111'
+      ];
+
+      var CANVAS_SIZE = 264;
+      var PAPER_COLOR = '#ffffff'; /* theme: fixed */
+      var DOT_COLOR = '#0a0a0a'; /* theme: fixed */
+
+      var QUIET = 2;
+      var SPREAD = 600;
+      var PIECE_IN = 500;
+      var TOTAL = SPREAD + PIECE_IN;
+      var EXIT_RATE = 1.6;
+      var TURN_MS = 90;
+      var REDUCED_MS = 200;
+      var JITTER = 70;
+      var BEND = 0.14;
+      var BEND_SPREAD = 0.12;
+      var STRETCH = 1.3;
+      var EYE_STRETCH = 0.2;
+      var DROP = 1.6;
+      var SCAN_TRAIL = 28;
+      var PUFFS = 90;
+      var PUFF_LIFE = 560;
+      var SMOKE_EMIT = SPREAD * 0.9;
+      var SMOKE_BAND = 0.75;
+      var PUFF_START = 1.4;
+      var PUFF_END = 3.6;
+      var PUFF_ALPHA = 0.22;
+      var SMOKE_DRIFT = 1;
+      var SMOKE_RES = 0.5;
+      var TAU = Math.PI * 2;
+      var QUARTER = Math.PI / 2;
+
+      var OMEGA = 7;
+      var SETTLE_END = 1 - (1 + OMEGA) * Math.exp(-OMEGA);
+
+      function settleCurve(t) {
+        return (1 - (1 + OMEGA * t) * Math.exp(-OMEGA * t)) / SETTLE_END;
+      }
+
+      function speedAt(t) {
+        return OMEGA * t * Math.exp(1 - OMEGA * t);
+      }
+
+      function clamp01(v) {
+        return v < 0 ? 0 : v > 1 ? 1 : v;
+      }
+
+      function hash(n) {
+        var t = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+        t ^= t >>> 13;
+        t = Math.imul(t, 0xc2b2ae35);
+        return ((t ^ (t >>> 16)) >>> 0) / 4294967296;
+      }
+
+      function isEye(x, y, n) {
+        return (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        var rad = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(x, y, w, h, rad);
+          return;
+        }
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function drawEye(ctx, x, y, side, cell, radius) {
+        var r = cell * 2;
+        ctx.beginPath();
+        roundRectPath(ctx, x, y, side, side, r);
+        roundRectPath(ctx, x + cell, y + cell, side - cell * 2, side - cell * 2, r - cell);
+        ctx.fill('evenodd');
+        ctx.beginPath();
+        roundRectPath(ctx, x + cell * 2, y + cell * 2, side - cell * 4, side - cell * 4, Math.max(radius, r - cell * 2));
+        ctx.fill();
+      }
+
+      var DEFAULT_ORIGIN = {
+        swarm: { x: 0.5, y: 1 },
+        ripple: { x: 0.5, y: 0.5 }
+      };
+
+      var layoutCache = {};
+      function getLayout(variant) {
+        var key = variant === 'ripple' ? 'ripple' : 'swarm';
+        if (layoutCache[key]) return layoutCache[key];
+
+        var origin = DEFAULT_ORIGIN[key];
+        var n = QR_MATRIX.length;
+        var size = CANVAS_SIZE;
+        var cell = Math.max(2, Math.floor(size / (n + QUIET * 2)));
+        var gap = Math.max(1, Math.round(cell * 0.12));
+        var dot = cell - gap;
+        var start = Math.round((size - n * cell) / 2);
+        var ox = origin.x * size;
+        var oy = origin.y * size;
+
+        var pieces = [];
+        function add(eye, x, y, side, seed) {
+          pieces.push({
+            eye: eye,
+            x: x,
+            y: y,
+            side: side,
+            d: Math.hypot(x + side / 2 - ox, y + side / 2 - oy),
+            r: hash(seed)
+          });
+        }
+
+        var eyeSide = cell * 7 - gap;
+        var far = start + (n - 7) * cell;
+        add(true, start, start, eyeSide, -1);
+        add(true, far, start, eyeSide, -2);
+        add(true, start, far, eyeSide, -3);
+
+        for (var y = 0; y < n; y++) {
+          var row = QR_MATRIX[y];
+          for (var x = 0; x < n; x++) {
+            if (row.charAt(x) === '1' && !isEye(x, y, n)) {
+              add(false, start + x * cell, start + y * cell, dot, y * n + x);
+            }
+          }
+        }
+
+        var reach = 1;
+        for (var i = 0; i < pieces.length; i++) {
+          if (pieces[i].d > reach) reach = pieces[i].d;
+        }
+        for (var j = 0; j < pieces.length; j++) {
+          pieces[j].d /= reach;
+        }
+
+        layoutCache[key] = {
+          cell: cell,
+          dot: dot,
+          radius: dot * 0.32,
+          pieces: pieces,
+          reach: reach,
+          ox: ox,
+          oy: oy,
+          size: size
+        };
+        return layoutCache[key];
+      }
+
+      var cachedPuffSprite = null;
+      function getPuffSprite(dotColor) {
+        if (cachedPuffSprite) return cachedPuffSprite;
+        var s = 96;
+        var sprite = document.createElement('canvas');
+        sprite.width = s;
+        sprite.height = s;
+        var g = sprite.getContext('2d');
+        if (g) {
+          var fall = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+          fall.addColorStop(0, 'rgba(0,0,0,1)');
+          fall.addColorStop(0.45, 'rgba(0,0,0,0.55)');
+          fall.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = fall;
+          g.fillRect(0, 0, s, s);
+          g.globalCompositeOperation = 'source-in';
+          g.fillStyle = dotColor;
+          g.fillRect(0, 0, s, s);
+        }
+        cachedPuffSprite = sprite;
+        return sprite;
+      }
+
+      var cachedSmokeCtx = null;
+      function getSmokeLayer(size) {
+        if (cachedSmokeCtx) return cachedSmokeCtx;
+        var layer = document.createElement('canvas');
+        layer.width = Math.ceil(size * SMOKE_RES);
+        layer.height = layer.width;
+        var lctx = layer.getContext('2d');
+        if (lctx) {
+          lctx.setTransform(SMOKE_RES, 0, 0, SMOKE_RES, 0, 0);
+        }
+        cachedSmokeCtx = lctx;
+        return lctx;
+      }
+
+      function pieceStart(p, variant, size) {
+        if (variant === 'scan') return clamp01((p.y + p.side / 2) / size) * SPREAD;
+        if (variant === 'smoke') return (1 - clamp01((p.y + p.side / 2) / size)) * (SPREAD - JITTER) + p.r * JITTER;
+        if (variant === 'ripple') return p.d * SPREAD;
+        return p.d * (SPREAD - JITTER) + p.r * JITTER;
+      }
+
+      function drawSmoke(ctx, layout, clockVal, dotColor) {
+        var size = layout.size;
+        var cell = layout.cell;
+        var pieces = layout.pieces;
+        var lctx = getSmokeLayer(size);
+        if (!lctx) return;
+        var sprite = getPuffSprite(dotColor);
+        lctx.setTransform(SMOKE_RES, 0, 0, SMOKE_RES, 0, 0);
+        lctx.clearRect(0, 0, size, size);
+
+        for (var idx = 0; idx < pieces.length; idx++) {
+          var p = pieces[idx];
+          var t = (clockVal - pieceStart(p, 'smoke', size)) / PIECE_IN;
+          if (t <= 0 || t >= 1) continue;
+          var k = settleCurve(t);
+          var half = p.side / 2;
+          var haze = (p.eye ? half * 1.3 : cell * 1.6) * (1.4 - k);
+          lctx.globalAlpha = 0.35 * Math.min(1, t * 4) * (1 - k);
+          lctx.drawImage(
+            sprite,
+            p.x + half - haze,
+            p.y + half - haze + (1 - k) * cell * SMOKE_DRIFT,
+            haze * 2,
+            haze * 2
+          );
+        }
+
+        for (var i = 0; i < PUFFS; i++) {
+          var age = clockVal - (i / PUFFS) * SMOKE_EMIT;
+          var u = age / PUFF_LIFE;
+          if (u <= 0 || u >= 1) continue;
+          var h1 = hash(i * 3 + 1);
+          var h2 = hash(i * 3 + 2);
+          var h3 = hash(i * 3 + 3);
+          var rise = size * (0.55 + 0.6 * h2) * (1 - Math.pow(1 - u, 2));
+          var curl = Math.sin(h3 * TAU + u * 4) * cell * 2.4 * u;
+          var x = size / 2 + (h1 - 0.5) * size * SMOKE_BAND + curl;
+          var y = size + cell * 2 - rise;
+          var r = cell * (PUFF_START + (PUFF_END - PUFF_START) * u);
+          lctx.globalAlpha = PUFF_ALPHA * Math.min(1, u * 6) * Math.pow(1 - u, 1.5);
+          lctx.drawImage(sprite, x - r, y - r, r * 2, r * 2);
+        }
+
+        ctx.globalAlpha = 1;
+        ctx.drawImage(lctx.canvas, 0, 0, size, size);
+      }
+
+      function drawFrame(ctx, dpr, layout, clockVal, variant, reduce, dotColor, paperColor) {
+        var cell = layout.cell;
+        var dot = layout.dot;
+        var radius = layout.radius;
+        var pieces = layout.pieces;
+        var reach = layout.reach;
+        var ox = layout.ox;
+        var oy = layout.oy;
+        var size = layout.size;
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = paperColor;
+        ctx.fillRect(0, 0, size, size);
+        ctx.fillStyle = dotColor;
+
+        if (reduce) {
+          ctx.globalAlpha = clamp01(clockVal / TOTAL);
+          ctx.beginPath();
+          for (var rIdx = 0; rIdx < pieces.length; rIdx++) {
+            var rp = pieces[rIdx];
+            if (!rp.eye) roundRectPath(ctx, rp.x, rp.y, dot, dot, radius);
+          }
+          ctx.fill();
+          for (var reIdx = 0; reIdx < pieces.length; reIdx++) {
+            var rep = pieces[reIdx];
+            if (rep.eye) drawEye(ctx, rep.x, rep.y, rep.side, cell, radius);
+          }
+          ctx.globalAlpha = 1;
+          return;
+        }
+
+        ctx.beginPath();
+        for (var i = 0; i < pieces.length; i++) {
+          var p0 = pieces[i];
+          if (!p0.eye && clockVal - pieceStart(p0, variant, size) >= PIECE_IN) {
+            roundRectPath(ctx, p0.x, p0.y, dot, dot, radius);
+          }
+        }
+        ctx.fill();
+
+        for (var e = 0; e < pieces.length; e++) {
+          var pe = pieces[e];
+          if (pe.eye && clockVal - pieceStart(pe, variant, size) >= PIECE_IN) {
+            drawEye(ctx, pe.x, pe.y, pe.side, cell, radius);
+          }
+        }
+
+        var q = clockVal / SPREAD;
+        if (q > 0 && q < 1 && (variant === 'ripple' || variant === 'scan')) {
+          ctx.save();
+          var fade = Math.sin(Math.PI * q);
+          if (variant === 'ripple') {
+            ctx.strokeStyle = dotColor;
+            ctx.lineWidth = 1.5;
+            ctx.globalAlpha = 0.22 * fade;
+            ctx.beginPath();
+            ctx.arc(ox, oy, q * reach, 0, TAU);
+            ctx.stroke();
+          } else {
+            var scanY = q * size;
+            var trail = ctx.createLinearGradient(0, scanY - SCAN_TRAIL, 0, scanY);
+            trail.addColorStop(0, 'rgba(10, 10, 10, 0)');
+            trail.addColorStop(1, dotColor);
+            ctx.globalAlpha = 0.08 * fade;
+            ctx.fillStyle = trail;
+            ctx.fillRect(0, scanY - SCAN_TRAIL, size, SCAN_TRAIL);
+            ctx.globalAlpha = 0.3 * fade;
+            ctx.fillStyle = dotColor;
+            ctx.fillRect(0, scanY - 1, size, 1.5);
+          }
+          ctx.restore();
+        }
+
+        for (var m = 0; m < pieces.length; m++) {
+          var p = pieces[m];
+          var t = (clockVal - pieceStart(p, variant, size)) / PIECE_IN;
+          if (t <= 0 || t >= 1) continue;
+          var k = settleCurve(t);
+          var half = p.side / 2;
+          var cx = p.x + half;
+          var cy = p.y + half;
+          ctx.save();
+
+          if (variant === 'ripple') {
+            ctx.globalAlpha = Math.min(1, t * 4);
+            ctx.translate(cx, cy);
+            if (p.eye) {
+              ctx.scale(k, k);
+              drawEye(ctx, -half, -half, p.side, cell, radius);
+            } else {
+              var s = dot * k;
+              ctx.beginPath();
+              roundRectPath(ctx, -s / 2, -s / 2, s, s, s / 2 + (radius - s / 2) * k);
+              ctx.fill();
+            }
+          } else if (variant === 'smoke') {
+            ctx.globalAlpha = Math.pow(k, 1.4);
+            ctx.translate(0, (1 - k) * cell * SMOKE_DRIFT);
+            if (p.eye) {
+              drawEye(ctx, p.x, p.y, p.side, cell, radius);
+            } else {
+              ctx.beginPath();
+              roundRectPath(ctx, p.x, p.y, dot, dot, radius);
+              ctx.fill();
+            }
+          } else if (variant === 'scan') {
+            ctx.globalAlpha = Math.min(1, t * 3);
+            ctx.translate(0, -(1 - k) * cell * DROP);
+            if (p.eye) {
+              drawEye(ctx, p.x, p.y, p.side, cell, radius);
+            } else {
+              ctx.beginPath();
+              roundRectPath(ctx, p.x, p.y, dot, dot, radius);
+              ctx.fill();
+            }
+          } else {
+            var dx = cx - ox;
+            var dy = cy - oy;
+            var sideDir = dx < 0 ? 1 : -1;
+            var bend = (BEND + BEND_SPREAD * p.r) * sideDir;
+            var qx = ox + dx / 2 + dy * bend;
+            var qy = oy + dy / 2 - dx * bend;
+            var u = 1 - k;
+            var fx = u * u * ox + 2 * u * k * qx + k * k * cx;
+            var fy = u * u * oy + 2 * u * k * qy + k * k * cy;
+            var angle = Math.atan2(u * (qy - oy) + k * (cy - qy), u * (qx - ox) + k * (cx - qx));
+            var rest = Math.round(angle / QUARTER) * QUARTER;
+            var v = speedAt(t) * p.d;
+            var along = 1 + STRETCH * v * (p.eye ? EYE_STRETCH : 1);
+            var across = 1 / along;
+            ctx.globalAlpha = Math.min(1, t * 6);
+            ctx.translate(fx, fy);
+            ctx.rotate(rest + (angle - rest) * Math.pow(1 - k, 2));
+            if (p.eye) {
+              ctx.scale(along, across);
+              drawEye(ctx, -half, -half, p.side, cell, radius);
+            } else {
+              var l = dot * along;
+              var w = dot * across;
+              var cornerR = Math.min(w / 2, radius + (w / 2 - radius) * Math.min(1, v * 2));
+              ctx.beginPath();
+              roundRectPath(ctx, -l / 2, -w / 2, l, w, cornerR);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+
+        if (variant === 'smoke') {
+          drawSmoke(ctx, layout, clockVal, dotColor);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var VALID_VARIANTS = ['swarm', 'ripple', 'scan', 'smoke'];
+      var rawVariant = params.get('variant');
+      var activeVariant = VALID_VARIANTS.indexOf(rawVariant) >= 0 ? rawVariant : 'swarm';
+      var isStatic = params.get('static') === '1';
+      var hasClockParam = params.has('clock') && params.get('clock') !== '';
+      var parsedClock = hasClockParam ? Math.max(0, Math.min(TOTAL, Number(params.get('clock')) || 0)) : null;
+      var shownParam = params.get('shown');
+      var shown = shownParam === '0' ? false : shownParam === '1' ? true : (parsedClock !== null ? parsedClock > 0 : true);
+
+      var reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var isReduced = reducedMq.matches;
+
+      var canvas = document.getElementById('qrcCanvas');
+      var ctx = canvas.getContext('2d');
+      var dpr = Math.max(1, window.devicePixelRatio || 1);
+
+      function setupCanvasBacking() {
+        dpr = Math.max(1, window.devicePixelRatio || 1);
+        canvas.width = Math.round(CANVAS_SIZE * dpr);
+        canvas.height = Math.round(CANVAS_SIZE * dpr);
+      }
+      setupCanvasBacking();
+
+      var tablistEl = document.getElementById('qrcTablist');
+      var pillEl = document.getElementById('qrcPill');
+      var tabButtons = Array.prototype.slice.call(tablistEl.querySelectorAll('.qrc-tab'));
+      var invLabels = tabButtons.map(function (btn) {
+        return btn.querySelector('.qrc-tab-inv');
+      });
+      var toggleBtn = document.getElementById('qrcToggle');
+      var toggleLabel = document.getElementById('qrcToggleLabel');
+      var liveEl = document.getElementById('qrcLive');
+
+      var clockVal = 0;
+      if (parsedClock !== null) {
+        clockVal = parsedClock;
+      } else if (isStatic) {
+        clockVal = shown ? TOTAL : 0;
+      } else {
+        clockVal = 0;
+      }
+
+      var rateVal = 0;
+      var qrRaf = 0;
+      var lastTick = 0;
+
+      function syncAccessibility() {
+        toggleBtn.setAttribute('aria-pressed', shown ? 'true' : 'false');
+        toggleLabel.textContent = shown ? 'Hide code' : 'Show code';
+        if (shown || clockVal > 0) {
+          canvas.setAttribute('aria-label', 'QR code for ' + QR_VALUE);
+          canvas.removeAttribute('aria-hidden');
+        } else {
+          canvas.removeAttribute('aria-label');
+          canvas.setAttribute('aria-hidden', 'true');
+        }
+      }
+
+      function paintCurrent() {
+        if (!ctx) return;
+        drawFrame(
+          ctx,
+          dpr,
+          getLayout(activeVariant),
+          clockVal,
+          activeVariant,
+          isReduced,
+          DOT_COLOR,
+          PAPER_COLOR
+        );
+      }
+
+      function startClockAnimation(fromRest) {
+        if (qrRaf) {
+          cancelAnimationFrame(qrRaf);
+          qrRaf = 0;
+        }
+        var target = shown ? TOTAL : 0;
+        if (clockVal === target) {
+          paintCurrent();
+          syncAccessibility();
+          return;
+        }
+        if (fromRest || clockVal === 0 || clockVal === TOTAL) {
+          rateVal = shown ? 1 : -EXIT_RATE;
+        }
+        lastTick = performance.now();
+        function step(now) {
+          qrRaf = 0;
+          var dt = Math.min(250, Math.max(0, now - lastTick));
+          lastTick = now;
+          var curTarget = shown ? TOTAL : 0;
+          var goal = shown ? 1 : -EXIT_RATE;
+          rateVal += (goal - rateVal) * (1 - Math.exp(-dt / TURN_MS));
+          var scale = isReduced ? TOTAL / REDUCED_MS : 1;
+          var next = Math.min(TOTAL, Math.max(0, clockVal + dt * rateVal * scale));
+          clockVal = next;
+          paintCurrent();
+          syncAccessibility();
+          if (next === curTarget) {
+            return;
+          }
+          qrRaf = requestAnimationFrame(step);
+        }
+        qrRaf = requestAnimationFrame(step);
+      }
+
+      // Pill tab spring: stiffness 245, damping 36, mass 1.2
+      var PILL_K = 245;
+      var PILL_D = 36;
+      var PILL_M = 1.2;
+      var pillX = 0;
+      var pillW = 0;
+      var pillVx = 0;
+      var pillVw = 0;
+      var pillTargetX = 0;
+      var pillTargetW = 0;
+      var pillInitialized = false;
+      var pillRaf = 0;
+      var pillLastT = 0;
+
+      function getActiveTabButton() {
+        for (var i = 0; i < tabButtons.length; i++) {
+          if (tabButtons[i].getAttribute('data-variant') === activeVariant) {
+            return tabButtons[i];
+          }
+        }
+        return tabButtons[0];
+      }
+
+      function syncInvertedClips(useTargetDirectly) {
+        var activeBtn = getActiveTabButton();
+        var refRect = (useTargetDirectly || isReduced || isStatic ? activeBtn : pillEl).getBoundingClientRect();
+        var boundsList = new Array(invLabels.length);
+        for (var i = 0; i < invLabels.length; i++) {
+          boundsList[i] = invLabels[i].getBoundingClientRect();
+        }
+        for (var j = 0; j < invLabels.length; j++) {
+          var b = boundsList[j];
+          var clip = 'inset(0 100% 0 0)';
+          if (b.width > 0) {
+            var left = Math.max(0, Math.min(b.width, refRect.left - b.left));
+            var right = Math.max(0, Math.min(b.width, b.right - refRect.right));
+            if (left + right < b.width - 0.05) {
+              clip = 'inset(0 ' + right.toFixed(2) + 'px 0 ' + left.toFixed(2) + 'px)';
+            }
+          }
+          if (invLabels[j].style.clipPath !== clip) {
+            invLabels[j].style.clipPath = clip;
+          }
+        }
+      }
+
+      function applyPillTransform() {
+        pillEl.style.transform = 'translate3d(' + pillX.toFixed(2) + 'px, 0, 0)';
+        pillEl.style.width = pillW.toFixed(2) + 'px';
+      }
+
+      function measurePillTarget(snapNow) {
+        var activeBtn = getActiveTabButton();
+        var listRect = tablistEl.getBoundingClientRect();
+        var btnRect = activeBtn.getBoundingClientRect();
+        pillTargetX = btnRect.left - listRect.left;
+        pillTargetW = btnRect.width;
+
+        if (!pillInitialized || snapNow || isReduced || isStatic) {
+          if (pillRaf) {
+            cancelAnimationFrame(pillRaf);
+            pillRaf = 0;
+          }
+          pillX = pillTargetX;
+          pillW = pillTargetW;
+          pillVx = 0;
+          pillVw = 0;
+          pillInitialized = true;
+          applyPillTransform();
+          syncInvertedClips(true);
+          return;
+        }
+
+        if (!pillRaf) {
+          pillLastT = performance.now();
+          pillRaf = requestAnimationFrame(stepPill);
+        }
+      }
+
+      function stepPill(now) {
+        pillRaf = 0;
+        var dt = Math.min(0.064, Math.max(0.001, (now - pillLastT) / 1000));
+        pillLastT = now;
+        var steps = Math.max(1, Math.ceil(dt / 0.004));
+        var subDt = dt / steps;
+        for (var s = 0; s < steps; s++) {
+          var ax = (PILL_K * (pillTargetX - pillX) - PILL_D * pillVx) / PILL_M;
+          pillVx += ax * subDt;
+          pillX += pillVx * subDt;
+
+          var aw = (PILL_K * (pillTargetW - pillW) - PILL_D * pillVw) / PILL_M;
+          pillVw += aw * subDt;
+          pillW += pillVw * subDt;
+        }
+
+        var doneX = Math.abs(pillTargetX - pillX) < 0.08 && Math.abs(pillVx) < 0.5;
+        var doneW = Math.abs(pillTargetW - pillW) < 0.08 && Math.abs(pillVw) < 0.5;
+        if (doneX && doneW) {
+          pillX = pillTargetX;
+          pillW = pillTargetW;
+          pillVx = 0;
+          pillVw = 0;
+          applyPillTransform();
+          syncInvertedClips(true);
+          return;
+        }
+
+        applyPillTransform();
+        syncInvertedClips(false);
+        pillRaf = requestAnimationFrame(stepPill);
+      }
+
+      function syncTabAttributes() {
+        for (var i = 0; i < tabButtons.length; i++) {
+          var btn = tabButtons[i];
+          var isSelected = btn.getAttribute('data-variant') === activeVariant;
+          btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+          btn.setAttribute('tabindex', isSelected ? '0' : '-1');
+        }
+      }
+
+      function selectVariant(nextVariant, fromUser) {
+        if (VALID_VARIANTS.indexOf(nextVariant) < 0) return;
+        var changed = nextVariant !== activeVariant;
+        activeVariant = nextVariant;
+        syncTabAttributes();
+        measurePillTarget(!fromUser);
+
+        if (fromUser) {
+          shown = true;
+          clockVal = 0;
+          rateVal = 1;
+          syncAccessibility();
+          paintCurrent();
+          startClockAnimation(true);
+          liveEl.textContent = 'Arrival style: ' + nextVariant;
+        } else if (changed) {
+          paintCurrent();
+        }
+      }
+
+      for (var tIdx = 0; tIdx < tabButtons.length; tIdx++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            selectVariant(btn.getAttribute('data-variant'), true);
+          });
+        })(tabButtons[tIdx]);
+      }
+
+      tablistEl.addEventListener('keydown', function (e) {
+        var currentIdx = -1;
+        for (var i = 0; i < tabButtons.length; i++) {
+          if (tabButtons[i] === document.activeElement) {
+            currentIdx = i;
+            break;
+          }
+        }
+        if (currentIdx < 0) return;
+
+        var nextIdx = -1;
+        if (e.key === 'ArrowRight') {
+          nextIdx = (currentIdx + 1) % tabButtons.length;
+        } else if (e.key === 'ArrowLeft') {
+          nextIdx = (currentIdx - 1 + tabButtons.length) % tabButtons.length;
+        } else if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = tabButtons.length - 1;
+        }
+
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          var targetBtn = tabButtons[nextIdx];
+          targetBtn.focus();
+          selectVariant(targetBtn.getAttribute('data-variant'), true);
+        }
+      });
+
+      toggleBtn.addEventListener('click', function () {
+        shown = !shown;
+        syncAccessibility();
+        liveEl.textContent = shown ? 'Showing QR code' : 'Hiding QR code';
+        startClockAnimation(false);
+      });
+
+      reducedMq.addEventListener('change', function (e) {
+        isReduced = e.matches;
+        measurePillTarget(true);
+        paintCurrent();
+      });
+
+      if (typeof ResizeObserver === 'function') {
+        var ro = new ResizeObserver(function () {
+          measurePillTarget(true);
+        });
+        ro.observe(tablistEl);
+      }
+
+      window.addEventListener('resize', function () {
+        setupCanvasBacking();
+        measurePillTarget(true);
+        paintCurrent();
+      });
+
+      syncTabAttributes();
+      syncAccessibility();
+      measurePillTarget(true);
+      paintCurrent();
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          measurePillTarget(true);
+        });
+      }
+
+      if (!isStatic && ((shown && clockVal < TOTAL) || (!shown && clockVal > 0))) {
+        startClockAnimation(true);
+      }
+    })();
+  </script>
+</body>
+</html>
