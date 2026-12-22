@@ -1,0 +1,1348 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI（https://beui.dev/casino/plinko），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Plinko (https://github.com/starc007/ui-components), Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite with neutral copy.
+  -->
+  <title>Plinko Peg Board</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+      --bg: #fcfcfc;
+      --fg: #0b0b0b;
+      --muted: #f2f2f2;
+      --muted-hover: #e8e8e8;
+      --muted-fg: #636363;
+      --primary: #171717;
+      --primary-fg: #fafafa;
+      --slot-active: rgba(23, 23, 23, 0.18);
+      --tab-surface: #fcfcfc;
+      --border: rgba(11, 11, 11, 0.08);
+      --border-strong: rgba(11, 11, 11, 0.14);
+      --tooltip-bg: #171717;
+      --tooltip-fg: #fafafa;
+      --focus-ring: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --muted: #222222;
+        --muted-hover: #2c2c2c;
+        --muted-fg: #8c8c8c;
+        --primary: #f5f5f5;
+        --primary-fg: #151515;
+        --slot-active: rgba(245, 245, 245, 0.20);
+        --tab-surface: #2b2b2b;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.14);
+        --tooltip-bg: #f5f5f5;
+        --tooltip-fg: #151515;
+        --focus-ring: #f5f5f5;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --muted: #222222;
+      --muted-hover: #2c2c2c;
+      --muted-fg: #8c8c8c;
+      --primary: #f5f5f5;
+      --primary-fg: #151515;
+      --slot-active: rgba(245, 245, 245, 0.20);
+      --tab-surface: #2b2b2b;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --tooltip-bg: #f5f5f5;
+      --tooltip-fg: #151515;
+      --focus-ring: #f5f5f5;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .plk-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .plk-stage {
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+    }
+
+    .plk-shell {
+      width: 100%;
+      max-width: 576px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .plk-tabs {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 9999px;
+      background: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .plk-tab-pill {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 0;
+      border-radius: 9999px;
+      background: var(--tab-surface);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      pointer-events: none;
+      will-change: transform, width;
+    }
+
+    .plk-tab {
+      position: relative;
+      z-index: 1;
+      height: 28px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      color: var(--muted-fg);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .plk-tab[aria-selected="true"] {
+      color: var(--fg);
+    }
+
+    .plk-tab:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .plk-score {
+      margin: 0;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 400;
+      color: var(--muted-fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums digits only */
+    }
+
+    .plk-score-val {
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .plk-board-section {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .plk-board {
+      width: 100%;
+      height: auto;
+      display: block;
+      overflow: visible;
+    }
+
+    .plk-peg {
+      fill: var(--fg);
+      opacity: 0.4;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    .plk-slot-base {
+      fill: var(--muted);
+      transition: fill 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .plk-slot-base[data-active="true"] {
+      fill: var(--slot-active);
+    }
+
+    .plk-slot-pulse {
+      fill: var(--primary);
+      opacity: 0;
+    }
+
+    .plk-slot-label {
+      fill: var(--fg);
+      font-family: var(--font-sans);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums integer slot values */
+      user-select: none;
+    }
+
+    .plk-ball {
+      fill: var(--primary);
+      will-change: transform, opacity;
+    }
+
+    .plk-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .plk-btn-primary {
+      height: 36px;
+      padding: 0 18px;
+      border: 0;
+      border-radius: 9999px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      cursor: pointer;
+      outline: none;
+      transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform;
+    }
+
+    .plk-btn-primary[aria-disabled="true"] {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .plk-btn-primary:focus-visible,
+    .plk-btn-icon:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .plk-tip-wrap {
+      position: relative;
+      display: inline-flex;
+    }
+
+    .plk-tip-wrap[hidden] {
+      display: none;
+    }
+
+    .plk-btn-icon {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border);
+      border-radius: 9999px;
+      background: var(--muted);
+      color: var(--fg);
+      cursor: pointer;
+      outline: none;
+      transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform;
+    }
+
+    .plk-btn-icon[aria-pressed="false"] {
+      color: var(--muted-fg);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .plk-btn-icon:hover {
+        background: var(--muted-hover);
+      }
+    }
+
+    .plk-tooltip {
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%) translateY(3px);
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--tooltip-bg);
+      color: var(--tooltip-fg);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      line-height: 15px;
+      font-weight: 500;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1), transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 10;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .plk-tip-wrap:hover .plk-tooltip {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+    }
+
+    .plk-btn-icon:focus-visible + .plk-tooltip {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .plk-tab,
+      .plk-slot-base,
+      .plk-btn-primary,
+      .plk-btn-icon,
+      .plk-tooltip {
+        transition: none !important;
+      }
+      #plk-flash-wrap {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="plk-stage">
+    <div class="plk-shell">
+      <div class="plk-tabs" id="plk-tabs" role="tablist" aria-label="Board rows">
+        <span class="plk-tab-pill" id="plk-tab-pill" aria-hidden="true"></span>
+        <button type="button" class="plk-tab" role="tab" data-rows="8" aria-selected="false" tabindex="-1">8 rows</button>
+        <button type="button" class="plk-tab" role="tab" data-rows="12" aria-selected="true" tabindex="0">12 rows</button>
+        <button type="button" class="plk-tab" role="tab" data-rows="16" aria-selected="false" tabindex="-1">16 rows</button>
+      </div>
+
+      <p class="plk-score">
+        Points <strong class="plk-score-val" id="plk-score-val">0</strong> · <span id="plk-drops-val">0 drops</span>
+      </p>
+
+      <section class="plk-board-section" aria-label="Plinko board">
+        <svg class="plk-board" id="plk-board" aria-hidden="true"></svg>
+
+        <div class="plk-controls">
+          <button type="button" class="plk-btn-primary" id="plk-drop-btn">Drop ball</button>
+
+          <span class="plk-tip-wrap" id="plk-flash-wrap">
+            <button type="button" class="plk-btn-icon" id="plk-flash-btn" aria-label="Peg flash" aria-pressed="true"></button>
+            <span class="plk-tooltip" role="tooltip" aria-hidden="true">Peg flash</span>
+          </span>
+
+          <span class="plk-tip-wrap" id="plk-sound-wrap">
+            <button type="button" class="plk-btn-icon" id="plk-sound-btn" aria-label="Sound" aria-pressed="false"></button>
+            <span class="plk-tooltip" role="tooltip" aria-hidden="true">Sound</span>
+          </span>
+        </div>
+
+        <p class="plk-sr-only" id="plk-announce" aria-live="polite"></p>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var SVG_NS = 'http://www.w3.org/2000/svg';
+      var params = new URLSearchParams(window.location.search);
+      var demoParam = params.get('demo') === '1' || params.has('demo');
+      var staticParam = params.get('static') === '1' || params.has('static');
+      var rawRows = parseInt(params.get('rows') || '12', 10);
+      var VALID_ROWS = [8, 12, 16];
+      var rows = VALID_ROWS.indexOf(rawRows) >= 0 ? rawRows : 12;
+
+      var GAP = 32;
+      var ROW = 30;
+      var PEG = 3.5;
+      var BALL = 7;
+      var TOP = 48;
+      var SLOT = 34;
+      var HOP_TIME = 0.09;
+      var DROP_TIME = 0.16;
+      var HOP_HEIGHT = 7;
+      var MAX_BALLS = 12;
+      var LANDING_RATE = 0.55;
+      var LANDING_SPREAD = 0.4;
+
+      // SPRING_LAYOUT: stiffness 360, damping 32, mass 0.6
+      var TAB_K = 360;
+      var TAB_D = 32;
+      var TAB_M = 0.6;
+
+      // SPRING_PRESS: stiffness 500, damping 30, mass 0.6
+      var PRESS_K = 500;
+      var PRESS_D = 30;
+      var PRESS_M = 0.6;
+
+      var ICON_ZAP_ON =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>' +
+        '</svg>';
+      var ICON_ZAP_OFF =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M10.513 4.856 13.12 2.17a.5.5 0 0 1 .86.46l-1.377 4.317"/>' +
+        '<path d="M15.656 10H20a1 1 0 0 1 .78 1.63l-1.72 1.773"/>' +
+        '<path d="M16.273 16.273 10.88 21.83a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14H4a1 1 0 0 1-.78-1.63l4.507-4.643"/>' +
+        '<path d="m2 2 20 20"/>' +
+        '</svg>';
+      var ICON_VOL_ON =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/>' +
+        '<path d="M16 9a5 5 0 0 1 0 6"/>' +
+        '<path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>' +
+        '</svg>';
+      var ICON_VOL_OFF =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/>' +
+        '<line x1="22" x2="16" y1="9" y2="15"/>' +
+        '<line x1="16" x2="22" y1="9" y2="15"/>' +
+        '</svg>';
+
+      function clamp01(v) {
+        return Math.min(1, Math.max(0, v));
+      }
+
+      function solveBezier(x, x1, y1, x2, y2) {
+        if (x <= 0) return 0;
+        if (x >= 1) return 1;
+        var cx = 3 * x1;
+        var bx = 3 * (x2 - x1) - cx;
+        var ax = 1 - cx - bx;
+        var cy = 3 * y1;
+        var by = 3 * (y2 - y1) - cy;
+        var ay = 1 - cy - by;
+        var sampleX = function (t) { return ((ax * t + bx) * t + cx) * t; };
+        var sampleY = function (t) { return ((ay * t + by) * t + cy) * t; };
+        var sampleDX = function (t) { return (3 * ax * t + 2 * bx) * t + cx; };
+        var t = x;
+        for (var i = 0; i < 8; i++) {
+          var err = sampleX(t) - x;
+          if (Math.abs(err) < 1e-6) return sampleY(t);
+          var d = sampleDX(t);
+          if (Math.abs(d) < 1e-6) break;
+          t -= err / d;
+        }
+        var lo = 0, hi = 1;
+        t = x;
+        for (var j = 0; j < 12; j++) {
+          var val = sampleX(t);
+          if (Math.abs(val - x) < 1e-6) break;
+          if (x > val) lo = t;
+          else hi = t;
+          t = (lo + hi) * 0.5;
+        }
+        return sampleY(t);
+      }
+
+      function easeOut(x) {
+        return solveBezier(x, 0.16, 1, 0.3, 1);
+      }
+      function easeIn(x) {
+        return solveBezier(x, 0.55, 0, 1, 0.45);
+      }
+      function easeRise(x) {
+        return solveBezier(x, 0, 0.55, 0.45, 1);
+      }
+
+      function plinkoSlots(rowCount) {
+        var r = Math.max(1, Math.round(rowCount) || 1);
+        var center = 1;
+        var edge = 100;
+        var half = r / 2;
+        var out = [];
+        for (var slot = 0; slot <= r; slot++) {
+          var value = center * Math.pow(edge / center, Math.abs(slot - half) / half);
+          if (value >= 1 && value < 10) {
+            out.push(Math.round(value));
+          } else {
+            out.push(Number(value.toPrecision(1)));
+          }
+        }
+        return out;
+      }
+
+      function contactY(row) {
+        return TOP + row * ROW - PEG - BALL;
+      }
+
+      // 3-mode Web Audio mechanical click synthesizer
+      var sharedAudioCtx = null;
+      var sharedClickBuffer = null;
+      var sharedMasterGain = null;
+
+      function ensureAudio() {
+        var Ctor = window.AudioContext || window.webkitAudioContext;
+        if (!Ctor) return null;
+        if (!sharedAudioCtx) {
+          try {
+            sharedAudioCtx = new Ctor();
+          } catch (e) {
+            return null;
+          }
+        }
+        if (sharedAudioCtx.state === 'suspended') {
+          sharedAudioCtx.resume().catch(function () {});
+        }
+        if (!sharedClickBuffer) {
+          var sr = sharedAudioCtx.sampleRate;
+          var dur = 0.016;
+          var len = Math.ceil(dur * sr);
+          var buf = sharedAudioCtx.createBuffer(1, len, sr);
+          var data = buf.getChannelData(0);
+          var modes = [
+            { f: 980, decay: 0.0038, gain: 0.5, phase: 0 },
+            { f: 1820, decay: 0.0024, gain: 0.3, phase: 0.65 },
+            { f: 3160, decay: 0.00115, gain: 0.12, phase: 1.3 }
+          ];
+          var peak = 0;
+          var prevNoise = 0;
+          for (var i = 0; i < len; i++) {
+            var t = i / sr;
+            var attack = Math.min(1, t / 0.00012);
+            var fadeOut = Math.min(1, (dur - t) / 0.001);
+            var res = 0;
+            for (var m = 0; m < modes.length; m++) {
+              res += Math.sin(2 * Math.PI * modes[m].f * t + modes[m].phase) *
+                Math.exp(-t / modes[m].decay) * modes[m].gain;
+            }
+            var noise = Math.random() * 2 - 1;
+            var transient = (noise - prevNoise) * Math.exp(-t / 0.00038) * 0.035;
+            prevNoise = noise;
+            data[i] = (res + transient) * attack * fadeOut;
+            peak = Math.max(peak, Math.abs(data[i]));
+          }
+          if (peak > 0) {
+            var norm = 0.9 / peak;
+            for (var j = 0; j < len; j++) data[j] *= norm;
+          }
+          sharedClickBuffer = buf;
+          sharedMasterGain = sharedAudioCtx.createGain();
+          sharedMasterGain.gain.value = 0.055;
+          sharedMasterGain.connect(sharedAudioCtx.destination);
+        }
+        return { ctx: sharedAudioCtx, buffer: sharedClickBuffer, gain: sharedMasterGain };
+      }
+
+      function createTickVoice() {
+        var activeSource = null;
+        return {
+          prepare: function () { ensureAudio(); },
+          play: function (rate) {
+            var ready = ensureAudio();
+            if (!ready) return;
+            if (activeSource) {
+              try { activeSource.stop(); } catch (e) {}
+              activeSource = null;
+            }
+            var src = ready.ctx.createBufferSource();
+            src.buffer = ready.buffer;
+            src.playbackRate.value = rate || 1;
+            src.connect(ready.gain);
+            src.onended = function () {
+              try { src.disconnect(); } catch (e) {}
+              if (activeSource === src) activeSource = null;
+            };
+            activeSource = src;
+            try { src.start(); } catch (e) {}
+          }
+        };
+      }
+
+      var pegVoice = createTickVoice();
+      var landingVoice = createTickVoice();
+
+      var tabsContainer = document.getElementById('plk-tabs');
+      var tabPillEl = document.getElementById('plk-tab-pill');
+      var tabBtns = Array.prototype.slice.call(tabsContainer.querySelectorAll('.plk-tab'));
+      var scoreValEl = document.getElementById('plk-score-val');
+      var dropsValEl = document.getElementById('plk-drops-val');
+      var boardEl = document.getElementById('plk-board');
+      var dropBtn = document.getElementById('plk-drop-btn');
+      var flashWrap = document.getElementById('plk-flash-wrap');
+      var flashBtn = document.getElementById('plk-flash-btn');
+      var soundBtn = document.getElementById('plk-sound-btn');
+      var announceEl = document.getElementById('plk-announce');
+
+      var reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      function isReduced() {
+        return reduceQuery.matches;
+      }
+
+      var flashOn = true;
+      var soundOn = false;
+      var score = 0;
+      var drops = 0;
+      var landingCounter = 0;
+      var lastSlot = null;
+      var frozen = demoParam && staticParam;
+
+      var boardWidth = 0;
+      var boardHeight = 0;
+      var slotValues = [];
+      var pegEls = new Map();
+      var slotBaseEls = [];
+      var slotPulseEls = [];
+      var ballsLayer = null;
+
+      var balls = [];
+      var nextBallId = 1;
+      var pegFlashes = new Map(); // pegId -> { start, duration }
+      var slotPulses = new Map(); // slot -> { start, duration }
+
+      var tabSpring = { x: 0, vx: 0, tx: 0, w: 0, vw: 0, tw: 0, initialized: false };
+      var pressSprings = [dropBtn, flashBtn, soundBtn].map(function (btn) {
+        return { el: btn, s: 1, v: 0, target: 1 };
+      });
+
+      var rafId = null;
+      var lastFrameTime = 0;
+
+      function updateScoreUI() {
+        scoreValEl.textContent = String(score);
+        dropsValEl.textContent = drops + (drops === 1 ? ' drop' : ' drops');
+      }
+
+      function updateToggleIcons() {
+        flashBtn.setAttribute('aria-pressed', flashOn ? 'true' : 'false');
+        flashBtn.innerHTML = flashOn ? ICON_ZAP_ON : ICON_ZAP_OFF;
+        soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+        soundBtn.innerHTML = soundOn ? ICON_VOL_ON : ICON_VOL_OFF;
+        flashWrap.hidden = isReduced();
+      }
+
+      function inFlightCount() {
+        var c = 0;
+        for (var i = 0; i < balls.length; i++) {
+          if (!balls[i].landed) c++;
+        }
+        return c;
+      }
+
+      function updateDropDisabledState() {
+        var full = inFlightCount() >= MAX_BALLS;
+        if (full) {
+          dropBtn.setAttribute('aria-disabled', 'true');
+        } else {
+          dropBtn.removeAttribute('aria-disabled');
+        }
+      }
+
+      function updateTabIndicator(immediate) {
+        var selectedBtn = null;
+        for (var i = 0; i < tabBtns.length; i++) {
+          var isSel = parseInt(tabBtns[i].getAttribute('data-rows') || '', 10) === rows;
+          tabBtns[i].setAttribute('aria-selected', isSel ? 'true' : 'false');
+          tabBtns[i].setAttribute('tabindex', isSel ? '0' : '-1');
+          if (isSel) selectedBtn = tabBtns[i];
+        }
+        if (!selectedBtn) return;
+        var tx = selectedBtn.offsetLeft;
+        var tw = selectedBtn.offsetWidth;
+        tabSpring.tx = tx;
+        tabSpring.tw = tw;
+        if (immediate || !tabSpring.initialized || isReduced() || staticParam) {
+          tabSpring.x = tx;
+          tabSpring.w = tw;
+          tabSpring.vx = 0;
+          tabSpring.vw = 0;
+          tabSpring.initialized = true;
+          tabPillEl.style.transform = 'translateX(' + tx.toFixed(2) + 'px)';
+          tabPillEl.style.width = tw.toFixed(2) + 'px';
+        } else {
+          ensureLoop();
+        }
+      }
+
+      function buildBoard() {
+        balls = [];
+        pegFlashes.clear();
+        slotPulses.clear();
+        pegEls.clear();
+        slotBaseEls = [];
+        slotPulseEls = [];
+        lastSlot = null;
+
+        slotValues = plinkoSlots(rows);
+        boardWidth = (rows + 2) * GAP;
+        boardHeight = TOP + rows * ROW + SLOT;
+
+        boardEl.setAttribute('viewBox', '0 0 ' + boardWidth + ' ' + boardHeight);
+        var capPx = Math.min(Math.round(boardWidth * 1.15), 520);
+        boardEl.style.maxWidth = 'min(100%, ' + capPx + 'px)';
+        boardEl.innerHTML = '';
+
+        var pegsGroup = document.createElementNS(SVG_NS, 'g');
+        for (var r = 0; r < rows; r++) {
+          for (var i = 0; i <= r + 2; i++) {
+            var pegId = r + '-' + (i - 1);
+            var cx = boardWidth / 2 + (i - 1 - r / 2) * GAP;
+            var cy = TOP + r * ROW;
+            var circle = document.createElementNS(SVG_NS, 'circle');
+            circle.setAttribute('class', 'plk-peg');
+            circle.setAttribute('data-peg', pegId);
+            circle.setAttribute('cx', String(cx));
+            circle.setAttribute('cy', String(cy));
+            circle.setAttribute('r', String(PEG));
+            pegsGroup.appendChild(circle);
+            pegEls.set(pegId, circle);
+          }
+        }
+        boardEl.appendChild(pegsGroup);
+
+        var slotsGroup = document.createElementNS(SVG_NS, 'g');
+        for (var s = 0; s <= rows; s++) {
+          var sx = boardWidth / 2 + (s - rows / 2) * GAP - GAP / 2;
+          var sy = TOP + rows * ROW;
+          var g = document.createElementNS(SVG_NS, 'g');
+
+          var baseRect = document.createElementNS(SVG_NS, 'rect');
+          baseRect.setAttribute('class', 'plk-slot-base');
+          baseRect.setAttribute('x', String(sx + 2));
+          baseRect.setAttribute('y', String(sy));
+          baseRect.setAttribute('width', String(GAP - 4));
+          baseRect.setAttribute('height', String(SLOT - 4));
+          baseRect.setAttribute('rx', '6');
+          g.appendChild(baseRect);
+          slotBaseEls.push(baseRect);
+
+          var pulseRect = document.createElementNS(SVG_NS, 'rect');
+          pulseRect.setAttribute('class', 'plk-slot-pulse');
+          pulseRect.setAttribute('data-slot', String(s));
+          pulseRect.setAttribute('x', String(sx + 2));
+          pulseRect.setAttribute('y', String(sy));
+          pulseRect.setAttribute('width', String(GAP - 4));
+          pulseRect.setAttribute('height', String(SLOT - 4));
+          pulseRect.setAttribute('rx', '6');
+          g.appendChild(pulseRect);
+          slotPulseEls.push(pulseRect);
+
+          var labelStr = String(slotValues[s]);
+          var fontSize = Math.min(9, (GAP - 8) / (labelStr.length * 0.6));
+          var text = document.createElementNS(SVG_NS, 'text');
+          text.setAttribute('class', 'plk-slot-label');
+          text.setAttribute('x', String(sx + GAP / 2));
+          text.setAttribute('y', String(sy + (SLOT - 4) / 2));
+          text.setAttribute('text-anchor', 'middle');
+          text.setAttribute('dominant-baseline', 'central');
+          text.setAttribute('font-size', fontSize.toFixed(2));
+          text.textContent = labelStr;
+          g.appendChild(text);
+
+          slotsGroup.appendChild(g);
+        }
+        boardEl.appendChild(slotsGroup);
+
+        ballsLayer = document.createElementNS(SVG_NS, 'g');
+        ballsLayer.setAttribute('class', 'plk-balls');
+        boardEl.appendChild(ballsLayer);
+
+        updateDropDisabledState();
+      }
+
+      function markLastSlot(slot) {
+        lastSlot = slot;
+        for (var i = 0; i < slotBaseEls.length; i++) {
+          if (i === slot) {
+            slotBaseEls[i].setAttribute('data-active', 'true');
+          } else {
+            slotBaseEls[i].removeAttribute('data-active');
+          }
+        }
+      }
+
+      function planTrajectory(rCount, width, forcedTurns) {
+        var center = width / 2;
+        var points = [{ x: center, y: BALL }];
+        var steps = [0.22];
+        var pegs = [];
+        var pegTimes = [];
+        var cum = 0;
+        var k = 0;
+        for (var r = 0; r < rCount; r++) {
+          var x = center + (k - r / 2) * GAP;
+          pegs.push(r + '-' + k);
+          cum += steps[steps.length - 1];
+          pegTimes.push(cum);
+          points.push({ x: x, y: contactY(r) });
+          var right = forcedTurns && typeof forcedTurns[r] === 'boolean'
+            ? forcedTurns[r]
+            : Math.random() < 0.5;
+          points.push({ x: x + (right ? GAP / 4 : -GAP / 4), y: contactY(r) - HOP_HEIGHT });
+          steps.push(HOP_TIME, DROP_TIME);
+          if (right) k++;
+        }
+        var slotY = TOP + rCount * ROW - BALL + 3;
+        points.push({ x: center + (k - rCount / 2) * GAP, y: slotY });
+        var cumTimes = [0];
+        for (var s = 0; s < steps.length; s++) {
+          cumTimes.push(cumTimes[cumTimes.length - 1] + steps[s]);
+        }
+        return {
+          points: points,
+          steps: steps,
+          cumTimes: cumTimes,
+          duration: cumTimes[cumTimes.length - 1],
+          slot: k,
+          pegs: pegs,
+          pegTimes: pegTimes
+        };
+      }
+
+      function spawnBallElement(x, y, scale, opacity) {
+        var el = document.createElementNS(SVG_NS, 'circle');
+        el.setAttribute('class', 'plk-ball');
+        el.setAttribute('cx', '0');
+        el.setAttribute('cy', '0');
+        el.setAttribute('r', String(BALL));
+        el.style.opacity = opacity.toFixed(4);
+        el.style.transform = 'translate(' + x.toFixed(2) + 'px, ' + y.toFixed(2) + 'px) scale(' + scale.toFixed(4) + ')';
+        ballsLayer.appendChild(el);
+        return el;
+      }
+
+      function landBall(slot) {
+        var now = performance.now();
+        slotPulses.set(slot, { start: now, duration: 300 });
+        if (soundOn) {
+          landingVoice.play(LANDING_RATE + LANDING_SPREAD * (Math.abs(slot - rows / 2) / (rows / 2)));
+        }
+        markLastSlot(slot);
+        var val = Number(slotValues[slot]) || 0;
+        score += val;
+        drops += 1;
+        landingCounter += 1;
+        updateScoreUI();
+        announceEl.textContent = 'Ball ' + landingCounter + ' landed in slot ' + (slot + 1) + ': ' + slotValues[slot];
+        ensureLoop();
+      }
+
+      function unfreezeIfNeeded() {
+        if (!frozen) return;
+        frozen = false;
+        staticParam = false;
+        var now = performance.now();
+        for (var i = 0; i < balls.length; i++) {
+          balls[i].startTime = now - balls[i].initialElapsed * 1000;
+        }
+        pegFlashes.forEach(function (fl) {
+          fl.start = now - (fl.frozenElapsedMs || 0);
+        });
+      }
+
+      function dropBall() {
+        if (inFlightCount() >= MAX_BALLS) return;
+        unfreezeIfNeeded();
+        if (soundOn) pegVoice.prepare();
+
+        var plan = planTrajectory(rows, boardWidth, null);
+        if (isReduced()) {
+          landBall(plan.slot);
+          return;
+        }
+
+        var p0 = plan.points[0];
+        var el = spawnBallElement(p0.x, p0.y, 0.9, 0);
+        balls.push({
+          id: nextBallId++,
+          el: el,
+          points: plan.points,
+          steps: plan.steps,
+          cumTimes: plan.cumTimes,
+          duration: plan.duration,
+          slot: plan.slot,
+          pegs: plan.pegs,
+          pegTimes: plan.pegTimes,
+          lastRow: -1,
+          startTime: performance.now(),
+          initialElapsed: 0,
+          landed: false,
+          exitStart: 0
+        });
+        updateDropDisabledState();
+        ensureLoop();
+      }
+
+      function seedDemoState() {
+        score = 35;
+        drops = 4;
+        landingCounter = 4;
+        updateScoreUI();
+
+        var activeSlot = Math.min(2, rows);
+        markLastSlot(activeSlot);
+
+        if (isReduced()) return;
+
+        var rowA = rows >= 12 ? 3 : 2;
+        var kA = rows >= 12 ? 2 : 1;
+        var turnsA = [];
+        var curKA = 0;
+        for (var r = 0; r < rows; r++) {
+          if (r < rowA) {
+            var goR = curKA < kA;
+            turnsA.push(goR);
+            if (goR) curKA++;
+          } else if (r === rowA) {
+            turnsA.push(true);
+            curKA++;
+          } else {
+            var altA = r % 2 === 0;
+            turnsA.push(altA);
+            if (altA) curKA++;
+          }
+        }
+        var planA = planTrajectory(rows, boardWidth, turnsA);
+        var elapsedA = planA.cumTimes[2 * rowA + 2]; // exact hop apex after rowA
+        var xA = boardWidth / 2 + (kA - rowA / 2) * GAP + GAP / 4;
+        var yA = contactY(rowA) - HOP_HEIGHT;
+        var elA = spawnBallElement(xA, yA, 1, 1);
+
+        var rowB = rows >= 12 ? 8 : 5;
+        var kB = rows >= 12 ? 3 : 2;
+        var turnsB = [];
+        var curKB = 0;
+        for (var rb = 0; rb < rows; rb++) {
+          if (rb < rowB) {
+            var needR = curKB < kB;
+            turnsB.push(needR);
+            if (needR) curKB++;
+          } else {
+            var altB = rb % 2 === 1;
+            turnsB.push(altB);
+            if (altB) curKB++;
+          }
+        }
+        var planB = planTrajectory(rows, boardWidth, turnsB);
+        var elapsedB = planB.cumTimes[2 * rowB + 1] - 0.035;
+        var xB = boardWidth / 2 + (kB - rowB / 2) * GAP - GAP / 8;
+        var yB = contactY(rowB) - 3;
+        var elB = spawnBallElement(xB, yB, 1, 1);
+
+        var now = performance.now();
+        balls.push({
+          id: nextBallId++,
+          el: elA,
+          points: planA.points,
+          steps: planA.steps,
+          cumTimes: planA.cumTimes,
+          duration: planA.duration,
+          slot: planA.slot,
+          pegs: planA.pegs,
+          pegTimes: planA.pegTimes,
+          lastRow: rowA,
+          startTime: now - elapsedA * 1000,
+          initialElapsed: elapsedA,
+          landed: false,
+          exitStart: 0
+        });
+
+        balls.push({
+          id: nextBallId++,
+          el: elB,
+          points: planB.points,
+          steps: planB.steps,
+          cumTimes: planB.cumTimes,
+          duration: planB.duration,
+          slot: planB.slot,
+          pegs: planB.pegs,
+          pegTimes: planB.pegTimes,
+          lastRow: rowB - 1,
+          startTime: now - elapsedB * 1000,
+          initialElapsed: elapsedB,
+          landed: false,
+          exitStart: 0
+        });
+
+        var pegIdA = rowA + '-' + kA;
+        var pegElA = pegEls.get(pegIdA);
+        if (pegElA) {
+          pegElA.style.transform = 'scale(1.65)';
+          pegElA.style.opacity = '0.92';
+          pegFlashes.set(pegIdA, { start: now - 110, duration: 300, frozenElapsedMs: 110 });
+        }
+
+        var pegIdB = (rowB - 1) + '-' + kB;
+        var pegElB = pegEls.get(pegIdB);
+        if (pegElB) {
+          pegElB.style.transform = 'scale(1.32)';
+          pegElB.style.opacity = '0.72';
+          pegFlashes.set(pegIdB, { start: now - 190, duration: 300, frozenElapsedMs: 190 });
+        }
+
+        updateDropDisabledState();
+        if (!frozen) {
+          ensureLoop();
+        }
+      }
+
+      function evalBallAt(ball, elapsed) {
+        var pts = ball.points;
+        var cum = ball.cumTimes;
+        var steps = ball.steps;
+        if (elapsed <= 0) {
+          return { x: pts[0].x, y: pts[0].y };
+        }
+        if (elapsed >= ball.duration) {
+          var last = pts[pts.length - 1];
+          return { x: last.x, y: last.y };
+        }
+        var seg = 0;
+        for (var i = 0; i < steps.length; i++) {
+          if (elapsed < cum[i + 1] || i === steps.length - 1) {
+            seg = i;
+            break;
+          }
+        }
+        var u = clamp01((elapsed - cum[seg]) / steps[seg]);
+        var x = pts[seg].x + (pts[seg + 1].x - pts[seg].x) * u;
+        var ey = (seg % 2 === 1) ? easeRise(u) : easeIn(u);
+        var y = pts[seg].y + (pts[seg + 1].y - pts[seg].y) * ey;
+        return { x: x, y: y };
+      }
+
+      function tickLoop(now) {
+        rafId = null;
+        var dt = lastFrameTime ? Math.min((now - lastFrameTime) / 1000, 0.05) : 1 / 60;
+        lastFrameTime = now;
+        var active = false;
+
+        // Tab indicator spring
+        if (
+          tabSpring.x !== tabSpring.tx || tabSpring.vx !== 0 ||
+          tabSpring.w !== tabSpring.tw || tabSpring.vw !== 0
+        ) {
+          var subDt = dt / 4;
+          for (var s = 0; s < 4; s++) {
+            var fx = -TAB_K * (tabSpring.x - tabSpring.tx) - TAB_D * tabSpring.vx;
+            tabSpring.vx += (fx / TAB_M) * subDt;
+            tabSpring.x += tabSpring.vx * subDt;
+
+            var fw = -TAB_K * (tabSpring.w - tabSpring.tw) - TAB_D * tabSpring.vw;
+            tabSpring.vw += (fw / TAB_M) * subDt;
+            tabSpring.w += tabSpring.vw * subDt;
+          }
+          if (
+            Math.abs(tabSpring.x - tabSpring.tx) < 0.05 && Math.abs(tabSpring.vx) < 0.1 &&
+            Math.abs(tabSpring.w - tabSpring.tw) < 0.05 && Math.abs(tabSpring.vw) < 0.1
+          ) {
+            tabSpring.x = tabSpring.tx;
+            tabSpring.w = tabSpring.tw;
+            tabSpring.vx = 0;
+            tabSpring.vw = 0;
+          } else {
+            active = true;
+          }
+          tabPillEl.style.transform = 'translateX(' + tabSpring.x.toFixed(2) + 'px)';
+          tabPillEl.style.width = tabSpring.w.toFixed(2) + 'px';
+        }
+
+        // Button press springs
+        for (var p = 0; p < pressSprings.length; p++) {
+          var ps = pressSprings[p];
+          if (ps.s !== ps.target || ps.v !== 0) {
+            if (isReduced()) {
+              ps.s = 1;
+              ps.v = 0;
+              ps.el.style.transform = '';
+            } else {
+              var subP = dt / 4;
+              for (var sp = 0; sp < 4; sp++) {
+                var fp = -PRESS_K * (ps.s - ps.target) - PRESS_D * ps.v;
+                ps.v += (fp / PRESS_M) * subP;
+                ps.s += ps.v * subP;
+              }
+              if (Math.abs(ps.s - ps.target) < 0.0005 && Math.abs(ps.v) < 0.002) {
+                ps.s = ps.target;
+                ps.v = 0;
+                ps.el.style.transform = ps.s === 1 ? '' : 'scale(' + ps.s.toFixed(4) + ')';
+              } else {
+                ps.el.style.transform = 'scale(' + ps.s.toFixed(4) + ')';
+                active = true;
+              }
+            }
+          }
+        }
+
+        if (!frozen) {
+          // Balls update
+          for (var b = balls.length - 1; b >= 0; b--) {
+            var ball = balls[b];
+            if (!ball.landed) {
+              var elapsed = (now - ball.startTime) / 1000;
+              for (var r = ball.lastRow + 1; r < ball.pegTimes.length; r++) {
+                if (elapsed >= ball.pegTimes[r]) {
+                  ball.lastRow = r;
+                  var hitPegId = ball.pegs[r];
+                  if (flashOn && !isReduced()) {
+                    pegFlashes.set(hitPegId, { start: now, duration: 300 });
+                  }
+                  if (soundOn) {
+                    pegVoice.play(1);
+                  }
+                } else {
+                  break;
+                }
+              }
+
+              var pos = evalBallAt(ball, elapsed);
+              var entryK = easeOut(clamp01(elapsed / 0.15));
+              var scale = 0.9 + 0.1 * entryK;
+              ball.el.style.opacity = entryK.toFixed(4);
+              ball.el.style.transform = 'translate(' + pos.x.toFixed(2) + 'px, ' + pos.y.toFixed(2) + 'px) scale(' + scale.toFixed(4) + ')';
+
+              if (elapsed >= ball.duration) {
+                ball.landed = true;
+                ball.exitStart = now;
+                updateDropDisabledState();
+                landBall(ball.slot);
+              }
+              active = true;
+            } else {
+              var uExit = clamp01((now - ball.exitStart) / 120);
+              var kExit = easeOut(uExit);
+              var endPt = ball.points[ball.points.length - 1];
+              ball.el.style.opacity = (1 - kExit).toFixed(4);
+              ball.el.style.transform = 'translate(' + endPt.x.toFixed(2) + 'px, ' + (endPt.y + 4 * kExit).toFixed(2) + 'px) scale(1)';
+              if (uExit >= 1) {
+                if (ball.el.parentNode) ball.el.parentNode.removeChild(ball.el);
+                balls.splice(b, 1);
+                updateDropDisabledState();
+              } else {
+                active = true;
+              }
+            }
+          }
+
+          // Peg flashes update
+          pegFlashes.forEach(function (fl, pegId) {
+            var pegEl = pegEls.get(pegId);
+            if (!pegEl) {
+              pegFlashes.delete(pegId);
+              return;
+            }
+            var u = (now - fl.start) / fl.duration;
+            if (u >= 1) {
+              pegEl.style.transform = '';
+              pegEl.style.opacity = '';
+              pegFlashes.delete(pegId);
+            } else {
+              var sc, op;
+              if (u <= 0.3) {
+                var k1 = easeOut(u / 0.3);
+                sc = 1 + 0.8 * k1;
+                op = 0.4 + 0.6 * k1;
+              } else {
+                var k2 = easeOut((u - 0.3) / 0.7);
+                sc = 1.8 - 0.8 * k2;
+                op = 1.0 - 0.6 * k2;
+              }
+              pegEl.style.transform = 'scale(' + sc.toFixed(3) + ')';
+              pegEl.style.opacity = op.toFixed(3);
+              active = true;
+            }
+          });
+
+          // Slot pulses update
+          slotPulses.forEach(function (pl, slotIdx) {
+            var rectEl = slotPulseEls[slotIdx];
+            if (!rectEl) {
+              slotPulses.delete(slotIdx);
+              return;
+            }
+            var u = (now - pl.start) / pl.duration;
+            if (u >= 1) {
+              rectEl.style.opacity = '0';
+              slotPulses.delete(slotIdx);
+            } else {
+              var op = 0.9 * (1 - easeOut(u));
+              rectEl.style.opacity = op.toFixed(3);
+              active = true;
+            }
+          });
+        }
+
+        if (active) {
+          rafId = requestAnimationFrame(tickLoop);
+        } else {
+          lastFrameTime = 0;
+        }
+      }
+
+      function ensureLoop() {
+        if (rafId === null) {
+          lastFrameTime = 0;
+          rafId = requestAnimationFrame(tickLoop);
+        }
+      }
+
+      // Press feedback wiring
+      pressSprings.forEach(function (ps) {
+        ps.el.addEventListener('pointerdown', function () {
+          if (ps.el.getAttribute('aria-disabled') === 'true' || isReduced()) return;
+          ps.target = 0.96;
+          ensureLoop();
+        });
+        var release = function () {
+          if (ps.target !== 1) {
+            ps.target = 1;
+            ensureLoop();
+          }
+        };
+        ps.el.addEventListener('pointerup', release);
+        ps.el.addEventListener('pointerleave', release);
+        ps.el.addEventListener('pointercancel', release);
+      });
+
+      function setRowCount(nextRows, focusTab) {
+        if (nextRows === rows) return;
+        frozen = false;
+        staticParam = false;
+        rows = nextRows;
+        buildBoard();
+        updateTabIndicator(false);
+        if (focusTab) {
+          for (var i = 0; i < tabBtns.length; i++) {
+            if (parseInt(tabBtns[i].getAttribute('data-rows') || '', 10) === rows) {
+              tabBtns[i].focus();
+              break;
+            }
+          }
+        }
+      }
+
+      tabBtns.forEach(function (btn, idx) {
+        btn.addEventListener('click', function () {
+          var next = parseInt(btn.getAttribute('data-rows') || '12', 10);
+          setRowCount(next, false);
+        });
+        btn.addEventListener('keydown', function (e) {
+          var targetIdx = -1;
+          if (e.key === 'ArrowRight') targetIdx = (idx + 1) % tabBtns.length;
+          else if (e.key === 'ArrowLeft') targetIdx = (idx - 1 + tabBtns.length) % tabBtns.length;
+          else if (e.key === 'Home') targetIdx = 0;
+          else if (e.key === 'End') targetIdx = tabBtns.length - 1;
+          if (targetIdx >= 0) {
+            e.preventDefault();
+            var next = parseInt(tabBtns[targetIdx].getAttribute('data-rows') || '12', 10);
+            if (next === rows) {
+              tabBtns[targetIdx].focus();
+            } else {
+              setRowCount(next, true);
+            }
+          }
+        });
+      });
+
+      dropBtn.addEventListener('click', function () {
+        dropBall();
+      });
+
+      flashBtn.addEventListener('click', function () {
+        flashOn = !flashOn;
+        if (!flashOn) {
+          pegFlashes.forEach(function (_, pegId) {
+            var el = pegEls.get(pegId);
+            if (el) {
+              el.style.transform = '';
+              el.style.opacity = '';
+            }
+          });
+          pegFlashes.clear();
+        }
+        updateToggleIcons();
+      });
+
+      soundBtn.addEventListener('click', function () {
+        soundOn = !soundOn;
+        if (soundOn) pegVoice.prepare();
+        updateToggleIcons();
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === ' ' && (document.activeElement === document.body || document.activeElement === document.documentElement)) {
+          e.preventDefault();
+          dropBall();
+        }
+      });
+
+      updateToggleIcons();
+      updateScoreUI();
+      buildBoard();
+      updateTabIndicator(true);
+      if (demoParam) {
+        seedDemoState();
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          updateTabIndicator(true);
+        });
+        ro.observe(tabsContainer);
+      }
+
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load('400 14px Inter'),
+          document.fonts.load('500 14px Inter')
+        ]).then(function () {
+          updateTabIndicator(true);
+        }).catch(function () {});
+      }
+
+      if (reduceQuery.addEventListener) {
+        reduceQuery.addEventListener('change', function () {
+          updateToggleIcons();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
