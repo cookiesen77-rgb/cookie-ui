@@ -1,0 +1,996 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI（https://beui.dev/components/blocks/liquid-action-menu），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Liquid Action Menu (https://github.com/starc007/ui-components), Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite with neutral copy.
+  -->
+  <title>Liquid Action Menu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+      --bg: #fcfcfc;
+      --fg: #0b0b0b;
+      --muted: #f5f5f5;
+      --muted-fg: #636363;
+      --primary: #171717;
+      --primary-fg: #fafafa;
+      --border: rgba(11, 11, 11, 0.08);
+      --border-strong: rgba(11, 11, 11, 0.14);
+      --focus-ring: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --muted: #1c1c1c;
+        --muted-fg: #8c8c8c;
+        --primary: #f5f5f5;
+        --primary-fg: #151515;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.14);
+        --focus-ring: #f5f5f5;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --muted: #1c1c1c;
+      --muted-fg: #8c8c8c;
+      --primary: #f5f5f5;
+      --primary-fg: #151515;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --focus-ring: #f5f5f5;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .lam-stage {
+      position: relative;
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      overflow: hidden;
+    }
+
+    .lam-canvas {
+      position: relative;
+      width: 100%;
+      max-width: 480px;
+      height: 320px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 24px;
+    }
+
+    .lam-status {
+      position: absolute;
+      top: 16px;
+      left: 0;
+      right: 0;
+      margin: 0;
+      text-align: center;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 400;
+      color: var(--muted-fg);
+    }
+
+    .lam-root {
+      position: relative;
+      isolation: isolate;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .lam-goo {
+      position: absolute;
+      inset: -32px;
+      z-index: -1;
+      pointer-events: none;
+      filter: url(#lam-goo-filter);
+    }
+
+    .lam-svg-defs {
+      position: absolute;
+      width: 0;
+      height: 0;
+      pointer-events: none;
+    }
+
+    .lam-disc {
+      position: absolute;
+      border-radius: 9999px;
+      background: var(--primary);
+      transform-origin: center center;
+      will-change: transform;
+    }
+
+    .lam-blob {
+      position: absolute;
+      inset: 0;
+      visibility: hidden;
+      will-change: clip-path, background-color;
+    }
+
+    .lam-trigger {
+      pointer-events: auto;
+      position: relative;
+      order: 2;
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-radius: 9999px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      cursor: pointer;
+      outline: none;
+    }
+
+    .lam-trigger:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-ring);
+    }
+
+    .lam-trigger-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .lam-trigger[aria-expanded="true"]:not([data-reduced="true"]) .lam-trigger-icon {
+      transform: rotate(45deg);
+    }
+
+    .lam-icon-close {
+      display: none;
+    }
+
+    .lam-trigger[data-reduced="true"][aria-expanded="true"] .lam-icon-plus {
+      display: none;
+    }
+
+    .lam-trigger[data-reduced="true"][aria-expanded="true"] .lam-icon-close {
+      display: block;
+    }
+
+    .lam-list {
+      order: 1;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .lam-list[data-open="true"] {
+      pointer-events: auto;
+    }
+
+    .lam-item {
+      display: flex;
+    }
+
+    .lam-pill {
+      position: relative;
+      isolation: isolate;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 400;
+      white-space: nowrap;
+      cursor: pointer;
+      outline: none;
+      opacity: 0;
+    }
+
+    .lam-pill:focus-visible {
+      box-shadow: 0 0 0 2px var(--focus-ring);
+    }
+
+    .lam-press-layer {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      transform-origin: center center;
+      will-change: transform;
+    }
+
+    .lam-surface-layer {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      transform-origin: center center;
+      transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .lam-pill:hover .lam-surface-layer {
+        background: var(--muted);
+      }
+    }
+
+    .lam-pill-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      will-change: opacity, filter;
+    }
+
+    .lam-pill-label {
+      display: inline-block;
+      will-change: opacity, filter;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .lam-goo {
+        filter: none !important;
+      }
+      .lam-blob {
+        display: none !important;
+      }
+      .lam-trigger-icon,
+      .lam-surface-layer {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="lam-stage">
+    <div class="lam-canvas">
+      <p class="lam-status" id="lam-status" aria-live="polite">Pick an action</p>
+
+      <div class="lam-root" id="lam-root">
+        <div class="lam-goo" id="lam-goo" aria-hidden="true">
+          <svg class="lam-svg-defs" width="0" height="0">
+            <title>Liquid action menu effects</title>
+            <defs>
+              <filter id="lam-goo-filter" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+                <feGaussianBlur id="lam-blur" in="SourceGraphic" stdDeviation="5" result="blur" />
+                <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9" result="goo" />
+                <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+              </filter>
+            </defs>
+          </svg>
+          <div class="lam-disc" id="lam-disc"></div>
+          <div class="lam-blob" data-blob="0"></div>
+          <div class="lam-blob" data-blob="1"></div>
+          <div class="lam-blob" data-blob="2"></div>
+          <div class="lam-blob" data-blob="3"></div>
+        </div>
+
+        <button
+          type="button"
+          class="lam-trigger"
+          id="lam-trigger"
+          aria-label="Actions"
+          aria-expanded="false"
+          aria-controls="lam-action-list"
+        >
+          <span class="lam-trigger-icon" id="lam-trigger-icon" aria-hidden="true">
+            <svg class="lam-icon-plus" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14"/>
+              <path d="M12 5v14"/>
+            </svg>
+            <svg class="lam-icon-close" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18"/>
+              <path d="m6 6 12 12"/>
+            </svg>
+          </span>
+        </button>
+
+        <ul class="lam-list" id="lam-action-list" inert>
+          <li class="lam-item">
+            <button type="button" class="lam-pill" data-id="import" data-status="Asset queued">
+              <span class="lam-press-layer" aria-hidden="true">
+                <span class="lam-surface-layer"></span>
+              </span>
+              <span class="lam-pill-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" x2="12" y1="3" y2="15"/>
+                </svg>
+              </span>
+              <span class="lam-pill-label">Import asset</span>
+            </button>
+          </li>
+
+          <li class="lam-item">
+            <button type="button" class="lam-pill" data-id="draft" data-status="Draft created">
+              <span class="lam-press-layer" aria-hidden="true">
+                <span class="lam-surface-layer"></span>
+              </span>
+              <span class="lam-pill-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                  <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>
+                </svg>
+              </span>
+              <span class="lam-pill-label">New draft</span>
+            </button>
+          </li>
+
+          <li class="lam-item">
+            <button type="button" class="lam-pill" data-id="link" data-status="Link copied">
+              <span class="lam-press-layer" aria-hidden="true">
+                <span class="lam-surface-layer"></span>
+              </span>
+              <span class="lam-pill-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 17H7A5 5 0 0 1 7 7h2"/>
+                  <path d="M15 7h2a5 5 0 1 1 0 10h-2"/>
+                  <line x1="8" x2="16" y1="12" y2="12"/>
+                </svg>
+              </span>
+              <span class="lam-pill-label">Copy link</span>
+            </button>
+          </li>
+
+          <li class="lam-item">
+            <button type="button" class="lam-pill" data-id="capture" data-status="Capture ready">
+              <span class="lam-press-layer" aria-hidden="true">
+                <span class="lam-surface-layer"></span>
+              </span>
+              <span class="lam-pill-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
+                  <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+                  <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+                  <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+                  <path d="M7 12h10"/>
+                </svg>
+              </span>
+              <span class="lam-pill-label">Quick capture</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var openParam = params.get('open') === '1' || (params.has('open') && params.get('open') !== '0');
+      var staticParam = params.get('static') === '1' || params.has('static');
+      var freezeTimeRaw = params.has('t') ? parseFloat(params.get('t') || '') : NaN;
+      var hasFreezeTime = Number.isFinite(freezeTimeRaw) && freezeTimeRaw >= 0;
+      var statusOverride = params.get('status');
+
+      var DURATION = 0.65;
+      var REDUCED_DURATION = 0.15;
+      var STAGGER = 0.05;
+      var GOO_BLUR = 5;
+      var GOO_BLUR_ACTIVE = 7.5;
+      var GOO_PAD = 32;
+      var SWELL = 0.1;
+      var NECK = 0.35;
+      var DROP_W = 0.42;
+      var DROP_H = 0.62;
+      var RISE = 0.36;
+      var SPREAD = 0.32;
+      var SPREAD_END = 0.53;
+      var BOUNCE = 7;
+      var BOUNCE_AT_0 = 0.29;
+      var BOUNCE_AT_1 = 0.52;
+      var JELLY = 0.17;
+      var JELLY_SWINGS = 1.5;
+      var JELLY_FROM = 0.5;
+      var JELLY_SQUASH = 0.7;
+      var STRETCH = 9;
+      var LAND = 3;
+      var REVEAL = 0.51;
+      var SURFACE_IN = 0.58;
+      var ICON_IN_0 = 0.53;
+      var ICON_IN_1 = 0.65;
+      var LABEL_IN_0 = 0.56;
+      var LABEL_IN_1 = 0.70;
+      var CONTENT_BLUR = 4;
+
+      // JELLY_PRESS: stiffness 650, damping 13, mass 0.6
+      var PRESS_K = 650;
+      var PRESS_D = 13;
+      var PRESS_M = 0.6;
+
+      function clamp01(v) {
+        return Math.min(1, Math.max(0, v));
+      }
+
+      function easeOutCubic(v) {
+        return 1 - Math.pow(1 - v, 3);
+      }
+
+      function solveBezier(x, x1, y1, x2, y2) {
+        if (x <= 0) return 0;
+        if (x >= 1) return 1;
+        var cx = 3 * x1;
+        var bx = 3 * (x2 - x1) - cx;
+        var ax = 1 - cx - bx;
+        var cy = 3 * y1;
+        var by = 3 * (y2 - y1) - cy;
+        var ay = 1 - cy - by;
+        var sampleX = function (t) { return ((ax * t + bx) * t + cx) * t; };
+        var sampleY = function (t) { return ((ay * t + by) * t + cy) * t; };
+        var sampleDX = function (t) { return (3 * ax * t + 2 * bx) * t + cx; };
+        var t = x;
+        for (var i = 0; i < 8; i++) {
+          var err = sampleX(t) - x;
+          if (Math.abs(err) < 1e-6) return sampleY(t);
+          var d = sampleDX(t);
+          if (Math.abs(d) < 1e-6) break;
+          t -= err / d;
+        }
+        var lo = 0, hi = 1;
+        t = x;
+        for (var j = 0; j < 12; j++) {
+          var val = sampleX(t);
+          if (Math.abs(val - x) < 1e-6) break;
+          if (x > val) lo = t;
+          else hi = t;
+          t = (lo + hi) * 0.5;
+        }
+        return sampleY(t);
+      }
+
+      function riseEase(x) {
+        return solveBezier(x, 0.5, 0, 0.15, 1);
+      }
+
+      function easeOut(x) {
+        return solveBezier(x, 0.16, 1, 0.3, 1);
+      }
+
+      function phases(p) {
+        return {
+          rise: riseEase(clamp01(p / RISE)),
+          spread: easeOutCubic(clamp01((p - SPREAD) / (SPREAD_END - SPREAD)))
+        };
+      }
+
+      function bounceAt(p) {
+        return BOUNCE * Math.sin(Math.PI * clamp01((p - BOUNCE_AT_0) / (BOUNCE_AT_1 - BOUNCE_AT_0)));
+      }
+
+      function jellyAt(p) {
+        var x = clamp01((p - JELLY_FROM) / (1 - JELLY_FROM));
+        return JELLY * Math.sin(2 * JELLY_SWINGS * Math.PI * x) * Math.pow(1 - x, 1.6);
+      }
+
+      function riseSpeed(p) {
+        var x = clamp01(p / RISE);
+        var slope = (riseEase(Math.min(1, x + 0.02)) - riseEase(Math.max(0, x - 0.02))) / 0.04;
+        return clamp01(slope / 2.4);
+      }
+
+      function blurBetween(p, from, to) {
+        var k = clamp01((p - from) / (to - from));
+        return k >= 1 ? 'none' : 'blur(' + ((1 - k) * CONTENT_BLUR).toFixed(2) + 'px)';
+      }
+
+      function clipFor(geo, target, p) {
+        var t = geo.trigger;
+        var ph = phases(p);
+        var rise = ph.rise;
+        var spread = ph.spread;
+        var fromX = t.x + t.w / 2;
+        var fromY = t.y + t.h / 2;
+        var toY = target.y + target.h / 2;
+        var cx = fromX + (target.x + target.w / 2 - fromX) * spread;
+        var cy = fromY + (toY - fromY) * rise + Math.sign(toY - fromY) * bounceAt(p);
+        var jelly = jellyAt(p);
+        var dropW = t.w * DROP_W;
+        var dropH = t.h * DROP_H;
+        var stretch = STRETCH * riseSpeed(p) * (1 - spread);
+        var land = LAND * Math.sin(Math.PI * clamp01((p - (RISE - 0.1)) / 0.22)) * (1 - spread);
+        var w = (dropW + (target.w - dropW) * spread - stretch * 0.3 + land) * (1 + jelly);
+        var h = (dropH + (target.h - dropH) * spread + stretch - land) * (1 - jelly * JELLY_SQUASH);
+        var r = Math.min(w, h) / 2;
+        var top = cy - h / 2 + GOO_PAD;
+        var left = cx - w / 2 + GOO_PAD;
+        var totalW = geo.width + GOO_PAD * 2;
+        var totalH = geo.height + GOO_PAD * 2;
+        return 'inset(' +
+          top.toFixed(2) + 'px ' +
+          (totalW - left - w).toFixed(2) + 'px ' +
+          (totalH - top - h).toFixed(2) + 'px ' +
+          left.toFixed(2) + 'px round ' +
+          r.toFixed(2) + 'px)';
+      }
+
+      var rootEl = document.getElementById('lam-root');
+      var triggerEl = document.getElementById('lam-trigger');
+      var triggerIconEl = document.getElementById('lam-trigger-icon');
+      var listEl = document.getElementById('lam-action-list');
+      var statusEl = document.getElementById('lam-status');
+      var gooEl = document.getElementById('lam-goo');
+      var blurEl = document.getElementById('lam-blur');
+      var discEl = document.getElementById('lam-disc');
+      var blobEls = Array.prototype.slice.call(rootEl.querySelectorAll('.lam-blob'));
+      var rowEls = Array.prototype.slice.call(listEl.querySelectorAll('.lam-item'));
+      var pillEls = Array.prototype.slice.call(listEl.querySelectorAll('.lam-pill'));
+
+      if (statusOverride) {
+        statusEl.textContent = statusOverride;
+      }
+
+      var reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      function isReduced() {
+        return reduceQuery.matches;
+      }
+
+      var count = pillEls.length;
+      var open = openParam || hasFreezeTime;
+      var frozen = hasFreezeTime;
+      var pickedId = null;
+      var geo = null;
+      var rafId = null;
+      var lastFrameTime = 0;
+
+      var items = pillEls.map(function (btn, index) {
+        return {
+          index: index,
+          id: btn.getAttribute('data-id') || String(index),
+          statusText: btn.getAttribute('data-status') || '',
+          btn: btn,
+          row: rowEls[index],
+          blob: blobEls[index],
+          pressLayer: btn.querySelector('.lam-press-layer'),
+          surfaceLayer: btn.querySelector('.lam-surface-layer'),
+          iconEl: btn.querySelector('.lam-pill-icon'),
+          labelEl: btn.querySelector('.lam-pill-label'),
+          p: 0,
+          animFrom: 0,
+          animTo: 0,
+          animStart: 0,
+          animDelay: 0,
+          animDuration: DURATION,
+          animating: false,
+          pressX: 1,
+          pressY: 1,
+          velX: 0,
+          velY: 0,
+          targetX: 1,
+          targetY: 1
+        };
+      });
+
+      function boxOf(el) {
+        return {
+          x: el.offsetLeft,
+          y: el.offsetTop,
+          w: el.offsetWidth,
+          h: el.offsetHeight
+        };
+      }
+
+      function measure() {
+        geo = {
+          width: rootEl.offsetWidth,
+          height: rootEl.offsetHeight,
+          trigger: boxOf(triggerEl),
+          items: items.map(function (it) { return boxOf(it.row); })
+        };
+        discEl.style.left = (geo.trigger.x + GOO_PAD) + 'px';
+        discEl.style.top = (geo.trigger.y + GOO_PAD) + 'px';
+        discEl.style.width = geo.trigger.w + 'px';
+        discEl.style.height = geo.trigger.h + 'px';
+      }
+
+      function syncAccessibilityState() {
+        var reduce = isReduced();
+        triggerEl.setAttribute('aria-expanded', open ? 'true' : 'false');
+        triggerEl.setAttribute('data-reduced', reduce ? 'true' : 'false');
+        gooEl.style.filter = reduce ? 'none' : 'url(#lam-goo-filter)';
+        if (open) {
+          listEl.removeAttribute('inert');
+          listEl.inert = false;
+          listEl.setAttribute('data-open', 'true');
+        } else {
+          listEl.setAttribute('inert', '');
+          listEl.inert = true;
+          listEl.setAttribute('data-open', 'false');
+        }
+      }
+
+      function slotFor(index) {
+        // side === "top": nearestFirst[index] = count - 1 - index
+        var nearestRank = count - 1 - index;
+        if (open) {
+          return count - 1 - nearestRank; // index 0 (farthest) -> 0
+        }
+        var pickedIndex = -1;
+        if (pickedId !== null) {
+          for (var i = 0; i < items.length; i++) {
+            if (items[i].id === pickedId) {
+              pickedIndex = i;
+              break;
+            }
+          }
+        }
+        if (pickedIndex === -1) return nearestRank;
+        if (index === pickedIndex) return count - 1;
+        var pickedRank = count - 1 - pickedIndex;
+        return nearestRank - (nearestRank > pickedRank ? 1 : 0);
+      }
+
+      var revealSpreadDenom = Math.max(1e-5, phases(REVEAL).spread);
+
+      function renderProgress() {
+        if (!geo) measure();
+        var reduce = isReduced();
+        var moving = 0;
+        var leaving = 0;
+
+        for (var i = 0; i < items.length; i++) {
+          var it = items[i];
+          var p = clamp01(it.p);
+
+          if (reduce) {
+            it.blob.style.visibility = 'hidden';
+            it.btn.style.opacity = p.toFixed(4);
+            it.surfaceLayer.style.transform = 'scale(1, 1)';
+            it.pressLayer.style.transform = 'scale(1, 1)';
+            it.iconEl.style.opacity = '1';
+            it.iconEl.style.filter = 'none';
+            it.labelEl.style.opacity = '1';
+            it.labelEl.style.filter = 'none';
+            continue;
+          }
+
+          moving = Math.max(moving, Math.sin(Math.PI * p));
+          var ph = phases(p);
+          if (p > 0.001 && ph.rise < NECK) {
+            leaving = Math.max(leaving, Math.sin((Math.PI * ph.rise) / NECK));
+          }
+
+          if (p <= 0.0005 || p >= 0.999) {
+            it.blob.style.visibility = 'hidden';
+          } else {
+            it.blob.style.visibility = 'visible';
+            it.blob.style.clipPath = clipFor(geo, geo.items[i], p);
+            var tint = clamp01(ph.spread / revealSpreadDenom);
+            it.blob.style.backgroundColor = 'color-mix(in oklab, var(--bg) ' + (tint * 100).toFixed(1) + '%, var(--primary))';
+          }
+
+          var pillOpacity = clamp01((p - REVEAL) / (SURFACE_IN - REVEAL));
+          it.btn.style.opacity = pillOpacity.toFixed(4);
+
+          var jelly = jellyAt(p);
+          var sx = 1 + jelly;
+          var sy = 1 - jelly * JELLY_SQUASH;
+          it.surfaceLayer.style.transform = 'scale(' + sx.toFixed(4) + ', ' + sy.toFixed(4) + ')';
+          it.pressLayer.style.transform = 'scale(' + it.pressX.toFixed(4) + ', ' + it.pressY.toFixed(4) + ')';
+
+          var iconOp = clamp01((p - ICON_IN_0) / (ICON_IN_1 - ICON_IN_0));
+          it.iconEl.style.opacity = iconOp.toFixed(4);
+          it.iconEl.style.filter = blurBetween(p, ICON_IN_0, ICON_IN_1);
+
+          var labelOp = clamp01((p - LABEL_IN_0) / (LABEL_IN_1 - LABEL_IN_0));
+          it.labelEl.style.opacity = labelOp.toFixed(4);
+          it.labelEl.style.filter = blurBetween(p, LABEL_IN_0, LABEL_IN_1);
+        }
+
+        if (reduce) {
+          blurEl.setAttribute('stdDeviation', String(GOO_BLUR));
+          discEl.style.transform = 'scale(1)';
+        } else {
+          blurEl.setAttribute('stdDeviation', (GOO_BLUR + (GOO_BLUR_ACTIVE - GOO_BLUR) * moving).toFixed(2));
+          discEl.style.transform = 'scale(' + (1 + SWELL * leaving).toFixed(4) + ')';
+        }
+      }
+
+      function startMenuTransition() {
+        frozen = false;
+        triggerIconEl.style.transition = '';
+        triggerIconEl.style.transform = '';
+        syncAccessibilityState();
+
+        var reduce = isReduced();
+        var full = reduce ? REDUCED_DURATION : DURATION;
+        var now = performance.now() / 1000;
+        var to = open ? 1 : 0;
+
+        for (var i = 0; i < items.length; i++) {
+          var it = items[i];
+          var from = it.p;
+          var midFlight = from > 0.001 && from < 0.999;
+          it.animFrom = from;
+          it.animTo = to;
+          it.animStart = now;
+          it.animDelay = (reduce || midFlight) ? 0 : slotFor(i) * STAGGER;
+          it.animDuration = midFlight ? full * Math.abs(to - from) : full;
+          it.animating = Math.abs(to - from) > 0.0001;
+          if (!it.animating) {
+            it.p = to;
+          }
+        }
+        ensureLoop();
+      }
+
+      function tickLoop(nowMs) {
+        rafId = null;
+        var dt = lastFrameTime ? Math.min((nowMs - lastFrameTime) / 1000, 0.05) : 1 / 60;
+        lastFrameTime = nowMs;
+        var nowSec = nowMs / 1000;
+        var active = false;
+        var reduce = isReduced();
+
+        for (var i = 0; i < items.length; i++) {
+          var it = items[i];
+          if (!frozen && it.animating) {
+            var elapsed = nowSec - it.animStart - it.animDelay;
+            if (elapsed < 0) {
+              active = true;
+            } else if (it.animDuration <= 0.0001) {
+              it.p = it.animTo;
+              it.animating = false;
+            } else {
+              var k = Math.min(1, elapsed / it.animDuration);
+              it.p = it.animFrom + (it.animTo - it.animFrom) * k;
+              if (k >= 1) {
+                it.p = it.animTo;
+                it.animating = false;
+              } else {
+                active = true;
+              }
+            }
+          }
+
+          // Press jelly spring
+          if (reduce) {
+            it.pressX = 1;
+            it.pressY = 1;
+            it.velX = 0;
+            it.velY = 0;
+          } else if (
+            it.pressX !== it.targetX || it.velX !== 0 ||
+            it.pressY !== it.targetY || it.velY !== 0
+          ) {
+            var subDt = dt / 4;
+            for (var s = 0; s < 4; s++) {
+              var fx = -PRESS_K * (it.pressX - it.targetX) - PRESS_D * it.velX;
+              it.velX += (fx / PRESS_M) * subDt;
+              it.pressX += it.velX * subDt;
+
+              var fy = -PRESS_K * (it.pressY - it.targetY) - PRESS_D * it.velY;
+              it.velY += (fy / PRESS_M) * subDt;
+              it.pressY += it.velY * subDt;
+            }
+            if (
+              Math.abs(it.pressX - it.targetX) < 0.0004 && Math.abs(it.velX) < 0.001 &&
+              Math.abs(it.pressY - it.targetY) < 0.0004 && Math.abs(it.velY) < 0.001
+            ) {
+              it.pressX = it.targetX;
+              it.pressY = it.targetY;
+              it.velX = 0;
+              it.velY = 0;
+            } else {
+              active = true;
+            }
+          }
+        }
+
+        renderProgress();
+
+        if (active) {
+          rafId = requestAnimationFrame(tickLoop);
+        } else {
+          lastFrameTime = 0;
+        }
+      }
+
+      function ensureLoop() {
+        if (rafId === null) {
+          lastFrameTime = 0;
+          rafId = requestAnimationFrame(tickLoop);
+        }
+      }
+
+      function closeMenu(refocus, picked) {
+        pickedId = picked || null;
+        open = false;
+        startMenuTransition();
+        if (refocus && rootEl.contains(document.activeElement)) {
+          triggerEl.focus();
+        }
+      }
+
+      triggerEl.addEventListener('click', function () {
+        if (open) {
+          closeMenu(false, null);
+        } else {
+          pickedId = null;
+          open = true;
+          startMenuTransition();
+        }
+      });
+
+      items.forEach(function (it) {
+        it.btn.addEventListener('pointerdown', function () {
+          if (isReduced()) return;
+          it.targetX = 1.06;
+          it.targetY = 0.88;
+          ensureLoop();
+        });
+        var releasePress = function () {
+          if (it.targetX !== 1 || it.targetY !== 1) {
+            it.targetX = 1;
+            it.targetY = 1;
+            ensureLoop();
+          }
+        };
+        it.btn.addEventListener('pointerup', releasePress);
+        it.btn.addEventListener('pointerleave', releasePress);
+        it.btn.addEventListener('pointercancel', releasePress);
+
+        it.btn.addEventListener('click', function () {
+          if (it.statusText) {
+            statusEl.textContent = it.statusText;
+          }
+          closeMenu(true, it.id);
+        });
+      });
+
+      document.addEventListener('pointerdown', function (e) {
+        if (!open) return;
+        if (!rootEl.contains(e.target)) {
+          closeMenu(false, null);
+        }
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (!open) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeMenu(true, null);
+          return;
+        }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          var activeIdx = pillEls.indexOf(document.activeElement);
+          if (activeIdx === -1 && document.activeElement === triggerEl) {
+            if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              pillEls[pillEls.length - 1].focus();
+            }
+            return;
+          }
+          if (activeIdx >= 0) {
+            e.preventDefault();
+            var nextIdx = e.key === 'ArrowUp'
+              ? (activeIdx - 1 + pillEls.length) % pillEls.length
+              : (activeIdx + 1) % pillEls.length;
+            pillEls[nextIdx].focus();
+          }
+        }
+      });
+
+      function initializeState() {
+        measure();
+        syncAccessibilityState();
+
+        if (hasFreezeTime) {
+          for (var i = 0; i < items.length; i++) {
+            items[i].p = clamp01((freezeTimeRaw - i * STAGGER) / DURATION);
+          }
+          if (!isReduced()) {
+            var rotProgress = easeOut(clamp01(freezeTimeRaw / 0.3));
+            triggerIconEl.style.transition = 'none';
+            triggerIconEl.style.transform = 'rotate(' + (45 * rotProgress).toFixed(2) + 'deg)';
+          }
+          renderProgress();
+        } else if (openParam && (staticParam || isReduced())) {
+          for (var j = 0; j < items.length; j++) {
+            items[j].p = 1;
+          }
+          renderProgress();
+        } else if (openParam) {
+          for (var k = 0; k < items.length; k++) {
+            items[k].p = 0;
+          }
+          renderProgress();
+          startMenuTransition();
+        } else {
+          for (var m = 0; m < items.length; m++) {
+            items[m].p = 0;
+          }
+          renderProgress();
+        }
+      }
+
+      initializeState();
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          measure();
+          renderProgress();
+        });
+        ro.observe(rootEl);
+        for (var r = 0; r < rowEls.length; r++) {
+          ro.observe(rowEls[r]);
+        }
+      }
+
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load('400 14px Inter'),
+          document.fonts.load('500 14px Inter')
+        ]).then(function () {
+          measure();
+          renderProgress();
+        }).catch(function () {});
+      }
+
+      if (reduceQuery.addEventListener) {
+        reduceQuery.addEventListener('change', function () {
+          syncAccessibilityState();
+          renderProgress();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
