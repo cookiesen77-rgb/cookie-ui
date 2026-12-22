@@ -1,0 +1,886 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Mood Orb Picker · 流体情绪球选择器</title>
+<!--
+  技法复刻：参考 Cue 组件 Mood Orb Picker（https://www.cuedesign.space/?c=cue378），代码自写，MIT。
+  技法：六枚四色丝绸流体球在无限水平循环轨道上按弹簧物理滑动；
+  滑入卡片正中时收束为边缘锐利的 104px 圆形球体，退向左右两侧时按离轴距离放大并变形为
+  带柔和羽化外缘的液态颜料云团，实现「焦点凝聚、侧翼液化」的连续形变过渡。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --page-bg: #f2f2f0;
+  --card-bg: #ffffff;
+  --card-border: transparent;
+  --ink: #17181a;
+  --muted: #8e8e94;
+  --card-ring: #9a9aa0;
+  --btn-ring: #17181a;
+  --font: Inter, system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page-bg: #101012;
+    --card-bg: #1a1a1d;
+    --card-border: rgba(255, 255, 255, 0.08);
+    --ink: #f2f2f4;
+    --muted: #94949c;
+    --card-ring: #7c7c86;
+    --btn-ring: #f2f2f4;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #101012;
+  --card-bg: #1a1a1d;
+  --card-border: rgba(255, 255, 255, 0.08);
+  --ink: #f2f2f4;
+  --muted: #94949c;
+  --card-ring: #7c7c86;
+  --btn-ring: #f2f2f4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--page-bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.orbc {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 16px;
+  background: var(--page-bg);
+}
+
+.orbc-card {
+  position: relative;
+  width: min(420px, 100%);
+  aspect-ratio: 1 / 1;
+  border-radius: 28px;
+  background: var(--card-bg);
+  box-shadow: inset 0 0 0 1px var(--card-border);
+  overflow: hidden;
+  user-select: none;
+}
+
+.orbc-card:focus-visible {
+  outline: 2px solid var(--card-ring);
+  outline-offset: -2px;
+}
+
+.orbc-top {
+  position: absolute;
+  top: 28px;
+  left: 28px;
+  right: 28px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.orbc-top h3 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.4px;
+  color: var(--ink);
+}
+
+.orbc-top p {
+  margin: 8px 0 0;
+  max-width: 280px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.orbc-canvas {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 260px;
+  margin-top: -118px;
+  display: block;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.orbc-canvas.is-dragging {
+  cursor: grabbing;
+}
+
+.orbc-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + 82px);
+  text-align: center;
+  z-index: 2;
+  pointer-events: none;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.1px;
+  color: var(--muted);
+}
+
+.orbc-foot {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 2;
+}
+
+.orbc-count {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.orbc-use {
+  padding: 6px 0;
+  margin: -6px 0;
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.2s, color 0.2s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .orbc-use:not(.is-selected):hover {
+    opacity: 0.65;
+  }
+}
+
+.orbc-use.is-selected {
+  color: var(--muted);
+}
+
+.orbc-use:focus-visible {
+  outline: 2px solid var(--btn-ring);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbc-use {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<main class="orbc">
+  <div class="orbc-card" id="card" role="group" aria-label="Select a mood" tabindex="0">
+    <header class="orbc-top">
+      <h3>Select a mood</h3>
+      <p>Your studio draws its tones from the orb you pick.</p>
+    </header>
+
+    <canvas class="orbc-canvas" id="orbCanvas" aria-hidden="true"></canvas>
+
+    <div class="orbc-name" id="orbName">Cove</div>
+
+    <footer class="orbc-foot">
+      <span class="orbc-count" id="orbCount">4 of 6</span>
+      <button type="button" class="orbc-use" id="btnUse">Use Cove</button>
+    </footer>
+
+    <p class="sr-only" id="liveRegion" role="status" aria-live="polite"></p>
+  </div>
+</main>
+
+<script>
+(() => {
+  const MOODS = [
+    {
+      key: 'moss',
+      name: 'Moss',
+      angle: -0.36,
+      seed: 1.15,
+      colors: ['#a6ccc1', '#7eb76e', '#649b5c', '#9bc9ad'],
+    },
+    {
+      key: 'plum',
+      name: 'Plum',
+      angle: -0.24,
+      seed: 2.65,
+      colors: ['#a06584', '#9a799b', '#737797', '#854c69'],
+    },
+    {
+      key: 'flare',
+      name: 'Flare',
+      angle: -0.28,
+      seed: 4.10,
+      colors: ['#f14c1d', '#e25e2c', '#dc4119', '#ce672c'],
+    },
+    {
+      key: 'cove',
+      name: 'Cove',
+      angle: -0.22,
+      seed: 5.45,
+      colors: ['#37b5ce', '#32acbd', '#2968cc', '#25649f'],
+    },
+    {
+      key: 'bloom',
+      name: 'Bloom',
+      angle: -0.26,
+      seed: 6.90,
+      colors: ['#8e67f4', '#fb98ce', '#e38cd3', '#c978ac'],
+    },
+    {
+      key: 'ochre',
+      name: 'Ochre',
+      angle: -0.46,
+      seed: 8.35,
+      colors: ['#f6ab3b', '#f3aa3c', '#c67422', '#89a35d'],
+    },
+  ];
+
+  const COUNT = MOODS.length;
+  const STIFFNESS = 185;
+  const DAMPING = 22.5;
+
+  const hexToRgb01 = (hex) => {
+    const v = parseInt(hex.slice(1), 16);
+    return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+  };
+
+  const PALETTE_FLAT = new Float32Array(COUNT * 4 * 3);
+  const ANGLES = new Float32Array(COUNT);
+  const SEEDS = new Float32Array(COUNT);
+  MOODS.forEach((m, i) => {
+    ANGLES[i] = m.angle;
+    SEEDS[i] = m.seed;
+    m.colors.forEach((hex, cIdx) => {
+      const [r, g, b] = hexToRgb01(hex);
+      const base = (i * 4 + cIdx) * 3;
+      PALETTE_FLAT[base] = r;
+      PALETTE_FLAT[base + 1] = g;
+      PALETTE_FLAT[base + 2] = b;
+    });
+  });
+
+  const card = document.getElementById('card');
+  const canvas = document.getElementById('orbCanvas');
+  const nameEl = document.getElementById('orbName');
+  const countEl = document.getElementById('orbCount');
+  const btnUse = document.getElementById('btnUse');
+  const liveEl = document.getElementById('liveRegion');
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'dark' || urlTheme === 'light') {
+    document.documentElement.dataset.theme = urlTheme;
+  }
+  const freezeShader = params.has('freeze');
+
+  // 解析初始选中项（默认第 4 项 Cove，索引 3）
+  let initialIdx = 3;
+  const moodParam = (params.get('mood') || '').toLowerCase();
+  if (moodParam) {
+    const found = MOODS.findIndex((m) => m.key === moodParam);
+    if (found >= 0) initialIdx = found;
+  } else if (params.has('index')) {
+    const idxNum = parseInt(params.get('index'), 10);
+    if (idxNum >= 1 && idxNum <= COUNT) initialIdx = idxNum - 1;
+  }
+
+  let pos = initialIdx;
+  let target = initialIdx;
+  let vel = 0;
+  let selectedIdx = params.get('selected') === '1' ? initialIdx : -1;
+  let flowTime = 0;
+
+  const modIdx = (n) => ((Math.round(n) % COUNT) + COUNT) % COUNT;
+
+  function syncLabels(announce = false) {
+    const idx = modIdx(pos);
+    const mood = MOODS[idx];
+    const frac = Math.abs(pos - Math.round(pos));
+    const fade = 1 - Math.min(1, frac * 1.8);
+
+    nameEl.textContent = mood.name;
+    nameEl.style.opacity = fade.toFixed(3);
+    countEl.textContent = `${idx + 1} of ${COUNT}`;
+
+    const isSel = selectedIdx === idx;
+    btnUse.classList.toggle('is-selected', isSel);
+    btnUse.textContent = isSel ? 'Selected' : `Use ${mood.name}`;
+    btnUse.setAttribute('aria-pressed', String(isSel));
+
+    if (announce) {
+      liveEl.textContent = isSel
+        ? `${mood.name} selected (${idx + 1} of ${COUNT})`
+        : `${mood.name}, ${idx + 1} of ${COUNT}`;
+    }
+  }
+
+  function stepBy(delta) {
+    target = Math.round(target) + delta;
+    if (reduceMotion.matches) {
+      pos = target;
+      vel = 0;
+      syncLabels(true);
+      renderFrame();
+      return;
+    }
+    ensureLoop();
+  }
+
+  function jumpToIndex(idx) {
+    const currMod = ((Math.round(target) % COUNT) + COUNT) % COUNT;
+    let diff = idx - currMod;
+    if (diff > COUNT / 2) diff -= COUNT;
+    if (diff < -COUNT / 2) diff += COUNT;
+    stepBy(diff);
+  }
+
+  btnUse.addEventListener('click', () => {
+    target = Math.round(pos);
+    const idx = modIdx(target);
+    selectedIdx = idx;
+    syncLabels(true);
+  });
+
+  // ---------- 指针拖拽、轻点侧翼与滚轮切换 ----------
+  let dragging = false;
+  let activePointerId = null;
+  let dragStartX = 0;
+  let dragStartPos = 0;
+  let lastMoveX = 0;
+  let lastMoveTs = 0;
+  let pointerVelPx = 0;
+  let movedPx = 0;
+
+  const getSpacing = () => Math.max(120, canvas.getBoundingClientRect().width * 0.45);
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    dragging = true;
+    activePointerId = e.pointerId;
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add('is-dragging');
+    dragStartX = e.clientX;
+    dragStartPos = pos;
+    lastMoveX = e.clientX;
+    lastMoveTs = performance.now();
+    pointerVelPx = 0;
+    movedPx = 0;
+    vel = 0;
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging || e.pointerId !== activePointerId) return;
+    const now = performance.now();
+    const dxTotal = e.clientX - dragStartX;
+    movedPx = Math.max(movedPx, Math.abs(dxTotal));
+    const dt = Math.max(1, now - lastMoveTs);
+    const instVel = (e.clientX - lastMoveX) / dt; // px/ms
+    pointerVelPx = pointerVelPx * 0.55 + instVel * 0.45;
+    lastMoveX = e.clientX;
+    lastMoveTs = now;
+
+    const spacing = getSpacing();
+    pos = dragStartPos - dxTotal / spacing;
+    target = pos;
+    syncLabels(false);
+    ensureLoop();
+  });
+
+  function finishPointer(e, canceled = false) {
+    if (!dragging || (e && e.pointerId !== activePointerId)) return;
+    dragging = false;
+    canvas.classList.remove('is-dragging');
+    try {
+      if (activePointerId !== null && canvas.hasPointerCapture(activePointerId)) {
+        canvas.releasePointerCapture(activePointerId);
+      }
+    } catch (_) {}
+    activePointerId = null;
+
+    const rect = canvas.getBoundingClientRect();
+    const spacing = getSpacing();
+
+    if (!canceled && movedPx < 6 && e) {
+      // 轻点左 1/3 或右 1/3 切上/下一项
+      const relX = e.clientX - rect.left;
+      if (relX < rect.width / 3) {
+        target = Math.round(dragStartPos) - 1;
+      } else if (relX > (rect.width * 2) / 3) {
+        target = Math.round(dragStartPos) + 1;
+      } else {
+        target = Math.round(dragStartPos);
+      }
+      vel = 0;
+    } else {
+      // 根据位移与甩动速度吸附
+      const slotVel = -(pointerVelPx * 1000) / spacing; // slots/s
+      vel = reduceMotion.matches ? 0 : slotVel;
+      const baseSlot = Math.round(dragStartPos);
+      const disp = pos - dragStartPos;
+      if (Math.abs(disp) > 0.24 || Math.abs(pointerVelPx) > 0.25) {
+        const dir = Math.abs(pointerVelPx) > 0.25 ? Math.sign(-pointerVelPx) : Math.sign(disp);
+        target = baseSlot + (dir >= 0 ? Math.max(1, Math.round(Math.abs(disp))) : -Math.max(1, Math.round(Math.abs(disp))));
+      } else {
+        target = Math.round(pos);
+      }
+    }
+
+    if (reduceMotion.matches) {
+      pos = target;
+      vel = 0;
+      syncLabels(true);
+      renderFrame();
+    } else {
+      syncLabels(true);
+      ensureLoop();
+    }
+  }
+
+  canvas.addEventListener('pointerup', (e) => finishPointer(e, false));
+  canvas.addEventListener('pointercancel', (e) => finishPointer(e, true));
+  canvas.addEventListener('lostpointercapture', (e) => finishPointer(e, true));
+
+  let lastWheelAt = 0;
+  card.addEventListener('wheel', (e) => {
+    const dominant = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(dominant) < 12) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - lastWheelAt < 220) return;
+    lastWheelAt = now;
+    stepBy(dominant > 0 ? 1 : -1);
+  }, { passive: false });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+    const within = card.contains(document.activeElement) || document.activeElement === document.body;
+    if (!within) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      stepBy(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      stepBy(1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      jumpToIndex(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      jumpToIndex(COUNT - 1);
+    } else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement === card) {
+      e.preventDefault();
+      btnUse.click();
+    }
+  });
+
+  // ---------- WebGL Fluid Orb Carousel Renderer + Canvas 2D Fallback ----------
+  let gl = null;
+  let glProg = null;
+  let uLocs = null;
+  let ctx2d = null;
+  let cssW = 0;
+  let cssH = 0;
+
+  function initWebGL() {
+    try {
+      gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
+    } catch (_) {
+      gl = null;
+    }
+    if (!gl) return false;
+
+    const vsSrc = `
+      attribute vec2 a_pos;
+      void main() {
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+      }
+    `;
+
+    const fsSrc = `
+      precision highp float;
+      uniform vec2 u_cssSize;
+      uniform float u_dpr;
+      uniform float u_pos;
+      uniform float u_time;
+      uniform vec3 u_colors[24];
+      uniform float u_angles[6];
+      uniform float u_seeds[6];
+
+      vec2 hash2(vec2 p) {
+        p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+        return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+      }
+
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(dot(hash2(i + vec2(0.0, 0.0)), f - vec2(0.0, 0.0)),
+              dot(hash2(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0)), u.x),
+          mix(dot(hash2(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0)),
+              dot(hash2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      vec3 sampleOrbColor(int idx, vec2 uv, float rn, float morph, float ang, float seed) {
+        vec3 c0 = vec3(0.0);
+        vec3 c1 = vec3(0.0);
+        vec3 c2 = vec3(0.0);
+        vec3 c3 = vec3(0.0);
+        for (int k = 0; k < 6; k++) {
+          if (k == idx) {
+            c0 = u_colors[k * 4 + 0];
+            c1 = u_colors[k * 4 + 1];
+            c2 = u_colors[k * 4 + 2];
+            c3 = u_colors[k * 4 + 3];
+          }
+        }
+
+        // 中心球带柔和 3D 球面折射曲率，侧翼舒展为丝滑流体带
+        float sphereK = mix(0.82 + 0.22 * min(rn * rn, 1.2), 0.72, morph);
+        vec2 suv = uv * sphereK;
+
+        float ca = cos(ang);
+        float sa = sin(ang);
+        vec2 ruv = vec2(suv.x * ca - suv.y * sa, suv.x * sa + suv.y * ca);
+
+        float t = u_time;
+        float nA = vnoise(vec2(ruv.x * 0.95 + t * 0.42 + seed, ruv.y * 1.45 - t * 0.28 + seed * 0.7));
+        float nB = vnoise(vec2(ruv.x * 1.85 - t * 0.34 + seed * 1.9, ruv.y * 2.60 + t * 0.30) + nA * 0.85);
+        float wave = 0.26 * sin(ruv.x * 2.1 + t * 0.9 + seed)
+                   + 0.14 * cos(ruv.x * 3.6 - ruv.y * 1.7 - t * 0.65 + seed * 1.4)
+                   + 0.32 * nA + 0.18 * nB;
+
+        // 纵向主色阶 + 多重流线丝绸褶皱纹理
+        float yw = ruv.y + wave * 0.72;
+        float band = clamp(yw * 0.54 + 0.5, 0.0, 1.0);
+        float fold1 = 0.5 + 0.5 * sin(yw * 5.6 + sin(ruv.x * 2.2 + seed) * 1.15 + t * 0.8);
+        float fold2 = 0.5 + 0.5 * cos(yw * 10.4 - cos(ruv.x * 3.1 - seed) * 0.95 - t * 0.6 + nB * 2.2);
+        float silk = smoothstep(0.12, 0.88, fold1 * 0.65 + fold2 * 0.35);
+
+        vec3 base = mix(c0, c1, smoothstep(0.05, 0.42, band));
+        base = mix(base, c2, smoothstep(0.36, 0.76, band));
+        base = mix(base, c3, smoothstep(0.66, 0.98, band) * 0.85);
+
+        // 丝绸亮脊与深谷对比度，呈现原件大理石流纹质感
+        vec3 crest = mix(c0, c1, smoothstep(0.25, 0.90, band)) * 1.08;
+        vec3 trough = mix(c2, c3, smoothstep(0.15, 0.85, band)) * 0.90;
+        vec3 col = mix(trough, crest, silk);
+        col = mix(base, col, 0.64);
+
+        // 中心球态附加微弱球面边缘收暗与上侧高光，增强精致玻璃珠立体感
+        float focus = 1.0 - morph;
+        float limb = pow(clamp(rn, 0.0, 1.0), 2.5);
+        col *= 1.0 - focus * limb * 0.13;
+        float spec = smoothstep(0.75, 0.0, length(uv - vec2(-0.26, -0.30)));
+        col += focus * spec * 0.055;
+
+        return clamp(col, 0.0, 1.0);
+      }
+
+      void main() {
+        // 转换为与 DOM 一致的 CSS 像素坐标（左上角为 (0,0)，y 向下）
+        vec2 p = vec2(gl_FragCoord.x / u_dpr, u_cssSize.y - gl_FragCoord.y / u_dpr);
+        float W = u_cssSize.x;
+        float H = u_cssSize.y;
+        float spacing = W * 0.45;
+        vec2 center0 = vec2(W * 0.5, H * 0.5);
+
+        vec3 accumRgb = vec3(0.0);
+        float accumA = 0.0;
+
+        for (int i = 0; i < 6; i++) {
+          float rel = mod(float(i) - u_pos + 9.0, 6.0) - 3.0;
+          float ad = abs(rel);
+          if (ad > 1.85) continue;
+
+          vec2 slotC = vec2(center0.x + rel * spacing, center0.y);
+          vec2 dp = p - slotC;
+          float dist = length(dp);
+          vec2 dir = dist > 0.001 ? dp / dist : vec2(1.0, 0.0);
+
+          float morph = smoothstep(0.04, 0.96, clamp(ad, 0.0, 1.2));
+          float baseR = mix(52.0, 67.5, morph);
+
+          // 无分支切口的多谐波液态轮廓 + 外侧贴壁弯月面延展
+          float seed = u_seeds[i];
+          float c2 = dir.x * dir.x - dir.y * dir.y;
+          float s2 = 2.0 * dir.x * dir.y;
+          float c3 = 4.0 * dir.x * dir.x * dir.x - 3.0 * dir.x;
+          float s3 = 3.0 * dir.y - 4.0 * dir.y * dir.y * dir.y;
+          float ph1 = seed * 1.7 + u_time * 0.65;
+          float ph2 = seed * 2.3 - u_time * 0.50;
+
+          float lobe = 5.8 * (c2 * cos(ph1) - s2 * sin(ph1))
+                     + 3.6 * (c3 * cos(ph2) + s3 * sin(ph2));
+
+          float sideSign = rel < 0.0 ? -1.0 : 1.0;
+          float outward = clamp(sideSign * dir.x, 0.0, 1.0);
+          float wallFlare = 11.5 * pow(outward, 2.0) * (0.35 + 0.65 * abs(dir.y));
+
+          float R = baseR + morph * (lobe + wallFlare);
+          float feather = mix(1.2, 15.5, morph);
+          float sdf = dist - R;
+          float a = 1.0 - smoothstep(-feather * 0.35, feather * 0.95, sdf);
+
+          if (a > 0.001) {
+            vec2 uv = dp / max(baseR, 1.0);
+            float rn = dist / max(R, 1.0);
+            vec3 col = sampleOrbColor(i, uv, rn, morph, u_angles[i], seed);
+            // 标准预乘 Alpha 叠合
+            accumRgb = accumRgb * (1.0 - a) + col * a;
+            accumA = accumA * (1.0 - a) + a;
+          }
+        }
+
+        gl_FragColor = vec4(accumRgb, accumA);
+      }
+    `;
+
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    };
+
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return false;
+
+    glProg = gl.createProgram();
+    gl.attachShader(glProg, vs);
+    gl.attachShader(glProg, fs);
+    gl.linkProgram(glProg);
+    if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) return false;
+
+    gl.useProgram(glProg);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(glProg, 'a_pos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    uLocs = {
+      cssSize: gl.getUniformLocation(glProg, 'u_cssSize'),
+      dpr: gl.getUniformLocation(glProg, 'u_dpr'),
+      pos: gl.getUniformLocation(glProg, 'u_pos'),
+      time: gl.getUniformLocation(glProg, 'u_time'),
+      colors: gl.getUniformLocation(glProg, 'u_colors[0]'),
+      angles: gl.getUniformLocation(glProg, 'u_angles[0]'),
+      seeds: gl.getUniformLocation(glProg, 'u_seeds[0]'),
+    };
+
+    gl.uniform3fv(uLocs.colors, PALETTE_FLAT);
+    gl.uniform1fv(uLocs.angles, ANGLES);
+    gl.uniform1fv(uLocs.seeds, SEEDS);
+    return true;
+  }
+
+  const hasWebGL = initWebGL();
+  if (!hasWebGL) {
+    ctx2d = canvas.getContext('2d');
+  }
+
+  let currentDpr = 1;
+  function syncCanvasSize() {
+    const rect = canvas.getBoundingClientRect();
+    currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+    cssW = Math.max(1, rect.width);
+    cssH = Math.max(1, rect.height);
+    const bw = Math.max(1, Math.round(cssW * currentDpr));
+    const bh = Math.max(1, Math.round(cssH * currentDpr));
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
+      if (hasWebGL) gl.viewport(0, 0, bw, bh);
+    }
+  }
+
+  function drawFallback2D() {
+    ctx2d.save();
+    ctx2d.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+    ctx2d.clearRect(0, 0, cssW, cssH);
+
+    const spacing = cssW * 0.45;
+    const cx0 = cssW * 0.5;
+    const cy0 = cssH * 0.5;
+    const normPos = ((pos % COUNT) + COUNT) % COUNT;
+
+    for (let i = 0; i < COUNT; i++) {
+      let rel = ((i - normPos + 9) % 6) - 3;
+      const ad = Math.abs(rel);
+      if (ad > 1.85) continue;
+
+      const morph = Math.min(1, Math.max(0, (ad - 0.04) / 0.92));
+      const r = 52 + morph * 16;
+      const x = cx0 + rel * spacing;
+      const m = MOODS[i];
+
+      ctx2d.save();
+      if (morph > 0.05) {
+        ctx2d.filter = `blur(${(morph * 9).toFixed(1)}px)`;
+      }
+      ctx2d.beginPath();
+      ctx2d.arc(x, cy0, r, 0, Math.PI * 2);
+      ctx2d.clip();
+
+      const dx = Math.cos(m.angle + Math.PI / 2) * r;
+      const dy = Math.sin(m.angle + Math.PI / 2) * r;
+      const g = ctx2d.createLinearGradient(x - dx, cy0 - dy, x + dx, cy0 + dy);
+      g.addColorStop(0, m.colors[0]);
+      g.addColorStop(0.36, m.colors[1]);
+      g.addColorStop(0.72, m.colors[2]);
+      g.addColorStop(1, m.colors[3]);
+      ctx2d.fillStyle = g;
+      ctx2d.fillRect(x - r - 20, cy0 - r - 20, (r + 20) * 2, (r + 20) * 2);
+      ctx2d.restore();
+    }
+    ctx2d.restore();
+  }
+
+  function renderFrame() {
+    syncCanvasSize();
+    const normPos = ((pos % COUNT) + COUNT) % COUNT;
+    if (hasWebGL) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(glProg);
+      gl.uniform2f(uLocs.cssSize, cssW, cssH);
+      gl.uniform1f(uLocs.dpr, currentDpr);
+      gl.uniform1f(uLocs.pos, normPos);
+      gl.uniform1f(uLocs.time, flowTime);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    } else if (ctx2d) {
+      drawFallback2D();
+    }
+  }
+
+  // ---------- 弹簧物理与动画主循环 ----------
+  let rafId = 0;
+  let lastTs = performance.now();
+
+  function tick(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+    lastTs = now;
+
+    if (!dragging) {
+      if (reduceMotion.matches) {
+        pos = target;
+        vel = 0;
+      } else {
+        const force = (target - pos) * STIFFNESS - vel * DAMPING;
+        vel += force * dt;
+        pos += vel * dt;
+        if (Math.abs(target - pos) < 0.0006 && Math.abs(vel) < 0.002) {
+          pos = target;
+          vel = 0;
+        }
+      }
+      syncLabels(false);
+    }
+
+    if (!freezeShader && !reduceMotion.matches) {
+      flowTime += dt * 0.25;
+    }
+
+    renderFrame();
+
+    const springMoving = dragging || Math.abs(target - pos) > 0.0006 || Math.abs(vel) > 0.002;
+    const continuousFlow = !freezeShader && !reduceMotion.matches;
+
+    if ((springMoving || continuousFlow) && document.visibilityState !== 'hidden') {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = 0;
+    }
+  }
+
+  function ensureLoop() {
+    renderFrame();
+    const springMoving = dragging || Math.abs(target - pos) > 0.0006 || Math.abs(vel) > 0.002;
+    const continuousFlow = !freezeShader && !reduceMotion.matches;
+    if ((springMoving || continuousFlow) && document.visibilityState !== 'hidden' && !rafId) {
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  window.addEventListener('resize', renderFrame);
+  reduceMotion.addEventListener('change', ensureLoop);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    } else {
+      ensureLoop();
+    }
+  });
+
+  syncLabels(false);
+  ensureLoop();
+})();
+</script>
+</body>
+</html>
