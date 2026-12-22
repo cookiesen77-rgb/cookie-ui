@@ -67,3 +67,16 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-generate` | [Generate](https://bencho.dev/blocks/generate) | feTurbulence 位移 16 → 0、模糊 20 → 1.6、对比斜率 2.4 → 1，各走各的 smoothstep 段，4.8s 从墨团凝成画面；末段换不带滤镜的原图淡入，百分比按分段曲线不匀速 |
 | `bencho-huddle` | [Huddle](https://bencho.dev/blocks/huddle) | 两人与按钮用 k480 / c34 弹簧让位，自己的头像在队尾从 0.4 倍用 k520 / c20.5 弹出（约 20% 过冲）；说话者头像盖 32% 遮罩和四根错相声波条，1.7–2.6s 轮换 |
 | `bencho-voice-note` | [Voice note](https://bencho.dev/blocks/voice-note) | 216 → 300 宽的胶囊按住录音，每 90ms 进一根波形条；左滑内容跟一半、72px 触发「松手取消」且可反悔；松手把整段压成 28 格取峰值，可播放和拖动定位 |
+
+## Finds 技法复刻（视频实测）
+
+2026-12-22 新增：来源为 `https://bencho.dev/finds` 公开精选微交互演示视频，仅观测量取画面构图、比例、配色与逐帧时序，署名原作者与 Finds 链接，文案改写且代码全部自写（MIT）。
+
+| demo | Bencho Finds（原设计） | 取用的技法 |
+|---|---|---|
+| `bencho-checkbox-notch` | [Checkbox notch](https://bencho.dev/finds/diegohaz-checkbox-notch)（Haz） | 跨浏览器原生 SVG 6 段对称三次贝塞尔实现 180° 凹缺口（主圆弧半径 r = check/2 + gap、肩部相切半径 r(√2−1)），选中以 k380 / c28 弹簧从标准圆角形变环抱圆形复选框，配合 ResizeObserver 任意缩放不破形 |
+| `bencho-status-picker` | [Status picker](https://bencho.dev/finds/moiz-status-picker)（Moiz Arshi） | 底部居中带 6px 模糊与缩放的原点展开浮层（k420 / c34，收起 k520 / c42）配无接缝向下尖角、弹簧追踪高亮胶囊（k440 / c34）、三态专属 SVG 图标微动效（对勾重绘、耳机轻摆、弯月浮 z），以及触发钮宽度弹簧伸缩（k380 / c34）与旧新内容模糊互换 |
+| `bencho-coupon-dissolve` | [Coupon dissolve](https://bencho.dev/finds/aethermaker-coupon-dissolve)（Mehran） | SVG 几何打孔全息券自左向右擦除（0–560ms），Mulberry32 确定性 720 颗全息星尘与四芒星芒沿三次贝塞尔彗尾弧线飞向总价，1350–1750ms 凝结为 50×19 迷你券标、1600–2080ms 驱动总价竖向滚轮降价与绿色节省提示，顶部替换为可撤销的八瓣印章已用横幅 |
+| `bencho-caffeine-curve` | [Caffeine Curve](https://bencho.dev/finds/postiauxcharles-caffeine-curve)（Charles Postiaux） | Bateman 单室吸收-5h半衰期衰减曲线的 4.5px 正交点阵渲染：吸收上升段点径与亮度放大成垂直光柱、选中剂渲染电光蓝羽流并按 26px 距离避让近邻刻度，支持拖拽时间句柄、点图增删剂量、悬停游标读数及 23:00 睡眠 50 mg 截止时刻实时计算 |
+| `bencho-bubble-toggle` | [Bubble Toggle](https://bencho.dev/finds/crisjav-bubble-toggle)（Cristian Javier） | 原生 WebGL2 胶囊 SDF 凸透镜着色器：按压与切换时肥皂泡从 136×86 膨胀至 194×138 溢出轨道，利用滞后分界线与 RGB 分通道折射弯曲绿/灰边界、叠加薄膜干涉虹彩边缘与曲面 2×2 窗格反光，支持点击、跟手拖拽与弹簧归位 |
+| `bencho-storage-scan` | [Storage Scan](https://bencho.dev/finds/kshvbgde-storage-scan)（keshav） | 9 类 4.5px 聚簇点阵分段存储条：渐进扫描亮白波、存储条与 3×3 图例双向悬停/键盘聚焦高亮与头部洞见联动，以及清理缓存/废纸篓时在收缩前沿将点阵溶解为越过顶缘向上飘散的发光微粒云 |
