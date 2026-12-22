@@ -1,0 +1,1210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@500;600&display=swap">
+<title>Mood-Reactive Counter Pill</title>
+<!--
+  技法复刻：参考 Cue 组件 Mood-Reactive Counter Pill（https://www.cuedesign.space/?c=cue357），代码自写，MIT。
+  技法：24 态花瓣波浪云吉祥物情绪联动（平滑填充色过渡 + 五官缩放交叉淡入淡出 + 计数触发弹性挤压拉伸 + 周期自然眨眼）+ 按位差异纵滑模糊里程表滚轮（JetBrains Mono）+ 长按加速连发与 Shift ×10 步进。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #17181a;
+  --fg-rgb: 23, 24, 26;
+  --surface: rgba(23, 24, 26, 0.05);
+  --muted: #767570;
+  --accent: #3d50e8;
+  --pill-bg: #17181a;
+  --pill-fg: #f4f3ee;
+  --pill-ring: none;
+  --step-bg: rgba(23, 24, 26, 0.05);
+  --step-bg-hover: rgba(23, 24, 26, 0.09);
+  --hint-fg: #767570;
+  --cap-fg: #666560;
+  --mini-on: rgba(23, 24, 26, 0.08);
+  --focus-ring: #3d50e8;
+  --mc-roll: 380ms;
+  --mc-mood: 600ms;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111113;
+    --fg: #f4f4f5;
+    --fg-rgb: 244, 244, 245;
+    --surface: rgba(255, 255, 255, 0.08);
+    --muted: #94938e;
+    --accent: #7586ff;
+    --pill-bg: #1e2024;
+    --pill-fg: #f4f3ee;
+    --pill-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    --step-bg: rgba(255, 255, 255, 0.08);
+    --step-bg-hover: rgba(255, 255, 255, 0.14);
+    --hint-fg: #94938e;
+    --cap-fg: #b0afa9;
+    --mini-on: rgba(255, 255, 255, 0.14);
+    --focus-ring: #7586ff;
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #17181a;
+  --fg-rgb: 23, 24, 26;
+  --surface: rgba(23, 24, 26, 0.05);
+  --muted: #767570;
+  --accent: #3d50e8;
+  --pill-bg: #17181a;
+  --pill-fg: #f4f3ee;
+  --pill-ring: none;
+  --step-bg: rgba(23, 24, 26, 0.05);
+  --step-bg-hover: rgba(23, 24, 26, 0.09);
+  --hint-fg: #767570;
+  --cap-fg: #666560;
+  --mini-on: rgba(23, 24, 26, 0.08);
+  --focus-ring: #3d50e8;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111113;
+  --fg: #f4f4f5;
+  --fg-rgb: 244, 244, 245;
+  --surface: rgba(255, 255, 255, 0.08);
+  --muted: #94938e;
+  --accent: #7586ff;
+  --pill-bg: #1e2024;
+  --pill-fg: #f4f3ee;
+  --pill-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --step-bg: rgba(255, 255, 255, 0.08);
+  --step-bg-hover: rgba(255, 255, 255, 0.14);
+  --hint-fg: #94938e;
+  --cap-fg: #b0afa9;
+  --mini-on: rgba(255, 255, 255, 0.14);
+  --focus-ring: #7586ff;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.mc-page {
+  display: flex;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 16px;
+  background: var(--bg);
+}
+
+.mc-demo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+  max-width: 100%;
+}
+
+.mc-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.mc-step {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--step-bg);
+  color: var(--fg);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 0.2s ease,
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mc-step svg {
+  display: block;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mc-step:hover {
+    background: var(--step-bg-hover);
+    transform: scale(1.06);
+  }
+}
+
+.mc-step:active {
+  transform: scale(0.9);
+}
+
+.mc-step:focus-visible,
+.mc-mini:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.mc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 22px 0 8px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  box-shadow: var(--pill-ring);
+  color: var(--pill-fg);
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mc-pill:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.mc-face {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  overflow: visible;
+  display: block;
+  transform-origin: 50% 70%;
+}
+
+.mc-body {
+  transition: fill var(--mc-mood) cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mc-feat {
+  transform-box: view-box;
+  transform-origin: 24px 26px;
+}
+
+.mc-feat.in {
+  animation: mc-in var(--mc-mood) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mc-feat.out {
+  animation: mc-out calc(var(--mc-mood) * 0.7) cubic-bezier(0.4, 0, 0.6, 1) both;
+}
+
+@keyframes mc-in {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes mc-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+.mc-blink {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: mc-blink 4.8s 1.2s infinite;
+}
+
+.no-blink .mc-blink,
+.mc-mini .mc-blink {
+  animation: none;
+}
+
+@keyframes mc-blink {
+  0%, 94%, 100% {
+    transform: scaleY(1);
+  }
+  96.5% {
+    transform: scaleY(0.1);
+  }
+}
+
+.mc-num {
+  display: inline-flex;
+  height: 1.2em;
+  overflow: hidden;
+  font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono is monospace; comma slot preserves natural glyph width */
+}
+
+.mc-slot {
+  position: relative;
+  display: inline-block;
+  width: 0.6em;
+  height: 1.2em;
+  text-align: center;
+}
+
+.mc-slot.narrow {
+  width: auto;
+  min-width: 0.3em;
+}
+
+.mc-ch {
+  position: absolute;
+  inset: 0;
+  display: block;
+  line-height: 1.2em;
+}
+
+.mc-slot.narrow .mc-ch {
+  position: relative;
+}
+
+.mc-slot.narrow .mc-ch.out-up,
+.mc-slot.narrow .mc-ch.out-down {
+  position: absolute;
+}
+
+.mc-ch.in-up {
+  animation: mc-in-up var(--mc-roll) cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+.mc-ch.out-up {
+  animation: mc-out-up var(--mc-roll) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.mc-ch.in-down {
+  animation: mc-in-down var(--mc-roll) cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+.mc-ch.out-down {
+  animation: mc-out-down var(--mc-roll) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes mc-in-up {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    transform: none;
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes mc-out-up {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-100%);
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+
+@keyframes mc-in-down {
+  from {
+    transform: translateY(-100%);
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    transform: none;
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes mc-out-down {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translateY(100%);
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+
+.mc-hint {
+  margin: -12px 0 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: normal;
+  color: var(--hint-fg);
+  text-align: center;
+}
+
+.mc-strip {
+  display: grid;
+  grid-template-columns: repeat(12, 36px);
+  gap: 6px;
+  max-width: 100%;
+}
+
+.mc-mini {
+  width: 36px;
+  height: 36px;
+  padding: 3px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 0.2s ease,
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mc-mini svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mc-mini:hover {
+    transform: translateY(-2px) scale(1.08);
+  }
+}
+
+.mc-mini.on {
+  background: var(--mini-on);
+}
+
+.mc-cap {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: normal;
+  color: var(--cap-fg);
+  text-transform: capitalize;
+  min-height: 16px;
+  text-align: center;
+}
+
+.mc-sr {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 520px) {
+  .mc-strip {
+    grid-template-columns: repeat(8, 34px);
+  }
+  .mc-mini {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-ch,
+  .mc-feat,
+  .mc-blink {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+  }
+  .mc-body,
+  .mc-step,
+  .mc-mini,
+  .mc-pill {
+    transition: none !important;
+  }
+  @keyframes mc-in-up {
+    from { opacity: 0; transform: none; filter: none; }
+    to { opacity: 1; transform: none; filter: none; }
+  }
+  @keyframes mc-out-up {
+    from { opacity: 1; transform: none; filter: none; }
+    to { opacity: 0; transform: none; filter: none; }
+  }
+  @keyframes mc-in-down {
+    from { opacity: 0; transform: none; filter: none; }
+    to { opacity: 1; transform: none; filter: none; }
+  }
+  @keyframes mc-out-down {
+    from { opacity: 1; transform: none; filter: none; }
+    to { opacity: 0; transform: none; filter: none; }
+  }
+}
+</style>
+</head>
+<body>
+<main class="mc-page" id="stage">
+  <div class="mc-demo" id="demoRoot">
+    <div class="mc-row">
+      <button type="button" class="mc-step" id="btnDec" data-dir="-1" aria-label="Decrease count">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <path d="M5 12h14"/>
+        </svg>
+      </button>
+
+      <div class="mc-pill" id="counterPill" role="status" aria-live="polite" tabindex="0" aria-label="Count: 1,248, mood: Love">
+        <svg class="mc-face" id="heroFace" viewBox="0 0 48 48" aria-hidden="true">
+          <g class="mc-body" id="heroBody"></g>
+          <ellipse cx="18" cy="15" rx="6" ry="3.2" fill="#ffffff" opacity="0.35" transform="rotate(-25 18 15)"/>
+          <g id="heroFeats"></g>
+        </svg>
+        <span class="mc-num" id="numTrack" aria-hidden="true"></span>
+      </div>
+
+      <button type="button" class="mc-step" id="btnInc" data-dir="1" aria-label="Increase count">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
+    </div>
+
+    <p class="mc-hint">Tap to step by 1 · hold to repeat · Shift-click for 10</p>
+
+    <div class="mc-strip" id="moodStrip" role="group" aria-label="Choose mood"></div>
+
+    <p class="mc-cap" id="moodLabel">Love</p>
+    <span class="mc-sr" id="liveAnnounce" aria-live="polite"></span>
+  </div>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = (params.get('theme') || '').toLowerCase();
+  if (urlTheme === 'dark' || urlTheme === 'light') {
+    document.documentElement.dataset.theme = urlTheme;
+  }
+
+  const isStatic = params.get('static') === '1' || params.get('static') === 'true';
+  const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const stage = document.getElementById('stage');
+  if (isStatic) {
+    stage.classList.add('no-blink');
+  }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const STROKE = '#1c1b1f';
+  const BLUSH = '<ellipse cx="14.2" cy="27.2" rx="2.6" ry="1.5" fill="#ff7597" opacity="0.45"/><ellipse cx="33.8" cy="27.2" rx="2.6" ry="1.5" fill="#ff7597" opacity="0.45"/>';
+
+  // 24 distinct scalloped-cloud moods ordered from radiant joy -> calm -> sleepy/sad -> fiery/dead
+  const MOODS = [
+    {
+      id: 'joy',
+      color: '#FFD84D',
+      feat: `${BLUSH}
+        <g class="mc-blink" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round">
+          <path d="M15.5 22.5c1.1-2.2 3.7-2.2 4.8 0"/>
+          <path d="M27.7 22.5c1.1-2.2 3.7-2.2 4.8 0"/>
+        </g>
+        <path d="M19.2 27.2h9.6c0 3.7-2.1 6-4.8 6s-4.8-2.3-4.8-6z" fill="${STROKE}"/>
+        <path d="M21.4 31.4c1.3-1.1 3.9-1.1 5.2 0-.6 1.1-1.5 1.7-2.6 1.7s-2-.6-2.6-1.7z" fill="#ff6b8b"/>`
+    },
+    {
+      id: 'love',
+      color: '#FF9EC0',
+      feat: `${BLUSH}
+        <g class="mc-blink" fill="#ff3b6b">
+          <path d="M18 24.7s-3.9-2.4-3.9-4.7c0-1.3 1-2.3 2.2-2.3.8 0 1.4.4 1.7 1 .3-.6.9-1 1.7-1 1.2 0 2.2 1 2.2 2.3 0 2.3-3.9 4.7-3.9 4.7z"/>
+          <path d="M30 24.7s-3.9-2.4-3.9-4.7c0-1.3 1-2.3 2.2-2.3.8 0 1.4.4 1.7 1 .3-.6.9-1 1.7-1 1.2 0 2.2 1 2.2 2.3 0 2.3-3.9 4.7-3.9 4.7z"/>
+        </g>
+        <path d="M20.6 28.6c1.6 2.1 5.2 2.1 6.8 0" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round"/>`
+    },
+    {
+      id: 'proud',
+      color: '#FFC45C',
+      feat: `${BLUSH}
+        <path d="M15.4 18.2c1.4-.9 3.3-.9 4.6-.1M28 17.6c1.5-.8 3.3-.5 4.5.5" fill="none" stroke="${STROKE}" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M15.8 22.6c1.1-2 3.5-2 4.6 0M27.6 22.6c1.1-2 3.5-2 4.6 0" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round"/>
+        <path d="M20.4 28.8c2.2 1.6 5.6 1.1 7.6-1" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round"/>
+        <path d="M35.5 13.2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#ffffff" stroke="${STROKE}" stroke-width="1" stroke-linejoin="round"/>`
+    },
+    {
+      id: 'excited',
+      color: '#FFE066',
+      feat: `
+        <path d="M15.2 16.8c1.4-1 3.4-1 4.8 0M28 16.8c1.4-1 3.4-1 4.8 0" fill="none" stroke="${STROKE}" stroke-width="1.7" stroke-linecap="round"/>
+        <g class="mc-blink" fill="${STROKE}">
+          <path d="M18 18.2l1.05 2.3 2.5.3-1.85 1.7.5 2.45L18 23.7l-2.2 1.25.5-2.45-1.85-1.7 2.5-.3z"/>
+          <path d="M30 18.2l1.05 2.3 2.5.3-1.85 1.7.5 2.45L30 23.7l-2.2 1.25.5-2.45-1.85-1.7 2.5-.3z"/>
+        </g>
+        <ellipse cx="24" cy="30.2" rx="3.1" ry="3.7" fill="${STROKE}"/>
+        <ellipse cx="24" cy="31.7" rx="1.9" ry="1.4" fill="#ff6b8b"/>
+        <path d="M36 13.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" fill="#ffffff" stroke="${STROKE}" stroke-width="0.9"/>`
+    },
+    {
+      id: 'cheeky',
+      color: '#FFB36B',
+      feat: `${BLUSH}
+        <path d="M15.5 20.6l4.2 1.7-4.2 1.7" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <g class="mc-blink">
+          <circle cx="30" cy="22" r="2.3" fill="${STROKE}"/>
+          <circle cx="29.3" cy="21.2" r="0.8" fill="#ffffff"/>
+        </g>
+        <path d="M19.8 27.8c1.9 1.8 6.2 1.8 8.2-.2" fill="none" stroke="${STROKE}" stroke-width="2" stroke-linecap="round"/>
+        <path d="M23.5 29.1h3.6v2.3a1.8 1.8 0 0 1-3.6 0z" fill="#ff6b8b" stroke="${STROKE}" stroke-width="1.5" stroke-linejoin="round"/>`
+    },
+    {
+      id: 'calm',
+      color: '#A8E6C9',
+      feat: `${BLUSH}
+        <path d="M15.6 22.8c1.2 1.1 3.4 1.1 4.6 0M27.8 22.8c1.2 1.1 3.4 1.1 4.6 0" fill="none" stroke="${STROKE}" stroke-width="2" stroke-linecap="round"/>
+        <path d="M21.2 28.4c1.4 1.4 4.2 1.4 5.6 0" fill="none" stroke="${STROKE}" stroke-width="2" stroke-linecap="round"/>`
+    },
+    {
+      id: 'content',
+      color: '#BDE9A8',
+      feat: `${BLUSH}
+        <path d="M15.8 22.6c1.1-1.9 3.5-1.9 4.6 0M27.6 22.6c1.1-1.9 3.5-1.9 4.6 0" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round"/>
+        <path d="M20.2 28.2c.9 1.7 2.9 1.7 3.8 0 .9 1.7 2.9 1.7 3.8 0" fill="none" stroke="${STROKE}" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>`
+    },
+    {
+      id: 'cool',
+      color: '#8FD3FF',
+      feat: `
+        <path d="M15.4 19.2h4.8M27.8 17.7c1.5-1 3.3-.9 4.8.1" fill="none" stroke="${STROKE}" stroke-width="1.85" stroke-linecap="round"/>
+        <g class="mc-blink">
+          <ellipse cx="18" cy="22.4" rx="2.3" ry="1.6" fill="${STROKE}"/>
+          <ellipse cx="30" cy="22.2" rx="2.3" ry="1.8" fill="${STROKE}"/>
+          <circle cx="29.3" cy="21.6" r="0.7" fill="#ffffff"/>
+        </g>
+        <path d="M20.2 28.8c2.6.8 5.6.1 7.5-1.8" fill="none" stroke="${STROKE}" stroke-width="2.05" stroke-linecap="round"/>`
+    },
+    {
+      id: 'neutral',
+      color: '#F2EFE6',
+      feat: `
+        <g class="mc-blink" fill="${STROKE}">
+          <circle cx="18.2" cy="22.4" r="2.05"/>
+          <circle cx="29.8" cy="22.4" r="2.05"/>
+        </g>
+        <path d="M21.2 28.8h5.6" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round"/>`
+    },
+    {
+      id: 'curious',
+      color: '#D7E8FF',
+      feat: `
+        <path d="M15.5 18.2c1.2-.6 2.8-.6 4.1 0M28.2 16.9c1.3-1.1 3.2-1.1 4.5 0" fill="none" stroke="${STROKE}" stroke-width="1.75" stroke-linecap="round"/>
+        <g class="mc-blink">
+          <ellipse cx="18.2" cy="22.5" rx="2.3" ry="2.8" fill="${STROKE}"/>
+          <ellipse cx="29.8" cy="22.5" rx="2.5" ry="3.0" fill="${STROKE}"/>
+          <circle cx="17.5" cy="21.4" r="0.9" fill="#ffffff"/>
+          <circle cx="29.1" cy="21.3" r="0.95" fill="#ffffff"/>
+        </g>
+        <circle cx="24" cy="29.6" r="1.9" fill="${STROKE}"/>`
+    },
+    {
+      id: 'shy',
+      color: '#FFC8D6',
+      feat: `${BLUSH}
+        <path d="M15.4 19.2c1.3-.2 2.8-.8 3.9-1.7M28.7 17.5c1.1.9 2.6 1.5 3.9 1.7" fill="none" stroke="${STROKE}" stroke-width="1.75" stroke-linecap="round"/>
+        <g class="mc-blink">
+          <circle cx="19" cy="22.8" r="2.05" fill="${STROKE}"/>
+          <circle cx="30.6" cy="22.8" r="2.05" fill="${STROKE}"/>
+          <circle cx="19.6" cy="22.2" r="0.7" fill="#ffffff"/>
+          <circle cx="31.2" cy="22.2" r="0.7" fill="#ffffff"/>
+        </g>
+        <path d="M22.2 29.2c1 .8 2.6.8 3.6 0" fill="none" stroke="${STROKE}" stroke-width="1.95" stroke-linecap="round"/>`
+    },
+    {
+      id: 'rich',
+      color: '#B6F08A',
+      feat: `
+        <path d="M15.5 16.8c1.4-.9 3.2-.9 4.6 0M27.9 16.8c1.4-.9 3.2-.9 4.6 0" fill="none" stroke="${STROKE}" stroke-width="1.7" stroke-linecap="round"/>
+        <g class="mc-blink" fill="none" stroke="${STROKE}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18.1 18.4v7.2M19.7 19.8c-.5-.6-2.8-.7-3 .4-.2 1.1 3.2 1.2 3 2.5-.2 1.2-2.5 1.1-3.1.4"/>
+          <path d="M29.9 18.4v7.2M31.5 19.8c-.5-.6-2.8-.7-3 .4-.2 1.1 3.2 1.2 3 2.5-.2 1.2-2.5 1.1-3.1.4"/>
+        </g>
+        <path d="M19.8 28h8.4c0 3.1-1.9 4.9-4.2 4.9s-4.2-1.8-4.2-4.9z" fill="${STROKE}"/>
+        <path d="M35.6 13.6l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" fill="#ffffff" stroke="${STROKE}" stroke-width="0.9"/>`
+    },
+    {
+      id: 'surprised',
+      color: '#FFF0A8',
+      feat: `
+        <path d="M15.2 16.7c1.4-1.3 3.5-1.3 4.9 0M27.9 16.7c1.4-1.3 3.5-1.3 4.9 0" fill="none" stroke="${STROKE}" stroke-width="1.75" stroke-linecap="round"/>
+        <g class="mc-blink">
+          <circle cx="18" cy="22.2" r="3.2" fill="#ffffff" stroke="${STROKE}" stroke-width="1.8"/>
+          <circle cx="30" cy="22.2" r="3.2" fill="#ffffff" stroke="${STROKE}" stroke-width="1.8"/>
+          <circle cx="18" cy="22.2" r="1.45" fill="${STROKE}"/>
+          <circle cx="30" cy="22.2" r="1.45" fill="${STROKE}"/>
+        </g>
+        <ellipse cx="24" cy="30.2" rx="2.4" ry="3.2" fill="${STROKE}"/>`
+    },
+    {
+      id: 'nervous',
+      color: '#FFD9A0',
+      feat: `
+        <path d="M15.2 19.2c1.4-.3 2.9-1 4.1-2M28.7 17.2c1.2 1 2.7 1.7 4.1 2" fill="none" stroke="${STROKE}" stroke-width="1.8" stroke-linecap="round"/>
+        <g class="mc-blink">
+          <circle cx="18.2" cy="22.8" r="2.3" fill="${STROKE}"/>
+          <circle cx="29.8" cy="22.8" r="2.3" fill="${STROKE}"/>
+          <circle cx="17.6" cy="22.0" r="0.8" fill="#ffffff"/>
+          <circle cx="29.2" cy="22.0" r="0.8" fill="#ffffff"/>
+        </g>
+        <path d="M19.4 29.4c1.1-1.1 2.2 1.1 3.1 0 .9-1.1 2 1.1 3 0 .9-1.1 2 1.1 3.1 0" fill="none" stroke="${STROKE}" stroke-width="1.85" stroke-linecap="round"/>
+        <path d="M35.4 15.2c1.4 2.1 2 3.3 2 4.3a2 2 0 1 1-4 0c0-1 .6-2.2 2-4.3z" fill="#7ec8ff" stroke="${STROKE}" stroke-width="1.1" stroke-linejoin="round"/>`
+    },
+    {
+      id: 'sleepy',
+      color: '#CDBEFF',
+      feat: `
+        <path d="M15.5 22.4c1.2 1.6 3.5 1.6 4.7 0M27.8 22.4c1.2 1.6 3.5 1.6 4.7 0" fill="none" stroke="${STROKE}" stroke-width="2.05" stroke-linecap="round"/>
+        <ellipse cx="24" cy="29.2" rx="1.6" ry="1.2" fill="${STROKE}"/>
+        <path d="M32.4 15.2h3l-3 3.2h3M36.4 11.4h3.6l-3.6 3.8h3.6" fill="none" stroke="${STROKE}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`
+    },
+    {
+      id: 'bored',
+      color: '#D9D6CE',
+      feat: `
+        <path d="M15.3 21.4h5.4M27.3 21.4h5.4" fill="none" stroke="${STROKE}" stroke-width="1.95" stroke-linecap="round"/>
+        <path d="M16.4 21.6a1.7 1.7 0 0 0 3.4 0zM28.4 21.6a1.7 1.7 0 0 0 3.4 0z" fill="${STROKE}"/>
+        <path d="M20.8 29h6.4" fill="none" stroke="${STROKE}" stroke-width="2" stroke-linecap="round"/>`
+    },
+    {
+      id: 'sad',
+      color: '#9DBBFF',
+      feat: `
+        <path d="M15.2 19.6c1.5-.3 3-1 4.2-2.1M28.6 17.5c1.2 1.1 2.7 1.8 4.2 2.1" fill="none" stroke="${STROKE}" stroke-width="1.8" stroke-linecap="round"/>
+        <g class="mc-blink">
+          <circle cx="18.2" cy="23" r="2.1" fill="${STROKE}"/>
+          <circle cx="29.8" cy="23" r="2.1" fill="${STROKE}"/>
+        </g>
+        <path d="M20.6 30.6c1.6-2 5.2-2 6.8 0" fill="none" stroke="${STROKE}" stroke-width="2" stroke-linecap="round"/>
+        <path d="M15.8 25.5c1.1 1.7 1.6 2.7 1.6 3.5a1.6 1.6 0 1 1-3.2 0c0-.8.5-1.8 1.6-3.5z" fill="#7ec8ff" stroke="${STROKE}" stroke-width="1.05"/>`
+    },
+    {
+      id: 'crying',
+      color: '#86AEFF',
+      feat: `
+        <path d="M15 19.4c1.5-.3 3-1.1 4.2-2.2M28.8 17.2c1.2 1.1 2.7 1.9 4.2 2.2" fill="none" stroke="${STROKE}" stroke-width="1.8" stroke-linecap="round"/>
+        <g class="mc-blink">
+          <circle cx="18.2" cy="23" r="2.7" fill="${STROKE}"/>
+          <circle cx="29.8" cy="23" r="2.7" fill="${STROKE}"/>
+          <circle cx="17.4" cy="22" r="0.95" fill="#ffffff"/>
+          <circle cx="29" cy="22" r="0.95" fill="#ffffff"/>
+          <circle cx="19.1" cy="23.9" r="0.55" fill="#ffffff"/>
+          <circle cx="30.7" cy="23.9" r="0.55" fill="#ffffff"/>
+        </g>
+        <path d="M15.6 26.2c1 1.6 1.5 2.6 1.5 3.4a1.5 1.5 0 1 1-3 0c0-.8.5-1.8 1.5-3.4zM32.4 26.2c1 1.6 1.5 2.6 1.5 3.4a1.5 1.5 0 1 1-3 0c0-.8.5-1.8 1.5-3.4z" fill="#7ec8ff" stroke="${STROKE}" stroke-width="1"/>
+        <path d="M20.2 31c1.1-1.6 2.6-1.6 3.8-.6 1.2-1 2.7-1 3.8.6" fill="none" stroke="${STROKE}" stroke-width="2" stroke-linecap="round"/>`
+    },
+    {
+      id: 'dizzy',
+      color: '#E2C6FF',
+      feat: `
+        <g fill="none" stroke="${STROKE}" stroke-width="1.65" stroke-linecap="round">
+          <path d="M18 22.2c.6 0 .9-.5.9-.9 0-.8-.8-1.3-1.6-1.3-1.3 0-2.2 1-2.2 2.3 0 1.7 1.4 2.9 3.1 2.9 1.6 0 2.8-1 3.2-2.4"/>
+          <path d="M30 22.2c.6 0 .9-.5.9-.9 0-.8-.8-1.3-1.6-1.3-1.3 0-2.2 1-2.2 2.3 0 1.7 1.4 2.9 3.1 2.9 1.6 0 2.8-1 3.2-2.4"/>
+        </g>
+        <path d="M19.5 29.8l1.8-1.6 1.8 1.6 1.8-1.6 1.8 1.6 1.8-1.6" fill="none" stroke="${STROKE}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>`
+    },
+    {
+      id: 'sick',
+      color: '#C8E58A',
+      feat: `
+        <ellipse cx="14.5" cy="26.8" rx="2.7" ry="1.6" fill="#7fbf50" opacity="0.38"/>
+        <ellipse cx="33.5" cy="26.8" rx="2.7" ry="1.6" fill="#7fbf50" opacity="0.38"/>
+        <path d="M15.4 19.3c1.4-.3 2.8-1 3.9-2M28.7 17.3c1.1 1 2.5 1.7 3.9 2" fill="none" stroke="${STROKE}" stroke-width="1.75" stroke-linecap="round"/>
+        <path d="M15.6 22.8h4.8M27.6 22.8h4.8" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round"/>
+        <path d="M19.8 29.4c1.3-1.5 2.9 1.5 4.2 0 1.3-1.5 2.9 1.5 4.2 0" fill="none" stroke="${STROKE}" stroke-width="1.95" stroke-linecap="round"/>`
+    },
+    {
+      id: 'annoyed',
+      color: '#FFB08A',
+      feat: `
+        <path d="M15.5 20.4l4.4 2.1-4.4 2.1M32.5 20.4l-4.4 2.1 4.4 2.1" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M20.5 29.2h7" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round"/>`
+    },
+    {
+      id: 'angry',
+      color: '#FF7A5C',
+      feat: `
+        <path d="M15.2 18.2l5.2 2.4M32.8 18.2l-5.2 2.4" fill="none" stroke="${STROKE}" stroke-width="2.15" stroke-linecap="round"/>
+        <path d="M15.8 21.8a2.3 2.3 0 0 0 4.6 0zM27.6 21.8a2.3 2.3 0 0 0 4.6 0z" fill="${STROKE}"/>
+        <path d="M20.4 30.6c1.6-2.1 5.6-2.1 7.2 0" fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round"/>
+        <path d="M34.2 13.2v2.4h-2.4M36.2 13.2v2.4h2.4M34.2 19.6v-2.4h-2.4M36.2 19.6v-2.4h2.4" fill="none" stroke="#e5303f" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>`
+    },
+    {
+      id: 'furious',
+      color: '#FF5047',
+      feat: `
+        <path d="M14.8 17.8l5.8 2.8M33.2 17.8l-5.8 2.8" fill="none" stroke="${STROKE}" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M15.6 21.8a2.4 2.4 0 0 0 4.8 0zM27.6 21.8a2.4 2.4 0 0 0 4.8 0z" fill="${STROKE}"/>
+        <rect x="18.6" y="27.6" width="10.8" height="5.2" rx="2.4" fill="#ffffff" stroke="${STROKE}" stroke-width="1.85"/>
+        <path d="M18.8 30.2h10.4M22.2 27.8v4.8M25.8 27.8v4.8" fill="none" stroke="${STROKE}" stroke-width="1.35"/>
+        <path d="M34.4 12.6v2.2h-2.2M36.2 12.6v2.2h2.2M34.4 18.6v-2.2h-2.2M36.2 18.6v-2.2h2.2" fill="none" stroke="#990d18" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`
+    },
+    {
+      id: 'dead',
+      color: '#C9C9C9',
+      feat: `
+        <g fill="none" stroke="${STROKE}" stroke-width="2.1" stroke-linecap="round">
+          <path d="M15.8 20.2l4.2 4.2M20 20.2l-4.2 4.2"/>
+          <path d="M28 20.2l4.2 4.2M32.2 20.2l-4.2 4.2"/>
+          <path d="M20 28.8h8"/>
+        </g>
+        <path d="M23.6 28.9h3.2v2.4a1.6 1.6 0 0 1-3.2 0z" fill="#ff6b8b" stroke="${STROKE}" stroke-width="1.4" stroke-linejoin="round"/>`
+    }
+  ];
+
+  // Build 11-petal cloud body SVG circles into a <g> element
+  function populateCloudBody(gEl, fill) {
+    gEl.setAttribute('fill', fill);
+    const core = document.createElementNS(SVG_NS, 'circle');
+    core.setAttribute('cx', '24');
+    core.setAttribute('cy', '24');
+    core.setAttribute('r', '18.6');
+    gEl.appendChild(core);
+
+    for (let k = 0; k < 11; k++) {
+      const ang = (k * Math.PI * 2) / 11 - Math.PI / 2;
+      const cx = (24 + 17.2 * Math.cos(ang)).toFixed(2);
+      const cy = (24 + 17.2 * Math.sin(ang)).toFixed(2);
+      const petal = document.createElementNS(SVG_NS, 'circle');
+      petal.setAttribute('cx', cx);
+      petal.setAttribute('cy', cy);
+      petal.setAttribute('r', '5.2');
+      gEl.appendChild(petal);
+    }
+  }
+
+  const heroFace = document.getElementById('heroFace');
+  const heroBody = document.getElementById('heroBody');
+  const heroFeats = document.getElementById('heroFeats');
+  const numTrack = document.getElementById('numTrack');
+  const moodStrip = document.getElementById('moodStrip');
+  const moodLabel = document.getElementById('moodLabel');
+  const counterPill = document.getElementById('counterPill');
+  const btnDec = document.getElementById('btnDec');
+  const btnInc = document.getElementById('btnInc');
+  const liveAnnounce = document.getElementById('liveAnnounce');
+
+  // Parse initial URL parameters (?mood=..., ?state=..., ?count=...)
+  const rawMood = (params.get('mood') || params.get('state') || 'love').toLowerCase();
+  let currentMoodIdx = MOODS.findIndex((m) => m.id === rawMood);
+  if (currentMoodIdx < 0) {
+    const numIdx = Number(rawMood);
+    currentMoodIdx = Number.isInteger(numIdx) && numIdx >= 0 && numIdx < MOODS.length ? numIdx : 1; // default 'love'
+  }
+
+  const rawCount = Number(params.get('count'));
+  let currentCount = Number.isFinite(rawCount) && params.has('count') ? Math.round(rawCount) : 1248;
+
+  // Initialize hero body & 24 mini buttons
+  populateCloudBody(heroBody, MOODS[currentMoodIdx].color);
+
+  let activeFeatEl = document.createElementNS(SVG_NS, 'g');
+  activeFeatEl.setAttribute('class', 'mc-feat');
+  activeFeatEl.innerHTML = MOODS[currentMoodIdx].feat;
+  heroFeats.appendChild(activeFeatEl);
+
+  const miniButtons = MOODS.map((m, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mc-mini' + (idx === currentMoodIdx ? ' on' : '');
+    const titleName = m.id.charAt(0).toUpperCase() + m.id.slice(1);
+    btn.setAttribute('aria-label', titleName);
+    btn.setAttribute('aria-pressed', idx === currentMoodIdx ? 'true' : 'false');
+
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 48 48');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const bodyG = document.createElementNS(SVG_NS, 'g');
+    populateCloudBody(bodyG, m.color);
+    svg.appendChild(bodyG);
+
+    const featG = document.createElementNS(SVG_NS, 'g');
+    featG.setAttribute('class', 'mc-feat');
+    featG.innerHTML = m.feat;
+    svg.appendChild(featG);
+
+    btn.appendChild(svg);
+    btn.addEventListener('click', () => {
+      streak = 0;
+      setMood(idx, true);
+      bounceMascot(1);
+    });
+    moodStrip.appendChild(btn);
+    return btn;
+  });
+
+  // ---------- Odometer Slot Renderer ----------
+  function formatCount(n) {
+    return n.toLocaleString('en-US');
+  }
+
+  let prevChars = [];
+
+  function isNarrowChar(ch) {
+    return ch === ',' || ch === '.' || ch === '-';
+  }
+
+  function renderCountInitial(n) {
+    const str = formatCount(n);
+    prevChars = Array.from(str);
+    numTrack.innerHTML = '';
+    for (const ch of prevChars) {
+      const slot = document.createElement('span');
+      slot.className = 'mc-slot' + (isNarrowChar(ch) ? ' narrow' : '');
+      const span = document.createElement('span');
+      span.className = 'mc-ch';
+      span.textContent = ch;
+      slot.appendChild(span);
+      numTrack.appendChild(slot);
+    }
+    syncAria();
+  }
+
+  function updateCount(nextN, dir) {
+    const prevStr = prevChars.join('');
+    const nextStr = formatCount(nextN);
+    if (prevStr === nextStr) return;
+
+    const nextArr = Array.from(nextStr);
+    const animate = !isStatic && !reduceQuery.matches;
+
+    if (!animate || nextArr.length !== prevChars.length) {
+      // Align from right so unchanged leading/trailing slots stay stable when length changes
+      if (!animate) {
+        currentCount = nextN;
+        renderCountInitial(nextN);
+        return;
+      }
+    }
+
+    // Pad arrays on the left to compare digit-by-digit from right (ones, tens, comma, thousands...)
+    const maxLen = Math.max(prevChars.length, nextArr.length);
+    const oldPadded = Array(maxLen - prevChars.length).fill('').concat(prevChars);
+    const newPadded = Array(maxLen - nextArr.length).fill('').concat(nextArr);
+
+    // Ensure numTrack has maxLen slot nodes aligned from right
+    while (numTrack.children.length < maxLen) {
+      const s = document.createElement('span');
+      s.className = 'mc-slot';
+      numTrack.insertBefore(s, numTrack.firstChild);
+    }
+
+    const inCls = dir >= 0 ? 'in-up' : 'in-down';
+    const outCls = dir >= 0 ? 'out-up' : 'out-down';
+
+    const slotsToRemove = [];
+
+    for (let i = 0; i < maxLen; i++) {
+      const slot = numTrack.children[i];
+      const oldCh = oldPadded[i];
+      const newCh = newPadded[i];
+
+      if (newCh === '') {
+        slotsToRemove.push(slot);
+        continue;
+      }
+
+      slot.className = 'mc-slot' + (isNarrowChar(newCh) ? ' narrow' : '');
+
+      if (oldCh === newCh) {
+        continue;
+      }
+
+      // Remove stale outgoing nodes
+      Array.from(slot.querySelectorAll('.out-up, .out-down')).forEach((el) => el.remove());
+
+      const existing = slot.querySelector('.mc-ch');
+      if (existing && oldCh !== '') {
+        existing.classList.remove('in-up', 'in-down');
+        existing.classList.add(outCls);
+        existing.addEventListener(
+          'animationend',
+          () => {
+            existing.remove();
+          },
+          { once: true }
+        );
+      } else if (existing) {
+        existing.remove();
+      }
+
+      const incoming = document.createElement('span');
+      incoming.className = 'mc-ch ' + inCls;
+      incoming.textContent = newCh;
+      incoming.addEventListener(
+        'animationend',
+        () => {
+          incoming.classList.remove('in-up', 'in-down');
+        },
+        { once: true }
+      );
+      slot.appendChild(incoming);
+    }
+
+    for (const s of slotsToRemove) {
+      s.remove();
+    }
+
+    prevChars = nextArr;
+    currentCount = nextN;
+    syncAria();
+  }
+
+  function syncAria() {
+    const m = MOODS[currentMoodIdx];
+    const titleName = m.id.charAt(0).toUpperCase() + m.id.slice(1);
+    moodLabel.textContent = titleName;
+    counterPill.setAttribute('aria-label', `Count: ${formatCount(currentCount)}, mood: ${titleName}`);
+  }
+
+  // ---------- Mood Morphing & Elastic Squash-and-Stretch ----------
+  function setMood(nextIdx, announce = false) {
+    if (nextIdx < 0 || nextIdx >= MOODS.length) return;
+    if (nextIdx === currentMoodIdx) {
+      syncAria();
+      return;
+    }
+
+    miniButtons[currentMoodIdx].classList.remove('on');
+    miniButtons[currentMoodIdx].setAttribute('aria-pressed', 'false');
+
+    currentMoodIdx = nextIdx;
+    const m = MOODS[currentMoodIdx];
+
+    miniButtons[currentMoodIdx].classList.add('on');
+    miniButtons[currentMoodIdx].setAttribute('aria-pressed', 'true');
+
+    heroBody.setAttribute('fill', m.color);
+
+    const animate = !isStatic && !reduceQuery.matches;
+    if (!animate) {
+      heroFeats.innerHTML = '';
+      activeFeatEl = document.createElementNS(SVG_NS, 'g');
+      activeFeatEl.setAttribute('class', 'mc-feat');
+      activeFeatEl.innerHTML = m.feat;
+      heroFeats.appendChild(activeFeatEl);
+      syncAria();
+      return;
+    }
+
+    // Cross-morph old features out, new features in
+    Array.from(heroFeats.querySelectorAll('.out')).forEach((el) => el.remove());
+    if (activeFeatEl) {
+      const outgoing = activeFeatEl;
+      outgoing.classList.remove('in');
+      outgoing.classList.add('out');
+      outgoing.addEventListener(
+        'animationend',
+        () => {
+          outgoing.remove();
+        },
+        { once: true }
+      );
+    }
+
+    const incoming = document.createElementNS(SVG_NS, 'g');
+    incoming.setAttribute('class', 'mc-feat in');
+    incoming.innerHTML = m.feat;
+    incoming.addEventListener(
+      'animationend',
+      () => {
+        incoming.classList.remove('in');
+      },
+      { once: true }
+    );
+    heroFeats.appendChild(incoming);
+    activeFeatEl = incoming;
+
+    syncAria();
+    if (announce) {
+      const titleName = m.id.charAt(0).toUpperCase() + m.id.slice(1);
+      liveAnnounce.textContent = `Mood ${titleName}`;
+    }
+  }
+
+  let bounceAnim = null;
+  function bounceMascot(dir) {
+    if (isStatic || reduceQuery.matches || typeof heroFace.animate !== 'function') return;
+    if (bounceAnim) {
+      bounceAnim.cancel();
+    }
+    const sx1 = dir >= 0 ? 1.12 : 0.91;
+    const sy1 = dir >= 0 ? 0.90 : 1.11;
+    const sx2 = dir >= 0 ? 0.95 : 1.06;
+    const sy2 = dir >= 0 ? 1.06 : 0.95;
+    bounceAnim = heroFace.animate(
+      [
+        { transform: 'scale(1, 1)' },
+        { transform: `scale(${sx1}, ${sy1})`, offset: 0.28 },
+        { transform: `scale(${sx2}, ${sy2})`, offset: 0.64 },
+        { transform: 'scale(1, 1)' },
+      ],
+      {
+        duration: 340,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      }
+    );
+  }
+
+  // ---------- Streak-Driven Mood Progression ----------
+  let streak = 0;
+  let lastStepAt = 0;
+  const UP_CHAIN = ['calm', 'content', 'proud', 'joy', 'love', 'cheeky', 'cool', 'excited', 'rich'];
+  const DOWN_CHAIN = ['curious', 'surprised', 'nervous', 'sleepy', 'sad', 'annoyed', 'angry', 'furious', 'dead'];
+
+  function stepCounter(dir, isShift) {
+    const delta = dir * (isShift ? 10 : 1);
+    const nextN = currentCount + delta;
+    updateCount(nextN, dir);
+    bounceMascot(dir);
+
+    const now = performance.now();
+    if (now - lastStepAt > 2200 || Math.sign(streak) !== Math.sign(dir)) {
+      streak = dir * (isShift ? 2 : 1);
+    } else {
+      streak += dir * (isShift ? 2 : 1);
+    }
+    lastStepAt = now;
+
+    if (streak >= 2) {
+      const tier = Math.min(UP_CHAIN.length - 1, Math.floor((streak - 2) / 2));
+      const targetId = UP_CHAIN[tier];
+      const idx = MOODS.findIndex((m) => m.id === targetId);
+      if (idx >= 0) setMood(idx, false);
+    } else if (streak <= -2) {
+      const tier = Math.min(DOWN_CHAIN.length - 1, Math.floor((-streak - 2) / 2));
+      const targetId = DOWN_CHAIN[tier];
+      const idx = MOODS.findIndex((m) => m.id === targetId);
+      if (idx >= 0) setMood(idx, false);
+    }
+  }
+
+  // ---------- Hold-to-Repeat Acceleration ----------
+  let holdDelayTimer = 0;
+  let holdRepeatTimer = 0;
+  let repeatCount = 0;
+  let suppressNextClick = false;
+
+  function stopHold() {
+    clearTimeout(holdDelayTimer);
+    clearTimeout(holdRepeatTimer);
+    holdDelayTimer = 0;
+    holdRepeatTimer = 0;
+    repeatCount = 0;
+  }
+
+  function bindStepper(btn, dir) {
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      stopHold();
+      suppressNextClick = true;
+      const shift = e.shiftKey;
+      stepCounter(dir, shift);
+
+      holdDelayTimer = window.setTimeout(() => {
+        const tick = () => {
+          repeatCount++;
+          stepCounter(dir, shift);
+          const interval = Math.max(55, 110 - repeatCount * 6);
+          holdRepeatTimer = window.setTimeout(tick, interval);
+        };
+        tick();
+      }, 360);
+    });
+
+    btn.addEventListener('click', (e) => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
+      // Keyboard Enter / Space activation
+      stepCounter(dir, e.shiftKey);
+    });
+
+    btn.addEventListener('pointerup', stopHold);
+    btn.addEventListener('pointerleave', stopHold);
+    btn.addEventListener('pointercancel', stopHold);
+  }
+
+  bindStepper(btnDec, -1);
+  bindStepper(btnInc, 1);
+  window.addEventListener('blur', stopHold);
+
+  // Keyboard increment/decrement on stepper buttons and hero pill
+  [counterPill, btnDec, btnInc].forEach((el) => {
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        stepCounter(1, e.shiftKey);
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        stepCounter(-1, e.shiftKey);
+      }
+    });
+  });
+
+  renderCountInitial(currentCount);
+})();
+</script>
+</body>
+</html>
