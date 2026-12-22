@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- 改写自 beUI（https://beui.dev/components/motion/cylinder-carousel），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。 -->
+  <title>Cylinder Carousel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+      --cyl-bg: #fcfcfc;
+      --cyl-fg: #0b0b0b;
+      --cyl-card: #f5f5f5;
+      --cyl-stage-bg: rgba(245, 245, 245, 0.45);
+      --cyl-muted-fg: #636363;
+      --cyl-border: rgba(11, 11, 11, 0.08);
+      --cyl-border-strong: rgba(11, 11, 11, 0.14);
+      --cyl-orb-border: rgba(11, 11, 11, 0.10);
+      --cyl-primary: #171717;
+      --cyl-primary-fg: #fafafa;
+      --cyl-focus: rgba(11, 11, 11, 0.25);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --cyl-bg: #151515;
+        --cyl-fg: #f2f2f2;
+        --cyl-card: #1c1c1c;
+        --cyl-stage-bg: rgba(28, 28, 28, 0.55);
+        --cyl-muted-fg: #8c8c8c;
+        --cyl-border: rgba(255, 255, 255, 0.08);
+        --cyl-border-strong: rgba(255, 255, 255, 0.14);
+        --cyl-orb-border: rgba(255, 255, 255, 0.12);
+        --cyl-primary: #f5f5f5;
+        --cyl-primary-fg: #151515;
+        --cyl-focus: rgba(242, 242, 242, 0.28);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --cyl-bg: #151515;
+      --cyl-fg: #f2f2f2;
+      --cyl-card: #1c1c1c;
+      --cyl-stage-bg: rgba(28, 28, 28, 0.55);
+      --cyl-muted-fg: #8c8c8c;
+      --cyl-border: rgba(255, 255, 255, 0.08);
+      --cyl-border-strong: rgba(255, 255, 255, 0.14);
+      --cyl-orb-border: rgba(255, 255, 255, 0.12);
+      --cyl-primary: #f5f5f5;
+      --cyl-primary-fg: #151515;
+      --cyl-focus: rgba(242, 242, 242, 0.28);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--cyl-bg);
+      color: var(--cyl-fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .cyl-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .cyl-font-warm {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .cyl-warm-400 {
+      font-family: var(--font-sans);
+      font-weight: 400;
+    }
+
+    .cyl-warm-500 {
+      font-family: var(--font-sans);
+      font-weight: 500;
+    }
+
+    .cyl-page {
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 24px;
+      background: var(--cyl-bg);
+      color: var(--cyl-fg);
+      font-family: var(--font-sans);
+      overflow-x: clip;
+    }
+
+    .cyl-root {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      width: 100%;
+      max-width: 760px;
+    }
+
+    .cyl-tablist {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 0;
+      padding: 2px;
+      border-radius: 9999px;
+      background: var(--cyl-card);
+      box-shadow: inset 0 0 0 1px var(--cyl-border);
+    }
+
+    .cyl-pill {
+      position: absolute;
+      top: 2px;
+      left: 0;
+      height: calc(100% - 4px);
+      width: 0;
+      border-radius: 9999px;
+      background: var(--cyl-primary);
+      pointer-events: none;
+      will-change: transform, width;
+    }
+
+    .cyl-tab {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 14px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      color: var(--cyl-muted-fg);
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: color 150ms ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .cyl-tab:hover {
+        color: var(--cyl-fg);
+      }
+    }
+
+    .cyl-tab:focus-visible {
+      outline: 2px solid var(--cyl-border-strong);
+      outline-offset: -2px;
+    }
+
+    .cyl-tab-inv {
+      position: absolute;
+      inset: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--cyl-primary-fg);
+      pointer-events: none;
+      clip-path: inset(0 100% 0 0);
+    }
+
+    .cyl-frame {
+      width: 100%;
+      border-radius: 24px;
+      border: 1px solid var(--cyl-border);
+      background: var(--cyl-stage-bg);
+      padding: 24px 0;
+      clip-path: inset(0 round 24px);
+    }
+
+    .cyl-stage {
+      position: relative;
+      width: 100%;
+      height: 296px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      outline: none;
+      clip-path: inset(0);
+      cursor: grab;
+    }
+
+    .cyl-stage.is-dragging {
+      cursor: grabbing;
+    }
+
+    .cyl-stage:focus-visible {
+      box-shadow: inset 0 0 0 2px var(--cyl-focus);
+      border-radius: 16px;
+    }
+
+    .cyl-slot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      will-change: transform;
+    }
+
+    .cyl-orb {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 9999px;
+      overflow: hidden;
+      border: 1px solid var(--cyl-orb-border);
+      box-shadow:
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.24),
+        inset 0 -12px 24px rgba(0, 0, 0, 0.20);
+      transform: translateZ(0);
+    }
+
+    .cyl-orb::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 46%),
+        radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 64%, rgba(0, 0, 0, 0.22) 100%);
+    }
+
+    .cyl-orb-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    /* 8 Procedural Shader-Preset Orbs (fixed artistic palettes) */
+    /* Orb 0: Dithering (#1a1030, #b98cff) */
+    .cyl-orb-0 {
+      background:
+        radial-gradient(circle at 36% 32%, #d4b3ff 0%, #b98cff 26%, #6b43b8 56%, #1a1030 86%),
+        #1a1030; /* theme: fixed */
+    }
+
+    /* Orb 1: Metaballs (#e8e8ef, #8a8a9a, #1a1a22 on #c9b9a8) */
+    .cyl-orb-1 {
+      background:
+        radial-gradient(circle at 36% 38%, #f4f4f8 0%, #dcdce6 12%, #7d7d8e 26%, #1a1a22 38%, rgba(26, 26, 34, 0) 40%),
+        radial-gradient(circle at 64% 56%, #ececf2 0%, #b8b8c6 10%, #5c5c6c 22%, #1a1a22 33%, rgba(26, 26, 34, 0) 35%),
+        radial-gradient(circle at 46% 68%, #e8e8ef 0%, #8a8a9a 11%, #1a1a22 21%, rgba(26, 26, 34, 0) 23%),
+        radial-gradient(circle at 52% 48%, #d8cab9 0%, #c9b9a8 65%, #ad9c8b 100%); /* theme: fixed */
+    }
+
+    /* Orb 2: Warp (#c8ff00, #3a5a00, #88bb00) */
+    .cyl-orb-2 {
+      background:
+        radial-gradient(ellipse 75% 52% at 32% 30%, #dcff4d 0%, #c8ff00 42%, rgba(200, 255, 0, 0) 78%),
+        radial-gradient(ellipse 80% 55% at 72% 72%, #c8ff00 0%, #88bb00 48%, rgba(58, 90, 0, 0) 82%),
+        conic-gradient(from 210deg at 50% 50%, #3a5a00, #88bb00, #c8ff00, #4b7200, #88bb00, #3a5a00); /* theme: fixed */
+    }
+
+    /* Orb 3: God Rays (#6a7bff, #00114d, #000000) */
+    .cyl-orb-3 {
+      background:
+        radial-gradient(circle at 50% 14%, rgba(185, 198, 255, 0.92) 0%, rgba(106, 123, 255, 0.55) 26%, rgba(0, 17, 77, 0) 68%),
+        repeating-conic-gradient(
+          from 166deg at 50% 10%,
+          #000000 0deg 7deg,
+          #00114d 7deg 13deg,
+          #6a7bff 13deg 17deg,
+          #00114d 17deg 23deg
+        ),
+        #000000; /* theme: fixed */
+    }
+
+    /* Orb 4: Swirl (#1a0000, #ffd1a8, #ff6a3d, #b31a57) */
+    .cyl-orb-4 {
+      background:
+        radial-gradient(circle at 48% 46%, #ffd1a8 0%, rgba(255, 106, 61, 0.65) 28%, rgba(26, 0, 0, 0) 62%),
+        conic-gradient(from 36deg at 52% 50%, #1a0000 0deg, #b31a57 78deg, #ff6a3d 156deg, #ffd1a8 214deg, #ff6a3d 275deg, #b31a57 325deg, #1a0000 360deg),
+        #1a0000; /* theme: fixed */
+    }
+
+    /* Orb 5: Mesh Gradient (#e0eaff, #241d9a, #f75092, #9f50d3) */
+    .cyl-orb-5 {
+      background:
+        radial-gradient(circle at 24% 24%, #e0eaff 0%, rgba(224, 234, 255, 0) 58%),
+        radial-gradient(circle at 78% 28%, #f75092 0%, rgba(247, 80, 146, 0) 62%),
+        radial-gradient(circle at 26% 78%, #9f50d3 0%, rgba(159, 80, 211, 0) 64%),
+        radial-gradient(circle at 76% 76%, #241d9a 0%, #1c1678 100%),
+        #241d9a; /* theme: fixed */
+    }
+
+    /* Orb 6: Voronoi (#ff8247, #ffe53d) */
+    .cyl-orb-6 {
+      background:
+        radial-gradient(circle at 35% 28%, #fff078 0%, #ffe53d 32%, #ff9d3b 68%, #ff8247 100%),
+        #ff8247; /* theme: fixed */
+    }
+
+    /* Orb 7: Neuro Noise (#ffffff, #47a6ff, #000000) */
+    .cyl-orb-7 {
+      background:
+        radial-gradient(circle at 42% 38%, rgba(71, 166, 255, 0.42) 0%, rgba(71, 166, 255, 0) 54%),
+        radial-gradient(circle at 66% 64%, rgba(71, 166, 255, 0.34) 0%, rgba(0, 0, 0, 0) 52%),
+        #05080f; /* theme: fixed */
+    }
+
+    @keyframes cylOrbDrift {
+      0% { transform: rotate(0deg) scale(1.02); }
+      50% { transform: rotate(6deg) scale(1.06); }
+      100% { transform: rotate(0deg) scale(1.02); }
+    }
+
+    .cyl-orb-anim {
+      animation: cylOrbDrift 14s ease-in-out infinite;
+      transform-origin: 50% 50%;
+    }
+
+    :root.is-static .cyl-orb-anim {
+      animation: none;
+    }
+
+    .cyl-hint {
+      margin: 0;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--cyl-muted-fg);
+      text-align: center;
+    }
+
+    @media (max-width: 480px) {
+      .cyl-page {
+        padding: 16px 14px;
+      }
+      .cyl-frame {
+        padding: 18px 0;
+      }
+      .cyl-stage {
+        height: 220px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .cyl-tab {
+        transition: none;
+      }
+      .cyl-orb-anim {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="cyl-font-warm" aria-hidden="true">
+    <span class="cyl-warm-400">Drag, scroll or use arrow keys to roll</span>
+    <span class="cyl-warm-500">Concave Convex</span>
+  </div>
+
+  <main class="cyl-page">
+    <div class="cyl-root">
+      <div class="cyl-tablist" id="cylTablist" role="tablist" aria-label="Cylinder curvature">
+        <span class="cyl-pill" id="cylPill" aria-hidden="true"></span>
+        <button type="button" role="tab" class="cyl-tab" data-variant="concave" aria-selected="true" tabindex="0">
+          <span>Concave</span>
+          <span class="cyl-tab-inv" aria-hidden="true">Concave</span>
+        </button>
+        <button type="button" role="tab" class="cyl-tab" data-variant="convex" aria-selected="false" tabindex="-1">
+          <span>Convex</span>
+          <span class="cyl-tab-inv" aria-hidden="true">Convex</span>
+        </button>
+      </div>
+
+      <div class="cyl-frame">
+        <div
+          class="cyl-stage"
+          id="cylStage"
+          role="application"
+          aria-roledescription="carousel"
+          aria-label="Cylinder orb carousel"
+          tabindex="0"
+        >
+          <!-- Orb 0: Dithering -->
+          <div class="cyl-slot" data-index="0">
+            <div class="cyl-orb cyl-orb-0" aria-label="Violet Stipple">
+              <svg class="cyl-orb-svg" viewBox="0 0 200 200" aria-hidden="true">
+                <defs>
+                  <pattern id="cylDots0" width="8" height="8" patternUnits="userSpaceOnUse">
+                    <circle cx="2" cy="2" r="1.45" fill="#f0dfff" fill-opacity="0.55"></circle>
+                    <circle cx="6" cy="6" r="1.0" fill="#b98cff" fill-opacity="0.45"></circle>
+                  </pattern>
+                  <radialGradient id="cylMaskGrad0" cx="42%" cy="38%" r="60%">
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"></stop>
+                    <stop offset="58%" stop-color="#ffffff" stop-opacity="0.45"></stop>
+                    <stop offset="100%" stop-color="#ffffff" stop-opacity="0.06"></stop>
+                  </radialGradient>
+                  <mask id="cylMask0">
+                    <rect width="200" height="200" fill="url(#cylMaskGrad0)"></rect>
+                  </mask>
+                </defs>
+                <rect width="200" height="200" fill="url(#cylDots0)" mask="url(#cylMask0)"></rect>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Orb 1: Metaballs -->
+          <div class="cyl-slot" data-index="1">
+            <div class="cyl-orb cyl-orb-1" aria-label="Chrome Metaballs">
+              <svg class="cyl-orb-svg cyl-orb-anim" viewBox="0 0 200 200" aria-hidden="true">
+                <defs>
+                  <radialGradient id="cylMetaA" cx="35%" cy="30%" r="65%">
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"></stop>
+                    <stop offset="38%" stop-color="#b4b4c4" stop-opacity="0.85"></stop>
+                    <stop offset="78%" stop-color="#2a2a35" stop-opacity="0.95"></stop>
+                    <stop offset="100%" stop-color="#14141c" stop-opacity="1"></stop>
+                  </radialGradient>
+                </defs>
+                <path d="M58 64 C78 46, 108 56, 114 82 C120 104, 146 100, 150 124 C154 148, 126 162, 102 148 C82 136, 76 154, 56 144 C36 134, 38 82, 58 64 Z" fill="url(#cylMetaA)" opacity="0.72"></path>
+                <circle cx="70" cy="68" r="11" fill="#ffffff" fill-opacity="0.55"></circle>
+                <circle cx="126" cy="116" r="7" fill="#ffffff" fill-opacity="0.45"></circle>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Orb 2: Warp -->
+          <div class="cyl-slot" data-index="2">
+            <div class="cyl-orb cyl-orb-2" aria-label="Chartreuse Warp">
+              <svg class="cyl-orb-svg cyl-orb-anim" viewBox="0 0 200 200" aria-hidden="true">
+                <path d="M-10 70 C40 30, 95 115, 145 68 C175 40, 195 55, 215 48 L215 112 C175 130, 130 85, 82 128 C42 162, 10 132, -10 142 Z" fill="#3a5a00" fill-opacity="0.52"></path>
+                <path d="M-10 118 C36 92, 88 158, 142 114 C174 88, 196 104, 215 98 L215 152 C170 176, 118 134, 70 172 C34 196, 8 176, -10 182 Z" fill="#e4ff66" fill-opacity="0.42"></path>
+                <path d="M-10 36 C46 12, 96 74, 156 32 C180 15, 198 22, 215 18" fill="none" stroke="#f2ff99" stroke-width="5" stroke-opacity="0.48"></path>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Orb 3: God Rays -->
+          <div class="cyl-slot" data-index="3">
+            <div class="cyl-orb cyl-orb-3" aria-label="Cobalt God Rays">
+              <svg class="cyl-orb-svg" viewBox="0 0 200 200" aria-hidden="true">
+                <defs>
+                  <linearGradient id="cylRayBeam" x1="50%" y1="0%" x2="50%" y2="100%">
+                    <stop offset="0%" stop-color="#c4ceff" stop-opacity="0.78"></stop>
+                    <stop offset="55%" stop-color="#6a7bff" stop-opacity="0.34"></stop>
+                    <stop offset="100%" stop-color="#00114d" stop-opacity="0"></stop>
+                  </linearGradient>
+                </defs>
+                <polygon points="100,8 34,200 66,200" fill="url(#cylRayBeam)"></polygon>
+                <polygon points="100,8 88,200 114,200" fill="url(#cylRayBeam)"></polygon>
+                <polygon points="100,8 136,200 172,200" fill="url(#cylRayBeam)"></polygon>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Orb 4: Swirl -->
+          <div class="cyl-slot" data-index="4">
+            <div class="cyl-orb cyl-orb-4" aria-label="Crimson Swirl">
+              <svg class="cyl-orb-svg cyl-orb-anim" viewBox="0 0 200 200" aria-hidden="true">
+                <path d="M100 100 C100 76, 132 72, 136 98 C142 132, 92 148, 68 122 C40 92, 62 42, 104 38 C154 34, 178 86, 162 134" fill="none" stroke="#ffd1a8" stroke-width="10" stroke-linecap="round" stroke-opacity="0.46"></path>
+                <path d="M100 100 C114 112, 96 128, 82 114 C62 94, 78 58, 108 56 C142 54, 158 92, 144 124" fill="none" stroke="#ff6a3d" stroke-width="7" stroke-linecap="round" stroke-opacity="0.52"></path>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Orb 5: Mesh Gradient -->
+          <div class="cyl-slot" data-index="5">
+            <div class="cyl-orb cyl-orb-5" aria-label="Silk Mesh Gradient">
+              <svg class="cyl-orb-svg cyl-orb-anim" viewBox="0 0 200 200" aria-hidden="true">
+                <defs>
+                  <radialGradient id="cylMeshBloom" cx="50%" cy="45%" r="52%">
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42"></stop>
+                    <stop offset="55%" stop-color="#f75092" stop-opacity="0.18"></stop>
+                    <stop offset="100%" stop-color="#241d9a" stop-opacity="0"></stop>
+                  </radialGradient>
+                </defs>
+                <ellipse cx="104" cy="94" rx="74" ry="52" transform="rotate(-24 104 94)" fill="url(#cylMeshBloom)"></ellipse>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Orb 6: Voronoi -->
+          <div class="cyl-slot" data-index="6">
+            <div class="cyl-orb cyl-orb-6" aria-label="Tangerine Voronoi">
+              <svg class="cyl-orb-svg cyl-orb-anim" viewBox="0 0 200 200" aria-hidden="true">
+                <g stroke="#fff394" stroke-width="2.2" stroke-linejoin="round">
+                  <polygon points="56,34 106,24 118,68 74,84 36,64" fill="#ffe53d" fill-opacity="0.34"></polygon>
+                  <polygon points="106,24 162,42 154,92 118,68" fill="#ff9638" fill-opacity="0.36"></polygon>
+                  <polygon points="36,64 74,84 68,132 24,118" fill="#ff7438" fill-opacity="0.38"></polygon>
+                  <polygon points="74,84 118,68 134,114 94,138 68,132" fill="#ffe53d" fill-opacity="0.28"></polygon>
+                  <polygon points="118,68 154,92 174,136 134,114" fill="#ff8247" fill-opacity="0.42"></polygon>
+                  <polygon points="68,132 94,138 112,182 54,176 24,118" fill="#ffab3d" fill-opacity="0.32"></polygon>
+                  <polygon points="94,138 134,114 174,136 152,180 112,182" fill="#ff6f33" fill-opacity="0.38"></polygon>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Orb 7: Neuro Noise -->
+          <div class="cyl-slot" data-index="7">
+            <div class="cyl-orb cyl-orb-7" aria-label="Electric Neuro Web">
+              <svg class="cyl-orb-svg cyl-orb-anim" viewBox="0 0 200 200" aria-hidden="true">
+                <g fill="none" stroke-linecap="round">
+                  <path d="M18 92 C54 58, 86 124, 122 76 C148 42, 168 68, 188 56" stroke="#47a6ff" stroke-width="4.2" stroke-opacity="0.72"></path>
+                  <path d="M24 134 C64 102, 98 156, 138 114 C160 92, 174 108, 190 102" stroke="#47a6ff" stroke-width="3.5" stroke-opacity="0.62"></path>
+                  <path d="M42 48 C76 82, 112 40, 152 88 C168 108, 154 146, 126 164" stroke="#9cd0ff" stroke-width="2.4" stroke-opacity="0.68"></path>
+                  <path d="M34 74 C72 94, 96 64, 132 104 C154 128, 116 154, 78 162" stroke="#ffffff" stroke-width="1.6" stroke-opacity="0.78"></path>
+                  <circle cx="84" cy="84" r="3.2" fill="#ffffff" fill-opacity="0.9"></circle>
+                  <circle cx="126" cy="96" r="2.8" fill="#9cd0ff" fill-opacity="0.88"></circle>
+                  <circle cx="104" cy="128" r="2.6" fill="#ffffff" fill-opacity="0.85"></circle>
+                </g>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="cyl-hint">Drag, scroll or use arrow keys to roll</p>
+      <span class="cyl-sr-only" id="cylLive" aria-live="polite"></span>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('400 12px Inter');
+        document.fonts.load('500 13px Inter');
+      }
+
+      var ORB_NAMES = [
+        'Violet Stipple',
+        'Chrome Metaballs',
+        'Chartreuse Warp',
+        'Cobalt God Rays',
+        'Crimson Swirl',
+        'Silk Mesh Gradient',
+        'Tangerine Voronoi',
+        'Electric Neuro Web'
+      ];
+
+      var COUNT = 8;
+      var ITEM_SIZE = 230;
+      var VISIBLE_ITEMS = 5;
+      var MIN_SCALE = 0.55;
+      var DRAG_SPEED = 1.5;
+      var SNAP = true;
+
+      var THETA_EDGE = (72 * Math.PI) / 180;
+      var THETA_CLAMP = (95 * Math.PI) / 180;
+      var GLIDE_K = 40;
+      var GLIDE_D = 20;
+      var GLIDE_M = 3;
+      var FLICK_MOMENTUM = 0.45;
+      var MAX_FLICK_ITEMS = 6;
+      var REST_DELTA = 0.001;
+      var REST_SPEED = 0.005;
+
+      var MODE_K = 180;
+      var MODE_D = 26;
+      var MODE_M = 1;
+
+      var EDGE_OFFSET = (VISIBLE_ITEMS + 1) / 2; // 3
+      var ALPHA = THETA_EDGE / EDGE_OFFSET;
+      var PERSP_K = Math.max(0.2, (MIN_SCALE - Math.cos(THETA_EDGE)) / (1 - MIN_SCALE));
+
+      var SCALE_SUM_CONCAVE = 0;
+      var SCALE_SUM_CONVEX = 0;
+      for (var si = 0; si < VISIBLE_ITEMS; si++) {
+        var st = Math.abs(si - (VISIBLE_ITEMS - 1) / 2) / EDGE_OFFSET;
+        SCALE_SUM_CONCAVE += MIN_SCALE + (1 - MIN_SCALE) * st;
+        SCALE_SUM_CONVEX += 1 - (1 - MIN_SCALE) * st;
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      if (isStatic) {
+        document.documentElement.classList.add('is-static');
+      }
+
+      var rawVariant = params.get('variant');
+      var activeVariant = rawVariant === 'convex' ? 'convex' : 'concave';
+      var rawIndex = params.get('index');
+      var initialIndex = rawIndex !== null && rawIndex !== '' && Number.isFinite(Number(rawIndex))
+        ? Number(rawIndex)
+        : 0;
+
+      var reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var isReduced = reducedMq.matches;
+
+      var stageEl = document.getElementById('cylStage');
+      var slotEls = Array.prototype.slice.call(stageEl.querySelectorAll('.cyl-slot'));
+      var tablistEl = document.getElementById('cylTablist');
+      var pillEl = document.getElementById('cylPill');
+      var tabButtons = Array.prototype.slice.call(tablistEl.querySelectorAll('.cyl-tab'));
+      var invLabels = tabButtons.map(function (btn) {
+        return btn.querySelector('.cyl-tab-inv');
+      });
+      var liveEl = document.getElementById('cylLive');
+
+      var stageWidth = stageEl.getBoundingClientRect().width || 752;
+      var scrollPos = initialIndex;
+      var scrollVel = 0;
+      var scrollTarget = initialIndex;
+      var gliding = false;
+
+      var modeMix = activeVariant === 'convex' ? 1 : 0;
+      var modeVel = 0;
+      var modeTarget = modeMix;
+
+      var centeredIndex = ((Math.round(scrollPos) % COUNT) + COUNT) % COUNT;
+      var mainRaf = 0;
+      var mainLastT = 0;
+
+      function updateCarouselGeometry() {
+        var w = stageWidth || 752;
+        var halfWidth = w / 2;
+        var gap = w / (VISIBLE_ITEMS + 1);
+        var projection = (halfWidth * (Math.cos(THETA_EDGE) + PERSP_K)) / Math.sin(THETA_EDGE);
+
+        var sizeConcave = Math.min(ITEM_SIZE, (w * 0.65) / SCALE_SUM_CONCAVE);
+        var sizeConvex = Math.min(ITEM_SIZE, (w * 0.65) / SCALE_SUM_CONVEX);
+        var size = sizeConcave + (sizeConvex - sizeConcave) * modeMix;
+        var arcConcave = sizeConcave * 0.35;
+        var arcConvex = sizeConvex * 0.35;
+
+        for (var i = 0; i < COUNT; i++) {
+          var el = slotEls[i];
+          var o = i - scrollPos;
+          o -= Math.round(o / COUNT) * COUNT;
+
+          var th = Math.max(-THETA_CLAMP, Math.min(THETA_CLAMP, o * ALPHA));
+          var xConcave = (projection * Math.sin(th)) / (Math.cos(th) + PERSP_K);
+          var xConvex = o * gap;
+
+          var t = Math.min(Math.abs(o) / EDGE_OFFSET, THETA_CLAMP / THETA_EDGE);
+          var scaleConcave = MIN_SCALE + (1 - MIN_SCALE) * t;
+          var scaleConvex = 1 - (1 - MIN_SCALE) * t;
+
+          var ratioConcave = xConcave / halfWidth;
+          var yConcave = arcConcave * (0.5 - ratioConcave * ratioConcave);
+          var ratioConvex = xConvex / halfWidth;
+          var yConvex = -arcConvex * (0.5 - ratioConvex * ratioConvex);
+
+          var x = xConcave + (xConvex - xConcave) * modeMix;
+          var y = yConcave + (yConvex - yConcave) * modeMix;
+          var scale = scaleConcave + (scaleConvex - scaleConcave) * modeMix;
+
+          var hidden = Math.abs(x) > halfWidth + size;
+          el.style.visibility = hidden ? 'hidden' : 'visible';
+          el.style.width = size.toFixed(2) + 'px';
+          el.style.height = size.toFixed(2) + 'px';
+          el.style.marginLeft = (-size / 2).toFixed(2) + 'px';
+          el.style.marginTop = (-size / 2).toFixed(2) + 'px';
+          el.style.zIndex = String(
+            modeMix > 0.5
+              ? 20 - Math.round(Math.abs(o) * 4)
+              : 10 + Math.round(Math.abs(o) * 4)
+          );
+          el.style.transform =
+            'translate3d(' + x.toFixed(2) + 'px, ' + y.toFixed(2) + 'px, 0) scale(' + scale.toFixed(4) + ')';
+        }
+
+        var idx = ((Math.round(scrollPos) % COUNT) + COUNT) % COUNT;
+        if (idx !== centeredIndex) {
+          centeredIndex = idx;
+          liveEl.textContent = 'Orb ' + (idx + 1) + ' of ' + COUNT + ': ' + ORB_NAMES[idx];
+        }
+      }
+
+      function ensureMainLoop() {
+        if (isStatic) {
+          updateCarouselGeometry();
+          return;
+        }
+        if (!mainRaf) {
+          mainLastT = performance.now();
+          mainRaf = requestAnimationFrame(stepMain);
+        }
+      }
+
+      function stepMain(now) {
+        mainRaf = 0;
+        var dt = Math.min(0.064, Math.max(0.001, (now - mainLastT) / 1000));
+        mainLastT = now;
+
+        var steps = Math.max(1, Math.ceil(dt / 0.004));
+        var subDt = dt / steps;
+        var active = false;
+
+        if (gliding) {
+          for (var s = 0; s < steps; s++) {
+            var a = (GLIDE_K * (scrollTarget - scrollPos) - GLIDE_D * scrollVel) / GLIDE_M;
+            scrollVel += a * subDt;
+            scrollPos += scrollVel * subDt;
+          }
+          if (Math.abs(scrollTarget - scrollPos) < REST_DELTA && Math.abs(scrollVel) < REST_SPEED) {
+            scrollPos = scrollTarget;
+            scrollVel = 0;
+            gliding = false;
+          } else {
+            active = true;
+          }
+        }
+
+        if (Math.abs(modeTarget - modeMix) > 0.0008 || Math.abs(modeVel) > 0.004) {
+          for (var ms = 0; ms < steps; ms++) {
+            var ma = (MODE_K * (modeTarget - modeMix) - MODE_D * modeVel) / MODE_M;
+            modeVel += ma * subDt;
+            modeMix += modeVel * subDt;
+          }
+          if (Math.abs(modeTarget - modeMix) <= 0.0008 && Math.abs(modeVel) <= 0.004) {
+            modeMix = modeTarget;
+            modeVel = 0;
+          } else {
+            active = true;
+          }
+        }
+
+        updateCarouselGeometry();
+
+        if (active) {
+          mainRaf = requestAnimationFrame(stepMain);
+        }
+      }
+
+      function stopGlide() {
+        gliding = false;
+      }
+
+      function glideTo(target, initialVelocity) {
+        if (isReduced || isStatic) {
+          gliding = false;
+          scrollPos = target;
+          scrollTarget = target;
+          scrollVel = 0;
+          updateCarouselGeometry();
+          return;
+        }
+        scrollTarget = target;
+        scrollVel = initialVelocity;
+        gliding = true;
+        ensureMainLoop();
+      }
+
+      function settleRoll(velocityItemsPerSec) {
+        var clampedFlick = Math.max(
+          -MAX_FLICK_ITEMS,
+          Math.min(MAX_FLICK_ITEMS, velocityItemsPerSec * FLICK_MOMENTUM)
+        );
+        var projected = scrollPos + clampedFlick;
+        glideTo(SNAP ? Math.round(projected) : projected, velocityItemsPerSec);
+      }
+
+      // Pointer drag handling
+      var dragging = false;
+      var dragState = {
+        pointerId: -1,
+        downTarget: null,
+        startX: 0,
+        startScroll: 0,
+        lastX: 0,
+        lastT: 0,
+        prevX: 0,
+        prevT: 0,
+        movedPx: 0
+      };
+
+      stageEl.addEventListener('pointerdown', function (e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        e.preventDefault();
+        stopGlide();
+        scrollVel = 0;
+        dragging = true;
+        stageEl.classList.add('is-dragging');
+        var slot = e.target && e.target.closest ? e.target.closest('.cyl-slot') : null;
+        try {
+          stageEl.setPointerCapture(e.pointerId);
+        } catch (err) {}
+        var now = performance.now();
+        dragState.pointerId = e.pointerId;
+        dragState.downTarget = slot;
+        dragState.startX = e.clientX;
+        dragState.startScroll = scrollPos;
+        dragState.lastX = e.clientX;
+        dragState.lastT = now;
+        dragState.prevX = e.clientX;
+        dragState.prevT = now;
+        dragState.movedPx = 0;
+      });
+
+      stageEl.addEventListener('pointermove', function (e) {
+        if (!dragging || e.pointerId !== dragState.pointerId) return;
+        var gap = (stageWidth || 752) / (VISIBLE_ITEMS + 1);
+        var dx = e.clientX - dragState.startX;
+        dragState.movedPx = Math.max(dragState.movedPx, Math.abs(dx));
+        scrollPos = dragState.startScroll - (dx * DRAG_SPEED) / gap;
+        dragState.prevX = dragState.lastX;
+        dragState.prevT = dragState.lastT;
+        dragState.lastX = e.clientX;
+        dragState.lastT = performance.now();
+        updateCarouselGeometry();
+      });
+
+      function finishPointer(e) {
+        if (!dragging || e.pointerId !== dragState.pointerId) return;
+        dragging = false;
+        stageEl.classList.remove('is-dragging');
+        try {
+          if (stageEl.hasPointerCapture(e.pointerId)) {
+            stageEl.releasePointerCapture(e.pointerId);
+          }
+        } catch (err) {}
+
+        // Tap on a non-centered orb rolls it smoothly into the center
+        if (dragState.movedPx < 5 && dragState.downTarget) {
+          var tappedIdx = Number(dragState.downTarget.getAttribute('data-index'));
+          if (Number.isFinite(tappedIdx)) {
+            var o = tappedIdx - scrollPos;
+            o -= Math.round(o / COUNT) * COUNT;
+            if (Math.abs(o) > 0.05) {
+              glideTo(Math.round(scrollPos + o), 0);
+              return;
+            }
+          }
+        }
+
+        var gap = (stageWidth || 752) / (VISIBLE_ITEMS + 1);
+        var ageSinceMove = performance.now() - dragState.lastT;
+        var dt = dragState.lastT - dragState.prevT;
+        var vpx = (dt > 0 && ageSinceMove < 80) ? (dragState.lastX - dragState.prevX) / dt : 0;
+        var velItemsPerSec = (-vpx * DRAG_SPEED * 1000) / gap;
+        settleRoll(velItemsPerSec);
+      }
+
+      stageEl.addEventListener('pointerup', finishPointer);
+      stageEl.addEventListener('pointercancel', finishPointer);
+
+      // Wheel rolling + debounced spring snap
+      var wheelTimer = 0;
+      var lastWheelT = 0;
+      var wheelVel = 0;
+
+      stageEl.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        stopGlide();
+        var gap = (stageWidth || 752) / (VISIBLE_ITEMS + 1);
+        var delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        var stepItems = delta / gap;
+        var now = performance.now();
+        var dt = (now - lastWheelT) / 1000;
+        if (dt > 0 && dt < 0.2) {
+          wheelVel = stepItems / dt;
+        } else {
+          wheelVel = 0;
+        }
+        lastWheelT = now;
+        scrollPos += stepItems;
+        updateCarouselGeometry();
+
+        if (wheelTimer) clearTimeout(wheelTimer);
+        wheelTimer = window.setTimeout(function () {
+          settleRoll(Math.max(-8, Math.min(8, wheelVel * 0.35)));
+          wheelVel = 0;
+        }, 140);
+      }, { passive: false });
+
+      // Stage keyboard rolling
+      stageEl.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          var baseR = gliding ? scrollTarget : Math.round(scrollPos);
+          glideTo(baseR + 1, scrollVel);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          var baseL = gliding ? scrollTarget : Math.round(scrollPos);
+          glideTo(baseL - 1, scrollVel);
+        }
+      });
+
+      // Segmented Tabs spring (stiffness 245, damping 36, mass 1.2) + dual-layer clip-path labels
+      var PILL_K = 245;
+      var PILL_D = 36;
+      var PILL_M = 1.2;
+      var pillX = 0;
+      var pillW = 0;
+      var pillVx = 0;
+      var pillVw = 0;
+      var pillTargetX = 0;
+      var pillTargetW = 0;
+      var pillInitialized = false;
+      var pillRaf = 0;
+      var pillLastT = 0;
+
+      function getActiveTabButton() {
+        for (var i = 0; i < tabButtons.length; i++) {
+          if (tabButtons[i].getAttribute('data-variant') === activeVariant) {
+            return tabButtons[i];
+          }
+        }
+        return tabButtons[0];
+      }
+
+      function syncInvertedClips(useTargetDirectly) {
+        var activeBtn = getActiveTabButton();
+        var refRect = (useTargetDirectly || isReduced || isStatic ? activeBtn : pillEl).getBoundingClientRect();
+        var boundsList = new Array(invLabels.length);
+        for (var i = 0; i < invLabels.length; i++) {
+          boundsList[i] = invLabels[i].getBoundingClientRect();
+        }
+        for (var j = 0; j < invLabels.length; j++) {
+          var b = boundsList[j];
+          var clip = 'inset(0 100% 0 0)';
+          if (b.width > 0) {
+            var left = Math.max(0, Math.min(b.width, refRect.left - b.left));
+            var right = Math.max(0, Math.min(b.width, b.right - refRect.right));
+            if (left + right < b.width - 0.05) {
+              clip = 'inset(0 ' + right.toFixed(2) + 'px 0 ' + left.toFixed(2) + 'px)';
+            }
+          }
+          if (invLabels[j].style.clipPath !== clip) {
+            invLabels[j].style.clipPath = clip;
+          }
+        }
+      }
+
+      function applyPillTransform() {
+        pillEl.style.transform = 'translate3d(' + pillX.toFixed(2) + 'px, 0, 0)';
+        pillEl.style.width = pillW.toFixed(2) + 'px';
+      }
+
+      function measurePillTarget(snapNow) {
+        var activeBtn = getActiveTabButton();
+        var listRect = tablistEl.getBoundingClientRect();
+        var btnRect = activeBtn.getBoundingClientRect();
+        pillTargetX = btnRect.left - listRect.left;
+        pillTargetW = btnRect.width;
+
+        if (!pillInitialized || snapNow || isReduced || isStatic) {
+          if (pillRaf) {
+            cancelAnimationFrame(pillRaf);
+            pillRaf = 0;
+          }
+          pillX = pillTargetX;
+          pillW = pillTargetW;
+          pillVx = 0;
+          pillVw = 0;
+          pillInitialized = true;
+          applyPillTransform();
+          syncInvertedClips(true);
+          return;
+        }
+
+        if (!pillRaf) {
+          pillLastT = performance.now();
+          pillRaf = requestAnimationFrame(stepPill);
+        }
+      }
+
+      function stepPill(now) {
+        pillRaf = 0;
+        var dt = Math.min(0.064, Math.max(0.001, (now - pillLastT) / 1000));
+        pillLastT = now;
+        var steps = Math.max(1, Math.ceil(dt / 0.004));
+        var subDt = dt / steps;
+
+        for (var s = 0; s < steps; s++) {
+          var ax = (PILL_K * (pillTargetX - pillX) - PILL_D * pillVx) / PILL_M;
+          pillVx += ax * subDt;
+          pillX += pillVx * subDt;
+
+          var aw = (PILL_K * (pillTargetW - pillW) - PILL_D * pillVw) / PILL_M;
+          pillVw += aw * subDt;
+          pillW += pillVw * subDt;
+        }
+
+        var doneX = Math.abs(pillTargetX - pillX) < 0.08 && Math.abs(pillVx) < 0.5;
+        var doneW = Math.abs(pillTargetW - pillW) < 0.08 && Math.abs(pillVw) < 0.5;
+        if (doneX && doneW) {
+          pillX = pillTargetX;
+          pillW = pillTargetW;
+          pillVx = 0;
+          pillVw = 0;
+          applyPillTransform();
+          syncInvertedClips(true);
+          return;
+        }
+
+        applyPillTransform();
+        syncInvertedClips(false);
+        pillRaf = requestAnimationFrame(stepPill);
+      }
+
+      function syncTabAttributes() {
+        for (var i = 0; i < tabButtons.length; i++) {
+          var btn = tabButtons[i];
+          var isSelected = btn.getAttribute('data-variant') === activeVariant;
+          btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+          btn.setAttribute('tabindex', isSelected ? '0' : '-1');
+        }
+      }
+
+      function setVariant(nextVariant, fromUser) {
+        if (nextVariant !== 'concave' && nextVariant !== 'convex') return;
+        activeVariant = nextVariant;
+        syncTabAttributes();
+        measurePillTarget(!fromUser);
+
+        modeTarget = nextVariant === 'convex' ? 1 : 0;
+        if (!fromUser || isReduced || isStatic) {
+          modeMix = modeTarget;
+          modeVel = 0;
+          updateCarouselGeometry();
+        } else {
+          ensureMainLoop();
+          liveEl.textContent = (nextVariant === 'convex' ? 'Convex' : 'Concave') + ' cylinder';
+        }
+      }
+
+      for (var tIdx = 0; tIdx < tabButtons.length; tIdx++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            setVariant(btn.getAttribute('data-variant'), true);
+          });
+        })(tabButtons[tIdx]);
+      }
+
+      tablistEl.addEventListener('keydown', function (e) {
+        var currentIdx = -1;
+        for (var i = 0; i < tabButtons.length; i++) {
+          if (tabButtons[i] === document.activeElement) {
+            currentIdx = i;
+            break;
+          }
+        }
+        if (currentIdx < 0) return;
+
+        var nextIdx = -1;
+        if (e.key === 'ArrowRight') {
+          nextIdx = (currentIdx + 1) % tabButtons.length;
+        } else if (e.key === 'ArrowLeft') {
+          nextIdx = (currentIdx - 1 + tabButtons.length) % tabButtons.length;
+        } else if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = tabButtons.length - 1;
+        }
+
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          var targetBtn = tabButtons[nextIdx];
+          targetBtn.focus();
+          setVariant(targetBtn.getAttribute('data-variant'), true);
+        }
+      });
+
+      if (typeof ResizeObserver === 'function') {
+        var stageRo = new ResizeObserver(function (entries) {
+          if (entries[0] && entries[0].contentRect.width > 0) {
+            stageWidth = entries[0].contentRect.width;
+            updateCarouselGeometry();
+          }
+        });
+        stageRo.observe(stageEl);
+
+        var tabRo = new ResizeObserver(function () {
+          measurePillTarget(true);
+        });
+        tabRo.observe(tablistEl);
+      }
+
+      window.addEventListener('resize', function () {
+        stageWidth = stageEl.getBoundingClientRect().width || 752;
+        measurePillTarget(true);
+        updateCarouselGeometry();
+      });
+
+      reducedMq.addEventListener('change', function (e) {
+        isReduced = e.matches;
+        if (isReduced) {
+          gliding = false;
+          scrollPos = scrollTarget;
+          scrollVel = 0;
+          modeMix = modeTarget;
+          modeVel = 0;
+        }
+        measurePillTarget(true);
+        updateCarouselGeometry();
+      });
+
+      syncTabAttributes();
+      measurePillTarget(true);
+      updateCarouselGeometry();
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          measurePillTarget(true);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
