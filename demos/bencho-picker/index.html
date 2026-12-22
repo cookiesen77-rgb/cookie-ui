@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>指派成员 · Assignees</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Assignees」（https://bencho.dev/blocks/picker）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.pick { position: relative; width: 264px; height: 262px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--slab);
+  color: var(--on);
+  font: 500 14px/21px Inter, system-ui, sans-serif;
+  letter-spacing: -0.14px;
+  cursor: pointer;
+}
+.rail { position: relative; width: 0; height: 28px; transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.face { position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 2px var(--slab); }
+.orb { background: radial-gradient(circle closest-side, var(--a), var(--b) 45%, var(--c)); }
+.none { margin-left: -6px; }
+.none[hidden] { display: none; }
+.chev { color: color-mix(in srgb, var(--on) 60%, var(--slab)); transition: rotate 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s; }
+.pill:hover .chev { color: var(--on); }
+.pill[aria-expanded="true"] .chev { rotate: 180deg; }
+.card { position: absolute; left: 0; top: 54px; width: 264px; padding: 8px; border-radius: 20px; background: var(--slab); transform-origin: 0 0; }
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 48px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--on);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s;
+}
+.row:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--on) 6%, transparent); }
+.av { flex: none; width: 32px; height: 32px; border-radius: 50%; }
+.who { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.name { overflow: hidden; font: 400 13px/19.5px Inter, system-ui, sans-serif; white-space: nowrap; text-overflow: ellipsis; }
+.role { font: 400 11px/16.5px Inter, system-ui, sans-serif; color: color-mix(in srgb, var(--on) 60%, var(--slab)); }
+.mark { display: grid; flex: none; place-items: center; width: 18px; height: 18px; margin-right: 8px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--on) 45%, transparent); color: var(--slab); transition: background 0.16s, box-shadow 0.16s; }
+.row[aria-selected="true"] .mark { background: var(--on); box-shadow: inset 0 0 0 1.5px var(--on); }
+.tick { display: grid; scale: 0; }
+:is(.pill, .row):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.row:focus-visible { outline-offset: -2px; }
+svg { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .rail, .chev, .row, .mark { transition: none; } }
+</style>
+</head>
+<body>
+<div class="pick" id="pick">
+  <button class="pill" id="pill" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="card">
+    <span class="rail" id="rail" aria-hidden="true"></span><span class="none" id="none">Unassigned</span>
+    <svg class="chev" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
+  <div class="card" id="card" role="listbox" aria-multiselectable="true" aria-label="选择成员"></div>
+  <span class="sr" id="said" aria-live="polite"></span>
+</div>
+<script>
+const PEOPLE = [
+  { name: 'Lena Hoff', role: 'Design', orb: ['#b33df0', '#dd5fc4', '#f0a878'], on: true },
+  { name: 'Tomas Reyes', role: 'Research', orb: ['#3557ea', '#4f86f2', '#7ed0f0'], on: true },
+  { name: 'Ines Okafor', role: 'Engineering', orb: ['#0fa892', '#45bf95', '#c3e48c'] },
+  { name: 'Jonas Weir', role: 'Product', orb: ['#f0476a', '#fb7a74', '#f8bf98'] },
+]
+const STEP = 18 // 头像叠放的间距：28 宽、压住 10
+const CARD = { k: 520, c: 18.2 } // 面板：过冲约 23%，弹两下才停
+const SLIDE = { k: 670, c: 52 } // 头像挪位、进出场
+const TURN = { k: 630, c: 21 } // 头像进场时的转动、对勾弹出
+const IN = { sx: 0.86, sy: 0.72, y: -10 } // 面板从这里弹出来
+const OUT = { sx: 0.92, sy: 0.86, y: -8 }
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const $ = (id) => document.getElementById(id)
+const [pick, pill, rail, card, none, said] = ['pick', 'pill', 'rail', 'card', 'none', 'said'].map($)
+
+// —— 弹簧：一张表统一推进，谁没停就继续要下一帧 ——
+const springs = new Set()
+const spring = (x, p) => { const s = { x, v: 0, to: x, p }; springs.add(s); return s }
+const orbStyle = ([a, b, c]) => `--a: ${a}; --b: ${b}; --c: ${c}`
+
+const rows = PEOPLE.map((p, i) => {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.className = 'row'
+  el.setAttribute('role', 'option')
+  el.tabIndex = -1
+  el.innerHTML = `<span class="av orb" style="${orbStyle(p.orb)}"></span><span class="who"><span class="name">${p.name}</span><span class="role">${p.role}</span></span><span class="mark"><span class="tick"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></span>`
+  card.append(el)
+  el.addEventListener('click', () => toggle(i))
+  return { el, tick: el.querySelector('.tick'), s: spring(p.on ? 1 : 0, TURN) }
+})
+let faces = []
+function addFace(i, animate) {
+  const el = document.createElement('span')
+  el.className = 'face orb'
+  el.style.cssText = orbStyle(PEOPLE[i].orb)
+  rail.append(el)
+  const from = animate ? 0 : 1
+  const f = { i, el, x: spring(0, SLIDE), grow: spring(from, SLIDE), turn: spring(animate ? -24 : 0, TURN) }
+  f.grow.to = 1
+  f.turn.to = 0
+  faces.push(f)
+  return f
+}
+function layout(snap) {
+  const live = faces.filter((f) => !f.gone).sort((a, b) => a.i - b.i)
+  live.forEach((f, k) => {
+    f.x.to = k * STEP
+    // 新来的直接出现在自己的位置上，只有原来就在的才滑动
+    if (snap || f.fresh) { f.x.x = f.x.to; f.fresh = false }
+    f.el.style.zIndex = live.length - k
+  })
+  rail.style.width = `${live.length ? 28 + (live.length - 1) * STEP : 0}px`
+  none.hidden = live.length > 0
+}
+function toggle(i) {
+  const p = PEOPLE[i]
+  p.on = !p.on
+  rows[i].s.to = p.on ? 1 : 0
+  if (p.on) addFace(i, true).fresh = true
+  else {
+    const f = faces.find((x) => x.i === i && !x.gone)
+    f.gone = true
+    f.grow.to = 0
+    f.turn.to = 14
+  }
+  layout(false)
+  sync()
+  said.textContent = `${p.name} ${p.on ? '已加入' : '已移除'}，共 ${PEOPLE.filter((x) => x.on).length} 人`
+  run()
+}
+function sync() {
+  rows.forEach((r, i) => r.el.setAttribute('aria-selected', String(!!PEOPLE[i].on)))
+  const names = PEOPLE.filter((p) => p.on).map((p) => p.name)
+  pill.setAttribute('aria-label', names.length ? `负责人：${names.join('、')}` : '未指派，点按选择负责人')
+}
+
+// —— 面板开合 ——
+const panel = { sx: spring(IN.sx, CARD), sy: spring(IN.sy, CARD), y: spring(IN.y, CARD) }
+let open = false
+let shown = 0 // 打开后的毫秒数，行的错峰淡入按它算
+let fade = 0
+function set(on, focus) {
+  if (on === open) return
+  open = on
+  pill.setAttribute('aria-expanded', String(on))
+  const to = on ? { sx: 1, sy: 1, y: 0 } : OUT
+  for (const k of ['sx', 'sy', 'y']) {
+    // 完全收起后再开，从 IN 弹出；中途反悔就从当前姿态接着走
+    if (on && fade === 0) { panel[k].x = IN[k]; panel[k].v = 0 }
+    panel[k].to = to[k]
+  }
+  if (on && fade === 0) shown = 0
+  card.inert = !on
+  run()
+  if (focus === 'list') (rows.find((r) => r.el.getAttribute('aria-selected') === 'true') ?? rows[0]).el.focus()
+  if (focus === 'pill') pill.focus()
+}
+const out3 = (x) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3
+
+function advance(ms) {
+  let busy = false
+  for (let t = 0; t < ms - 1e-6; t += 1000 / 240) {
+    for (const s of springs) {
+      s.v += (s.p.k * (s.to - s.x) - s.p.c * s.v) / 240
+      s.x += s.v / 240
+    }
+  }
+  for (const s of springs) {
+    if (Math.abs(s.to - s.x) < 1e-3 && Math.abs(s.v) < 2e-2) { s.x = s.to; s.v = 0 } else busy = true
+  }
+  shown += ms
+  fade = open ? Math.min(1, fade + ms / 165) : Math.max(0, fade - ms / 145)
+  if (fade > 0 && fade < 1) busy = true
+  if (open && shown < 500) busy = true
+  for (const f of faces) {
+    if (f.gone && f.grow.x < 0.02) { f.el.remove(); f.dead = true; for (const s of [f.x, f.grow, f.turn]) springs.delete(s) }
+  }
+  faces = faces.filter((f) => !f.dead)
+  return busy
+}
+function paint() {
+  card.style.visibility = fade > 0 ? 'visible' : 'hidden'
+  card.style.opacity = String(out3(fade))
+  card.style.transform = `translateY(${panel.y.x}px) scale(${panel.sx.x}, ${panel.sy.x})`
+  rows.forEach((r, i) => {
+    const p = open ? out3((shown - 40 - i * 42) / 300) : 1
+    r.el.style.opacity = String(p)
+    r.el.style.transform = `translateY(${-8 * (1 - p)}px)`
+    r.tick.style.scale = String(Math.max(0, r.s.x))
+  })
+  for (const f of faces) {
+    const g = f.grow.x
+    f.el.style.transform = `translate(${f.x.x}px, ${-10 * (1 - g)}px) rotate(${f.turn.x}deg) scale(${0.2 + 0.8 * g})`
+    f.el.style.opacity = String(Math.min(1, Math.max(0, f.gone ? (g - 0.15) / 0.6 : g / 0.7)))
+  }
+}
+let raf = 0
+let last = null
+// 首帧没有上一帧可比，按 1/60s 走：rAF 时间戳可能早于触发时刻，相减得 0 或负数会被误判成已静止
+function tick(now) {
+  const busy = advance(last === null ? 1000 / 60 : Math.min(50, now - last))
+  last = now
+  paint()
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+function run() {
+  if (reduce.matches) {
+    for (const s of springs) { s.x = s.to; s.v = 0 }
+    shown = 1e4
+    fade = open ? 1 : 0
+    advance(0)
+    paint()
+  } else if (!raf) { last = null; raf = requestAnimationFrame(tick) }
+}
+
+pill.addEventListener('click', (e) => set(!open, !open && e.detail === 0 ? 'list' : undefined))
+pill.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); set(true, 'list') } })
+card.addEventListener('keydown', (e) => {
+  const i = rows.findIndex((r) => r.el === document.activeElement)
+  const n = rows.length
+  const next = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key]
+  if (next === undefined) return
+  e.preventDefault()
+  rows[next].el.focus()
+})
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) set(false, 'pill') })
+addEventListener('pointerdown', (e) => { if (open && !pick.contains(e.target)) set(false) })
+pick.addEventListener('focusout', (e) => { if (e.relatedTarget && !pick.contains(e.relatedTarget)) set(false) })
+
+PEOPLE.forEach((p, i) => { if (p.on) addFace(i, false) })
+card.inert = true
+layout(true)
+sync()
+paint()
+
+// 截图参数：?open 展开终态；?open&add=110 展开后勾上第三个人、停在第 110ms。都走真实逻辑
+const q = new URLSearchParams(location.search)
+if (q.has('open')) {
+  const jump = (ms) => { cancelAnimationFrame(raf); for (let t = 0; t < ms; t += 5) advance(5); paint(); raf = 0 }
+  set(true)
+  jump(2500)
+  if (q.has('add')) { toggle(2); jump(+q.get('add')); raf = 1 }
+}
+</script>
+</body>
+</html>
