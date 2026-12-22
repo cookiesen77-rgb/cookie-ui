@@ -1,0 +1,1496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Net bookings clay ring &amp; bar chart</title>
+<!--
+  技法复刻：参考 Cue 组件 MrrRing Clay Chart（https://www.cuedesign.space/?c=cue405），代码自写，MIT。
+  技法：纯原生 WebGL1 程序化圆角弧形黏土积木（解析法线圆角六面体 + 极坐标弧形弯曲插值），支持水平拖拽/滚轮拨动 12 个月圆环转盘，上下滑动或点击底部提示在 3D 俯视圆环与 12 列竖立黏土柱状图之间丝滑形变；含 2D Canvas 降级、深浅双主题、键盘可达与 ?view=ring|bars&month=0..11&theme=light|dark&static=1。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --stage-bg: #f2f2f0;
+  --card-bg: #ffffff;
+  --ink: #1d1d1f;
+  --muted: #6e6e73;
+  --pos: #0f8a7e;
+  --neg: #d4462a;
+  --focus: #2563eb;
+  --q1: #3d7bff;
+  --q2: #34c35a;
+  --q3: #ffac1f;
+  --q4: #c66cf0;
+  --font: Inter, system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --stage-bg: #0b0b0b;
+    --card-bg: #161616;
+    --ink: #f5f5f7;
+    --muted: #a1a1a6;
+    --pos: #3fc2b2;
+    --neg: #f06a52;
+    --focus: #3b82f6;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --stage-bg: #0b0b0b;
+  --card-bg: #161616;
+  --ink: #f5f5f7;
+  --muted: #a1a1a6;
+  --pos: #3fc2b2;
+  --neg: #f06a52;
+  --focus: #3b82f6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--stage-bg);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--stage-bg);
+  transition: background-color 0.22s ease;
+}
+
+.card {
+  position: relative;
+  width: min(440px, 100%);
+  aspect-ratio: 440 / 448.8;
+  border-radius: 32px;
+  background: var(--card-bg);
+  color: var(--ink);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+.card.dragging {
+  cursor: grabbing;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.topbar {
+  position: absolute;
+  top: 22px;
+  left: 24px;
+  right: 24px;
+  height: 27px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: -0.13px;
+  color: var(--ink);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.13px;
+  color: var(--muted);
+}
+
+.qdot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-left: 6px;
+  flex: none;
+}
+
+.qdot.q1 { background: var(--q1); }
+.qdot.q2 { background: var(--q2); }
+.qdot.q3 { background: var(--q3); }
+.qdot.q4 { background: var(--q4); }
+
+.theme-btn {
+  pointer-events: auto;
+  margin-left: 10px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  letter-spacing: -0.13px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.16s ease;
+}
+
+.theme-btn:hover {
+  color: var(--ink);
+}
+
+.theme-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.readout {
+  position: absolute;
+  top: 64px;
+  left: 24px;
+  right: 24px;
+  text-align: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.month-name {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: normal;
+  color: var(--muted);
+}
+
+.amount {
+  display: block;
+  margin-top: 6px;
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 44px;
+  letter-spacing: -1.2px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: monospace digits stabilize scrub readout */
+  color: var(--ink);
+}
+
+.delta {
+  display: block;
+  margin-top: 6px;
+  min-height: 17px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--muted);
+}
+
+.delta i {
+  font-weight: 500;
+  font-style: normal;
+}
+
+.delta i.pos {
+  color: var(--pos);
+}
+
+.delta i.neg {
+  color: var(--neg);
+}
+
+.bar-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+}
+
+.bar-labels span {
+  position: absolute;
+  top: 83.9%;
+  transform: translate(-50%, 0);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--muted);
+  transition: color 0.16s ease;
+}
+
+.bar-labels span.active {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.hint-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: normal;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 3;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.16s ease;
+}
+
+.hint-btn:hover {
+  color: var(--ink);
+}
+
+.hint-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.hint-chevron {
+  margin: 6px auto 0;
+  display: block;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hint-btn[data-view="bars"] .hint-chevron {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 390px) {
+  .topbar {
+    left: 20px;
+    right: 20px;
+  }
+  .meta {
+    gap: 5px;
+  }
+  .qdot {
+    margin-left: 4px;
+  }
+  .theme-btn {
+    margin-left: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage,
+  .card,
+  .theme-btn,
+  .bar-labels span,
+  .hint-btn,
+  .hint-chevron {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stage">
+  <div
+    class="card"
+    id="card"
+    role="slider"
+    tabindex="0"
+    aria-label="Month"
+    aria-valuemin="0"
+    aria-valuemax="11"
+    aria-valuenow="10"
+    aria-valuetext="November, $43,600, +14.4% vs October"
+  >
+    <canvas id="scene" width="0" height="0" aria-hidden="true"></canvas>
+
+    <header class="topbar">
+      <span class="title">Net bookings</span>
+      <div class="meta">
+        <i class="qdot q1" aria-hidden="true"></i><span>Q1</span>
+        <i class="qdot q2" aria-hidden="true"></i><span>Q2</span>
+        <i class="qdot q3" aria-hidden="true"></i><span>Q3</span>
+        <i class="qdot q4" aria-hidden="true"></i><span>Q4</span>
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch color theme">Dark</button>
+      </div>
+    </header>
+
+    <div class="readout" aria-live="polite">
+      <span class="month-name" id="monthName">November</span>
+      <b class="amount" id="amount">$43,600</b>
+      <small class="delta" id="delta"><i class="pos">+14.4%</i> vs October</small>
+    </div>
+
+    <div class="bar-labels" id="barLabels" aria-hidden="true"></div>
+
+    <button type="button" class="hint-btn" id="hintBtn" data-view="ring">
+      <span id="hintText">Drag up for bars</span>
+      <svg class="hint-chevron" width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M1.5 6.5L6 2L10.5 6.5"/>
+      </svg>
+    </button>
+  </div>
+</main>
+
+<script>
+(() => {
+  const MONTHS = [
+    { name: 'January',   abbr: 'Jan', q: 0, val: 21800, pct: '',      prev: '' },
+    { name: 'February',  abbr: 'Feb', q: 0, val: 23100, pct: '+6.0%', prev: 'January',   sign: 1 },
+    { name: 'March',     abbr: 'Mar', q: 0, val: 23800, pct: '+3.0%', prev: 'February',  sign: 1 },
+    { name: 'April',     abbr: 'Apr', q: 1, val: 25600, pct: '+7.6%', prev: 'March',     sign: 1 },
+    { name: 'May',       abbr: 'May', q: 1, val: 26900, pct: '+5.1%', prev: 'April',     sign: 1 },
+    { name: 'June',      abbr: 'Jun', q: 1, val: 26100, pct: '\u22123.0%', prev: 'May',  sign: -1 },
+    { name: 'July',      abbr: 'Jul', q: 2, val: 27900, pct: '+6.9%', prev: 'June',      sign: 1 },
+    { name: 'August',    abbr: 'Aug', q: 2, val: 32500, pct: '+16.5%', prev: 'July',     sign: 1 },
+    { name: 'September', abbr: 'Sep', q: 2, val: 31900, pct: '\u22121.8%', prev: 'August', sign: -1 },
+    { name: 'October',   abbr: 'Oct', q: 3, val: 38100, pct: '+19.4%', prev: 'September', sign: 1 },
+    { name: 'November',  abbr: 'Nov', q: 3, val: 43600, pct: '+14.4%', prev: 'October',  sign: 1 },
+    { name: 'December',  abbr: 'Dec', q: 3, val: 50800, pct: '+16.5%', prev: 'November', sign: 1 },
+  ];
+
+  // Measured bar centers in 440px reference width
+  const BAR_CX_440 = [36, 69, 102.5, 136, 169.5, 203, 236, 269.5, 303, 336.5, 370, 403.5];
+
+  // Clay palettes per quarter: top highlight, ring front, bar front, side shadow (RGB 0..1)
+  const hexRgb = (h) => [
+    parseInt(h.slice(1, 3), 16) / 255,
+    parseInt(h.slice(3, 5), 16) / 255,
+    parseInt(h.slice(5, 7), 16) / 255,
+  ];
+  const QUARTERS = [
+    { top: hexRgb('#7094ff'), ringFront: hexRgb('#5575db'), barFront: hexRgb('#6485eb'), side: hexRgb('#425aa4') },
+    { top: hexRgb('#6dcd7f'), ringFront: hexRgb('#52a864'), barFront: hexRgb('#61b974'), side: hexRgb('#428852') },
+    { top: hexRgb('#ffba66'), ringFront: hexRgb('#cc904b'), barFront: hexRgb('#e6a75d'), side: hexRgb('#a57842') },
+    { top: hexRgb('#bc66e4'), ringFront: hexRgb('#8748aa'), barFront: hexRgb('#a85cd1'), side: hexRgb('#743d92') },
+  ];
+
+  const params = new URLSearchParams(window.location.search);
+  const initView = params.get('view') === 'bars' ? 'bars' : 'ring';
+  const rawMonth = parseInt(params.get('month') ?? '10', 10);
+  const initMonth = Number.isFinite(rawMonth) ? ((rawMonth % 12) + 12) % 12 : 10;
+  const paramTheme = params.get('theme');
+  const isStatic = params.get('static') === '1';
+
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const fineHoverMql = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+  let themeOverride = (paramTheme === 'dark' || paramTheme === 'light') ? paramTheme : null;
+  function isDark() {
+    return themeOverride ? themeOverride === 'dark' : darkMql.matches;
+  }
+
+  const card = document.getElementById('card');
+  const canvas = document.getElementById('scene');
+  const themeBtn = document.getElementById('themeBtn');
+  const monthNameEl = document.getElementById('monthName');
+  const amountEl = document.getElementById('amount');
+  const deltaEl = document.getElementById('delta');
+  const barLabelsEl = document.getElementById('barLabels');
+  const hintBtn = document.getElementById('hintBtn');
+  const hintText = document.getElementById('hintText');
+
+  const labelSpans = MONTHS.map((m, i) => {
+    const sp = document.createElement('span');
+    sp.textContent = m.abbr;
+    sp.style.left = `${(BAR_CX_440[i] / 440) * 100}%`;
+    barLabelsEl.appendChild(sp);
+    return sp;
+  });
+
+  function applyThemeUI() {
+    if (themeOverride) {
+      document.documentElement.setAttribute('data-theme', themeOverride);
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    themeBtn.textContent = isDark() ? 'Light' : 'Dark';
+  }
+  applyThemeUI();
+
+  const fmtMoney = (n) => '$' + n.toLocaleString('en-US');
+
+  // Animation & interaction state
+  let selectedIdx = initMonth;
+  let targetView = initView; // 'ring' | 'bars'
+  let morph = initView === 'bars' ? 1 : 0;
+  let targetMorph = morph;
+
+  let ringTurn = initMonth;
+  let targetTurn = initMonth;
+  let turnVel = 0;
+
+  const lifts = MONTHS.map((_, i) => (i === initMonth ? 1 : 0));
+
+  function updateReadout(idx) {
+    const m = MONTHS[idx];
+    monthNameEl.textContent = m.name;
+    const money = fmtMoney(m.val);
+    amountEl.textContent = money;
+    if (m.pct) {
+      const cls = m.sign < 0 ? 'neg' : 'pos';
+      deltaEl.innerHTML = `<i class="${cls}">${m.pct}</i> vs ${m.prev}`;
+      card.setAttribute('aria-valuetext', `${m.name}, ${money}, ${m.pct} vs ${m.prev}`);
+    } else {
+      deltaEl.textContent = '';
+      card.setAttribute('aria-valuetext', `${m.name}, ${money}`);
+    }
+    card.setAttribute('aria-valuenow', String(idx));
+    for (let i = 0; i < 12; i++) {
+      labelSpans[i].classList.toggle('active', i === idx);
+    }
+  }
+  updateReadout(selectedIdx);
+
+  function updateHintUI() {
+    hintBtn.setAttribute('data-view', targetView);
+    hintText.textContent = targetView === 'bars' ? 'Drag down for ring' : 'Drag up for bars';
+  }
+  updateHintUI();
+
+  function shortestTurnTo(idx, fromTurn) {
+    const curMod = ((fromTurn % 12) + 12) % 12;
+    let diff = idx - curMod;
+    if (diff > 6) diff -= 12;
+    if (diff < -6) diff += 12;
+    return fromTurn + diff;
+  }
+
+  function selectMonth(idx, snapImmediate = false) {
+    const clean = ((idx % 12) + 12) % 12;
+    if (clean !== selectedIdx) {
+      selectedIdx = clean;
+      updateReadout(selectedIdx);
+    }
+    targetTurn = shortestTurnTo(clean, targetTurn);
+    if (snapImmediate || reducedMql.matches) {
+      ringTurn = targetTurn;
+      turnVel = 0;
+      for (let i = 0; i < 12; i++) lifts[i] = i === selectedIdx ? 1 : 0;
+    }
+    requestTick();
+  }
+
+  function setView(nextView, snapImmediate = false) {
+    if (nextView !== 'ring' && nextView !== 'bars') return;
+    targetView = nextView;
+    targetMorph = nextView === 'bars' ? 1 : 0;
+    if (nextView === 'ring') {
+      // Keep ring aligned to currently selected month
+      targetTurn = shortestTurnTo(selectedIdx, ringTurn);
+    }
+    updateHintUI();
+    if (snapImmediate || reducedMql.matches) {
+      morph = targetMorph;
+      ringTurn = targetTurn;
+      turnVel = 0;
+      for (let i = 0; i < 12; i++) lifts[i] = i === selectedIdx ? 1 : 0;
+    }
+    requestTick();
+  }
+
+  // Exact 3D scene constants calibrated to 440 x 448.8 reference geometry
+  const FOV_RAD = (29.3711 * Math.PI) / 180;
+  const REF_ASPECT = 440 / 448.8;
+  const RING_R = 1.0;
+  const RING_HALF_D = 0.1251;
+  const RING_HALF_GAP = 0.0289;
+  const RING_LIFT = 0.0377;
+  const TICK_R_OUT = 0.792;
+  const TICK_R_IN = 0.758;
+
+  const CAM_RING = { y: 1.6569, z: 3.2085, pitch: (19.0262 * Math.PI) / 180 };
+  const CAM_BARS = { y: 0.0,    z: 4.2000, pitch: 0.0 };
+
+  const BAR_HALF_W = 0.0648;
+  const BAR_HALF_D = 0.0590;
+  const BAR_X_MAX = 0.8968;
+  const BAR_Y_BOT = -0.6891;
+  const BAR_LIFT = 0.0387;
+  // Pixel-to-world vertical scale at bar depth (80px..165px -> 0.389..0.803)
+  const BAR_PX_SCALE = 0.004868;
+
+  function ringBlockHeight(i) {
+    const t = (MONTHS[i].val - 21800) / (50800 - 21800);
+    // Subtle height modulation in ring mode; Nov (t=0.7517) = 0.1328
+    return 0.089 + t * 0.0583;
+  }
+
+  function barBlockHeight(i) {
+    const t = (MONTHS[i].val - 21800) / (50800 - 21800);
+    const hPx = 80 + t * 85;
+    return hPx * BAR_PX_SCALE;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function wrapSigned6(v) {
+    let r = ((v + 6) % 12 + 12) % 12 - 6;
+    if (r === -6 && v > 0) r = 6;
+    return r;
+  }
+
+  function getCamera(m) {
+    return {
+      y: lerp(CAM_RING.y, CAM_BARS.y, m),
+      z: lerp(CAM_RING.z, CAM_BARS.z, m),
+      pitch: lerp(CAM_RING.pitch, CAM_BARS.pitch, m),
+    };
+  }
+
+  function getBlockTransform(i, m) {
+    const rel = wrapSigned6(i - ringTurn);
+    const theta = rel * ((Math.PI * 2) / 12);
+
+    // Ring pose
+    const ringX = RING_R * Math.sin(theta);
+    const ringZ = -RING_R * Math.cos(theta);
+    const rH = ringBlockHeight(i);
+    const ringY = lifts[i] * RING_LIFT + rH * 0.5;
+    const ringHalfW = RING_R * (Math.PI / 12) - RING_HALF_GAP;
+
+    // Bar pose
+    const barX = lerp(-BAR_X_MAX, BAR_X_MAX, i / 11);
+    const barZ = 0;
+    const bH = barBlockHeight(i);
+    const barY = BAR_Y_BOT + lifts[i] * BAR_LIFT + bH * 0.5;
+
+    // Smooth curved transition arc
+    const arcLift = Math.sin(m * Math.PI) * 0.06;
+
+    return {
+      pos: [
+        lerp(ringX, barX, m),
+        lerp(ringY, barY, m) + arcLift,
+        lerp(ringZ, barZ, m),
+      ],
+      rotY: lerp(-theta, 0, m),
+      halfExt: [
+        lerp(ringHalfW, BAR_HALF_W, m),
+        lerp(rH * 0.5, bH * 0.5, m),
+        lerp(RING_HALF_D, BAR_HALF_D, m),
+      ],
+      radius: lerp(0.031, 0.0235, m),
+      bend: 1 - m,
+    };
+  }
+
+  function projectPoint(pt, cam, w, h) {
+    const dx = pt[0];
+    const dy = pt[1] - cam.y;
+    const dz = pt[2] - cam.z;
+    const cp = Math.cos(cam.pitch);
+    const sp = Math.sin(cam.pitch);
+    const xc = dx;
+    const yc = dy * cp - dz * sp;
+    const d = -dy * sp - dz * cp;
+    if (d <= 0.05) return null;
+    const f = 1 / Math.tan(FOV_RAD * 0.5);
+    const fx = f / REF_ASPECT;
+    return [
+      w * (0.5 + 0.5 * fx * (xc / d)),
+      h * (0.5 - 0.5 * f * (yc / d)),
+      d,
+    ];
+  }
+
+  // Matrix helpers (column-major Float32Array for WebGL)
+  function buildViewProj(cam) {
+    const f = 1 / Math.tan(FOV_RAD * 0.5);
+    const fx = f / REF_ASPECT;
+    const near = 0.25;
+    const far = 18.0;
+    const nf = 1 / (near - far);
+
+    const cp = Math.cos(cam.pitch);
+    const sp = Math.sin(cam.pitch);
+    // Camera space:
+    // xc = x
+    // yc = (y - cam.y)*cp - (z - cam.z)*sp
+    // zc = -(d) = (y - cam.y)*sp + (z - cam.z)*cp
+    const ty = -cam.y * cp + cam.z * sp;
+    const tz = -cam.y * sp - cam.z * cp;
+
+    // Combine P * V directly:
+    // clipX = fx * xc
+    // clipY = f * yc
+    // clipZ = (far + near)*nf * zc + (2*far*near)*nf
+    // clipW = -zc
+    const a = (far + near) * nf;
+    const b = 2 * far * near * nf;
+
+    return new Float32Array([
+      fx, 0,       0,      0,
+      0,  f * cp,  a * sp, -sp,
+      0,  -f * sp, a * cp, -cp,
+      0,  f * ty,  a * tz + b, -tz,
+    ]);
+  }
+
+  // Build procedural subdivided cube surface [-1, 1]^3 for analytical rounded box shader
+  function createRoundedBoxGeometry(steps = 16) {
+    const grid = [];
+    for (let i = 0; i <= steps; i++) {
+      // Cluster subdivisions near the bevel zones [-1, -0.5] and [0.5, 1]
+      const t = i / steps;
+      let u;
+      if (t <= 0.35) {
+        const s = t / 0.35;
+        u = -1 + 0.5 * (1 - Math.cos(s * Math.PI * 0.5));
+      } else if (t >= 0.65) {
+        const s = (t - 0.65) / 0.35;
+        u = 0.5 + 0.5 * Math.sin(s * Math.PI * 0.5);
+      } else {
+        const s = (t - 0.35) / 0.3;
+        u = -0.5 + s;
+      }
+      grid.push(u);
+    }
+
+    const verts = [];
+    const indices = [];
+    const faces = [
+      { axis: 2, sign:  1, uAx: 0, vAx: 1, flip: false },
+      { axis: 2, sign: -1, uAx: 0, vAx: 1, flip: true  },
+      { axis: 0, sign:  1, uAx: 2, vAx: 1, flip: true  },
+      { axis: 0, sign: -1, uAx: 2, vAx: 1, flip: false },
+      { axis: 1, sign:  1, uAx: 0, vAx: 2, flip: true  },
+      { axis: 1, sign: -1, uAx: 0, vAx: 2, flip: false },
+    ];
+
+    const stride = steps + 1;
+    faces.forEach((face, fIdx) => {
+      const base = fIdx * stride * stride;
+      for (let iv = 0; iv <= steps; iv++) {
+        for (let iu = 0; iu <= steps; iu++) {
+          const p = [0, 0, 0];
+          p[face.axis] = face.sign;
+          p[face.uAx] = grid[iu];
+          p[face.vAx] = grid[iv];
+          verts.push(p[0], p[1], p[2]);
+        }
+      }
+      for (let iv = 0; iv < steps; iv++) {
+        for (let iu = 0; iu < steps; iu++) {
+          const a = base + iv * stride + iu;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          if (!face.flip) {
+            indices.push(a, b, c, b, d, c);
+          } else {
+            indices.push(a, c, b, b, c, d);
+          }
+        }
+      }
+    });
+
+    return {
+      verts: new Float32Array(verts),
+      indices: new Uint16Array(indices),
+    };
+  }
+
+  // Build 120 radial tick quads in XZ plane
+  function createTicksGeometry(count = 120) {
+    const verts = [];
+    const indices = [];
+    const halfThick = 0.0046;
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2;
+      const sa = Math.sin(ang);
+      const ca = Math.cos(ang);
+      // Radial dir (sa, -ca), tangent dir (ca, sa)
+      const rx = sa, rz = -ca;
+      const tx = ca * halfThick, tz = sa * halfThick;
+
+      const ix = rx * TICK_R_IN, iz = rz * TICK_R_IN;
+      const ox = rx * TICK_R_OUT, oz = rz * TICK_R_OUT;
+
+      const base = i * 4;
+      // x, z, edgeCoord (-1..1)
+      verts.push(
+        ix - tx, iz - tz, -1,
+        ix + tx, iz + tz,  1,
+        ox - tx, oz - tz, -1,
+        ox + tx, oz + tz,  1
+      );
+      indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+    return {
+      verts: new Float32Array(verts),
+      indices: new Uint16Array(indices),
+    };
+  }
+
+  // Initialize WebGL1 with 2D fallback
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
+  let glProg = null;
+  let tickProg = null;
+  let ctx2d = null;
+
+  if (gl) {
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    };
+    const link = (vsSrc, fsSrc) => {
+      const vs = compile(gl.VERTEX_SHADER, vsSrc);
+      const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+      if (!vs || !fs) return null;
+      const pr = gl.createProgram();
+      gl.attachShader(pr, vs);
+      gl.attachShader(pr, fs);
+      gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+      return pr;
+    };
+
+    const blockVS = `
+      attribute vec3 aCube;
+      uniform mat4 uVP;
+      uniform vec3 uPos;
+      uniform float uRotY;
+      uniform vec3 uHalfExt;
+      uniform float uRadius;
+      uniform float uBend;
+      uniform float uRingR;
+
+      varying vec3 vNormal;
+      varying vec3 vWorldPos;
+      varying float vLocalY;
+
+      void main() {
+        vec3 c = clamp(aCube * 2.0, -1.0, 1.0);
+        vec3 b = aCube - 0.5 * c;
+        vec3 nLocal = normalize(b);
+        vec3 core = max(uHalfExt - vec3(uRadius), vec3(0.001));
+        vec3 pLocal = c * core + nLocal * uRadius;
+
+        // Polar arc-wedge bending when uBend > 0 (ring mode)
+        float rho = uRingR - pLocal.z;
+        float scaleArc = mix(1.0, mix(1.0, rho / uRingR, 0.82), uBend);
+        float xScaled = pLocal.x * scaleArc;
+        float alpha = (xScaled / rho) * uBend;
+
+        vec3 pBent = vec3(
+          rho * sin(alpha),
+          pLocal.y,
+          uRingR - rho * cos(alpha)
+        );
+        vec3 p = mix(vec3(xScaled, pLocal.y, pLocal.z), pBent, uBend);
+
+        float ca = cos(alpha);
+        float sa = sin(alpha);
+        vec3 nBent = normalize(vec3(
+          nLocal.x * ca - nLocal.z * sa,
+          nLocal.y,
+          nLocal.x * sa + nLocal.z * ca
+        ));
+
+        float cy = cos(uRotY);
+        float sy = sin(uRotY);
+        vec3 worldP = vec3(
+          p.x * cy + p.z * sy,
+          p.y,
+          -p.x * sy + p.z * cy
+        ) + uPos;
+
+        vec3 worldN = normalize(vec3(
+          nBent.x * cy + nBent.z * sy,
+          nBent.y,
+          -nBent.x * sy + nBent.z * cy
+        ));
+
+        vNormal = worldN;
+        vWorldPos = worldP;
+        vLocalY = clamp((pLocal.y / max(uHalfExt.y, 0.001)) * 0.5 + 0.5, 0.0, 1.0);
+        gl_Position = uVP * vec4(worldP, 1.0);
+      }
+    `;
+
+    const blockFS = `
+      precision highp float;
+      varying vec3 vNormal;
+      varying vec3 vWorldPos;
+      varying float vLocalY;
+
+      uniform vec3 uColTop;
+      uniform vec3 uColFront;
+      uniform vec3 uColSide;
+      uniform vec3 uCamPos;
+      uniform float uDark;
+
+      void main() {
+        vec3 N = normalize(vNormal);
+        vec3 V = normalize(uCamPos - vWorldPos);
+
+        // Smooth clay hemisphere shading anchored to measured Top / Front / Side swatches
+        float frontWeight = smoothstep(-0.22, 0.88, N.z - 0.10 * N.x);
+        vec3 horiz = mix(uColSide, uColFront, frontWeight);
+
+        float upWeight = smoothstep(0.02, 0.92, N.y);
+        vec3 col = mix(horiz, uColTop, upWeight);
+
+        // Underside soft occlusion on bottom bevels
+        float downWeight = smoothstep(0.02, 0.85, -N.y);
+        col = mix(col, uColSide * 0.86, downWeight);
+
+        // Subtle vertical clay bounce & soft bevel sheen
+        col *= mix(0.965, 1.025, vLocalY);
+        float ndv = clamp(dot(N, V), 0.0, 1.0);
+        float bevelSheen = pow(1.0 - ndv, 2.4) * smoothstep(-0.1, 0.7, N.y) * 0.075;
+        col += vec3(bevelSheen);
+
+        // Dark theme matte luminance factor (0.94)
+        col *= mix(1.0, 0.94, uDark);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    const tickVS = `
+      attribute vec3 aTick;
+      uniform mat4 uVP;
+      uniform float uTurnRad;
+      varying float vEdge;
+      varying float vWorldZ;
+
+      void main() {
+        float c = cos(uTurnRad);
+        float s = sin(uTurnRad);
+        float wx = aTick.x * c + aTick.y * s;
+        float wz = -aTick.x * s + aTick.y * c;
+        vEdge = aTick.z;
+        vWorldZ = wz;
+        gl_Position = uVP * vec4(wx, 0.0, wz, 1.0);
+      }
+    `;
+
+    const tickFS = `
+      precision mediump float;
+      varying float vEdge;
+      varying float vWorldZ;
+      uniform vec3 uTickRgb;
+      uniform float uTickAlpha;
+
+      void main() {
+        float aa = 1.0 - smoothstep(0.45, 1.0, abs(vEdge));
+        // Farther ticks (-Z) slightly softer, nearer/side ticks clearer
+        float depthFade = smoothstep(-0.98, 0.25, vWorldZ) * 0.44 + 0.56;
+        gl_FragColor = vec4(uTickRgb, uTickAlpha * aa * depthFade);
+      }
+    `;
+
+    const pBlock = link(blockVS, blockFS);
+    const pTick = link(tickVS, tickFS);
+
+    if (pBlock && pTick) {
+      const boxGeo = createRoundedBoxGeometry(16);
+      const boxVbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, boxVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, boxGeo.verts, gl.STATIC_DRAW);
+
+      const boxIbo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, boxIbo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, boxGeo.indices, gl.STATIC_DRAW);
+
+      glProg = {
+        prog: pBlock,
+        vbo: boxVbo,
+        ibo: boxIbo,
+        count: boxGeo.indices.length,
+        aCube: gl.getAttribLocation(pBlock, 'aCube'),
+        uVP: gl.getUniformLocation(pBlock, 'uVP'),
+        uPos: gl.getUniformLocation(pBlock, 'uPos'),
+        uRotY: gl.getUniformLocation(pBlock, 'uRotY'),
+        uHalfExt: gl.getUniformLocation(pBlock, 'uHalfExt'),
+        uRadius: gl.getUniformLocation(pBlock, 'uRadius'),
+        uBend: gl.getUniformLocation(pBlock, 'uBend'),
+        uRingR: gl.getUniformLocation(pBlock, 'uRingR'),
+        uColTop: gl.getUniformLocation(pBlock, 'uColTop'),
+        uColFront: gl.getUniformLocation(pBlock, 'uColFront'),
+        uColSide: gl.getUniformLocation(pBlock, 'uColSide'),
+        uCamPos: gl.getUniformLocation(pBlock, 'uCamPos'),
+        uDark: gl.getUniformLocation(pBlock, 'uDark'),
+      };
+
+      const tGeo = createTicksGeometry(120);
+      const tVbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, tVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, tGeo.verts, gl.STATIC_DRAW);
+
+      const tIbo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, tIbo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tGeo.indices, gl.STATIC_DRAW);
+
+      tickProg = {
+        prog: pTick,
+        vbo: tVbo,
+        ibo: tIbo,
+        count: tGeo.indices.length,
+        aTick: gl.getAttribLocation(pTick, 'aTick'),
+        uVP: gl.getUniformLocation(pTick, 'uVP'),
+        uTurnRad: gl.getUniformLocation(pTick, 'uTurnRad'),
+        uTickRgb: gl.getUniformLocation(pTick, 'uTickRgb'),
+        uTickAlpha: gl.getUniformLocation(pTick, 'uTickAlpha'),
+      };
+    }
+  }
+
+  if (!glProg) {
+    ctx2d = canvas.getContext('2d');
+  }
+
+  // Canvas resolution sync starting strictly from 0x0
+  let bufW = 0;
+  let bufH = 0;
+  let cssW = 0;
+  let cssH = 0;
+
+  function syncSize() {
+    const rect = canvas.getBoundingClientRect();
+    cssW = rect.width;
+    cssH = rect.height;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const pw = Math.max(1, Math.round(cssW * dpr));
+    const ph = Math.max(1, Math.round(cssH * dpr));
+    if (pw !== bufW || ph !== bufH) {
+      bufW = pw;
+      bufH = ph;
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+  }
+
+  function renderWebGL() {
+    gl.viewport(0, 0, bufW, bufH);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+
+    const cam = getCamera(morph);
+    const vp = buildViewProj(cam);
+    const dark = isDark();
+
+    // 1. Radial ticks inside ring (fade out morph 0 -> 0.35)
+    const tickFade = 1 - Math.min(1, Math.max(0, morph / 0.35));
+    if (tickFade > 0.004) {
+      gl.useProgram(tickProg.prog);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, tickProg.vbo);
+      gl.enableVertexAttribArray(tickProg.aTick);
+      gl.vertexAttribPointer(tickProg.aTick, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, tickProg.ibo);
+
+      gl.uniformMatrix4fv(tickProg.uVP, false, vp);
+      gl.uniform1f(tickProg.uTurnRad, -ringTurn * ((Math.PI * 2) / 12));
+      if (dark) {
+        gl.uniform3f(tickProg.uTickRgb, 245 / 255, 245 / 255, 247 / 255);
+        gl.uniform1f(tickProg.uTickAlpha, 0.34 * tickFade);
+      } else {
+        gl.uniform3f(tickProg.uTickRgb, 29 / 255, 29 / 255, 31 / 255);
+        gl.uniform1f(tickProg.uTickAlpha, 0.29 * tickFade);
+      }
+      gl.drawElements(gl.TRIANGLES, tickProg.count, gl.UNSIGNED_SHORT, 0);
+
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    // 2. 12 Clay blocks
+    gl.useProgram(glProg.prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, glProg.vbo);
+    gl.enableVertexAttribArray(glProg.aCube);
+    gl.vertexAttribPointer(glProg.aCube, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, glProg.ibo);
+
+    gl.uniformMatrix4fv(glProg.uVP, false, vp);
+    gl.uniform1f(glProg.uRingR, RING_R);
+    gl.uniform3f(glProg.uCamPos, 0, cam.y, cam.z);
+    gl.uniform1f(glProg.uDark, dark ? 1 : 0);
+
+    for (let i = 0; i < 12; i++) {
+      const tr = getBlockTransform(i, morph);
+      const q = QUARTERS[MONTHS[i].q];
+      const frontR = lerp(q.ringFront[0], q.barFront[0], morph);
+      const frontG = lerp(q.ringFront[1], q.barFront[1], morph);
+      const frontB = lerp(q.ringFront[2], q.barFront[2], morph);
+
+      gl.uniform3fv(glProg.uPos, tr.pos);
+      gl.uniform1f(glProg.uRotY, tr.rotY);
+      gl.uniform3fv(glProg.uHalfExt, tr.halfExt);
+      gl.uniform1f(glProg.uRadius, tr.radius);
+      gl.uniform1f(glProg.uBend, tr.bend);
+
+      gl.uniform3fv(glProg.uColTop, q.top);
+      gl.uniform3f(glProg.uColFront, frontR, frontG, frontB);
+      gl.uniform3fv(glProg.uColSide, q.side);
+
+      gl.drawElements(gl.TRIANGLES, glProg.count, gl.UNSIGNED_SHORT, 0);
+    }
+  }
+
+  function renderFallback2D() {
+    if (!ctx2d) return;
+    const dpr = bufW / Math.max(1, cssW);
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx2d.clearRect(0, 0, cssW, cssH);
+
+    const cam = getCamera(morph);
+    const dark = isDark();
+    const lum = dark ? 0.94 : 1;
+    const toCss = (rgb) =>
+      `rgb(${Math.round(rgb[0] * 255 * lum)},${Math.round(rgb[1] * 255 * lum)},${Math.round(rgb[2] * 255 * lum)})`;
+
+    const tickFade = 1 - Math.min(1, Math.max(0, morph / 0.35));
+    if (tickFade > 0.01) {
+      ctx2d.strokeStyle = dark
+        ? `rgba(245,245,247,${(0.16 * tickFade).toFixed(3)})`
+        : `rgba(29,29,31,${(0.14 * tickFade).toFixed(3)})`;
+      ctx2d.lineWidth = 1.1;
+      const rot = -ringTurn * ((Math.PI * 2) / 12);
+      for (let i = 0; i < 120; i++) {
+        const a = (i / 120) * Math.PI * 2 - rot;
+        const p1 = projectPoint([Math.sin(a) * TICK_R_IN, 0, -Math.cos(a) * TICK_R_IN], cam, cssW, cssH);
+        const p2 = projectPoint([Math.sin(a) * TICK_R_OUT, 0, -Math.cos(a) * TICK_R_OUT], cam, cssW, cssH);
+        if (p1 && p2) {
+          ctx2d.beginPath();
+          ctx2d.moveTo(p1[0], p1[1]);
+          ctx2d.lineTo(p2[0], p2[1]);
+          ctx2d.stroke();
+        }
+      }
+    }
+
+    const items = [];
+    for (let i = 0; i < 12; i++) {
+      const tr = getBlockTransform(i, morph);
+      const center = projectPoint(tr.pos, cam, cssW, cssH);
+      if (center) items.push({ i, tr, d: center[2] });
+    }
+    items.sort((a, b) => b.d - a.d);
+
+    for (const { i, tr } of items) {
+      const q = QUARTERS[MONTHS[i].q];
+      const [hx, hy, hz] = tr.halfExt;
+      const cy = Math.cos(tr.rotY);
+      const sy = Math.sin(tr.rotY);
+      const toW = (lx, ly, lz) => [
+        lx * cy + lz * sy + tr.pos[0],
+        ly + tr.pos[1],
+        -lx * sy + lz * cy + tr.pos[2],
+      ];
+      const pts = [
+        projectPoint(toW(-hx, -hy, hz), cam, cssW, cssH),
+        projectPoint(toW(hx, -hy, hz), cam, cssW, cssH),
+        projectPoint(toW(hx, hy, hz), cam, cssW, cssH),
+        projectPoint(toW(-hx, hy, hz), cam, cssW, cssH),
+        projectPoint(toW(-hx, hy, -hz), cam, cssW, cssH),
+        projectPoint(toW(hx, hy, -hz), cam, cssW, cssH),
+      ];
+      if (pts.some((p) => !p)) continue;
+      ctx2d.lineJoin = 'round';
+      ctx2d.fillStyle = toCss([
+        lerp(q.ringFront[0], q.barFront[0], morph),
+        lerp(q.ringFront[1], q.barFront[1], morph),
+        lerp(q.ringFront[2], q.barFront[2], morph),
+      ]);
+      ctx2d.beginPath();
+      ctx2d.moveTo(pts[0][0], pts[0][1]);
+      ctx2d.lineTo(pts[1][0], pts[1][1]);
+      ctx2d.lineTo(pts[2][0], pts[2][1]);
+      ctx2d.lineTo(pts[3][0], pts[3][1]);
+      ctx2d.closePath();
+      ctx2d.fill();
+
+      ctx2d.fillStyle = toCss(q.top);
+      ctx2d.beginPath();
+      ctx2d.moveTo(pts[3][0], pts[3][1]);
+      ctx2d.lineTo(pts[2][0], pts[2][1]);
+      ctx2d.lineTo(pts[5][0], pts[5][1]);
+      ctx2d.lineTo(pts[4][0], pts[4][1]);
+      ctx2d.closePath();
+      ctx2d.fill();
+    }
+  }
+
+  function renderFrame() {
+    syncSize();
+    if (bufW <= 0 || bufH <= 0) return;
+
+    // Bar month labels fade in morph 0.45 -> 1.0
+    const lblOpacity = Math.min(1, Math.max(0, (morph - 0.45) / 0.55));
+    barLabelsEl.style.opacity = lblOpacity.toFixed(3);
+
+    if (glProg) {
+      renderWebGL();
+    } else {
+      renderFallback2D();
+    }
+  }
+
+  // Animation loop with critically-damped morph & soft spring ring snapping
+  let rafId = 0;
+  let lastTime = 0;
+  let pointerDragging = false;
+
+  function stepPhysics(dt) {
+    let moving = false;
+
+    if (reducedMql.matches) {
+      morph = targetMorph;
+      ringTurn = targetTurn;
+      turnVel = 0;
+      for (let i = 0; i < 12; i++) lifts[i] = i === selectedIdx ? 1 : 0;
+      return false;
+    }
+
+    // Morph exponential damping (~350ms to 95%, ~480ms settled)
+    const morphDiff = targetMorph - morph;
+    if (Math.abs(morphDiff) > 0.0006) {
+      morph += morphDiff * (1 - Math.exp(-8.8 * dt));
+      moving = true;
+    } else {
+      morph = targetMorph;
+    }
+
+    // Ring turn spring when not actively horizontally dragging ring
+    if (!pointerDragging || targetView === 'bars') {
+      const k = 155;
+      const damp = 21;
+      const force = (targetTurn - ringTurn) * k - turnVel * damp;
+      turnVel += force * dt;
+      ringTurn += turnVel * dt;
+      if (Math.abs(targetTurn - ringTurn) > 0.0006 || Math.abs(turnVel) > 0.002) {
+        moving = true;
+      } else {
+        ringTurn = targetTurn;
+        turnVel = 0;
+      }
+    }
+
+    // Per-month elevation lift interpolation
+    const liftRate = 1 - Math.exp(-15 * dt);
+    for (let i = 0; i < 12; i++) {
+      const goal = i === selectedIdx ? 1 : 0;
+      if (Math.abs(goal - lifts[i]) > 0.001) {
+        lifts[i] += (goal - lifts[i]) * liftRate;
+        moving = true;
+      } else {
+        lifts[i] = goal;
+      }
+    }
+
+    return moving;
+  }
+
+  function tick(now) {
+    rafId = 0;
+    const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 1 / 60;
+    lastTime = now;
+    const moving = stepPhysics(dt);
+    renderFrame();
+    if (moving) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      lastTime = 0;
+    }
+  }
+
+  function requestTick() {
+    if (!rafId) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  // Hit-testing helpers
+  function barIndexAtX(localX) {
+    const x440 = (localX / Math.max(1, cssW)) * 440;
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < 12; i++) {
+      const d = Math.abs(x440 - BAR_CX_440[i]);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  function ringIndexAtPoint(localX, localY) {
+    if (localY < cssH * 0.42) return -1;
+    const cam = getCamera(morph);
+    let best = -1;
+    let bestDist = (cssW / 440) * 56;
+    for (let i = 0; i < 12; i++) {
+      const tr = getBlockTransform(i, morph);
+      const p = projectPoint(tr.pos, cam, cssW, cssH);
+      if (!p) continue;
+      const dist = Math.hypot(localX - p[0], localY - p[1]);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  // Pointer interactions on card
+  let activePtr = null;
+  let startX = 0;
+  let startY = 0;
+  let startTurn = 0;
+  let dragMode = null; // null | 'horiz' | 'vert-done'
+
+  card.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    activePtr = e.pointerId;
+    pointerDragging = true;
+    card.classList.add('dragging');
+    card.setPointerCapture(e.pointerId);
+
+    const rect = card.getBoundingClientRect();
+    startX = e.clientX - rect.left;
+    startY = e.clientY - rect.top;
+    startTurn = ringTurn;
+    dragMode = null;
+
+    if (targetView === 'bars' && startY > rect.height * 0.4) {
+      selectMonth(barIndexAtX(startX));
+    }
+  });
+
+  card.addEventListener('pointermove', (e) => {
+    const rect = card.getBoundingClientRect();
+    const lx = e.clientX - rect.left;
+    const ly = e.clientY - rect.top;
+
+    if (activePtr === null) {
+      // Fine-pointer hover scrub in bars mode
+      if (
+        targetView === 'bars' &&
+        morph > 0.85 &&
+        fineHoverMql.matches &&
+        e.pointerType === 'mouse' &&
+        ly >= rect.height * 0.42 &&
+        ly <= rect.height * 0.88 &&
+        lx >= rect.width * 0.04 &&
+        lx <= rect.width * 0.96
+      ) {
+        selectMonth(barIndexAtX(lx));
+      }
+      return;
+    }
+
+    if (e.pointerId !== activePtr) return;
+    const dx = lx - startX;
+    const dy = ly - startY;
+
+    if (!dragMode) {
+      if (Math.abs(dy) > 42 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+        dragMode = 'vert-done';
+        if (dy < -42 && targetView === 'ring') {
+          setView('bars');
+        } else if (dy > 42 && targetView === 'bars') {
+          setView('ring');
+        }
+        return;
+      }
+      if (Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy)) {
+        dragMode = 'horiz';
+      }
+    }
+
+    if (dragMode === 'horiz') {
+      if (targetView === 'ring') {
+        const pxPerMonth = Math.max(36, rect.width * 0.13);
+        ringTurn = startTurn - dx / pxPerMonth;
+        targetTurn = ringTurn;
+        turnVel = 0;
+        const nearest = ((Math.round(ringTurn) % 12) + 12) % 12;
+        if (nearest !== selectedIdx) {
+          selectedIdx = nearest;
+          updateReadout(selectedIdx);
+        }
+        requestTick();
+      } else {
+        selectMonth(barIndexAtX(lx));
+      }
+    }
+  });
+
+  function endPointer(e) {
+    if (activePtr === null || e.pointerId !== activePtr) return;
+    const rect = card.getBoundingClientRect();
+    const lx = e.clientX - rect.left;
+    const ly = e.clientY - rect.top;
+    const moved = Math.hypot(lx - startX, ly - startY);
+
+    if (card.hasPointerCapture(activePtr)) {
+      card.releasePointerCapture(activePtr);
+    }
+    activePtr = null;
+    pointerDragging = false;
+    card.classList.remove('dragging');
+
+    if (moved < 6 && !dragMode) {
+      if (targetView === 'ring') {
+        const hit = ringIndexAtPoint(lx, ly);
+        if (hit >= 0) selectMonth(hit);
+      } else if (ly > rect.height * 0.4) {
+        selectMonth(barIndexAtX(lx));
+      }
+    } else if (targetView === 'ring') {
+      const snapped = Math.round(ringTurn);
+      targetTurn = snapped;
+      const clean = ((snapped % 12) + 12) % 12;
+      if (clean !== selectedIdx) {
+        selectedIdx = clean;
+        updateReadout(selectedIdx);
+      }
+      requestTick();
+    }
+    dragMode = null;
+  }
+
+  card.addEventListener('pointerup', endPointer);
+  card.addEventListener('pointercancel', endPointer);
+
+  // Wheel scrub support
+  let wheelAccum = 0;
+  card.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const delta = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      wheelAccum += delta;
+      if (Math.abs(wheelAccum) >= 36) {
+        const step = wheelAccum > 0 ? 1 : -1;
+        wheelAccum = 0;
+        selectMonth(selectedIdx + step);
+      }
+    },
+    { passive: false }
+  );
+
+  // Keyboard navigation
+  card.addEventListener('keydown', (e) => {
+    if (e.target !== card) return;
+    switch (e.key) {
+      case 'ArrowLeft':
+        e.preventDefault();
+        selectMonth(selectedIdx - 1);
+        break;
+      case 'ArrowRight':
+        e.preventDefault();
+        selectMonth(selectedIdx + 1);
+        break;
+      case 'ArrowUp':
+        e.preventDefault();
+        setView('bars');
+        break;
+      case 'ArrowDown':
+        e.preventDefault();
+        setView('ring');
+        break;
+      case ' ':
+      case 'Enter':
+        e.preventDefault();
+        setView(targetView === 'ring' ? 'bars' : 'ring');
+        break;
+      case 'Home':
+        e.preventDefault();
+        selectMonth(0);
+        break;
+      case 'End':
+        e.preventDefault();
+        selectMonth(11);
+        break;
+    }
+  });
+
+  // Buttons
+  themeBtn.addEventListener('click', () => {
+    themeOverride = isDark() ? 'light' : 'dark';
+    applyThemeUI();
+    renderFrame();
+  });
+
+  hintBtn.addEventListener('click', () => {
+    setView(targetView === 'ring' ? 'bars' : 'ring');
+  });
+
+  darkMql.addEventListener('change', () => {
+    applyThemeUI();
+    renderFrame();
+  });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => renderFrame()).observe(card);
+  } else {
+    window.addEventListener('resize', renderFrame);
+  }
+
+  // Optional gentle intro rise unless ?static=1 or reduced motion
+  if (!isStatic && !reducedMql.matches) {
+    ringTurn = initMonth - 0.35;
+    targetTurn = initMonth;
+    requestTick();
+  } else {
+    renderFrame();
+  }
+})();
+</script>
+</body>
+</html>
