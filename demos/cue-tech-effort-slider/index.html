@@ -1,0 +1,1045 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thermal &amp; fluid reasoning depth slider</title>
+<!--
+  技法复刻：参考 Cue 组件 AI Effort Slider（https://www.cuedesign.space/?c=cue397），代码自写，文案替换，MIT。
+  技法：双主题（Ember 熔岩余烬 / Tide 海潮焦散）Canvas 流体强度滑块，双层画布实现轨道内 6 刻度点、动态热浪/液面弯月面与高档位溢出上升火星/水珠；支持 Pointer Capture、键盘操作与 ?theme=ember|tide&value=0..100&static=1。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --stage-bg: #0e0e0d;
+  --card-bg: #171716;
+  --card-border: #222220;
+  --track-bg: #222220;
+  --tick-dot: #4a4a46;
+  --ink-strong: #f2f2ee;
+  --ink-muted: #7d7d78;
+  --focus-ring: #e9b8a8;
+  --level-color: #e9b8a8;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage-bg: #0e0e0d;
+    --card-bg: #171716;
+    --card-border: #222220;
+    --track-bg: #222220;
+    --tick-dot: #4a4a46;
+    --ink-strong: #f2f2ee;
+    --ink-muted: #7d7d78;
+  }
+}
+
+html[data-theme="tide"] {
+  --focus-ring: #a9dcf7;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--stage-bg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 48px 20px;
+  background: var(--stage-bg);
+}
+
+.theme-switch {
+  display: flex;
+  flex-direction: row;
+  gap: 22px;
+}
+
+.theme-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ready .theme-btn {
+  transition: color 0.2s ease;
+}
+
+.theme-btn:hover {
+  color: var(--ink-strong);
+}
+
+.theme-btn[aria-pressed="true"] {
+  color: var(--ink-strong);
+}
+
+.theme-btn i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  flex: none;
+}
+
+.ready .theme-btn i {
+  transition: opacity 0.2s ease;
+}
+
+.theme-btn[aria-pressed="true"] i {
+  opacity: 1;
+}
+
+.theme-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.card {
+  width: min(340px, 100%);
+  padding: 20px 20px 18px;
+  border-radius: 22px;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+
+.title {
+  margin: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: normal;
+}
+
+.title-label {
+  color: var(--ink-muted);
+}
+
+.level {
+  color: var(--level-color);
+}
+
+.ready .level {
+  transition: color 0.5s ease;
+}
+
+.ends {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  margin: 20px 0 10px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--ink-muted);
+}
+
+.slider {
+  position: relative;
+  width: 100%;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--track-bg);
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.slider:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.track-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  overflow: clip;
+  display: block;
+}
+
+.spark-canvas {
+  position: absolute;
+  left: -10px;
+  top: -24px;
+  width: calc(100% + 20px);
+  height: 62px;
+  pointer-events: none;
+  overflow: clip;
+  display: block;
+}
+
+.foot {
+  margin: 10px 0 0 2px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--ink-muted);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.foot.visible {
+  opacity: 1;
+}
+
+.ready .foot {
+  transition: opacity 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ready .theme-btn,
+  .ready .theme-btn i,
+  .ready .level,
+  .ready .foot {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stage">
+  <div class="theme-switch" role="group" aria-label="Theme">
+    <button type="button" class="theme-btn" data-theme-btn="ember" aria-pressed="true"><i></i>Ember</button>
+    <button type="button" class="theme-btn" data-theme-btn="tide" aria-pressed="false"><i></i>Tide</button>
+  </div>
+
+  <section class="card" aria-label="Reasoning depth control">
+    <p class="title">
+      <span class="title-label">Depth</span>
+      <span class="level" id="levelText">Steady</span>
+    </p>
+    <div class="ends" aria-hidden="true">
+      <span>Swifter</span>
+      <span>Deeper</span>
+    </div>
+    <div
+      class="slider"
+      id="slider"
+      role="slider"
+      tabindex="0"
+      aria-label="Reasoning depth"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="36"
+      aria-valuetext="Steady"
+    >
+      <canvas class="track-canvas" id="trackCanvas"></canvas>
+      <canvas class="spark-canvas" id="sparkCanvas"></canvas>
+    </div>
+    <div class="foot visible" id="footNote">Suggested</div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const THEMES = {
+    ember: [
+      { max: 25, name: 'Calm', color: '#f2f2ee' },
+      { max: 50, name: 'Steady', color: '#e9b8a8' },
+      { max: 75, name: 'Fierce', color: '#ff8a66' },
+      { max: 100, name: 'Blaze', color: '#ff6a3d' },
+    ],
+    tide: [
+      { max: 25, name: 'Mist', color: '#f2f2ee' },
+      { max: 50, name: 'Brook', color: '#a9dcf7' },
+      { max: 75, name: 'Current', color: '#5cbcf2' },
+      { max: 100, name: 'Abyss', color: '#3d8bff' },
+    ],
+  };
+
+  const params = new URLSearchParams(window.location.search);
+  const rawTheme = (params.get('theme') || 'ember').toLowerCase();
+  let theme = rawTheme === 'tide' ? 'tide' : 'ember';
+
+  const rawVal = Number(params.get('value'));
+  let targetVal = Number.isFinite(rawVal) && params.has('value')
+    ? Math.max(0, Math.min(100, Math.round(rawVal)))
+    : 36;
+  let displayVal = targetVal;
+
+  const isStaticParam = params.get('static') === '1' || params.get('static') === 'true';
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedMotion = motionQuery.matches;
+
+  const root = document.documentElement;
+  const sliderEl = document.getElementById('slider');
+  const levelEl = document.getElementById('levelText');
+  const footEl = document.getElementById('footNote');
+  const trackCanvas = document.getElementById('trackCanvas');
+  const sparkCanvas = document.getElementById('sparkCanvas');
+  const trackCtx = trackCanvas.getContext('2d');
+  const sparkCtx = sparkCanvas.getContext('2d');
+  const themeBtns = Array.from(document.querySelectorAll('[data-theme-btn]'));
+
+  // Offscreen low-res buffer for silky organic FBM fluid texture
+  const BUF_W = 160;
+  const BUF_H = 22;
+  const fluidBuf = document.createElement('canvas');
+  fluidBuf.width = BUF_W;
+  fluidBuf.height = BUF_H;
+  const fluidCtx = fluidBuf.getContext('2d');
+  const fluidImg = fluidCtx.createImageData(BUF_W, BUF_H);
+
+  // Deterministic 2D value noise + FBM
+  const PERM = new Uint8Array(512);
+  (() => {
+    let s = 0x6d2b79f5;
+    const p = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) p[i] = i;
+    for (let i = 255; i > 0; i--) {
+      s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x9e3779b9) >>> 0;
+      const j = s % (i + 1);
+      const tmp = p[i];
+      p[i] = p[j];
+      p[j] = tmp;
+    }
+    for (let i = 0; i < 512; i++) PERM[i] = p[i & 255];
+  })();
+
+  function hash2(ix, iy) {
+    return PERM[(ix & 255) + PERM[iy & 255]] / 255;
+  }
+
+  function noise2(x, y) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy);
+    const b = hash2(ix + 1, iy);
+    const c = hash2(ix, iy + 1);
+    const d = hash2(ix + 1, iy + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+
+  function fbm(x, y) {
+    let v = 0;
+    let amp = 0.52;
+    v += amp * noise2(x, y);
+    amp *= 0.5;
+    v += amp * noise2(x * 2.07 + 13.7, y * 2.07 + 7.3);
+    amp *= 0.5;
+    v += amp * noise2(x * 4.13 + 29.1, y * 4.13 + 19.9);
+    return v / 0.91;
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function lerpRgb(c1, c2, t) {
+    return [
+      lerp(c1[0], c2[0], t),
+      lerp(c1[1], c2[1], t),
+      lerp(c1[2], c2[2], t),
+    ];
+  }
+
+  function sampleStops(stops, pos) {
+    const p = clamp(pos, 0, 1);
+    for (let i = 0; i < stops.length - 1; i++) {
+      const a = stops[i];
+      const b = stops[i + 1];
+      if (p <= b[0]) {
+        const local = b[0] === a[0] ? 0 : (p - a[0]) / (b[0] - a[0]);
+        return lerpRgb(a[1], b[1], local);
+      }
+    }
+    return stops[stops.length - 1][1];
+  }
+
+  // Ember color profiles across effort t
+  const EMBER_PROFILES = [
+    {
+      t: 0.0,
+      stops: [
+        [0.0, [70, 61, 56]],
+        [0.6, [78, 54, 47]],
+        [1.0, [84, 50, 42]],
+      ],
+    },
+    {
+      t: 0.36,
+      stops: [
+        [0.0, [87, 48, 39]],
+        [0.5, [121, 40, 27]],
+        [0.85, [156, 41, 24]],
+        [1.0, [172, 45, 25]],
+      ],
+    },
+    {
+      t: 0.65,
+      stops: [
+        [0.0, [126, 40, 27]],
+        [0.48, [192, 53, 27]],
+        [0.82, [224, 77, 34]],
+        [1.0, [238, 98, 44]],
+      ],
+    },
+    {
+      t: 0.80,
+      stops: [
+        [0.0, [148, 41, 25]],
+        [0.36, [192, 56, 28]],
+        [0.68, [234, 96, 42]],
+        [0.89, [252, 158, 86]],
+        [1.0, [255, 214, 160]],
+      ],
+    },
+    {
+      t: 1.0,
+      stops: [
+        [0.0, [161, 41, 24]],
+        [0.32, [206, 62, 29]],
+        [0.60, [238, 102, 44]],
+        [0.80, [255, 178, 108]],
+        [0.93, [255, 232, 196]],
+        [1.0, [255, 246, 224]],
+      ],
+    },
+  ];
+
+  // Tide color profiles across effort t
+  const TIDE_PROFILES = [
+    {
+      t: 0.0,
+      stops: [
+        [0.0, [62, 74, 81]],
+        [1.0, [62, 92, 106]],
+      ],
+    },
+    {
+      t: 0.36,
+      stops: [
+        [0.0, [61, 90, 103]],
+        [0.52, [55, 114, 144]],
+        [1.0, [48, 134, 178]],
+      ],
+    },
+    {
+      t: 0.65,
+      stops: [
+        [0.0, [58, 99, 120]],
+        [0.45, [42, 133, 198]],
+        [1.0, [33, 102, 214]],
+      ],
+    },
+    {
+      t: 0.80,
+      stops: [
+        [0.0, [55, 112, 146]],
+        [0.38, [44, 135, 202]],
+        [0.72, [37, 106, 218]],
+        [1.0, [30, 76, 189]],
+      ],
+    },
+    {
+      t: 1.0,
+      stops: [
+        [0.0, [53, 114, 152]],
+        [0.34, [41, 130, 200]],
+        [0.68, [34, 96, 212]],
+        [1.0, [26, 62, 178]],
+      ],
+    },
+  ];
+
+  function evalProfile(profiles, t, u) {
+    const ct = clamp(t, 0, 1);
+    for (let i = 0; i < profiles.length - 1; i++) {
+      const pA = profiles[i];
+      const pB = profiles[i + 1];
+      if (ct <= pB.t) {
+        const k = pB.t === pA.t ? 0 : (ct - pA.t) / (pB.t - pA.t);
+        const cA = sampleStops(pA.stops, u);
+        const cB = sampleStops(pB.stops, u);
+        return lerpRgb(cA, cB, k);
+      }
+    }
+    return sampleStops(profiles[profiles.length - 1].stops, u);
+  }
+
+  // Deterministic submerged micro-bubbles for Tide
+  const SUB_BUBBLES = Array.from({ length: 18 }, (_, i) => ({
+    uBase: ((i * 0.6180339887) % 1) * 0.92 + 0.04,
+    vBase: ((i * 0.3819660113 + 0.17) % 1) * 0.72 + 0.14,
+    r: 0.9 + (i % 4) * 0.48,
+    speed: 0.045 + (i % 5) * 0.014,
+    wobble: i * 1.7,
+    ring: i % 3 !== 0,
+  }));
+
+  // Overflow rising sparks / droplets on Canvas 2
+  const sparks = [];
+  let rngState = 0x13579bdf;
+  function nextRand() {
+    rngState = (Math.imul(rngState, 1664525) + 1013904223) >>> 0;
+    return rngState / 4294967296;
+  }
+
+  function spawnSpark(fillW) {
+    const t = clamp(displayVal / 100, 0, 1);
+    if (t <= 0.5) return;
+    const intensity = (t - 0.5) / 0.5;
+    const spread = 12 + intensity * 26;
+    const xInTrack = clamp(fillW - 4 - nextRand() * spread, 12, fillW - 2);
+    const x = xInTrack + 10; // sparkCanvas has left: -10px
+    const y = 24 + 4 + nextRand() * 14; // track top is y=24 inside sparkCanvas
+    const life = 0.75 + nextRand() * 0.55;
+    if (theme === 'ember') {
+      sparks.push({
+        x,
+        y,
+        vx: (nextRand() - 0.42) * 10,
+        vy: -(16 + nextRand() * 18 * (0.6 + intensity * 0.6)),
+        size: 0.7 + nextRand() * 0.65,
+        age: 0,
+        life,
+        seed: nextRand() * Math.PI * 2,
+        warm: nextRand(),
+        kind: 'ember',
+      });
+    } else {
+      sparks.push({
+        x,
+        y,
+        vx: (nextRand() - 0.45) * 8,
+        vy: -(11 + nextRand() * 14 * (0.6 + intensity * 0.5)),
+        size: 0.85 + nextRand() * 0.75,
+        age: 0,
+        life,
+        seed: nextRand() * Math.PI * 2,
+        warm: nextRand(),
+        kind: 'tide',
+      });
+    }
+  }
+
+  let trackW = 0;
+  let trackH = 0;
+  let sparkW = 0;
+  let sparkH = 0;
+  let dpr = 0;
+
+  function syncCanvasSizes() {
+    const nextDpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    const rect = sliderEl.getBoundingClientRect();
+    const w = Math.max(56, Math.round(rect.width || 298));
+    const h = Math.max(20, Math.round(rect.height || 28));
+    const sw = w + 20;
+    const sh = 62;
+    if (w !== trackW || h !== trackH || nextDpr !== dpr) {
+      trackW = w;
+      trackH = h;
+      sparkW = sw;
+      sparkH = sh;
+      dpr = nextDpr;
+      trackCanvas.width = Math.round(trackW * dpr);
+      trackCanvas.height = Math.round(trackH * dpr);
+      sparkCanvas.width = Math.round(sparkW * dpr);
+      sparkCanvas.height = Math.round(sparkH * dpr);
+    }
+  }
+
+  function getTier(tName, val) {
+    const list = THEMES[tName];
+    for (const item of list) {
+      if (val <= item.max) return item;
+    }
+    return list[list.length - 1];
+  }
+
+  function syncDomState() {
+    root.dataset.theme = theme;
+    for (const btn of themeBtns) {
+      const active = btn.dataset.themeBtn === theme;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    const rounded = Math.round(targetVal);
+    const tier = getTier(theme, rounded);
+    levelEl.textContent = tier.name;
+    root.style.setProperty('--level-color', tier.color);
+    sliderEl.setAttribute('aria-valuenow', String(rounded));
+    sliderEl.setAttribute('aria-valuetext', tier.name);
+    const showSuggested = rounded >= 26 && rounded <= 50;
+    footEl.classList.toggle('visible', showSuggested);
+  }
+
+  function renderFluidTexture(fillW, phase) {
+    const t = clamp(displayVal / 100, 0, 1);
+    const data = fluidImg.data;
+    const activeCols = Math.max(16, Math.min(BUF_W, Math.ceil((fillW / trackW) * BUF_W) + 2));
+
+    if (theme === 'ember') {
+      const flow = phase * (0.55 + t * 1.35);
+      for (let y = 0; y < BUF_H; y++) {
+        const v = y / (BUF_H - 1);
+        const edgeShade = 1 - Math.pow(Math.abs(v - 0.5) * 2, 2.6) * 0.16;
+        for (let x = 0; x < activeCols; x++) {
+          const u = activeCols > 1 ? x / (activeCols - 1) : 0;
+          const worldX = (u * fillW) / 26;
+          const warp = fbm(worldX * 1.15 - flow * 0.7, v * 2.1 + 3.4);
+          const n1 = fbm(worldX * 1.65 - flow + warp * 0.85, v * 2.6 - warp * 0.55);
+          const n2 = fbm(worldX * 3.1 - flow * 1.45 + 11.2, v * 4.2 + n1 * 0.7);
+          const turb = (n1 - 0.48) * 0.9 + (n2 - 0.5) * 0.45;
+
+          const base = evalProfile(EMBER_PROFILES, t, clamp(u + turb * (0.14 + t * 0.14), 0, 1));
+          const smoke = clamp(0.5 - n1, 0, 0.5) * (0.42 + t * 0.35);
+          const hotVein = clamp(n1 * 0.65 + n2 * 0.35 - 0.54, 0, 0.46) * (0.45 + t * 1.45);
+          const tipBoost = Math.pow(u, 3.2) * Math.max(0, t - 0.52) * 0.55;
+
+          let r = base[0] * (1 - smoke * 0.55) + hotVein * (110 + t * 105) + tipBoost * 95;
+          let g = base[1] * (1 - smoke * 0.68) + hotVein * (54 + t * 115) + tipBoost * 85;
+          let b = base[2] * (1 - smoke * 0.72) + hotVein * (18 + t * 88) + tipBoost * 68;
+
+          const idx = (y * BUF_W + x) * 4;
+          data[idx] = clamp(Math.round(r * edgeShade), 0, 255);
+          data[idx + 1] = clamp(Math.round(g * edgeShade), 0, 255);
+          data[idx + 2] = clamp(Math.round(b * edgeShade), 0, 255);
+          data[idx + 3] = 255;
+        }
+      }
+    } else {
+      const flow = phase * (0.42 + t * 0.85);
+      for (let y = 0; y < BUF_H; y++) {
+        const v = y / (BUF_H - 1);
+        const edgeShade = 1 - Math.pow(Math.abs(v - 0.5) * 2, 2.8) * 0.13;
+        for (let x = 0; x < activeCols; x++) {
+          const u = activeCols > 1 ? x / (activeCols - 1) : 0;
+          const worldX = (u * fillW) / 24;
+          const n1 = fbm(worldX * 1.7 - flow * 0.75, v * 2.5 + Math.sin(flow * 0.6) * 0.35);
+          const n2 = fbm(worldX * 3.3 + flow * 0.55 + 17.5, v * 3.9 - flow * 0.3);
+          // Ridge caustic network: sharpest where two wave fields cross
+          const ridgeA = 1 - Math.abs(n1 - 0.5) * 3.4;
+          const ridgeB = 1 - Math.abs(n2 - 0.5) * 3.2;
+          const caustic = Math.pow(clamp(ridgeA * 0.6 + ridgeB * 0.48, 0, 1), 2.1);
+          const dapple = clamp(n1 * 0.6 + n2 * 0.4 - 0.46, -0.3, 0.45);
+
+          const base = evalProfile(TIDE_PROFILES, t, clamp(u + dapple * 0.18, 0, 1));
+          const cStrength = (0.24 + t * 0.34) * caustic;
+
+          let r = base[0] * (1 + dapple * 0.22) + cStrength * 145;
+          let g = base[1] * (1 + dapple * 0.22) + cStrength * 205;
+          let b = base[2] * (1 + dapple * 0.18) + cStrength * 245;
+
+          const idx = (y * BUF_W + x) * 4;
+          data[idx] = clamp(Math.round(r * edgeShade), 0, 255);
+          data[idx + 1] = clamp(Math.round(g * edgeShade), 0, 255);
+          data[idx + 2] = clamp(Math.round(b * edgeShade), 0, 255);
+          data[idx + 3] = 255;
+        }
+      }
+    }
+
+    fluidCtx.putImageData(fluidImg, 0, 0);
+    return activeCols;
+  }
+
+  function roundedCapsulePath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.arcTo(x + w, y, x + w, y + rad, rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+    ctx.lineTo(x + rad, y + h);
+    ctx.arcTo(x, y + h, x, y + h - rad, rad);
+    ctx.lineTo(x, y + rad);
+    ctx.arcTo(x, y, x + rad, y, rad);
+    ctx.closePath();
+  }
+
+  function tideWavePath(ctx, fillW, h, phase) {
+    const r = h / 2;
+    const waveBlend = clamp((fillW - h) / 14, 0, 1);
+    if (waveBlend <= 0.02) {
+      roundedCapsulePath(ctx, 0, 0, fillW, h, r);
+      return;
+    }
+    const amp = 3 * waveBlend;
+    const baseFront = fillW - 3 * waveBlend;
+    ctx.beginPath();
+    ctx.arc(r, r, r, Math.PI * 0.5, Math.PI * 1.5, false);
+    const steps = 20;
+    for (let i = 0; i <= steps; i++) {
+      const y = (i / steps) * h;
+      const wx = baseFront + Math.sin(y * 0.28 + phase * 3.2) * amp;
+      ctx.lineTo(Math.max(r, wx), y);
+    }
+    ctx.closePath();
+  }
+
+  function drawFrame(phase, dt) {
+    syncCanvasSizes();
+    const W = trackW;
+    const H = trackH;
+    const R = H / 2;
+    const t = clamp(displayVal / 100, 0, 1);
+    const fillW = H + t * (W - H);
+
+    trackCtx.save();
+    trackCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    trackCtx.clearRect(0, 0, W, H);
+
+    // 1. Six evenly spaced tick dots along the track
+    trackCtx.fillStyle = '#4a4a46';
+    for (let i = 1; i <= 6; i++) {
+      const dx = (i / 7) * W;
+      trackCtx.beginPath();
+      trackCtx.arc(dx, H / 2, 1.75, 0, Math.PI * 2);
+      trackCtx.fill();
+    }
+
+    // 2. Fluid fill clipped to track & fluid meniscus
+    trackCtx.save();
+    roundedCapsulePath(trackCtx, 0, 0, W, H, R);
+    trackCtx.clip();
+
+    if (theme === 'ember') {
+      roundedCapsulePath(trackCtx, 0, 0, fillW, H, R);
+      trackCtx.clip();
+    } else {
+      tideWavePath(trackCtx, fillW, H, phase);
+      trackCtx.clip();
+    }
+
+    const activeCols = renderFluidTexture(fillW, phase);
+    trackCtx.imageSmoothingEnabled = true;
+    trackCtx.imageSmoothingQuality = 'high';
+    trackCtx.drawImage(
+      fluidBuf,
+      0,
+      0,
+      activeCols,
+      BUF_H,
+      0,
+      0,
+      Math.max(fillW + 3, H),
+      H
+    );
+
+    if (theme === 'ember' && t > 0.55) {
+      // Soft incandescent leading-edge bloom
+      const glowStrength = clamp((t - 0.55) / 0.45, 0, 1);
+      const gx = fillW - R * 0.55;
+      const grad = trackCtx.createRadialGradient(gx, R, 1, gx, R, R * 1.65);
+      grad.addColorStop(0, `rgba(255, 245, 220, ${(0.34 * glowStrength).toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(255, 166, 92, ${(0.18 * glowStrength).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(255, 110, 48, 0)');
+      trackCtx.fillStyle = grad;
+      trackCtx.fillRect(Math.max(0, fillW - H * 2), 0, H * 2.2, H);
+    }
+
+    if (theme === 'tide') {
+      // Crisp micro-bubbles drifting inside the water column
+      const visibleCount = Math.round(7 + t * 11);
+      for (let i = 0; i < visibleCount; i++) {
+        const b = SUB_BUBBLES[i];
+        const driftU = (b.uBase + phase * b.speed) % 1;
+        const bx = 6 + driftU * Math.max(12, fillW - 12);
+        const by = b.vBase * H + Math.sin(phase * 1.9 + b.wobble) * 1.8;
+        const alpha = 0.28 + t * 0.32;
+        trackCtx.beginPath();
+        trackCtx.arc(bx, by, b.r, 0, Math.PI * 2);
+        if (b.ring) {
+          trackCtx.strokeStyle = `rgba(198, 238, 255, ${alpha.toFixed(3)})`;
+          trackCtx.lineWidth = 0.8;
+          trackCtx.stroke();
+        } else {
+          trackCtx.fillStyle = `rgba(214, 244, 255, ${(alpha * 0.95).toFixed(3)})`;
+          trackCtx.fill();
+        }
+      }
+      // Gentle meniscus rim highlight
+      const waveBlend = clamp((fillW - H) / 14, 0, 1);
+      if (waveBlend > 0.05) {
+        trackCtx.beginPath();
+        const steps = 18;
+        for (let i = 0; i <= steps; i++) {
+          const y = (i / steps) * H;
+          const wx = fillW - 3 * waveBlend + Math.sin(y * 0.28 + phase * 3.2) * (3 * waveBlend);
+          if (i === 0) trackCtx.moveTo(wx - 0.8, y);
+          else trackCtx.lineTo(wx - 0.8, y);
+        }
+        trackCtx.strokeStyle = `rgba(182, 230, 255, ${(0.22 + t * 0.2).toFixed(3)})`;
+        trackCtx.lineWidth = 1.1;
+        trackCtx.stroke();
+      }
+    }
+
+    trackCtx.restore();
+    trackCtx.restore();
+
+    // 3. Overflow spark / droplet canvas
+    sparkCtx.save();
+    sparkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sparkCtx.clearRect(0, 0, sparkW, sparkH);
+
+    const freezeMotion = isStaticParam || reducedMotion;
+    if (!freezeMotion && dt > 0) {
+      if (displayVal > 50) {
+        const rate = ((displayVal - 50) / 50) * 11; // sparks per second
+        let expected = rate * dt;
+        while (expected > 1) {
+          spawnSpark(fillW);
+          expected -= 1;
+        }
+        if (nextRand() < expected) {
+          spawnSpark(fillW);
+        }
+      }
+
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const p = sparks[i];
+        p.age += dt;
+        if (p.age >= p.life) {
+          sparks.splice(i, 1);
+          continue;
+        }
+        const progress = p.age / p.life;
+        p.x += (p.vx + Math.sin(p.age * 7 + p.seed) * 7) * dt;
+        p.y += p.vy * dt;
+        const fade = Math.sin(Math.min(1, progress * 3.2) * Math.PI * 0.5) * (1 - progress);
+        const r = p.size * (1 - progress * 0.35);
+
+        sparkCtx.beginPath();
+        sparkCtx.arc(p.x, p.y, Math.max(0.4, r), 0, Math.PI * 2);
+        if (p.kind === 'ember') {
+          const g = Math.round(lerp(168, 232, p.warm));
+          const b = Math.round(lerp(76, 178, p.warm));
+          sparkCtx.fillStyle = `rgba(255, ${g}, ${b}, ${(fade * 0.88).toFixed(3)})`;
+          sparkCtx.fill();
+        } else {
+          sparkCtx.fillStyle = `rgba(169, 220, 247, ${(fade * 0.72).toFixed(3)})`;
+          sparkCtx.fill();
+        }
+      }
+    }
+
+    sparkCtx.restore();
+  }
+
+  // Pointer drag interaction
+  let dragging = false;
+
+  function updateFromClientX(clientX) {
+    const rect = sliderEl.getBoundingClientRect();
+    const w = rect.width || 298;
+    const h = rect.height || 28;
+    const x = clientX - rect.left;
+    const ratio = clamp((x - h / 2) / Math.max(1, w - h), 0, 1);
+    targetVal = Math.round(ratio * 100);
+    if (reducedMotion || isStaticParam) {
+      displayVal = targetVal;
+      syncDomState();
+      drawFrame(0, 0);
+    } else {
+      syncDomState();
+      ensureLoop();
+    }
+  }
+
+  sliderEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    dragging = true;
+    sliderEl.setPointerCapture(e.pointerId);
+    sliderEl.focus({ preventScroll: true });
+    updateFromClientX(e.clientX);
+  });
+
+  sliderEl.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    updateFromClientX(e.clientX);
+  });
+
+  function stopDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    if (e && sliderEl.hasPointerCapture(e.pointerId)) {
+      sliderEl.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  sliderEl.addEventListener('pointerup', stopDrag);
+  sliderEl.addEventListener('pointercancel', stopDrag);
+
+  // Keyboard navigation
+  sliderEl.addEventListener('keydown', (e) => {
+    let next = targetVal;
+    switch (e.key) {
+      case 'ArrowRight':
+      case 'ArrowUp':
+        next = targetVal + 5;
+        break;
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        next = targetVal - 5;
+        break;
+      case 'PageUp':
+        next = targetVal + 10;
+        break;
+      case 'PageDown':
+        next = targetVal - 10;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = 100;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    targetVal = clamp(Math.round(next), 0, 100);
+    if (reducedMotion || isStaticParam) {
+      displayVal = targetVal;
+      syncDomState();
+      drawFrame(0, 0);
+    } else {
+      syncDomState();
+      ensureLoop();
+    }
+  });
+
+  // Theme switch buttons
+  for (const btn of themeBtns) {
+    btn.addEventListener('click', () => {
+      const nextTheme = btn.dataset.themeBtn;
+      if (nextTheme === theme) return;
+      theme = nextTheme;
+      sparks.length = 0;
+      syncDomState();
+      if (reducedMotion || isStaticParam) {
+        drawFrame(0, 0);
+      } else {
+        ensureLoop();
+      }
+    });
+  }
+
+  // Animation loop
+  let rafId = 0;
+  let startTime = null;
+  let prevTime = null;
+
+  function tick(now) {
+    rafId = 0;
+    if (reducedMotion || isStaticParam) {
+      displayVal = targetVal;
+      drawFrame(0, 0);
+      return;
+    }
+    if (startTime === null) {
+      startTime = now;
+      prevTime = now;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) / 1000));
+    prevTime = now;
+    const phase = (now - startTime) / 1000;
+
+    const delta = targetVal - displayVal;
+    if (Math.abs(delta) < 0.04) {
+      displayVal = targetVal;
+    } else {
+      displayVal += delta * 0.22;
+    }
+
+    drawFrame(phase, dt);
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function ensureLoop() {
+    if (reducedMotion || isStaticParam) {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      displayVal = targetVal;
+      drawFrame(0, 0);
+      return;
+    }
+    if (!rafId) {
+      rafId = window.requestAnimationFrame(tick);
+    }
+  }
+
+  motionQuery.addEventListener('change', (e) => {
+    reducedMotion = e.matches;
+    sparks.length = 0;
+    ensureLoop();
+  });
+
+  window.addEventListener('resize', () => {
+    syncCanvasSizes();
+    if (reducedMotion || isStaticParam) {
+      drawFrame(0, 0);
+    }
+  });
+
+  // Initial synchronous render before enabling CSS transitions
+  syncDomState();
+  drawFrame(0, 0);
+
+  if (!reducedMotion && !isStaticParam && displayVal > 50) {
+    // Pre-seed gentle ambient sparks so immediate captures look naturally alive
+    const fillW = trackH + (displayVal / 100) * (trackW - trackH);
+    for (let i = 0; i < 14; i++) {
+      drawFrame(i * 0.05, 0.05);
+    }
+  }
+
+  window.requestAnimationFrame(() => {
+    root.classList.add('ready');
+  });
+
+  ensureLoop();
+})();
+</script>
+</body>
+</html>
