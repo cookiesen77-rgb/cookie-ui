@@ -1,0 +1,1065 @@
+<!doctype html>
+<!--
+  改写自 beUI（https://beui.dev/components/blocks/knockout-bracket/knockout-wheel），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。
+  Adapted from beUI (Knockout Wheel) — Copyright (c) 2026 Saurabh Chauhan, MIT License (https://github.com/starc007/ui-components)
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Knockout Wheel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+  <script>
+    (() => {
+      const p = new URLSearchParams(location.search);
+      const theme = p.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.dataset.theme = theme;
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: oklch(99% 0 0);
+      --fg: oklch(15% 0 0);
+      --card: oklch(97% 0 0);
+      --muted-fg: oklch(50% 0 0);
+      --border: oklch(15% 0 0 / 0.09);
+      --border-strong: oklch(15% 0 0 / 0.16);
+      --warning: oklch(78% 0.18 75);
+      --tip-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.16), 0 2px 6px -2px rgb(0 0 0 / 0.08);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: oklch(96% 0 0);
+        --card: #1c1c1c;
+        --muted-fg: oklch(62% 0 0);
+        --border: rgb(255 255 255 / 0.08);
+        --border-strong: rgb(255 255 255 / 0.14);
+        --warning: oklch(78% 0.18 75);
+        --tip-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.55), 0 2px 8px -2px rgb(0 0 0 / 0.35);
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: oklch(96% 0 0);
+      --card: #1c1c1c;
+      --muted-fg: oklch(62% 0 0);
+      --border: rgb(255 255 255 / 0.08);
+      --border-strong: rgb(255 255 255 / 0.14);
+      --warning: oklch(78% 0.18 75);
+      --tip-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.55), 0 2px 8px -2px rgb(0 0 0 / 0.35);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .wheel-scroll {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: thin;
+    }
+
+    .wheel-stage {
+      position: relative;
+      margin: 0 auto;
+      width: 100%;
+      min-width: 512px;
+      max-width: 544px;
+    }
+
+    .wheel-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      touch-action: manipulation;
+    }
+
+    .wheel-link {
+      fill: none;
+      stroke: var(--border-strong);
+      stroke-width: 1;
+    }
+
+    .wheel-link.is-entering {
+      opacity: 0;
+      animation: linkEnter 300ms ease forwards;
+      animation-delay: var(--enter-delay, 0ms);
+    }
+
+    @keyframes linkEnter {
+      to { opacity: 1; }
+    }
+
+    .node-group.is-entering {
+      opacity: 0;
+      transform: scale(0.6);
+      animation: nodeEnter 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      animation-delay: var(--enter-delay, 0ms);
+    }
+
+    @keyframes nodeEnter {
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    .mark-backing {
+      fill: var(--card);
+    }
+
+    .mark-art {
+      opacity: 1;
+      transition: opacity 180ms ease;
+    }
+
+    .node-group.is-dimmed .mark-art {
+      opacity: 0.38;
+    }
+
+    .mark-ring {
+      fill: none;
+      stroke: var(--border-strong);
+      stroke-width: 1;
+      transition: stroke 180ms ease, stroke-width 180ms ease;
+    }
+
+    .node-group.is-lit .mark-ring {
+      stroke: var(--fg);
+      stroke-width: 2;
+    }
+
+    .trophy-glyph {
+      fill: var(--warning);
+    }
+
+    /* Percentage-positioned interactive button anchors */
+    .anchor-wrap {
+      position: absolute;
+    }
+
+    .node-anchor {
+      appearance: none;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      background: transparent;
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .node-anchor:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg);
+    }
+
+    /* Floating Caption Tooltip Pill */
+    .wheel-tooltip {
+      position: fixed;
+      z-index: 50;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      border-radius: 13px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--fg);
+      padding: 4px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.4;
+      box-shadow: var(--tip-shadow);
+      max-width: min(320px, calc(100vw - 24px));
+      width: max-content;
+      text-align: center;
+      text-wrap: balance;
+      overflow-wrap: break-word;
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(0.95);
+      transition: opacity 160ms ease, transform 160ms cubic-bezier(0.16, 1, 0.3, 1), visibility 160ms;
+    }
+
+    .wheel-tooltip.is-open {
+      opacity: 1;
+      visibility: visible;
+      transform: scale(1);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .wheel-link.is-entering,
+      .node-group.is-entering {
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+      }
+
+      .mark-art,
+      .mark-ring,
+      .wheel-tooltip {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="wheel-scroll" id="wheel-scroll">
+      <div class="wheel-stage" id="wheel-stage">
+        <svg
+          id="wheel-svg"
+          class="wheel-svg"
+          viewBox="0 0 760 760"
+          role="img"
+          aria-label="Tournament wheel, won by Solaria"
+        >
+          <defs id="wheel-defs">
+            <radialGradient id="champion-glow">
+              <stop offset="0%" style="stop-color: var(--warning);" stop-opacity="0.14" />
+              <stop offset="45%" style="stop-color: var(--warning);" stop-opacity="0.04" />
+              <stop offset="100%" style="stop-color: var(--warning);" stop-opacity="0" />
+            </radialGradient>
+
+            <!-- 32 Self-Drawn Neutral Geometric Heraldic & Flag Emblems -->
+            <!-- 1. Solaria: Crimson / Warm Gold / Crimson + Royal Ring Crest -->
+            <symbol id="crest-solaria" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#c62839" />
+              <rect y="15" width="60" height="30" fill="#f0be38" />
+              <circle cx="24" cy="30" r="6.8" fill="#c62839" />
+              <circle cx="24" cy="30" r="4.2" fill="#f8f6f0" />
+              <circle cx="24" cy="30" r="2.1" fill="#1e4b94" />
+            </symbol>
+            <!-- 2. Kestrel: Pure Ivory Field + Crimson Sun Disc -->
+            <symbol id="crest-kestrel" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#f7f6f2" />
+              <circle cx="30" cy="30" r="13" fill="#d42638" />
+            </symbol>
+            <!-- 3. Valen: Vermilion / White / Cobalt Horizontal Tricolor -->
+            <symbol id="crest-valen" viewBox="0 0 60 60">
+              <rect width="60" height="20" fill="#cf2e38" />
+              <rect y="20" width="60" height="20" fill="#f8f9fa" />
+              <rect y="40" width="60" height="20" fill="#1d4996" />
+            </symbol>
+            <!-- 4. Meridian: Emerald / Crimson Vertical Bicolor + Gold Armillary Ring -->
+            <symbol id="crest-meridian" viewBox="0 0 60 60">
+              <rect width="24" height="60" fill="#167b4b" />
+              <rect x="24" width="36" height="60" fill="#c52635" />
+              <circle cx="24" cy="30" r="8.5" fill="none" stroke="#f0c234" stroke-width="2.4" />
+              <rect x="20.5" y="26.5" width="7" height="7" rx="1.5" fill="#f8f9fa" stroke="#c52635" stroke-width="1.4" />
+            </symbol>
+            <!-- 5. Cinder: White Field + Crimson St. George Cross -->
+            <symbol id="crest-cinder" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#f7f7f5" />
+              <rect x="24.5" width="11" height="60" fill="#c92434" />
+              <rect y="24.5" width="60" height="11" fill="#c92434" />
+            </symbol>
+            <!-- 6. Norden: Sky & White Stripes + Golden Sun Canton -->
+            <symbol id="crest-norden" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#f8fafc" />
+              <rect y="10" width="60" height="8" fill="#2d74be" />
+              <rect y="26" width="60" height="8" fill="#2d74be" />
+              <rect y="42" width="60" height="8" fill="#2d74be" />
+              <rect width="26" height="26" fill="#f8fafc" />
+              <circle cx="15" cy="15" r="6" fill="#ebb72c" />
+            </symbol>
+            <!-- 7. Corvus: Red / White / Royal Blue + Checkerboard Shield -->
+            <symbol id="crest-corvus" viewBox="0 0 60 60">
+              <rect width="60" height="20" fill="#cd2a36" />
+              <rect y="20" width="60" height="20" fill="#f8f9fa" />
+              <rect y="40" width="60" height="20" fill="#1b438e" />
+              <rect x="23" y="23" width="14" height="14" rx="2" fill="#f8f9fa" stroke="#cd2a36" stroke-width="1.2" />
+              <rect x="23" y="23" width="4.6" height="4.6" fill="#cd2a36" />
+              <rect x="32.4" y="23" width="4.6" height="4.6" fill="#cd2a36" />
+              <rect x="27.7" y="27.7" width="4.6" height="4.6" fill="#cd2a36" />
+              <rect x="23" y="32.4" width="4.6" height="4.6" fill="#cd2a36" />
+              <rect x="32.4" y="32.4" width="4.6" height="4.6" fill="#cd2a36" />
+            </symbol>
+            <!-- 8. Aurelia: Forest Green + Gold Diamond + Cobalt Equatorial Orb -->
+            <symbol id="crest-aurelia" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#17884c" />
+              <polygon points="30,10 51,30 30,50 9,30" fill="#f3c52e" />
+              <circle cx="30" cy="30" r="10.2" fill="#1b3e92" />
+              <path d="M20.2 28.5 Q30 24.5 39.8 31.5" fill="none" stroke="#f8fafc" stroke-width="2.2" />
+            </symbol>
+            <!-- 9. Vesper: Deep Navy / White / Coral Vertical Tricolor -->
+            <symbol id="crest-vesper" viewBox="0 0 60 60">
+              <rect width="20" height="60" fill="#16326e" />
+              <rect x="20" width="20" height="60" fill="#f8f9fa" />
+              <rect x="40" width="20" height="60" fill="#dc3540" />
+            </symbol>
+            <!-- 10. Caldera: Deep Crimson Field + Emerald-Gold Star -->
+            <symbol id="crest-caldera" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#bf2231" />
+              <polygon points="30,15 33.8,25.5 44.8,25.5 35.9,32 39.3,42.5 30,36 20.7,42.5 24.1,32 15.2,25.5 26.2,25.5" fill="none" stroke="#1b7e4e" stroke-width="2.8" stroke-linejoin="round" />
+            </symbol>
+            <!-- 11. Halcyon: Obsidian / Warm Gold / Crimson Vertical Tricolor -->
+            <symbol id="crest-halcyon" viewBox="0 0 60 60">
+              <rect width="20" height="60" fill="#1d1f26" />
+              <rect x="20" width="20" height="60" fill="#f2c430" />
+              <rect x="40" width="20" height="60" fill="#d02c38" />
+            </symbol>
+            <!-- 12. Boreal: Emerald / White / Crimson Vertical Tricolor -->
+            <symbol id="crest-boreal" viewBox="0 0 60 60">
+              <rect width="20" height="60" fill="#188652" />
+              <rect x="20" width="20" height="60" fill="#f8f9fa" />
+              <rect x="40" width="20" height="60" fill="#cf2d39" />
+            </symbol>
+            <!-- 13. Talon: Sky Blue / White / Sky Blue + Golden Sun -->
+            <symbol id="crest-talon" viewBox="0 0 60 60">
+              <rect width="60" height="20" fill="#5da6e3" />
+              <rect y="20" width="60" height="20" fill="#f8fafc" />
+              <rect y="40" width="60" height="20" fill="#5da6e3" />
+              <circle cx="30" cy="30" r="6.4" fill="#eab328" />
+              <circle cx="30" cy="30" r="8.6" fill="none" stroke="#eab328" stroke-width="1.4" stroke-dasharray="2.2 2.1" />
+            </symbol>
+            <!-- 14. Oakhaven: Deep Green / White / Crimson + Bronze Emblem -->
+            <symbol id="crest-oakhaven" viewBox="0 0 60 60">
+              <rect width="20" height="60" fill="#146d44" />
+              <rect x="20" width="20" height="60" fill="#f8f9fa" />
+              <rect x="40" width="20" height="60" fill="#c92937" />
+              <circle cx="30" cy="30" r="4.8" fill="#9c6b28" />
+            </symbol>
+            <!-- 15. Zephyr: Obsidian / Crimson / Amber-Gold Horizontal Tricolor -->
+            <symbol id="crest-zephyr" viewBox="0 0 60 60">
+              <rect width="60" height="20" fill="#1d1f24" />
+              <rect y="20" width="60" height="20" fill="#cc2835" />
+              <rect y="40" width="60" height="20" fill="#f2bf2e" />
+            </symbol>
+            <!-- 16. Sable: Crimson + White-Fimbriated Navy Nordic Cross -->
+            <symbol id="crest-sable" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#c82535" />
+              <rect x="18" width="14" height="60" fill="#f8f9fa" />
+              <rect y="23" width="60" height="14" fill="#f8f9fa" />
+              <rect x="21" width="8" height="60" fill="#16316b" />
+              <rect y="26" width="60" height="8" fill="#16316b" />
+            </symbol>
+            <!-- 17. Drifter: Cobalt / White / Crimson / White / Cobalt 5-Band -->
+            <symbol id="crest-drifter" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#1b4694" />
+              <rect y="11" width="60" height="38" fill="#f8f9fa" />
+              <rect y="20" width="60" height="20" fill="#ce2b38" />
+            </symbol>
+            <!-- 18. Mariner: Crimson / Cobalt / White + Gold Crowned Crest -->
+            <symbol id="crest-mariner" viewBox="0 0 60 60">
+              <rect width="60" height="20" fill="#c42a36" />
+              <rect y="20" width="60" height="20" fill="#1e4992" />
+              <rect y="40" width="60" height="20" fill="#f7f8fa" />
+              <rect x="19" y="22" width="8" height="12" rx="3" fill="#f7f8fa" stroke="#eab832" stroke-width="1.8" />
+            </symbol>
+            <!-- 19. Orchid: Double Gold / Cobalt / Crimson + Central Crest -->
+            <symbol id="crest-orchid" viewBox="0 0 60 60">
+              <rect width="60" height="30" fill="#f0c22e" />
+              <rect y="30" width="60" height="15" fill="#1c4996" />
+              <rect y="45" width="60" height="15" fill="#c82936" />
+              <ellipse cx="30" cy="30" rx="5.2" ry="6.5" fill="#5da6e3" stroke="#8c5e24" stroke-width="1.8" />
+            </symbol>
+            <!-- 20. Summit: Crimson / Gold / Emerald + Black Star -->
+            <symbol id="crest-summit" viewBox="0 0 60 60">
+              <rect width="60" height="20" fill="#cc2936" />
+              <rect y="20" width="60" height="20" fill="#f1c430" />
+              <rect y="40" width="60" height="20" fill="#177d4c" />
+              <polygon points="30,21.5 32.2,27.6 38.6,27.6 33.4,31.4 35.4,37.5 30,33.8 24.6,37.5 26.6,31.4 21.4,27.6 27.8,27.6" fill="#1a1c20" />
+            </symbol>
+            <!-- 21. Cobalt: White / Emerald Split + Crimson Heraldic Crest -->
+            <symbol id="crest-cobalt" viewBox="0 0 60 60">
+              <rect width="60" height="30" fill="#f8f9fa" />
+              <rect y="30" width="60" height="30" fill="#188650" />
+              <polygon points="30,17 41,28 36,41 24,41 19,28" fill="#d02836" />
+              <circle cx="30" cy="29" r="4" fill="#f8f9fa" />
+            </symbol>
+            <!-- 22. Ember: Crimson Flanks / White Center + Crimson Diamond Leaf -->
+            <symbol id="crest-ember" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#d12635" />
+              <rect x="15" width="30" height="60" fill="#f8f9fa" />
+              <polygon points="30,17 36,26 40,25 36,33 39,37 31.5,37 31.5,43 28.5,43 28.5,37 21,37 24,33 20,25 24,26" fill="#d12635" />
+            </symbol>
+            <!-- 23. Fjord: Crimson Field + White Nordic Cross -->
+            <symbol id="crest-fjord" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#c82235" />
+              <rect x="19" width="9" height="60" fill="#f8f9fa" />
+              <rect y="25.5" width="60" height="9" fill="#f8f9fa" />
+            </symbol>
+            <!-- 24. Grove: Emerald / Crimson / Gold Vertical + Gold Star -->
+            <symbol id="crest-grove" viewBox="0 0 60 60">
+              <rect width="20" height="60" fill="#19824e" />
+              <rect x="20" width="20" height="60" fill="#c92935" />
+              <rect x="40" width="20" height="60" fill="#f1c42f" />
+              <polygon points="30,23 31.8,28 37,28 32.8,31.2 34.4,36.2 30,33.2 25.6,36.2 27.2,31.2 23,28 28.2,28" fill="#f1c42f" />
+            </symbol>
+            <!-- 25. Harbor: White / Crimson Horizontal Bicolor -->
+            <symbol id="crest-harbor" viewBox="0 0 60 60">
+              <rect width="60" height="30" fill="#f8f9fa" />
+              <rect y="30" width="60" height="30" fill="#d22c3c" />
+            </symbol>
+            <!-- 26. Indigo: Emerald / Gold / Crimson Vertical + Emerald Star -->
+            <symbol id="crest-indigo" viewBox="0 0 60 60">
+              <rect width="20" height="60" fill="#198550" />
+              <rect x="20" width="20" height="60" fill="#f3ca38" />
+              <rect x="40" width="20" height="60" fill="#cc2a37" />
+              <polygon points="30,23 31.8,28 37,28 32.8,31.2 34.4,36.2 30,33.2 25.6,36.2 27.2,31.2 23,28 28.2,28" fill="#198550" />
+            </symbol>
+            <!-- 27. Juniper: Crimson Field + White Disc + Crimson Crescent & Star -->
+            <symbol id="crest-juniper" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#ce2434" />
+              <circle cx="30" cy="30" r="13.5" fill="#f8f9fa" />
+              <circle cx="29" cy="30" r="8.2" fill="#ce2434" />
+              <circle cx="31.8" cy="30" r="6.7" fill="#f8f9fa" />
+              <polygon points="34,26.5 35,29.2 37.8,29.2 35.5,30.8 36.4,33.5 34,31.8 31.6,33.5 32.5,30.8 30.2,29.2 33,29.2" fill="#ce2434" />
+            </symbol>
+            <!-- 28. Linden: Crimson Field + Centered Equilateral White Cross -->
+            <symbol id="crest-linden" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#d42632" />
+              <rect x="25" y="15" width="10" height="30" rx="1" fill="#f8f9fa" />
+              <rect x="15" y="25" width="30" height="10" rx="1" fill="#f8f9fa" />
+            </symbol>
+            <!-- 29. Meadow: Crimson / White / Crimson Vertical + Gold Crest -->
+            <symbol id="crest-meadow" viewBox="0 0 60 60">
+              <rect width="20" height="60" fill="#cb2635" />
+              <rect x="20" width="20" height="60" fill="#f8f9fa" />
+              <rect x="40" width="20" height="60" fill="#cb2635" />
+              <circle cx="30" cy="30" r="5.2" fill="none" stroke="#d9a528" stroke-width="2" />
+              <circle cx="30" cy="30" r="2.2" fill="#187e4e" />
+            </symbol>
+            <!-- 30. Osprey: White Hoist + Maroon Serrated Chevron Field -->
+            <symbol id="crest-osprey" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#7f1b3b" />
+              <polygon points="0,0 19,0 26,5 19,10 26,15 19,20 26,25 19,30 26,35 19,40 26,45 19,50 26,55 19,60 0,60" fill="#f8f9fa" />
+            </symbol>
+            <!-- 31. Quartz: Azure Cobalt + Bright Gold Nordic Cross -->
+            <symbol id="crest-quartz" viewBox="0 0 60 60">
+              <rect width="60" height="60" fill="#1c62b5" />
+              <rect x="19" width="9" height="60" fill="#f3c730" />
+              <rect y="25.5" width="60" height="9" fill="#f3c730" />
+            </symbol>
+            <!-- 32. Rivulet: Crimson / White / Crimson Horizontal Tricolor -->
+            <symbol id="crest-rivulet" viewBox="0 0 60 60">
+              <rect width="60" height="20" fill="#cf2939" />
+              <rect y="20" width="60" height="20" fill="#f8f9fa" />
+              <rect y="40" width="60" height="20" fill="#cf2939" />
+            </symbol>
+          </defs>
+
+          <circle cx="380" cy="380" r="197.16" fill="url(#champion-glow)" />
+          <g id="links-layer"></g>
+          <g id="nodes-layer"></g>
+        </svg>
+
+        <div id="anchors-layer"></div>
+      </div>
+
+      <div id="sr-summary" class="sr-only"></div>
+    </div>
+  </main>
+
+  <div class="wheel-tooltip" id="wheel-tooltip" role="tooltip">Final · Solaria v Talon · 2–1</div>
+
+  <script>
+    (() => {
+      const SIZE = 760;
+      const CENTER = 380;
+      const OUTER_R = 318;
+      const HUB_R = 34;
+      const NODE_MIN = 14.2;
+      const NODE_STEP = 2.2;
+      const SIBLING_GAP = 0.9;
+      const HUB_ANGLE = 90;
+      const TROPHY_SIZE = 24;
+      const TROPHY_GAP = 6;
+      const TROPHY_PATH =
+        'M5 1h12v3h3a2 2 0 0 1 2 2c0 3.3-2.2 5.6-5.2 6A6 6 0 0 1 12 15a6 6 0 0 1-4.8-2.9C4.2 11.6 2 9.3 2 6a2 2 0 0 1 2-2h1V1Zm0 5H4c0 1.9 1.1 3.2 2.6 3.7A12 12 0 0 1 5 6Zm14 0h-1a12 12 0 0 1-1.6 3.7C17.9 9.2 19 7.9 19 6ZM9 16.5h6V19h2.5v2h-11v-2H9v-2.5Z';
+
+      const TEAMS = {
+        solaria:  { name: 'Solaria',  crest: 'crest-solaria' },
+        kestrel:  { name: 'Kestrel',  crest: 'crest-kestrel' },
+        valen:    { name: 'Valen',    crest: 'crest-valen' },
+        meridian: { name: 'Meridian', crest: 'crest-meridian' },
+        cinder:   { name: 'Cinder',   crest: 'crest-cinder' },
+        norden:   { name: 'Norden',   crest: 'crest-norden' },
+        corvus:   { name: 'Corvus',   crest: 'crest-corvus' },
+        aurelia:  { name: 'Aurelia',  crest: 'crest-aurelia' },
+        vesper:   { name: 'Vesper',   crest: 'crest-vesper' },
+        caldera:  { name: 'Caldera',  crest: 'crest-caldera' },
+        halcyon:  { name: 'Halcyon',  crest: 'crest-halcyon' },
+        boreal:   { name: 'Boreal',   crest: 'crest-boreal' },
+        talon:    { name: 'Talon',    crest: 'crest-talon' },
+        oakhaven: { name: 'Oakhaven', crest: 'crest-oakhaven' },
+        zephyr:   { name: 'Zephyr',   crest: 'crest-zephyr' },
+        sable:    { name: 'Sable',    crest: 'crest-sable' },
+        drifter:  { name: 'Drifter',  crest: 'crest-drifter' },
+        mariner:  { name: 'Mariner',  crest: 'crest-mariner' },
+        orchid:   { name: 'Orchid',   crest: 'crest-orchid' },
+        summit:   { name: 'Summit',   crest: 'crest-summit' },
+        cobalt:   { name: 'Cobalt',   crest: 'crest-cobalt' },
+        ember:    { name: 'Ember',    crest: 'crest-ember' },
+        fjord:    { name: 'Fjord',    crest: 'crest-fjord' },
+        grove:    { name: 'Grove',    crest: 'crest-grove' },
+        harbor:   { name: 'Harbor',   crest: 'crest-harbor' },
+        indigo:   { name: 'Indigo',   crest: 'crest-indigo' },
+        juniper:  { name: 'Juniper',  crest: 'crest-juniper' },
+        linden:   { name: 'Linden',   crest: 'crest-linden' },
+        meadow:   { name: 'Meadow',   crest: 'crest-meadow' },
+        osprey:   { name: 'Osprey',   crest: 'crest-osprey' },
+        quartz:   { name: 'Quartz',   crest: 'crest-quartz' },
+        rivulet:  { name: 'Rivulet',  crest: 'crest-rivulet' }
+      };
+
+      const ROUNDS = [
+        {
+          name: 'Round of 32',
+          matches: [
+            { id: 'w-r32-1',  home: { team: TEAMS.solaria,  score: 3 }, away: { team: TEAMS.drifter,  score: 0 }, winner: 'home' },
+            { id: 'w-r32-2',  home: { team: TEAMS.kestrel,  score: 2 }, away: { team: TEAMS.mariner,  score: 1 }, winner: 'home' },
+            { id: 'w-r32-3',  home: { team: TEAMS.valen,    score: 2 }, away: { team: TEAMS.orchid,   score: 0 }, winner: 'home' },
+            { id: 'w-r32-4',  home: { team: TEAMS.summit,   score: 2 }, away: { team: TEAMS.meridian, score: 3 }, winner: 'away' },
+            { id: 'w-r32-5',  home: { team: TEAMS.cinder,   score: 4 }, away: { team: TEAMS.cobalt,   score: 0 }, winner: 'home' },
+            { id: 'w-r32-6',  home: { team: TEAMS.ember,    score: 0 }, away: { team: TEAMS.norden,   score: 2 }, winner: 'away' },
+            { id: 'w-r32-7',  home: { team: TEAMS.corvus,   score: 1 }, away: { team: TEAMS.fjord,    score: 0 }, winner: 'home' },
+            { id: 'w-r32-8',  home: { team: TEAMS.aurelia,  score: 3 }, away: { team: TEAMS.grove,    score: 1 }, winner: 'home' },
+            { id: 'w-r32-9',  home: { team: TEAMS.vesper,   score: 2 }, away: { team: TEAMS.harbor,   score: 1 }, winner: 'home' },
+            { id: 'w-r32-10', home: { team: TEAMS.indigo,   score: 0 }, away: { team: TEAMS.caldera,  score: 1 }, winner: 'away' },
+            { id: 'w-r32-11', home: { team: TEAMS.halcyon,  score: 2 }, away: { team: TEAMS.juniper,  score: 0 }, winner: 'home' },
+            { id: 'w-r32-12', home: { team: TEAMS.linden,   score: 1 }, away: { team: TEAMS.boreal,   score: 3 }, winner: 'away' },
+            { id: 'w-r32-13', home: { team: TEAMS.talon,    score: 2 }, away: { team: TEAMS.meadow,   score: 0 }, winner: 'home' },
+            { id: 'w-r32-14', home: { team: TEAMS.osprey,   score: 0 }, away: { team: TEAMS.oakhaven, score: 1 }, winner: 'away' },
+            { id: 'w-r32-15', home: { team: TEAMS.zephyr,   score: 4 }, away: { team: TEAMS.quartz,   score: 2 }, winner: 'home' },
+            { id: 'w-r32-16', home: { team: TEAMS.rivulet,  score: 1 }, away: { team: TEAMS.sable,    score: 2 }, winner: 'away' }
+          ]
+        },
+        {
+          name: 'Round of 16',
+          matches: [
+            { id: 'w-r16-1', home: { team: TEAMS.solaria, score: 2 }, away: { team: TEAMS.kestrel,  score: 0 }, winner: 'home' },
+            { id: 'w-r16-2', home: { team: TEAMS.valen,   score: 1 }, away: { team: TEAMS.meridian, score: 3 }, winner: 'away' },
+            { id: 'w-r16-3', home: { team: TEAMS.cinder,  score: 2 }, away: { team: TEAMS.norden,   score: 1 }, winner: 'home' },
+            { id: 'w-r16-4', home: { team: TEAMS.corvus,  score: 0 }, away: { team: TEAMS.aurelia,  score: 1 }, winner: 'away' },
+            { id: 'w-r16-5', home: { team: TEAMS.vesper,  score: 3 }, away: { team: TEAMS.caldera,  score: 1 }, winner: 'home' },
+            { id: 'w-r16-6', home: { team: TEAMS.halcyon, score: 1 }, away: { team: TEAMS.boreal,   score: 2 }, winner: 'away' },
+            { id: 'w-r16-7', home: { team: TEAMS.talon,   score: 2 }, away: { team: TEAMS.oakhaven, score: 0 }, winner: 'home' },
+            { id: 'w-r16-8', home: { team: TEAMS.zephyr,  score: 1, penalties: 4 }, away: { team: TEAMS.sable, score: 1, penalties: 2 }, winner: 'home' }
+          ]
+        },
+        {
+          name: 'Quarter-finals',
+          matches: [
+            { id: 'w-qf-1', home: { team: TEAMS.solaria, score: 1 }, away: { team: TEAMS.meridian, score: 0 }, winner: 'home' },
+            { id: 'w-qf-2', home: { team: TEAMS.cinder,  score: 2 }, away: { team: TEAMS.aurelia,  score: 3 }, winner: 'away' },
+            { id: 'w-qf-3', home: { team: TEAMS.vesper,  score: 2 }, away: { team: TEAMS.boreal,   score: 1 }, winner: 'home' },
+            { id: 'w-qf-4', home: { team: TEAMS.talon,   score: 3 }, away: { team: TEAMS.zephyr,   score: 1 }, winner: 'home' }
+          ]
+        },
+        {
+          name: 'Semi-finals',
+          matches: [
+            { id: 'w-sf-1', home: { team: TEAMS.solaria, score: 2 }, away: { team: TEAMS.aurelia, score: 1 }, winner: 'home' },
+            { id: 'w-sf-2', home: { team: TEAMS.vesper,  score: 0, penalties: 3 }, away: { team: TEAMS.talon, score: 0, penalties: 4 }, winner: 'away' }
+          ]
+        },
+        {
+          name: 'Final',
+          matches: [
+            { id: 'w-f-1', home: { team: TEAMS.solaria, score: 2 }, away: { team: TEAMS.talon, score: 1 }, winner: 'home' }
+          ]
+        }
+      ];
+
+      const quantize = (n) => Math.round(n * 1000) / 1000;
+      const polar = (radius, deg) => {
+        const rad = (deg * Math.PI) / 180;
+        return {
+          x: quantize(CENTER + radius * Math.cos(rad)),
+          y: quantize(CENTER + radius * Math.sin(rad))
+        };
+      };
+      const point = (radius, deg) => {
+        const p = polar(radius, deg);
+        return `${p.x.toFixed(2)} ${p.y.toFixed(2)}`;
+      };
+      const pct = (val) => `${((val / SIZE) * 100).toFixed(4)}%`;
+
+      function formatMatchLabel(match) {
+        const home = match.home.team ? match.home.team.name : 'TBD';
+        const away = match.away.team ? match.away.team.name : 'TBD';
+        const teams = `${home} v ${away}`;
+        if (match.home.score == null || match.away.score == null) return teams;
+        const base = `${teams} · ${match.home.score}\u2013${match.away.score}`;
+        if (match.home.penalties != null && match.away.penalties != null) {
+          return `${base} (${match.home.penalties}\u2013${match.away.penalties} pens)`;
+        }
+        return base;
+      }
+
+      function buildWheel(rounds) {
+        const nodes = [];
+        const links = [];
+        const layers = rounds.length;
+        const ringR = (depth) => (depth / layers) * OUTER_R;
+        const nodeR = (depth) => NODE_MIN + (depth - 1) * NODE_STEP;
+
+        const finalMatch = rounds[layers - 1].matches[0];
+        const champion = finalMatch.winner ? finalMatch[finalMatch.winner].team : null;
+
+        nodes.push({
+          id: finalMatch.id,
+          parentId: null,
+          depth: 0,
+          angle: HUB_ANGLE,
+          x: CENTER,
+          y: CENTER,
+          r: HUB_R,
+          team: champion,
+          label: formatMatchLabel(finalMatch),
+          round: rounds[layers - 1].name
+        });
+
+        const walk = (match, roundIndex, index, parent, angle, wedge) => {
+          const depth = parent.depth + 1;
+          const radius = ringR(depth);
+          const r = nodeR(depth);
+          const offset = (wedge / 4) * (parent.depth === 0 ? 1 : SIBLING_GAP);
+          const angles = [angle - offset, angle + offset];
+          const sides = ['home', 'away'];
+
+          const children = angles.map((childAngle, side) => {
+            const { x, y } = polar(radius, childAngle);
+            const feeder = roundIndex > 0 ? rounds[roundIndex - 1].matches[2 * index + side] : undefined;
+            const node = feeder
+              ? {
+                  id: feeder.id,
+                  parentId: parent.id,
+                  depth,
+                  angle: childAngle,
+                  x,
+                  y,
+                  r,
+                  team: feeder.winner ? feeder[feeder.winner].team : null,
+                  label: formatMatchLabel(feeder),
+                  round: rounds[roundIndex - 1].name
+                }
+              : {
+                  id: `${match.id}-${sides[side]}`,
+                  parentId: parent.id,
+                  depth,
+                  angle: childAngle,
+                  x,
+                  y,
+                  r,
+                  team: match[sides[side]].team,
+                  label: match[sides[side]].team ? match[sides[side]].team.name : 'TBD',
+                  round: null
+                };
+            nodes.push(node);
+            return { node, angle: childAngle, feeder };
+          });
+
+          if (parent.depth === 0) {
+            for (const child of children) {
+              links.push({
+                id: `${parent.id}-${child.node.id}`,
+                d: `M ${point(radius, child.angle)} L ${CENTER} ${CENTER}`,
+                depth
+              });
+            }
+          } else {
+            const midR = (ringR(parent.depth) + radius) / 2;
+            links.push({
+              id: `${parent.id}-arc`,
+              d: `M ${point(radius, angles[0])} L ${point(midR, angles[0])} A ${midR.toFixed(2)} ${midR.toFixed(2)} 0 0 1 ${point(midR, angles[1])} L ${point(radius, angles[1])}`,
+              depth
+            });
+            links.push({
+              id: `${parent.id}-stem`,
+              d: `M ${point(midR, angle)} L ${point(ringR(parent.depth), angle)}`,
+              depth
+            });
+          }
+
+          children.forEach((child, side) => {
+            if (child.feeder) {
+              walk(child.feeder, roundIndex - 1, 2 * index + side, child.node, child.angle, wedge / 2);
+            }
+          });
+        };
+
+        walk(finalMatch, layers - 1, 0, nodes[0], HUB_ANGLE, 360);
+        return { nodes, links, champion };
+      }
+
+      function buildChampionPath(rounds) {
+        const path = new Set();
+        let index = 0;
+        for (let r = rounds.length - 1; r >= 0; r--) {
+          const m = rounds[r].matches[index];
+          if (!m || !m.winner) return path;
+          path.add(m.id);
+          if (r === 0) path.add(`${m.id}-${m.winner}`);
+          index = 2 * index + (m.winner === 'home' ? 0 : 1);
+        }
+        return path;
+      }
+
+      const { nodes, links, champion } = buildWheel(ROUNDS);
+      const championRun = buildChampionPath(ROUNDS);
+      const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+
+      // Build ring peers & firstChild maps for keyboard navigation
+      const ringPeers = new Map();
+      const firstChild = new Map();
+      for (const node of nodes) {
+        const list = ringPeers.get(node.depth) || [];
+        list.push(node);
+        ringPeers.set(node.depth, list);
+        if (node.parentId && !firstChild.has(node.parentId)) {
+          firstChild.set(node.parentId, node);
+        }
+      }
+      for (const peers of ringPeers.values()) {
+        peers.sort((a, b) => a.angle - b.angle);
+      }
+
+      const params = new URLSearchParams(location.search);
+      const skipIntro = params.has('settled') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const pinParam = (params.get('pin') || '').trim();
+
+      let hoveredId = null;
+      let pinnedId = nodeMap.has(pinParam) ? pinParam : null;
+      let focusedId = null;
+
+      const svgNs = 'http://www.w3.org/2000/svg';
+      const defsEl = document.getElementById('wheel-defs');
+      const linksLayer = document.getElementById('links-layer');
+      const nodesLayer = document.getElementById('nodes-layer');
+      const anchorsLayer = document.getElementById('anchors-layer');
+      const stageEl = document.getElementById('wheel-stage');
+      const scrollEl = document.getElementById('wheel-scroll');
+      const tooltipEl = document.getElementById('wheel-tooltip');
+      const srSummaryEl = document.getElementById('sr-summary');
+
+      // Render connector paths
+      for (const link of links) {
+        const pathEl = document.createElementNS(svgNs, 'path');
+        pathEl.setAttribute('d', link.d);
+        pathEl.setAttribute('class', `wheel-link${skipIntro ? '' : ' is-entering'}`);
+        if (!skipIntro) {
+          pathEl.style.setProperty('--enter-delay', `${link.depth * 60}ms`);
+        }
+        linksLayer.appendChild(pathEl);
+      }
+
+      // Render 63 SVG nodes + 63 percentage HTML anchor buttons
+      const nodeDom = new Map();
+
+      for (const node of nodes) {
+        const clipId = `clip-${node.id}`;
+        const clipEl = document.createElementNS(svgNs, 'clipPath');
+        clipEl.setAttribute('id', clipId);
+        const clipCircle = document.createElementNS(svgNs, 'circle');
+        clipCircle.setAttribute('cx', String(node.x));
+        clipCircle.setAttribute('cy', String(node.y));
+        clipCircle.setAttribute('r', String(node.r));
+        clipEl.appendChild(clipCircle);
+        defsEl.appendChild(clipEl);
+
+        const g = document.createElementNS(svgNs, 'g');
+        g.setAttribute('class', `node-group${skipIntro ? '' : ' is-entering'}`);
+        g.style.transformOrigin = `${node.x}px ${node.y}px`;
+        if (!skipIntro) {
+          g.style.setProperty('--enter-delay', `${node.depth * 60}ms`);
+        }
+
+        if (node.depth === 0 && champion) {
+          const trophyG = document.createElementNS(svgNs, 'g');
+          const tx = CENTER - TROPHY_SIZE / 2;
+          const ty = CENTER - HUB_R - TROPHY_GAP - TROPHY_SIZE;
+          trophyG.setAttribute('transform', `translate(${tx}, ${ty})`);
+          const trophyPath = document.createElementNS(svgNs, 'path');
+          trophyPath.setAttribute('d', TROPHY_PATH);
+          trophyPath.setAttribute('class', 'trophy-glyph');
+          trophyG.appendChild(trophyPath);
+          g.appendChild(trophyG);
+        }
+
+        const backing = document.createElementNS(svgNs, 'circle');
+        backing.setAttribute('cx', String(node.x));
+        backing.setAttribute('cy', String(node.y));
+        backing.setAttribute('r', String(node.r));
+        backing.setAttribute('class', 'mark-backing');
+        g.appendChild(backing);
+
+        if (node.team) {
+          const artG = document.createElementNS(svgNs, 'g');
+          artG.setAttribute('clip-path', `url(#${clipId})`);
+          artG.setAttribute('class', 'mark-art');
+
+          const useEl = document.createElementNS(svgNs, 'use');
+          useEl.setAttribute('href', `#${node.team.crest}`);
+          useEl.setAttribute('x', String(node.x - node.r));
+          useEl.setAttribute('y', String(node.y - node.r));
+          useEl.setAttribute('width', String(node.r * 2));
+          useEl.setAttribute('height', String(node.r * 2));
+          artG.appendChild(useEl);
+          g.appendChild(artG);
+        }
+
+        const ring = document.createElementNS(svgNs, 'circle');
+        ring.setAttribute('cx', String(node.x));
+        ring.setAttribute('cy', String(node.y));
+        ring.setAttribute('r', String(node.r));
+        ring.setAttribute('class', 'mark-ring');
+        g.appendChild(ring);
+
+        nodesLayer.appendChild(g);
+
+        const caption = !node.team
+          ? 'TBD'
+          : node.round
+            ? `${node.round} · ${node.label}`
+            : node.team.name;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'anchor-wrap';
+        wrap.style.left = pct(node.x - node.r);
+        wrap.style.top = pct(node.y - node.r);
+        wrap.style.width = pct(node.r * 2);
+        wrap.style.height = pct(node.r * 2);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'node-anchor';
+        btn.id = `anchor-${node.id}`;
+        btn.dataset.node = node.id;
+        btn.setAttribute('aria-label', caption);
+
+        btn.addEventListener('pointerenter', (e) => {
+          if (e.pointerType === 'touch') return;
+          hoveredId = node.id;
+          syncVisualState();
+        });
+
+        btn.addEventListener('pointerleave', (e) => {
+          if (e.pointerType === 'touch') return;
+          if (hoveredId === node.id) {
+            hoveredId = null;
+            syncVisualState();
+          }
+        });
+
+        btn.addEventListener('focus', () => {
+          focusedId = node.id;
+          syncVisualState();
+        });
+
+        btn.addEventListener('blur', () => {
+          if (focusedId === node.id) {
+            focusedId = null;
+            syncVisualState();
+          }
+        });
+
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (pinnedId === node.id) {
+            pinnedId = null;
+            if (document.activeElement === btn) btn.blur();
+          } else {
+            pinnedId = node.id;
+          }
+          syncVisualState();
+        });
+
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            hoveredId = null;
+            pinnedId = null;
+            focusedId = null;
+            btn.blur();
+            syncVisualState();
+            return;
+          }
+          if (!e.key.startsWith('Arrow')) return;
+          e.preventDefault();
+          let target = null;
+          if (e.key === 'ArrowUp') {
+            target = node.parentId ? nodeMap.get(node.parentId) : null;
+          } else if (e.key === 'ArrowDown') {
+            target = firstChild.get(node.id) || null;
+          } else {
+            const peers = ringPeers.get(node.depth) || [];
+            if (peers.length >= 2) {
+              const idx = peers.indexOf(node);
+              const nextIdx = e.key === 'ArrowRight' ? idx + 1 : idx - 1;
+              target = peers[(nextIdx + peers.length) % peers.length];
+            }
+          }
+          if (target) {
+            const nextDom = nodeDom.get(target.id);
+            if (nextDom) nextDom.btn.focus();
+          }
+        });
+
+        wrap.appendChild(btn);
+        anchorsLayer.appendChild(wrap);
+        nodeDom.set(node.id, { node, g, btn, caption });
+      }
+
+      // Remove entrance class once entrance completes so transitions stay lightweight
+      if (!skipIntro) {
+        setTimeout(() => {
+          document.querySelectorAll('.is-entering').forEach((el) => el.classList.remove('is-entering'));
+        }, 760);
+      }
+
+      // Screen-reader accessible tournament summary (Final down to Round of 32)
+      ROUNDS.slice().reverse().forEach((round) => {
+        const ul = document.createElement('ul');
+        ul.setAttribute('aria-label', round.name);
+        round.matches.forEach((m) => {
+          const li = document.createElement('li');
+          li.textContent = formatMatchLabel(m);
+          ul.appendChild(li);
+        });
+        srSummaryEl.appendChild(ul);
+      });
+
+      function getActiveId() {
+        return hoveredId || pinnedId || focusedId;
+      }
+
+      function updateTooltipPosition() {
+        const activeId = getActiveId();
+        if (!activeId || !tooltipEl.classList.contains('is-open')) return;
+        const entry = nodeDom.get(activeId);
+        if (!entry) return;
+
+        const rect = entry.btn.getBoundingClientRect();
+        const centerX = (rect.left + rect.right) / 2;
+        const tipW = tooltipEl.offsetWidth;
+        const tipH = tooltipEl.offsetHeight;
+        const vw = window.innerWidth;
+
+        // Clear the trophy above center hub (depth 0), flip below near top edge
+        const stageScale = stageEl.clientWidth / SIZE;
+        const trophyExtra = entry.node.depth === 0 ? (TROPHY_SIZE + TROPHY_GAP) * stageScale : 0;
+        const wantAboveTop = rect.top - trophyExtra - tipH - 8;
+        const placeBelow = wantAboveTop < 10 || entry.node.y < 115;
+
+        const top = placeBelow ? rect.bottom + 8 : wantAboveTop;
+        const left = Math.min(Math.max(12, centerX - tipW / 2), Math.max(12, vw - tipW - 12));
+
+        tooltipEl.style.left = `${Math.round(left)}px`;
+        tooltipEl.style.top = `${Math.round(top)}px`;
+      }
+
+      function syncVisualState() {
+        const activeId = getActiveId();
+        const litSet = activeId ? new Set([activeId]) : championRun;
+        const tabStopId = activeId || nodes[0].id;
+
+        for (const [id, entry] of nodeDom.entries()) {
+          const isLit = litSet.has(id);
+          const isDimmed = litSet.size > 0 && !isLit;
+          entry.g.classList.toggle('is-lit', isLit);
+          entry.g.classList.toggle('is-dimmed', isDimmed);
+          entry.btn.tabIndex = id === tabStopId ? 0 : -1;
+        }
+
+        if (activeId && nodeDom.has(activeId)) {
+          const entry = nodeDom.get(activeId);
+          tooltipEl.textContent = entry.caption;
+          tooltipEl.classList.add('is-open');
+          updateTooltipPosition();
+        } else {
+          tooltipEl.classList.remove('is-open');
+        }
+      }
+
+      // Click outside or Escape clears pinned node
+      document.addEventListener('pointerdown', (e) => {
+        if (!pinnedId) return;
+        if (e.target.closest && e.target.closest('.node-anchor')) return;
+        pinnedId = null;
+        if (document.activeElement && stageEl.contains(document.activeElement)) {
+          document.activeElement.blur();
+        }
+        syncVisualState();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && (pinnedId || hoveredId)) {
+          pinnedId = null;
+          hoveredId = null;
+          syncVisualState();
+        }
+      });
+
+      scrollEl.addEventListener('scroll', updateTooltipPosition, { passive: true });
+      window.addEventListener('scroll', updateTooltipPosition, { passive: true });
+      window.addEventListener('resize', updateTooltipPosition, { passive: true });
+
+      // Center horizontal scroll on narrow mobile screens so hub & trophy sit centered
+      function centerMobileScroll() {
+        if (scrollEl.scrollWidth > scrollEl.clientWidth) {
+          scrollEl.scrollLeft = Math.round((scrollEl.scrollWidth - scrollEl.clientWidth) / 2);
+        }
+      }
+
+      centerMobileScroll();
+      syncVisualState();
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => {
+          centerMobileScroll();
+          updateTooltipPosition();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
