@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revision Feedback Folder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #eeeeee;
+  --fg: #18191e;
+  --focus-ring: #8a00d6;
+  --pill-bg: #ffffff;
+  --pill-fg: #191a1f;
+  --pill-shadow: 0 6px 18px rgba(18, 18, 28, 0.11), 0 1px 3px rgba(18, 18, 28, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --pill-shadow-hover: 0 10px 24px rgba(18, 18, 28, 0.16), 0 2px 5px rgba(18, 18, 28, 0.10);
+  --folder-glow: 0 14px 30px rgba(164, 10, 182, 0.18), 0 4px 10px rgba(0, 0, 0, 0.09);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121216;
+    --fg: #f3f4f7;
+    --focus-ring: #f066ff;
+    --pill-bg: #f5f5f8;
+    --pill-fg: #14151a;
+    --pill-shadow: 0 10px 24px rgba(0, 0, 0, 0.46), 0 2px 6px rgba(0, 0, 0, 0.32);
+    --pill-shadow-hover: 0 14px 28px rgba(0, 0, 0, 0.56), 0 3px 8px rgba(0, 0, 0, 0.38);
+    --folder-glow: 0 22px 48px rgba(215, 20, 210, 0.25), 0 6px 16px rgba(0, 0, 0, 0.55);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #121216;
+  --fg: #f3f4f7;
+  --focus-ring: #f066ff;
+  --pill-bg: #f5f5f8;
+  --pill-fg: #14151a;
+  --pill-shadow: 0 10px 24px rgba(0, 0, 0, 0.46), 0 2px 6px rgba(0, 0, 0, 0.32);
+  --pill-shadow-hover: 0 14px 28px rgba(0, 0, 0, 0.56), 0 3px 8px rgba(0, 0, 0, 0.38);
+  --folder-glow: 0 22px 48px rgba(215, 20, 210, 0.25), 0 6px 16px rgba(0, 0, 0, 0.55);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  overflow-x: hidden;
+  transition: background-color 0.25s ease;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.folder-scene {
+  position: relative;
+  width: 224px;
+  height: 172px;
+  transform: translateY(42px);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.folder-rig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 960px;
+  transform-origin: 50% 85%;
+  will-change: transform;
+}
+
+.folder-trigger {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 13px;
+  cursor: pointer;
+  z-index: 5;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+.folder-trigger:focus-visible {
+  outline: 2.5px solid var(--focus-ring);
+  outline-offset: 8px;
+}
+
+/* Violet Back Plate with Rounded Top-Left Tab */
+.folder-back {
+  position: absolute;
+  inset: 0;
+  width: 224px;
+  height: 172px;
+  z-index: 1;
+  filter: drop-shadow(0 10px 22px rgba(96, 4, 146, 0.16));
+  pointer-events: none;
+}
+
+.folder-back svg {
+  width: 224px;
+  height: 172px;
+  display: block;
+}
+
+/* Floating Feedback Comment Pills */
+.feedback-pill {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 31px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--pill-fg);
+  box-shadow: var(--pill-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  transition: box-shadow 0.18s ease;
+}
+
+.feedback-pill:hover {
+  box-shadow: var(--pill-shadow-hover);
+}
+
+.feedback-pill:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.folder-scene:not([data-state="open"]) .feedback-pill {
+  pointer-events: none;
+}
+
+/* Vivid Magenta 3D Hinged Front Flap */
+.folder-front {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 224px;
+  height: 140px;
+  border-radius: 11px;
+  background: linear-gradient(
+    132deg,
+    #f53ef4 0%,
+    #ee2ae7 34%,
+    #e718d8 74%,
+    #dc11cb 100%
+  );
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.36),
+    inset 2px 0 5px rgba(255, 255, 255, 0.14),
+    inset 0 -5px 8px rgba(122, 0, 112, 0.46),
+    var(--folder-glow);
+  transform-origin: 50% 100%;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.folder-labels {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.folder-title {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.folder-subtitle {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body, .feedback-pill {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="folder-scene" id="scene" data-state="closed">
+  <div class="folder-rig" id="rig">
+    <div class="folder-back" aria-hidden="true">
+      <svg viewBox="0 0 224 172" fill="none">
+        <defs>
+          <linearGradient id="backGrad" x1="112" y1="0" x2="112" y2="172" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ac16f5" />
+            <stop offset="55%" stop-color="#9e06ea" />
+            <stop offset="100%" stop-color="#8b03d1" />
+          </linearGradient>
+          <linearGradient id="pocketShade" x1="112" y1="22" x2="112" y2="108" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#350057" stop-opacity="0" />
+            <stop offset="100%" stop-color="#2a0047" stop-opacity="0.28" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M0 11C0 4.925 4.925 0 11 0H57.5C62.2 0 66.5 2.45 68.9 6.5L74.6 16.1C76.8 19.75 80.75 22 85 22H214C219.523 22 224 26.477 224 32V160C224 166.627 218.627 172 212 172H12C5.373 172 0 166.627 0 160V11Z"
+          fill="url(#backGrad)"
+        />
+        <path
+          d="M1 11C1 5.477 5.477 1 11 1H57.5C61.85 1 65.85 3.28 68.05 7.02L73.75 16.62C76.12 20.6 80.4 23 85 23H214C218.971 23 223 27.029 223 32"
+          stroke="#ffffff"
+          stroke-opacity="0.22"
+          stroke-width="1"
+        />
+        <rect x="4" y="24" width="216" height="90" rx="8" fill="url(#pocketShade)" />
+      </svg>
+    </div>
+
+    <div id="pillsMount"></div>
+
+    <button
+      class="folder-trigger"
+      id="folderTrigger"
+      type="button"
+      aria-expanded="false"
+      aria-controls="pillsMount"
+      aria-label="Design Feedback folder, Endless rounds"
+    >
+      <div class="folder-front" id="folderFront">
+        <div class="folder-labels">
+          <span class="folder-title">Design Feedback</span>
+          <span class="folder-subtitle">Endless rounds</span>
+        </div>
+      </div>
+    </button>
+  </div>
+
+  <div class="sr-only" id="liveRegion" aria-live="polite"></div>
+  <span class="sr-only" style="font-weight:400">Round</span>
+  <span class="sr-only" style="font-weight:600">Revision</span>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'dark' || themeParam === 'light') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+
+  if (document.fonts && document.fonts.load) {
+    [
+      '400 12px Inter',
+      '500 12px Inter',
+      '600 12px Inter',
+      '400 10.5px "JetBrains Mono"',
+      '500 13.5px "JetBrains Mono"',
+    ].forEach((spec) => document.fonts.load(spec));
+  }
+
+  const PILL_SPECS = [
+    {
+      text: 'Needs one more pass',
+      zBase: 2,
+      zOpen: 2,
+      closed: { x: 86, y: 92, rot: -3, scale: 0.78, op: 0 },
+      peek:   { x: 66, y: 24, rot: -3, scale: 0.92, op: 1 },
+      open:   { x: 56, y: -64, rot: -8, scale: 1, op: 1 },
+    },
+    {
+      text: 'Almost there, just...',
+      zBase: 2,
+      zOpen: 2,
+      closed: { x: 138, y: 92, rot: 2, scale: 0.78, op: 0 },
+      peek:   { x: 162, y: 24, rot: 1.5, scale: 0.92, op: 1 },
+      open:   { x: 206, y: -74, rot: 0, scale: 1, op: 1 },
+    },
+    {
+      text: 'Feels slightly off',
+      zBase: 3,
+      zOpen: 3,
+      closed: { x: 96, y: 96, rot: 0, scale: 0.78, op: 0 },
+      peek:   { x: 88, y: 36, rot: -1, scale: 0.90, op: 1 },
+      open:   { x: 74, y: -29, rot: 0, scale: 1, op: 1 },
+    },
+    {
+      text: 'Prefer version one',
+      zBase: 3,
+      zOpen: 3,
+      closed: { x: 142, y: 96, rot: -2, scale: 0.78, op: 0 },
+      peek:   { x: 166, y: 38, rot: -2, scale: 0.90, op: 1 },
+      open:   { x: 210, y: -37, rot: -8, scale: 1, op: 1 },
+    },
+    {
+      text: 'Make it bolder',
+      zBase: 4,
+      zOpen: 4,
+      closed: { x: 84, y: 100, rot: 0, scale: 0.76, op: 0 },
+      peek:   { x: 76, y: 66, rot: 0, scale: 0.86, op: 0 },
+      open:   { x: 18, y: -9, rot: 0, scale: 1, op: 1 },
+    },
+    {
+      text: 'Blend both options?',
+      zBase: 4,
+      zOpen: 4,
+      closed: { x: 140, y: 100, rot: 4, scale: 0.76, op: 0 },
+      peek:   { x: 148, y: 68, rot: 4, scale: 0.86, op: 0 },
+      open:   { x: 190, y: 8, rot: 11, scale: 1, op: 1 },
+    },
+    {
+      text: 'Make it feel sharper',
+      zBase: 4,
+      zOpen: 6,
+      closed: { x: 108, y: 104, rot: 6, scale: 0.76, op: 0 },
+      peek:   { x: 106, y: 74, rot: 6, scale: 0.84, op: 0 },
+      open:   { x: 92, y: 24, rot: 14, scale: 1, op: 1 },
+    },
+  ];
+
+  const scene = document.getElementById('scene');
+  const rig = document.getElementById('rig');
+  const pillsMount = document.getElementById('pillsMount');
+  const trigger = document.getElementById('folderTrigger');
+  const folderFront = document.getElementById('folderFront');
+  const liveRegion = document.getElementById('liveRegion');
+
+  const fineHoverMedia = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isReduced = () => reducedMedia.matches;
+
+  const flapSpring = { x: 0, v: 0, to: 0, k: 360, c: 24 };
+  const pressSpring = { x: 1, v: 0, to: 1, k: 480, c: 30 };
+
+  let currentState = 'closed'; // 'closed' | 'peek' | 'open'
+  let staggerTimers = [];
+  let rafId = 0;
+  let lastTime = 0;
+  let accum = 0;
+
+  const pills = PILL_SPECS.map((spec, index) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'feedback-pill';
+    btn.textContent = spec.text;
+    btn.tabIndex = -1;
+    btn.style.zIndex = String(spec.zBase);
+    pillsMount.appendChild(btn);
+
+    const p = {
+      el: btn,
+      spec,
+      index,
+      hovered: false,
+      x: { x: spec.closed.x, v: 0, to: spec.closed.x, k: 320, c: 21 },
+      y: { x: spec.closed.y, v: 0, to: spec.closed.y, k: 320, c: 21 },
+      rot: { x: spec.closed.rot, v: 0, to: spec.closed.rot, k: 320, c: 21 },
+      scale: { x: spec.closed.scale, v: 0, to: spec.closed.scale, k: 340, c: 23 },
+      op: { x: 0, v: 0, to: 0, k: 420, c: 34 },
+      hoverLift: { x: 0, v: 0, to: 0, k: 420, c: 28 },
+    };
+
+    btn.addEventListener('pointerenter', () => {
+      if (currentState !== 'open') return;
+      p.hovered = true;
+      p.hoverLift.to = 1;
+      startLoop();
+    });
+
+    btn.addEventListener('pointerleave', () => {
+      p.hovered = false;
+      p.hoverLift.to = 0;
+      startLoop();
+    });
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (currentState !== 'open') return;
+      if (!isReduced()) {
+        p.rot.v += (index % 2 === 0 ? -1 : 1) * 145;
+        p.scale.v += 1.6;
+        startLoop();
+      }
+      liveRegion.textContent = `Selected feedback note: ${spec.text}`;
+    });
+
+    return p;
+  });
+
+  function stepSpring(s, dt) {
+    const a = s.k * (s.to - s.x) - s.c * s.v;
+    s.v += a * dt;
+    s.x += s.v * dt;
+  }
+
+  function isSettled(s, eps = 0.01) {
+    return Math.abs(s.to - s.x) < eps && Math.abs(s.v) < eps;
+  }
+
+  function applyDOM() {
+    const p = Math.max(-0.08, Math.min(1.25, flapSpring.x));
+    const skew = p * -11.5;
+    const scaleY = 1 - p * 0.11;
+    const rotX = p * -15;
+    folderFront.style.transform = `rotateX(${rotX.toFixed(2)}deg) skewX(${skew.toFixed(2)}deg) scaleY(${scaleY.toFixed(4)})`;
+    rig.style.transform = `scale(${pressSpring.x.toFixed(4)})`;
+
+    for (const pill of pills) {
+      const lift = pill.hoverLift.x;
+      const px = pill.x.x;
+      const py = pill.y.x - lift * 4.5;
+      const rot = pill.rot.x;
+      const sc = Math.max(0.5, pill.scale.x * (1 + lift * 0.045));
+      const op = Math.max(0, Math.min(1, pill.op.x));
+
+      // Elevate frontmost pill above flap only when bursting open and above pocket threshold
+      const wantsFront = pill.spec.zOpen > 5 && currentState === 'open' && flapSpring.x > 0.42;
+      const z = pill.hovered && currentState === 'open' ? 8 : wantsFront ? pill.spec.zOpen : pill.spec.zBase;
+      pill.el.style.zIndex = String(z);
+      pill.el.style.opacity = op.toFixed(3);
+      pill.el.style.transform = `translate3d(${px.toFixed(2)}px, ${py.toFixed(2)}px, 0) translate(-50%, -50%) rotate(${rot.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
+    }
+  }
+
+  function snapAllToTargets() {
+    flapSpring.x = flapSpring.to;
+    flapSpring.v = 0;
+    pressSpring.x = pressSpring.to;
+    pressSpring.v = 0;
+    for (const pill of pills) {
+      for (const key of ['x', 'y', 'rot', 'scale', 'op', 'hoverLift']) {
+        pill[key].x = pill[key].to;
+        pill[key].v = 0;
+      }
+    }
+    applyDOM();
+  }
+
+  function startLoop() {
+    if (isReduced()) {
+      snapAllToTargets();
+      return;
+    }
+    if (rafId) return;
+    lastTime = performance.now();
+    accum = 0;
+    const tick = (now) => {
+      const elapsed = Math.min((now - lastTime) / 1000, 0.064);
+      lastTime = now;
+      accum += elapsed;
+      const dt = 1 / 240;
+      while (accum >= dt) {
+        stepSpring(flapSpring, dt);
+        stepSpring(pressSpring, dt);
+        for (const pill of pills) {
+          stepSpring(pill.x, dt);
+          stepSpring(pill.y, dt);
+          stepSpring(pill.rot, dt);
+          stepSpring(pill.scale, dt);
+          stepSpring(pill.op, dt);
+          stepSpring(pill.hoverLift, dt);
+        }
+        accum -= dt;
+      }
+      applyDOM();
+
+      let allDone = isSettled(flapSpring, 0.002) && isSettled(pressSpring, 0.0008);
+      if (allDone) {
+        for (const pill of pills) {
+          if (
+            !isSettled(pill.x, 0.03) ||
+            !isSettled(pill.y, 0.03) ||
+            !isSettled(pill.rot, 0.03) ||
+            !isSettled(pill.scale, 0.003) ||
+            !isSettled(pill.op, 0.005) ||
+            !isSettled(pill.hoverLift, 0.005)
+          ) {
+            allDone = false;
+            break;
+          }
+        }
+      }
+      if (allDone) {
+        snapAllToTargets();
+        rafId = 0;
+        return;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function clearStaggerTimers() {
+    for (const id of staggerTimers) clearTimeout(id);
+    staggerTimers = [];
+  }
+
+  function setPillPhysicsParams(pill, k, c) {
+    for (const key of ['x', 'y', 'rot', 'scale']) {
+      pill[key].k = k;
+      pill[key].c = c;
+    }
+  }
+
+  function assignPillTarget(pill, pose) {
+    pill.x.to = pose.x;
+    pill.y.to = pose.y;
+    pill.rot.to = pose.rot;
+    pill.scale.to = pose.scale;
+    pill.op.to = pose.op;
+  }
+
+  function transitionTo(nextState, immediate = false) {
+    clearStaggerTimers();
+    currentState = nextState;
+    scene.dataset.state = nextState;
+    const isOpen = nextState === 'open';
+    trigger.setAttribute('aria-expanded', String(isOpen));
+
+    for (const pill of pills) {
+      pill.el.tabIndex = isOpen ? 0 : -1;
+      if (!isOpen) {
+        pill.hovered = false;
+        pill.hoverLift.to = 0;
+      }
+    }
+
+    if (nextState === 'open') {
+      flapSpring.k = 360;
+      flapSpring.c = 24;
+      flapSpring.to = 1.0;
+    } else if (nextState === 'peek') {
+      flapSpring.k = 380;
+      flapSpring.c = 28;
+      flapSpring.to = 0.28;
+    } else {
+      flapSpring.k = 460;
+      flapSpring.c = 32;
+      flapSpring.to = 0.0;
+    }
+
+    if (immediate || isReduced()) {
+      for (const pill of pills) {
+        assignPillTarget(pill, pill.spec[nextState]);
+      }
+      snapAllToTargets();
+      return;
+    }
+
+    if (nextState === 'open') {
+      pills.forEach((pill, idx) => {
+        const t = setTimeout(() => {
+          setPillPhysicsParams(pill, 320, 21);
+          assignPillTarget(pill, pill.spec.open);
+          startLoop();
+        }, idx * 24);
+        staggerTimers.push(t);
+      });
+    } else if (nextState === 'peek') {
+      pills.forEach((pill, idx) => {
+        const t = setTimeout(() => {
+          setPillPhysicsParams(pill, 360, 26);
+          assignPillTarget(pill, pill.spec.peek);
+          startLoop();
+        }, idx * 14);
+        staggerTimers.push(t);
+      });
+    } else {
+      const total = pills.length;
+      pills.forEach((pill, idx) => {
+        const revIdx = total - 1 - idx;
+        const t = setTimeout(() => {
+          setPillPhysicsParams(pill, 500, 36);
+          assignPillTarget(pill, pill.spec.closed);
+          startLoop();
+        }, revIdx * 14);
+        staggerTimers.push(t);
+      });
+    }
+
+    startLoop();
+  }
+
+  // Hover peek (only when closed and fine pointer)
+  scene.addEventListener('pointerenter', () => {
+    if (currentState === 'closed' && fineHoverMedia.matches) {
+      transitionTo('peek');
+    }
+  });
+
+  scene.addEventListener('pointerleave', () => {
+    if (currentState === 'peek') {
+      transitionTo('closed');
+    }
+  });
+
+  trigger.addEventListener('pointerdown', () => {
+    pressSpring.to = 0.97;
+    startLoop();
+  });
+
+  const releasePress = () => {
+    if (pressSpring.to !== 1) {
+      pressSpring.to = 1;
+      startLoop();
+    }
+  };
+  window.addEventListener('pointerup', releasePress);
+  window.addEventListener('pointercancel', releasePress);
+
+  trigger.addEventListener('click', (e) => {
+    const opening = currentState !== 'open';
+    transitionTo(opening ? 'open' : 'closed');
+    liveRegion.textContent = opening
+      ? 'Design Feedback folder opened: 7 revision notes burst out.'
+      : 'Design Feedback folder closed.';
+    if (opening && e.detail === 0 && pills[0]) {
+      pills[0].el.focus();
+    }
+  });
+
+  // Outside pointerdown closes when open (excluding trigger and pills so toggle never double-fires)
+  document.addEventListener('pointerdown', (e) => {
+    if (currentState === 'open' && !scene.contains(e.target)) {
+      transitionTo('closed');
+      liveRegion.textContent = 'Design Feedback folder closed.';
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.isComposing && currentState === 'open') {
+      transitionTo('closed');
+      trigger.focus();
+      liveRegion.textContent = 'Design Feedback folder closed.';
+    }
+  });
+
+  // Deterministic URL parameters (?open, ?peek, ?closed, or ?state=open|peek|closed)
+  const stateParam = params.get('state');
+  if (params.has('open') || stateParam === 'open') {
+    transitionTo('open', true);
+  } else if (params.has('peek') || stateParam === 'peek') {
+    transitionTo('peek', true);
+  } else {
+    transitionTo('closed', true);
+  }
+})();
+</script>
+</body>
+</html>
