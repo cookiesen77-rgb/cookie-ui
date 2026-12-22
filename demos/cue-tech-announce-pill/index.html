@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Announce Pill Morphing Into Card</title>
+<!-- Technique inspired by Cue · Announce Pill Into Card -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --page-bg: #f3f3f2;
+  --frame-bg: #e9e9e6;
+  --stage-bg: #fafaf8;
+  --card-bg: #ffffff;
+  --card-ring: inset 0 0 0 1px #e6e5e1;
+  --card-ring-open: 0 10px 28px rgba(23, 24, 26, 0.06), inset 0 0 0 1px #e6e5e1;
+  --fg: #17181a;
+  --muted: #6e6e73;
+  --subtle: #a3a29c;
+  --track-bg: #e6e5e1;
+  --chip-bg: #f2f2ef;
+  --hover-soft: rgba(23, 24, 26, 0.06);
+  --focus-ring: #17181a;
+
+  --gloss-dark: linear-gradient(#76767b 0%, #4a4a4e 48%, #3a3a3d 100%);
+  --gloss-green: linear-gradient(#58c47c 0%, #2f9e57 48%, #258a4a 100%);
+  --gloss-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page-bg: #121214;
+    --frame-bg: #19191c;
+    --stage-bg: #1f1f23;
+    --card-bg: #27272c;
+    --card-ring: inset 0 0 0 1px #36363d;
+    --card-ring-open: 0 14px 36px rgba(0, 0, 0, 0.35), inset 0 0 0 1px #36363d;
+    --fg: #f3f3f5;
+    --muted: #a1a1aa;
+    --subtle: #71717a;
+    --track-bg: #383840;
+    --chip-bg: #32323a;
+    --hover-soft: rgba(255, 255, 255, 0.08);
+    --focus-ring: #f3f3f5;
+    --gloss-dark: linear-gradient(#5c5c64 0%, #3d3d43 48%, #2e2e33 100%);
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #121214;
+  --frame-bg: #19191c;
+  --stage-bg: #1f1f23;
+  --card-bg: #27272c;
+  --card-ring: inset 0 0 0 1px #36363d;
+  --card-ring-open: 0 14px 36px rgba(0, 0, 0, 0.35), inset 0 0 0 1px #36363d;
+  --fg: #f3f3f5;
+  --muted: #a1a1aa;
+  --subtle: #71717a;
+  --track-bg: #383840;
+  --chip-bg: #32323a;
+  --hover-soft: rgba(255, 255, 255, 0.08);
+  --focus-ring: #f3f3f5;
+  --gloss-dark: linear-gradient(#5c5c64 0%, #3d3d43 48%, #2e2e33 100%);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--page-bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font-family: inherit;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:focus-visible,
+.ann-bar:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.outer-frame {
+  width: 100%;
+  max-width: 1392px;
+  background: var(--frame-bg);
+  padding: 32px 16px;
+}
+
+.hero-stage {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  min-height: 360px;
+  background: var(--stage-bg);
+  border-radius: 24px;
+  padding: 40px 20px 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  position: relative;
+}
+
+/* Anchored 36px slot so expanding never shifts the hero heading below */
+.ann-slot {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  display: flex;
+  justify-content: center;
+  z-index: 10;
+}
+
+.ann-surface {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 36px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--card-bg);
+  box-shadow: var(--card-ring);
+  transition:
+    width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s ease,
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+
+.ann-surface.is-open {
+  border-radius: 20px;
+  box-shadow: var(--card-ring-open);
+}
+
+.ann-surface.is-hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-6px) scale(0.96);
+  pointer-events: none;
+}
+
+.ann-surface.no-anim,
+.ann-surface.no-anim .ann-body {
+  transition: none !important;
+}
+
+/* Zero-size clipped sizer wrapper prevents offscreen pill sizer from ever affecting scrollWidth */
+.ann-sizer-clip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.ann-sizer {
+  display: inline-flex;
+  width: max-content;
+  white-space: nowrap;
+}
+
+.ann-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 12px 0 5px;
+  cursor: pointer;
+  text-align: left;
+  user-select: none;
+  font-size: 13.5px;
+  font-weight: 400;
+  border-radius: 18px;
+}
+
+.gloss-badge {
+  height: 26px;
+  min-width: 46px;
+  padding: 0 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.115px;
+  color: #ffffff;
+  background-image: var(--gloss-dark);
+  box-shadow: var(--gloss-shadow);
+}
+
+.gloss-badge.is-green {
+  background-image: var(--gloss-green);
+}
+
+.ann-headline {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg);
+  line-height: 1.3;
+}
+
+.ann-headline b {
+  font-weight: 600;
+}
+
+.ann-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+  flex: none;
+}
+
+.dot-btn {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--track-bg);
+  position: relative;
+  overflow: visible;
+}
+
+.dot-btn::before {
+  content: "";
+  position: absolute;
+  inset: -8px -1px;
+}
+
+.dot-track {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.dot-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--fg);
+  border-radius: 2px;
+}
+
+.dot-btn.is-past .dot-fill {
+  width: 100%;
+  opacity: 0.35;
+}
+
+.icon-circle {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--subtle);
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.icon-circle:hover {
+  color: var(--fg);
+  background: var(--hover-soft);
+}
+
+.close-btn {
+  width: 26px;
+  height: 26px;
+  margin-left: -4px;
+  color: var(--muted);
+  display: none;
+}
+
+.ann-surface.is-open .close-btn {
+  display: grid;
+}
+
+/* Expanded Card Body */
+.ann-body {
+  padding: 4px 12px 14px;
+  text-align: left;
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ann-surface.is-open .ann-body {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  transition:
+    opacity 0.25s ease 0.12s,
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.12s;
+}
+
+.ann-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 20.25px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.ann-actions {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cta-primary {
+  height: 34px;
+  padding: 0 15px 0 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #ffffff;
+  background-image: var(--gloss-dark);
+  box-shadow: var(--gloss-shadow);
+  transition: filter 0.2s ease, transform 0.15s ease;
+}
+
+.cta-primary:hover {
+  filter: brightness(1.08);
+}
+
+.cta-primary:active {
+  transform: scale(0.97);
+}
+
+.cta-secondary {
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.cta-secondary:hover {
+  color: var(--fg);
+  background: var(--hover-soft);
+}
+
+.countdown-box {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--subtle);
+}
+
+.cd-chip {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--chip-bg);
+  color: var(--fg);
+  display: inline-grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono fixed-width digit chip */
+}
+
+/* Hero Copy */
+.hero-title {
+  margin: 26px 0 0;
+  font-size: 46px;
+  line-height: 48.3px;
+  font-weight: 500;
+  letter-spacing: -1.84px;
+  color: var(--fg);
+}
+
+.hero-sub {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.restore-pill {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--card-bg);
+  box-shadow: var(--card-ring);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, color 0.2s ease;
+}
+
+.restore-pill.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.restore-pill:hover {
+  color: var(--fg);
+}
+
+@media (max-width: 560px) {
+  body {
+    padding: 12px 10px 28px;
+    align-content: start;
+  }
+
+  .hero-stage {
+    padding: 28px 12px 48px;
+  }
+
+  .ann-bar {
+    font-size: 12.5px;
+  }
+
+  .hero-title {
+    font-size: 30px;
+    line-height: 31.5px;
+    letter-spacing: -1.2px;
+  }
+
+  .hero-sub {
+    font-size: 13.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ann-surface,
+  .ann-body,
+  .cta-primary,
+  .cta-secondary,
+  .icon-circle,
+  .restore-pill {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="outer-frame">
+  <main class="hero-stage">
+    <div class="ann-slot" id="ann-slot">
+      <!-- Offscreen sizer for exact single-line collapsed pill width -->
+      <div class="ann-sizer-clip" aria-hidden="true">
+        <div class="ann-sizer ann-bar" id="pill-sizer">
+          <span class="gloss-badge" id="sizer-badge">v2.4</span>
+          <span class="ann-headline" id="sizer-headline" style="overflow:visible"></span>
+          <span class="ann-dots">
+            <span class="dot-btn"></span><span class="dot-btn"></span><span class="dot-btn"></span>
+          </span>
+          <span class="icon-circle"></span>
+        </div>
+      </div>
+
+      <div class="ann-surface no-anim" id="ann-surface" role="region" aria-label="Announcement">
+        <div class="ann-bar" id="ann-bar" role="button" tabindex="0" aria-expanded="false" aria-controls="ann-body">
+          <span class="gloss-badge" id="ann-badge">v2.4</span>
+          <span class="ann-headline" id="ann-headline"></span>
+          <div class="ann-dots" role="group" aria-label="Announcements" id="ann-dots">
+            <button type="button" class="dot-btn" data-slide="0" aria-label="1 of 3"><span class="dot-track"><i class="dot-fill"></i></span></button>
+            <button type="button" class="dot-btn" data-slide="1" aria-label="2 of 3"><span class="dot-track"><i class="dot-fill"></i></span></button>
+            <button type="button" class="dot-btn" data-slide="2" aria-label="3 of 3"><span class="dot-track"><i class="dot-fill"></i></span></button>
+          </div>
+          <button type="button" class="icon-circle" id="next-btn" aria-label="Next announcement">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.5 2.75L7.75 6L4.5 9.25"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-circle close-btn" id="close-btn" aria-label="Hide this announcement">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <path d="M2.5 2.5L8.5 8.5M8.5 2.5L2.5 8.5"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="ann-body" id="ann-body">
+          <p class="ann-desc" id="ann-desc"></p>
+          <div class="ann-actions" id="ann-actions"></div>
+        </div>
+      </div>
+    </div>
+
+    <h1 class="hero-title">Launch the tricky stack<br>before the weekend.</h1>
+    <p class="hero-sub">Logins, payouts and alerts ready out of the box.</p>
+
+    <button type="button" class="restore-pill" id="restore-btn">Show announcement</button>
+  </main>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const staticMode = params.get('static') === '1';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const themeParam = params.get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+
+  const SLIDES = [
+    {
+      badge: 'v2.4',
+      green: false,
+      pillHtml: 'Scene Engine is live: <b>3D product reels</b> from any capture',
+      title: 'Scene Engine is live',
+      body: 'Drop in a screen grab or clip and render a smooth 3D product reel. Keyframe every angle by hand, or just prompt it.',
+      cta: 'Start for free',
+      ctaAck: 'Workspace ready',
+      secondary: 'Watch the reel',
+      secondaryAck: 'Reel queued',
+      countdown: false,
+    },
+    {
+      badge: '−35%',
+      green: false,
+      pillHtml: 'Early pricing ends <b>Friday</b>',
+      title: '35% off, until Friday',
+      body: 'Team plans at the early rate for anyone who signs up before Friday closes. Your rate stays locked as long as you keep it.',
+      cta: 'Claim early pricing',
+      ctaAck: 'Rate applied',
+      secondary: null,
+      countdown: true,
+    },
+    {
+      badge: 'New',
+      green: true,
+      pillHtml: '240+ patterns, <b>every one with source</b>',
+      title: '240+ patterns, every one with source',
+      body: 'Every pattern ships as clean standalone markup with a full spec you can drop straight into any modern editor or workflow.',
+      cta: 'Explore all',
+      ctaAck: 'Catalog opened',
+      secondary: null,
+      countdown: false,
+    },
+  ];
+
+  const initSlide = [0, 1, 2].includes(Number(params.get('slide'))) && params.has('slide')
+    ? Number(params.get('slide'))
+    : 0;
+  const initOpen = params.get('open') === '1' || params.get('open') === 'true';
+
+  const state = {
+    slide: initSlide,
+    open: initOpen,
+    hidden: false,
+    hovered: false,
+    focusedWithin: false,
+    elapsedMs: staticMode ? (initSlide === 0 ? 2600 : 5000) : 0,
+    remainingSec: 3 * 86400 + 4 * 3600 + 18 * 60 + 42, // 3d 04:18:42
+    ctaTriggered: false,
+    secTriggered: false,
+  };
+
+  const slotEl = document.getElementById('ann-slot');
+  const surfaceEl = document.getElementById('ann-surface');
+  const barEl = document.getElementById('ann-bar');
+  const badgeEl = document.getElementById('ann-badge');
+  const headlineEl = document.getElementById('ann-headline');
+  const bodyEl = document.getElementById('ann-body');
+  const descEl = document.getElementById('ann-desc');
+  const actionsEl = document.getElementById('ann-actions');
+  const dotBtns = Array.from(document.querySelectorAll('.dot-btn[data-slide]'));
+  const nextBtn = document.getElementById('next-btn');
+  const closeBtn = document.getElementById('close-btn');
+  const restoreBtn = document.getElementById('restore-btn');
+  const pillSizer = document.getElementById('pill-sizer');
+  const sizerBadge = document.getElementById('sizer-badge');
+  const sizerHeadline = document.getElementById('sizer-headline');
+
+  const ARROW_ICON = `<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10L10 4M5 4H10V9"/></svg>`;
+  const PLAY_ICON = `<svg width="10" height="10" viewBox="0 0 11 11" fill="currentColor" aria-hidden="true"><path d="M2.6 1.8C2.6 1.35 3.1 1.08 3.48 1.32L9.1 4.92C9.45 5.14 9.45 5.66 9.1 5.88L3.48 9.48C3.1 9.72 2.6 9.45 2.6 9V1.8Z"/></svg>`;
+
+  function formatCountdownParts(sec) {
+    const s = Math.max(0, sec);
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return { d: `${d}d`, h: pad(h), m: pad(m), s: pad(r) };
+  }
+
+  function updateCountdownDom() {
+    const box = actionsEl.querySelector('.countdown-box');
+    if (!box) return;
+    const parts = formatCountdownParts(state.remainingSec);
+    const chips = box.querySelectorAll('.cd-chip');
+    if (chips.length === 4) {
+      chips[0].textContent = parts.d;
+      chips[1].textContent = parts.h;
+      chips[2].textContent = parts.m;
+      chips[3].textContent = parts.s;
+    }
+  }
+
+  function syncSurfaceGeometry() {
+    const s = SLIDES[state.slide];
+    const slotW = slotEl.clientWidth || 314;
+    const maxAllowedW = Math.max(240, slotW - 8);
+
+    if (state.open) {
+      const openW = Math.min(500, maxAllowedW);
+      surfaceEl.style.width = `${openW}px`;
+      bodyEl.style.width = `${openW}px`;
+      const bodyH = bodyEl.scrollHeight;
+      surfaceEl.style.height = `${36 + bodyH}px`;
+    } else {
+      sizerBadge.textContent = s.badge;
+      sizerHeadline.innerHTML = s.pillHtml;
+      const rawPillW = Math.ceil(pillSizer.getBoundingClientRect().width) + 2;
+      const pillW = Math.min(rawPillW, maxAllowedW, 520);
+      surfaceEl.style.width = `${pillW}px`;
+      surfaceEl.style.height = '36px';
+    }
+  }
+
+  function updateProgressDots() {
+    const pct = Math.max(0, Math.min(100, (state.elapsedMs / 5000) * 100));
+    dotBtns.forEach((btn, idx) => {
+      const fill = btn.querySelector('.dot-fill');
+      const isPast = idx < state.slide;
+      const isActive = idx === state.slide;
+      btn.classList.toggle('is-past', isPast);
+      btn.setAttribute('aria-current', isActive ? 'true' : 'false');
+      if (isPast) {
+        fill.style.width = '100%';
+      } else if (isActive) {
+        fill.style.width = `${pct.toFixed(1)}%`;
+      } else {
+        fill.style.width = '0%';
+      }
+    });
+  }
+
+  function renderSlide() {
+    const s = SLIDES[state.slide];
+    badgeEl.textContent = s.badge;
+    badgeEl.classList.toggle('is-green', s.green);
+    headlineEl.innerHTML = state.open ? s.title : s.pillHtml;
+    descEl.textContent = s.body;
+
+    barEl.setAttribute('aria-expanded', String(state.open));
+    surfaceEl.classList.toggle('is-open', state.open);
+    surfaceEl.classList.toggle('is-hidden', state.hidden);
+    restoreBtn.classList.toggle('is-visible', state.hidden);
+    closeBtn.tabIndex = state.open ? 0 : -1;
+
+    actionsEl.innerHTML = '';
+    const ctaBtn = document.createElement('button');
+    ctaBtn.type = 'button';
+    ctaBtn.className = 'cta-primary';
+    ctaBtn.innerHTML = `${ARROW_ICON}<span>${state.ctaTriggered ? s.ctaAck : s.cta}</span>`;
+    ctaBtn.tabIndex = state.open ? 0 : -1;
+    ctaBtn.addEventListener('click', () => {
+      state.ctaTriggered = !state.ctaTriggered;
+      ctaBtn.querySelector('span').textContent = state.ctaTriggered ? s.ctaAck : s.cta;
+    });
+    actionsEl.appendChild(ctaBtn);
+
+    if (s.secondary) {
+      const secBtn = document.createElement('button');
+      secBtn.type = 'button';
+      secBtn.className = 'cta-secondary';
+      secBtn.innerHTML = `${PLAY_ICON}<span>${state.secTriggered ? s.secondaryAck : s.secondary}</span>`;
+      secBtn.tabIndex = state.open ? 0 : -1;
+      secBtn.addEventListener('click', () => {
+        state.secTriggered = !state.secTriggered;
+        secBtn.querySelector('span').textContent = state.secTriggered ? s.secondaryAck : s.secondary;
+      });
+      actionsEl.appendChild(secBtn);
+    }
+
+    if (s.countdown) {
+      const parts = formatCountdownParts(state.remainingSec);
+      const cd = document.createElement('div');
+      cd.className = 'countdown-box';
+      cd.setAttribute('aria-label', 'Offer time remaining');
+      cd.innerHTML = `<span class="cd-chip">${parts.d}</span><span class="cd-chip">${parts.h}</span><span>:</span><span class="cd-chip">${parts.m}</span><span>:</span><span class="cd-chip">${parts.s}</span>`;
+      actionsEl.appendChild(cd);
+    }
+
+    updateProgressDots();
+    syncSurfaceGeometry();
+  }
+
+  function goToSlide(idx, manual = false) {
+    state.slide = (idx + SLIDES.length) % SLIDES.length;
+    state.ctaTriggered = false;
+    state.secTriggered = false;
+    state.elapsedMs = manual && (state.open || staticMode || reducedMotion) ? 5000 : 0;
+    renderSlide();
+  }
+
+  function setOpen(nextOpen) {
+    if (state.open === nextOpen) return;
+    state.open = nextOpen;
+    renderSlide();
+  }
+
+  barEl.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    setOpen(!state.open);
+  });
+
+  barEl.addEventListener('keydown', (e) => {
+    if (e.target !== barEl) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setOpen(!state.open);
+    }
+  });
+
+  dotBtns.forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goToSlide(Number(btn.dataset.slide), true);
+    });
+  });
+
+  nextBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    goToSlide(state.slide + 1, true);
+  });
+
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.hidden = true;
+    state.open = false;
+    renderSlide();
+    restoreBtn.focus();
+  });
+
+  restoreBtn.addEventListener('click', () => {
+    state.hidden = false;
+    state.elapsedMs = 0;
+    renderSlide();
+    barEl.focus();
+  });
+
+  surfaceEl.addEventListener('pointerenter', () => { state.hovered = true; });
+  surfaceEl.addEventListener('pointerleave', () => { state.hovered = false; });
+  surfaceEl.addEventListener('focusin', () => { state.focusedWithin = true; });
+  surfaceEl.addEventListener('focusout', (e) => {
+    if (!surfaceEl.contains(e.relatedTarget)) state.focusedWithin = false;
+  });
+
+  surfaceEl.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      goToSlide(state.slide + 1, true);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      goToSlide(state.slide - 1, true);
+    } else if (e.key === 'Escape' && state.open) {
+      e.preventDefault();
+      setOpen(false);
+      barEl.focus();
+    }
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (state.open && !surfaceEl.contains(e.target)) {
+      setOpen(false);
+    }
+  });
+
+  window.addEventListener('resize', syncSurfaceGeometry);
+
+  // Initial deterministic paint
+  renderSlide();
+  if (!staticMode) {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        surfaceEl.classList.remove('no-anim');
+      });
+    });
+  }
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(syncSurfaceGeometry);
+  }
+
+  // Live auto-advance & 1s countdown loop (disabled in static or reduced-motion mode)
+  if (!staticMode && !reducedMotion) {
+    let lastTs = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(100, now - lastTs);
+      lastTs = now;
+      if (!state.open && !state.hovered && !state.focusedWithin && !state.hidden) {
+        state.elapsedMs += dt;
+        if (state.elapsedMs >= 5000) {
+          goToSlide(state.slide + 1, false);
+        } else {
+          updateProgressDots();
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+
+    setInterval(() => {
+      if (state.remainingSec > 0) {
+        state.remainingSec -= 1;
+        updateCountdownDom();
+      }
+    }, 1000);
+  }
+})();
+</script>
+</body>
+</html>
