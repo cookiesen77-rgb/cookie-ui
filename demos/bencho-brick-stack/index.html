@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Isometric Interlocking Brick Loader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --page-bg: #F6F9F7;
+  --brick-fill: #F6F9F7;
+  --brick-stroke: #868A88;
+  --fg-muted: #848886;
+  --shimmer-peak: #D5DDD9;
+  --ctrl-bg: rgba(20, 24, 22, 0.04);
+  --ctrl-border: rgba(20, 24, 22, 0.08);
+  --ctrl-fg: #5B605E;
+  --ctrl-active: #2E3230;
+  --ctrl-pill-active: rgba(20, 24, 22, 0.085);
+  --focus-ring: #2E3230;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page-bg: #111312;
+    --brick-fill: #111312;
+    --brick-stroke: #8E9591;
+    --fg-muted: #8A918D;
+    --shimmer-peak: #E5EBE8;
+    --ctrl-bg: rgba(255, 255, 255, 0.05);
+    --ctrl-border: rgba(255, 255, 255, 0.09);
+    --ctrl-fg: #9BA29E;
+    --ctrl-active: #E8EEEC;
+    --ctrl-pill-active: rgba(255, 255, 255, 0.11);
+    --focus-ring: #A3B2AB;
+  }
+}
+
+:root[data-theme="dark"] {
+  --page-bg: #111312;
+  --brick-fill: #111312;
+  --brick-stroke: #8E9591;
+  --fg-muted: #8A918D;
+  --shimmer-peak: #E5EBE8;
+  --ctrl-bg: rgba(255, 255, 255, 0.05);
+  --ctrl-border: rgba(255, 255, 255, 0.09);
+  --ctrl-fg: #9BA29E;
+  --ctrl-active: #E8EEEC;
+  --ctrl-pill-active: rgba(255, 255, 255, 0.11);
+  --focus-ring: #A3B2AB;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--page-bg);
+  color: var(--ctrl-active);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  min-height: 100svh;
+  overflow-x: hidden;
+  transition: background-color 220ms ease;
+}
+
+.font-preload {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  left: -9999px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.stage {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+}
+
+.stack-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+}
+
+.brick-button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  width: 210px;
+  height: 186px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.brick-button:active {
+  transform: scale(0.985);
+}
+
+.brick-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 6px;
+}
+
+.brick-svg {
+  width: 210px;
+  height: 186px;
+  display: block;
+  overflow: visible;
+}
+
+.brick-face,
+.stud-part {
+  fill: var(--brick-fill);
+  stroke: var(--brick-stroke);
+  stroke-width: 1.45;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  transition: fill 220ms ease, stroke 220ms ease;
+}
+
+.status-slot {
+  margin-top: 14px;
+  height: 22px;
+  min-width: 220px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+@keyframes shimmerSweep {
+  0% {
+    background-position: 140% 0;
+  }
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+.status-phrase {
+  position: absolute;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  pointer-events: none;
+  background-image: linear-gradient(
+    100deg,
+    var(--fg-muted) 0%,
+    var(--fg-muted) 38%,
+    var(--shimmer-peak) 50%,
+    var(--fg-muted) 62%,
+    var(--fg-muted) 100%
+  );
+  background-size: 240% 100%;
+  background-position: 48% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmerSweep 1.8s linear infinite;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.status-phrase.is-active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.status-phrase.is-exiting {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.status-phrase.no-anim {
+  transition: none !important;
+}
+
+.is-frozen .status-phrase {
+  animation: none;
+  background-position: 48% 0;
+}
+
+.control-strip {
+  margin-top: 26px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ctrl-bg);
+  border: 1px solid var(--ctrl-border);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 24px);
+}
+
+.ctrl-icon-btn,
+.layer-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  color: var(--ctrl-fg);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 150ms ease, background-color 150ms ease, transform 110ms ease;
+}
+
+.ctrl-icon-btn {
+  width: 24px;
+  height: 22px;
+}
+
+.layer-btn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 纯数字无冒号逗号 */
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ctrl-icon-btn:hover,
+  .layer-btn:hover {
+    color: var(--ctrl-active);
+  }
+}
+
+.layer-btn[aria-current="true"] {
+  color: var(--ctrl-active);
+  background: var(--ctrl-pill-active);
+}
+
+.ctrl-icon-btn:active,
+.layer-btn:active {
+  transform: scale(0.93);
+}
+
+.ctrl-icon-btn:focus-visible,
+.layer-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ctrl-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--ctrl-border);
+  margin: 0 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brick-button,
+  .ctrl-icon-btn,
+  .layer-btn {
+    transition: none;
+  }
+  .status-phrase {
+    animation: none;
+    background-image: none;
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+    color: var(--fg-muted);
+    transform: none;
+    transition: opacity 120ms linear;
+  }
+  .status-phrase.is-exiting {
+    transform: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="font-preload" aria-hidden="true">
+  <span style="font-weight:400">Stacking modules...</span>
+  <span style="font-weight:500">Linking pathways...</span>
+  <span style="font-weight:600">Shaping your draft...</span>
+</div>
+
+<main class="stage" id="stageRoot">
+  <div class="stack-wrap">
+    <button
+      type="button"
+      class="brick-button"
+      id="brickStageBtn"
+      aria-label="Isometric interlocking brick loader. Click to pause or step layers; scroll to scrub."
+    >
+      <svg class="brick-svg" viewBox="0 0 280 248" aria-hidden="true">
+        <g id="towerRoot"></g>
+      </svg>
+    </button>
+
+    <div class="status-slot" id="statusSlot" aria-hidden="true">
+      <span class="status-phrase" data-idx="0">Stacking modules...</span>
+      <span class="status-phrase" data-idx="1">Linking pathways...</span>
+      <span class="status-phrase" data-idx="2">Shaping your draft...</span>
+    </div>
+
+    <div class="sr-only" id="liveRegion" aria-live="polite"></div>
+
+    <div class="control-strip" role="group" aria-label="Build sequence controls">
+      <button
+        type="button"
+        class="ctrl-icon-btn"
+        id="playPauseBtn"
+        aria-pressed="false"
+        aria-label="Pause build loop"
+        title="Play / Pause (Space)"
+      >
+        <svg id="iconPause" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <rect x="2.6" y="2.2" width="2.2" height="7.6" rx="0.8" fill="currentColor" />
+          <rect x="7.2" y="2.2" width="2.2" height="7.6" rx="0.8" fill="currentColor" />
+        </svg>
+        <svg id="iconPlay" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true" style="display:none">
+          <path d="M3.4 2.3L9.4 6L3.4 9.7V2.3Z" fill="currentColor" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round" />
+        </svg>
+      </button>
+
+      <span class="ctrl-sep" aria-hidden="true"></span>
+
+      <button type="button" class="layer-btn" data-layer="1" aria-label="Jump to layer 1">L1</button>
+      <button type="button" class="layer-btn" data-layer="2" aria-label="Jump to layer 2">L2</button>
+      <button type="button" class="layer-btn" data-layer="3" aria-label="Jump to layer 3">L3</button>
+      <button type="button" class="layer-btn" data-layer="4" aria-label="Jump to layer 4">L4</button>
+
+      <span class="ctrl-sep" aria-hidden="true"></span>
+
+      <button
+        type="button"
+        class="ctrl-icon-btn"
+        id="rebuildBtn"
+        aria-label="Restart build sequence"
+        title="Rebuild (R)"
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M9.6 6A3.6 3.6 0 1 1 8.5 3.4M8.8 1.9V3.8H6.9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+
+  // Theme support
+  const rawTheme = (params.get('theme') || params.get('scheme') || '').toLowerCase();
+  if (rawTheme === 'dark' || rawTheme === 'light') {
+    document.documentElement.setAttribute('data-theme', rawTheme);
+  }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const stageRoot = document.getElementById('stageRoot');
+  const towerRoot = document.getElementById('towerRoot');
+  const brickStageBtn = document.getElementById('brickStageBtn');
+  const playPauseBtn = document.getElementById('playPauseBtn');
+  const iconPause = document.getElementById('iconPause');
+  const iconPlay = document.getElementById('iconPlay');
+  const rebuildBtn = document.getElementById('rebuildBtn');
+  const layerBtns = Array.from(document.querySelectorAll('.layer-btn'));
+  const phraseEls = Array.from(document.querySelectorAll('.status-phrase'));
+  const liveRegion = document.getElementById('liveRegion');
+
+  // Exact 2:1 dimetric basis vectors
+  const ORIGIN_X = 140;
+  const ORIGIN_Y = 132;
+  const UX = 56;
+  const UY = 28;
+  const LAYER_H = 23;
+  const STUD_RX = 19.5;
+  const STUD_RY = 9.75;
+  const STUD_H = 8.2;
+
+  function proj(gx, gy, z) {
+    return [
+      ORIGIN_X + (gx - gy) * UX,
+      ORIGIN_Y + (gx + gy) * UY - z,
+    ];
+  }
+
+  function ptsAttr(points) {
+    return points.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
+  }
+
+  // 8 bricks across 4 cross-bonded layers in strict painter's order
+  const BRICK_DEFS = [
+    // Layer 0 (z = 0..23): Orientation A (length 2 along u, unbroken front-left wall)
+    { layer: 0, x0: 0, x1: 2, y0: 0, y1: 1, studs: [[0.5, 0.5], [1.5, 0.5]], start: 0.12 },
+    { layer: 0, x0: 0, x1: 2, y0: 1, y1: 2, studs: [[0.5, 1.5], [1.5, 1.5]], start: 0.26 },
+    // Layer 1 (z = 23..46): Orientation B (length 2 along v, unbroken front-right wall)
+    { layer: 1, x0: 0, x1: 1, y0: 0, y1: 2, studs: [[0.5, 0.5], [0.5, 1.5]], start: 1.02 },
+    { layer: 1, x0: 1, x1: 2, y0: 0, y1: 2, studs: [[1.5, 0.5], [1.5, 1.5]], start: 1.16 },
+    // Layer 2 (z = 46..69): Orientation A
+    { layer: 2, x0: 0, x1: 2, y0: 0, y1: 1, studs: [[0.5, 0.5], [1.5, 0.5]], start: 1.92 },
+    { layer: 2, x0: 0, x1: 2, y0: 1, y1: 2, studs: [[0.5, 1.5], [1.5, 1.5]], start: 2.06 },
+    // Layer 3 (z = 69..92): Orientation B
+    { layer: 3, x0: 0, x1: 1, y0: 0, y1: 2, studs: [[0.5, 0.5], [0.5, 1.5]], start: 2.82 },
+    { layer: 3, x0: 1, x1: 2, y0: 0, y1: 2, studs: [[1.5, 0.5], [1.5, 1.5]], start: 2.96 },
+  ];
+
+  const brickGroups = BRICK_DEFS.map((def) => {
+    const zBot = def.layer * LAYER_H;
+    const zTop = (def.layer + 1) * LAYER_H;
+    const { x0, x1, y0, y1 } = def;
+
+    const g = document.createElementNS(SVG_NS, 'g');
+
+    // 1. Front-left vertical quad (gy = y1, gx: x0..x1)
+    const leftQuad = document.createElementNS(SVG_NS, 'polygon');
+    leftQuad.setAttribute('class', 'brick-face');
+    leftQuad.setAttribute(
+      'points',
+      ptsAttr([
+        proj(x0, y1, zTop),
+        proj(x1, y1, zTop),
+        proj(x1, y1, zBot),
+        proj(x0, y1, zBot),
+      ])
+    );
+    g.appendChild(leftQuad);
+
+    // 2. Front-right vertical quad (gx = x1, gy: y0..y1)
+    const rightQuad = document.createElementNS(SVG_NS, 'polygon');
+    rightQuad.setAttribute('class', 'brick-face');
+    rightQuad.setAttribute(
+      'points',
+      ptsAttr([
+        proj(x1, y1, zTop),
+        proj(x1, y0, zTop),
+        proj(x1, y0, zBot),
+        proj(x1, y1, zBot),
+      ])
+    );
+    g.appendChild(rightQuad);
+
+    // 3. Top parallelogram (z = zTop)
+    const topQuad = document.createElementNS(SVG_NS, 'polygon');
+    topQuad.setAttribute('class', 'brick-face');
+    topQuad.setAttribute(
+      'points',
+      ptsAttr([
+        proj(x0, y0, zTop),
+        proj(x1, y0, zTop),
+        proj(x1, y1, zTop),
+        proj(x0, y1, zTop),
+      ])
+    );
+    g.appendChild(topQuad);
+
+    // 4. Two raised cylindrical studs ordered back-to-front (smaller gx + gy first)
+    const orderedStuds = [...def.studs].sort((a, b) => a[0] + a[1] - (b[0] + b[1]));
+    for (const [sx, sy] of orderedStuds) {
+      const [cx, cy] = proj(sx, sy, zTop);
+      const lx = (cx - STUD_RX).toFixed(2);
+      const rx = (cx + STUD_RX).toFixed(2);
+      const yBase = cy.toFixed(2);
+      const yCap = (cy - STUD_H).toFixed(2);
+
+      const skirt = document.createElementNS(SVG_NS, 'path');
+      skirt.setAttribute('class', 'stud-part');
+      skirt.setAttribute(
+        'd',
+        `M ${lx} ${yCap} L ${lx} ${yBase} A ${STUD_RX} ${STUD_RY} 0 0 0 ${rx} ${yBase} L ${rx} ${yCap} A ${STUD_RX} ${STUD_RY} 0 0 1 ${lx} ${yCap} Z`
+      );
+      g.appendChild(skirt);
+
+      const cap = document.createElementNS(SVG_NS, 'ellipse');
+      cap.setAttribute('class', 'stud-part');
+      cap.setAttribute('cx', cx.toFixed(2));
+      cap.setAttribute('cy', yCap);
+      cap.setAttribute('rx', String(STUD_RX));
+      cap.setAttribute('ry', String(STUD_RY));
+      g.appendChild(cap);
+    }
+
+    towerRoot.appendChild(g);
+    return g;
+  });
+
+  const PHRASES = [
+    'Stacking modules...',
+    'Linking pathways...',
+    'Shaping your draft...',
+  ];
+
+  const CYCLE_T = 5.0;
+  const DROP_DUR = 0.28;
+  const DROP_DIST = 34;
+  const LAYER_SETTLE_TIMES = [0.65, 1.55, 2.45, 3.45];
+
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const easeOutCubic = (p) => 1 - Math.pow(1 - p, 3);
+
+  const hasStageParam = params.has('stage') && Number.isFinite(Number(params.get('stage')));
+  const hasTParam = params.has('t') && Number.isFinite(Number(params.get('t')));
+  const isUrlFrozen = hasStageParam || hasTParam;
+
+  const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let isReducedMotion = reducedMq.matches;
+
+  if (isUrlFrozen) {
+    stageRoot.classList.add('is-frozen');
+  }
+
+  let activePhraseIdx = -1;
+  const phraseTimers = new Map();
+
+  function setPhrase(idx, instant) {
+    if (idx === activePhraseIdx) return;
+    const prev = activePhraseIdx;
+    activePhraseIdx = idx;
+
+    for (const el of phraseEls) {
+      const i = Number(el.dataset.idx);
+      const t = phraseTimers.get(el);
+      if (t) {
+        clearTimeout(t);
+        phraseTimers.delete(el);
+      }
+
+      if (instant || isReducedMotion) {
+        el.classList.add('no-anim');
+        el.classList.toggle('is-active', i === idx);
+        el.classList.remove('is-exiting');
+        void el.offsetWidth;
+        el.classList.remove('no-anim');
+      } else if (i === idx) {
+        el.classList.remove('is-exiting');
+        el.classList.add('no-anim');
+        el.classList.remove('is-active');
+        void el.offsetWidth;
+        el.classList.remove('no-anim');
+        el.classList.add('is-active');
+      } else if (i === prev) {
+        el.classList.remove('is-active');
+        el.classList.add('is-exiting');
+        const tid = setTimeout(() => {
+          el.classList.remove('is-exiting');
+          phraseTimers.delete(el);
+        }, 250);
+        phraseTimers.set(el, tid);
+      } else {
+        el.classList.remove('is-active', 'is-exiting');
+      }
+    }
+  }
+
+  function updateActiveLayerPill(layerNum) {
+    for (const btn of layerBtns) {
+      const n = Number(btn.dataset.layer);
+      btn.setAttribute('aria-current', n === layerNum ? 'true' : 'false');
+    }
+  }
+
+  // Render exact stage + drop freeze pose (?stage=0..8&drop=0..1)
+  function renderStagePose(stageIdx, dropFrac, instant) {
+    const s = clamp(Math.floor(stageIdx), 0, 8);
+    const d = clamp(dropFrac, 0, 1);
+
+    towerRoot.setAttribute('opacity', '1');
+    towerRoot.setAttribute('transform', 'translate(0, 0)');
+
+    for (let i = 0; i < 8; i++) {
+      const g = brickGroups[i];
+      if (i < s) {
+        g.style.display = '';
+        g.setAttribute('opacity', '1');
+        g.setAttribute('transform', 'translate(0, 0)');
+      } else if (i === s && s < 8 && d > 0) {
+        // Linear spatial drop fraction for crisp mid-air translucent capture matching reference
+        const dy = -DROP_DIST * (1 - d);
+        const op = Math.min(1, Math.pow(d, 0.72));
+        g.style.display = '';
+        g.setAttribute('opacity', op.toFixed(3));
+        g.setAttribute('transform', `translate(0, ${dy.toFixed(2)})`);
+      } else {
+        g.style.display = 'none';
+        g.setAttribute('opacity', '0');
+      }
+    }
+
+    const phraseIdx = s <= 1 ? 0 : s <= 5 ? 1 : 2;
+    setPhrase(phraseIdx, instant);
+    const activeLayer = clamp(Math.floor(Math.max(0, s - (d > 0 ? 0 : 1)) / 2) + 1, 1, 4);
+    updateActiveLayerPill(activeLayer);
+  }
+
+  // Render continuous 5.00s cycle time t ∈ [0, 5.00)
+  function renderCycleTime(rawT, instant) {
+    const t = ((rawT % CYCLE_T) + CYCLE_T) % CYCLE_T;
+
+    // Overall tower dissolve reset between 4.74s and 4.94s
+    let towerOpacity = 1;
+    let towerDy = 0;
+    if (t >= 4.74 && t < 4.94) {
+      const u = (t - 4.74) / 0.20;
+      towerOpacity = 1 - u;
+      towerDy = -4 * u;
+    } else if (t >= 4.94) {
+      towerOpacity = 0;
+    }
+
+    towerRoot.setAttribute('opacity', towerOpacity.toFixed(3));
+    towerRoot.setAttribute('transform', `translate(0, ${towerDy.toFixed(2)})`);
+
+    for (let i = 0; i < 8; i++) {
+      const g = brickGroups[i];
+      const start = BRICK_DEFS[i].start;
+      if (t < start || t >= 4.94) {
+        g.style.display = 'none';
+        g.setAttribute('opacity', '0');
+      } else {
+        const p = clamp((t - start) / DROP_DUR, 0, 1);
+        const eased = easeOutCubic(p);
+        const dy = -DROP_DIST * (1 - eased);
+        const op = p >= 1 ? 1 : Math.min(1, Math.pow(p, 0.72));
+        g.style.display = '';
+        g.setAttribute('opacity', op.toFixed(3));
+        g.setAttribute('transform', `translate(0, ${dy.toFixed(2)})`);
+      }
+    }
+
+    const phraseIdx = t < 1.02 ? 0 : t < 2.82 ? 1 : 2;
+    setPhrase(phraseIdx, instant);
+
+    const activeLayer = t < 1.02 ? 1 : t < 1.92 ? 2 : t < 2.82 ? 3 : 4;
+    updateActiveLayerPill(activeLayer);
+  }
+
+  // Playback & scroll-scrub spring state
+  let isPlaying = !isUrlFrozen && !isReducedMotion;
+  let cycleTime = hasTParam ? Number(params.get('t')) : isReducedMotion ? 3.5 : 0;
+  let scrubMode = false;
+  let scrubTarget = cycleTime;
+  let scrubVel = 0;
+
+  function syncPlayUi() {
+    playPauseBtn.setAttribute('aria-pressed', isPlaying ? 'false' : 'true');
+    playPauseBtn.setAttribute('aria-label', isPlaying ? 'Pause build loop' : 'Resume build loop');
+    iconPause.style.display = isPlaying ? '' : 'none';
+    iconPlay.style.display = isPlaying ? 'none' : '';
+    stageRoot.classList.toggle('is-frozen', !isPlaying || isReducedMotion);
+  }
+
+  let rafId = 0;
+  let lastTs = 0;
+
+  function tick(ts) {
+    rafId = 0;
+    const dt = lastTs ? Math.min(0.05, (ts - lastTs) * 0.001) : 0.016;
+    lastTs = ts;
+
+    if (scrubMode) {
+      // Spring inertia (k = 240, c = 26)
+      const k = 240;
+      const c = 26;
+      const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+      const h = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        const a = k * (scrubTarget - cycleTime) - c * scrubVel;
+        scrubVel += a * h;
+        cycleTime += scrubVel * h;
+      }
+      renderCycleTime(clamp(cycleTime, 0, 3.6), false);
+      if (Math.abs(scrubTarget - cycleTime) < 0.002 && Math.abs(scrubVel) < 0.005) {
+        cycleTime = scrubTarget;
+        scrubVel = 0;
+        renderCycleTime(clamp(cycleTime, 0, 3.6), false);
+      } else {
+        rafId = requestAnimationFrame(tick);
+      }
+      return;
+    }
+
+    if (isPlaying) {
+      cycleTime = (cycleTime + dt) % CYCLE_T;
+      renderCycleTime(cycleTime, false);
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function ensureLoop() {
+    if (!rafId) {
+      lastTs = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function jumpToLayer(layerNum, announce = true) {
+    const idx = clamp(layerNum - 1, 0, 3);
+    isPlaying = false;
+    scrubMode = !isReducedMotion;
+    scrubTarget = LAYER_SETTLE_TIMES[idx];
+    syncPlayUi();
+
+    if (isReducedMotion) {
+      cycleTime = LAYER_SETTLE_TIMES[idx];
+      renderCycleTime(cycleTime, true);
+    } else {
+      ensureLoop();
+    }
+
+    if (announce) {
+      liveRegion.textContent = `Layer ${idx + 1} of 4: ${PHRASES[idx === 0 ? 0 : idx <= 2 ? 1 : 2]}`;
+    }
+  }
+
+  function togglePlay() {
+    if (isReducedMotion) {
+      const curLayer = cycleTime < 1.02 ? 1 : cycleTime < 1.92 ? 2 : cycleTime < 2.82 ? 3 : 4;
+      jumpToLayer((curLayer % 4) + 1);
+      return;
+    }
+    scrubMode = false;
+    scrubVel = 0;
+    isPlaying = !isPlaying;
+    syncPlayUi();
+    liveRegion.textContent = isPlaying ? 'Build loop resumed' : 'Build loop paused';
+    if (isPlaying) ensureLoop();
+  }
+
+  function restartSequence() {
+    scrubMode = false;
+    scrubVel = 0;
+    cycleTime = 0;
+    if (isReducedMotion) {
+      jumpToLayer(1);
+      return;
+    }
+    isPlaying = true;
+    syncPlayUi();
+    renderCycleTime(0, true);
+    liveRegion.textContent = 'Rebuilding from layer 1';
+    ensureLoop();
+  }
+
+  // Controls & interactions
+  playPauseBtn.addEventListener('click', togglePlay);
+  rebuildBtn.addEventListener('click', restartSequence);
+
+  brickStageBtn.addEventListener('click', () => {
+    if (isPlaying) {
+      togglePlay();
+    } else {
+      const curLayer = cycleTime < 1.02 ? 1 : cycleTime < 1.92 ? 2 : cycleTime < 2.82 ? 3 : 4;
+      jumpToLayer((curLayer % 4) + 1);
+    }
+  });
+
+  for (const btn of layerBtns) {
+    btn.addEventListener('click', () => {
+      jumpToLayer(Number(btn.dataset.layer));
+    });
+  }
+
+  stageRoot.addEventListener(
+    'wheel',
+    (e) => {
+      if (isReducedMotion) return;
+      e.preventDefault();
+      if (isPlaying) {
+        isPlaying = false;
+        scrubTarget = clamp(cycleTime, 0.05, 3.45);
+        syncPlayUi();
+      }
+      scrubMode = true;
+      const delta = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * 0.0032;
+      scrubTarget = clamp(scrubTarget + delta, 0.05, 3.45);
+      ensureLoop();
+    },
+    { passive: false }
+  );
+
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    if (e.key === ' ' && document.activeElement === document.body) {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      const cur = cycleTime < 1.02 ? 1 : cycleTime < 1.92 ? 2 : cycleTime < 2.82 ? 3 : 4;
+      jumpToLayer(Math.min(4, cur + 1));
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const cur = cycleTime < 1.02 ? 1 : cycleTime < 1.92 ? 2 : cycleTime < 2.82 ? 3 : 4;
+      jumpToLayer(Math.max(1, cur - 1));
+    } else if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      restartSequence();
+    }
+  });
+
+  reducedMq.addEventListener('change', (e) => {
+    isReducedMotion = e.matches;
+    if (isReducedMotion) {
+      isPlaying = false;
+      scrubMode = false;
+      cycleTime = 3.45;
+      syncPlayUi();
+      renderCycleTime(cycleTime, true);
+    }
+  });
+
+  // Boot
+  syncPlayUi();
+  if (hasStageParam) {
+    const stg = Number(params.get('stage'));
+    const drp = params.has('drop') ? Number(params.get('drop')) : 0;
+    // Sync cycleTime so manual controls continue smoothly from frozen pose if clicked
+    const baseIdx = clamp(Math.floor(stg), 0, 7);
+    cycleTime = stg >= 8 ? 3.45 : BRICK_DEFS[baseIdx].start + drp * DROP_DUR;
+    renderStagePose(stg, drp, true);
+  } else {
+    renderCycleTime(cycleTime, true);
+    if (isPlaying) ensureLoop();
+  }
+})();
+</script>
+</body>
+</html>
