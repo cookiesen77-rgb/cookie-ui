@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII 尾迹 · ASCII wake</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「ASCII wake」（https://bencho.dev/blocks/ascii-wake）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.field { display: block; padding: 0; border: 0; border-radius: 24px; background: none; color: var(--on); cursor: pointer; touch-action: pan-y; transition: color 1ms; }
+.field:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+canvas { display: block; pointer-events: none; }
+</style>
+</head>
+<body>
+<button class="field" id="field" type="button" aria-label="点阵立方体：划过变成字符，按下向按点收拢"><canvas id="cv"></canvas></button>
+<script>
+const W = 360
+const H = 240
+const CW = 6.2 // 字符格
+const CH = 8.2
+const RAMP = ' .:-=+*#%@'
+const REACH = 48 // 划过时加热的半径
+const COOL = 0.3 // 热量时间常数（秒）
+const COLD = 0.08 // 低于它就退回圆点
+const PINCH = { pull: 13, spread: 58, rise: 0.045, fall: 0.34 } // 按下时把周围的格子往按点拽
+const field = document.getElementById('field')
+const cv = document.getElementById('cv')
+const g = cv.getContext('2d')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+
+// —— 图形：等轴测立方体，三个面用三档点径表示受光；坐标以画面中心为原点 ——
+const R = 107
+const HALF = 98
+const FACES = [
+  { dot: 1.6, pts: [[0, -R], [HALF, -R / 2], [0, 0], [-HALF, -R / 2]] },
+  { dot: 2.3, pts: [[-HALF, -R / 2], [0, 0], [0, R], [-HALF, R / 2]] },
+  { dot: 2.9, pts: [[HALF, -R / 2], [HALF, R / 2], [0, R], [0, 0]] },
+]
+const inside = (x, y, pts) => {
+  let hit = false
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [[ax, ay], [bx, by]] = [pts[i], pts[j]]
+    if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) hit = !hit
+  }
+  return hit
+}
+const noise = (i, k) => { const s = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s) }
+const cells = []
+// 行列都错开半格：对着顶点取样会在尖角上留下一颗孤点
+for (let y = -(Math.floor(R / CH) + 0.5) * CH; y <= R; y += CH) {
+  const row = []
+  for (let x = -(Math.floor(HALF / CW) + 0.5) * CW; x <= HALF; x += CW) {
+    const f = FACES.find((k) => inside(x, y, k.pts))
+    if (f) row.push({ x, y, dot: f.dot, heat: 0 })
+  }
+  if (row.length > 2) cells.push(...row)
+}
+
+let pinch = null // { x, y, t }
+let font = ''
+const amount = () => (pinch ? Math.min(1, pinch.t / PINCH.rise) * Math.exp(-Math.max(0, pinch.t - PINCH.rise) / PINCH.fall) : 0)
+
+// 沿 a→b 加热，只升不降：来回划不会越积越满
+function warm(ax, ay, bx, by, peak) {
+  const [dx, dy] = [bx - ax, by - ay]
+  const len = dx * dx + dy * dy
+  cells.forEach((c, i) => {
+    const t = len ? Math.max(0, Math.min(1, ((c.x - ax) * dx + (c.y - ay) * dy) / len)) : 0
+    const d = Math.hypot(c.x - ax - dx * t, c.y - ay - dy * t) / REACH
+    if (d < 1) c.heat = Math.max(c.heat, Math.min(1, peak * (1 - d ** 3) * (0.72 + noise(i, 5) * 0.4)))
+  })
+}
+function step(dt) {
+  const keep = Math.exp(-dt / COOL)
+  let busy = false
+  for (const c of cells) {
+    c.heat = c.heat * keep < COLD * 0.7 ? 0 : c.heat * keep
+    if (c.heat) busy = true
+  }
+  if (pinch) {
+    pinch.t += dt
+    if (amount() < 0.01 && pinch.t > PINCH.rise) pinch = null
+    else busy = true
+  }
+  return busy
+}
+function draw(now) {
+  g.clearRect(-W / 2, -H / 2, W, H)
+  g.fillStyle = getComputedStyle(field).color
+  g.font = font
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  const p = amount()
+  const beat = Math.floor(now / 80)
+  g.beginPath()
+  cells.forEach((c, i) => {
+    let [x, y, heat] = [c.x, c.y, c.heat]
+    if (p) {
+      const [dx, dy] = [pinch.x - x, pinch.y - y]
+      const r = Math.hypot(dx, dy) || 1
+      // 近处整个塌到按点，远处按高斯衰减，点阵像布一样被揪起来
+      const pull = Math.min(r, PINCH.pull * Math.exp(-r * r / (2 * PINCH.spread ** 2))) * p
+      x += dx / r * pull
+      y += dy / r * pull
+      heat = Math.max(heat, p * (1 - (r / (REACH + 8)) ** 2))
+    }
+    if (heat < COLD) {
+      g.moveTo(x + c.dot, y)
+      g.arc(x, y, c.dot, 0, Math.PI * 2)
+      return
+    }
+    const k = Math.round(heat * (RAMP.length - 1) + (noise(i, beat) - 0.5) * 1.8)
+    g.fillText(RAMP[Math.max(2, Math.min(RAMP.length - 1, k))], x, y)
+  })
+  g.fill()
+}
+
+let raf = 0
+let last = null
+// 首帧没有上一帧可比，按 1/60s 走：rAF 时间戳可能早于触发时刻，相减得 0 或负数会被误判成已静止
+function tick(now) {
+  const busy = step(last === null ? 1 / 60 : Math.min(0.05, (now - last) / 1000))
+  last = now
+  draw(now)
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+function run() { if (!raf) { last = null; raf = requestAnimationFrame(tick) } }
+function resize() {
+  const dpr = devicePixelRatio
+  cv.width = W * dpr
+  cv.height = H * dpr
+  cv.style.width = `${W}px`
+  cv.style.height = `${H}px`
+  g.setTransform(dpr, 0, 0, dpr, W / 2 * dpr, H / 2 * dpr)
+  font = '500 9px ui-monospace, SFMono-Regular, Menlo, monospace'
+  draw(0)
+}
+let prev = null
+const at = (e) => { const r = field.getBoundingClientRect(); return { x: e.clientX - r.left - W / 2, y: e.clientY - r.top - H / 2, t: e.timeStamp } }
+field.addEventListener('pointermove', (e) => {
+  if (reduce.matches) return
+  const p = at(e)
+  const from = prev && p.t - prev.t < 120 ? prev : p
+  const speed = Math.hypot(p.x - from.x, p.y - from.y) / Math.max(1, p.t - from.t)
+  warm(from.x, from.y, p.x, p.y, Math.min(1, 0.6 + speed * 0.5)) // 划得越快字符越密
+  prev = p
+  run()
+})
+field.addEventListener('pointerleave', () => { prev = null })
+field.addEventListener('click', (e) => {
+  if (reduce.matches) return
+  const p = e.detail ? at(e) : { x: 0, y: 0 } // 键盘触发时从正中收拢
+  pinch = { x: p.x, y: p.y, t: 0 }
+  run()
+})
+field.addEventListener('transitionend', () => draw(0)) // 切深浅时画布不会自己变色，借 color 的 1ms 过渡收到通知
+addEventListener('resize', resize)
+resize()
+
+// 截图参数：?wake 沿一条波浪线划过后的瞬间；?press=80 按下正中后第 80ms。都走真实的加热和收拢
+const q = new URLSearchParams(location.search)
+if (q.has('wake')) {
+  const path = Array.from({ length: 15 }, (_, i) => [-125 + i * 17, 34 - Math.sin(i / 14 * Math.PI) * 78])
+  for (let i = 1; i < path.length; i++) { warm(...path[i - 1], ...path[i], 1); step(0.012) }
+  draw(0)
+}
+if (q.has('press')) { pinch = { x: 0, y: 0, t: 0 }; for (let t = 0; t < +q.get('press'); t += 5) step(0.005); draw(0) }
+</script>
+</body>
+</html>
