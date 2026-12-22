@@ -2,7 +2,7 @@
 
 - 链接：https://bencho.dev（组件详情 `/blocks/<slug>`）
 - 许可证：付费商业组件库（Pro 订阅解锁全部组件和源码），免费档只开放部分组件的在线预览；网站未给出开源许可证，按「保留所有权利」处理。本仓库不转载它的代码、提示词、素材和文案，只取免费在线预览里**看得见、量得到**的技法与数值，代码全部自写。
-- 读取：2026-12-19，免费在线预览（未登录）；2026-12-20 复测并修正；2026-12-21 第四批只用计算样式、几何与逐帧截图，没有测音效，这批 demo 不带声音。
+- 读取：2026-12-19，免费在线预览（未登录）；2026-12-20 复测并修正；2026-12-21 第四至六批只用计算样式、几何与逐帧截图，没有测音效，这几批 demo 不带声音；第六批的图片全部自己用 AI 生成，没有用原站图片。
 
 ## 声明 / Notice
 
@@ -61,3 +61,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-picker` | [Assignees](https://bencho.dev/blocks/picker) | 面板以左上角为原点从 scale(0.86, 0.72) 用 k520 / c18.2 弹开（约 23% 过冲），行每个晚 42ms 从上方 8px 落入；头像 k670 / c52 进出和补位、k630 / c21 转正，间隔 18px 叠放 |
 | `bencho-seek` | [Search](https://bencho.dev/blocks/seek) | 48 圆钮用 k400 / c27.2 弹簧展成 240 宽（两端各过冲约 6px），输入框展开过 45% 才 80ms 淡入，收起先 75ms 淡出；按下 0.93 倍 |
 | `bencho-sound` | [Now playing](https://bencho.dev/blocks/sound) | 卡片高 92 → 209，封面 48 → 72、控制区从右侧移到底部居中，全部由一根 k300 / c34.6 临界阻尼弹簧插值，时间与收藏在 60% 后淡入；播放三角沿中线切成两半变形成暂停 |
+| `bencho-aspect` | [Aspect ratio](https://bencho.dev/blocks/aspect) | 239² / 276×207 / 207×276 三种取景框，宽高同时过渡 0.52s cubic-bezier(.22, 1, .36, 1)，图片 cover 不变形；分段滑块 0.286s 平移 |
