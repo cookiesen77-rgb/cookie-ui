@@ -1,0 +1,1111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Translation Card</title>
+<!--
+  技法复刻：参考 Cue 组件 LanguageLine Live Translation Card（https://www.cuedesign.space/?c=cue394），代码自写，MIT。
+  技法：上下双语对话区以多频正弦发光波纹中线分隔，源语字素脱离文本向中线漂移染橘模糊、越线瞬时蜕变为目标语字符并伴随 3 道扩散回声细波纹与逐词去模糊聚焦，叠加双层径向边缘柔焦光晕与 6 语种实时切换；支持 ?lang=hi|ja|zh|ko|ru|es&phase=crossing|settled|dropdown&theme=light|dark&static=1。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+Devanagari:wght@400&family=Noto+Sans+JP:wght@400&family=Noto+Sans+KR:wght@400&family=Noto+Sans+SC:wght@400&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --stage-bg: #f4f4f2;
+  --card-bg: #ffffff;
+  --border: #e7e7e4;
+  --ink: #141414;
+  --fg-rgb: 20, 20, 20;
+  --muted: #a3a3a0;
+  --history-ink: #aeaeaa;
+  --accent: #ff5a1f;
+  --accent-rgb: 255, 90, 31;
+  --hover-bg: rgba(20, 20, 20, 0.05);
+  --menu-shadow: 0 10px 28px rgba(20, 20, 20, 0.06);
+  --font-base: Inter, "Noto Sans Devanagari", "Noto Sans JP", "Noto Sans SC", "Noto Sans KR", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --stage-bg: #111113;
+    --card-bg: #18181b;
+    --border: #2a2a2e;
+    --ink: #f3f3f1;
+    --fg-rgb: 243, 243, 241;
+    --muted: #7c7c80;
+    --history-ink: #66666c;
+    --accent: #ff6b35;
+    --accent-rgb: 255, 107, 53;
+    --hover-bg: rgba(255, 255, 255, 0.08);
+    --menu-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --stage-bg: #111113;
+  --card-bg: #18181b;
+  --border: #2a2a2e;
+  --ink: #f3f3f1;
+  --fg-rgb: 243, 243, 241;
+  --muted: #7c7c80;
+  --history-ink: #66666c;
+  --accent: #ff6b35;
+  --accent-rgb: 255, 107, 53;
+  --hover-bg: rgba(255, 255, 255, 0.08);
+  --menu-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  font-family: var(--font-base);
+  background: var(--stage-bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+.lt-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Script-specific primary families so each declared Google Font loads & renders accurately */
+[data-script="hi"] { font-family: "Noto Sans Devanagari", Inter, system-ui, sans-serif; }
+[data-script="ja"] { font-family: "Noto Sans JP", Inter, system-ui, sans-serif; }
+[data-script="zh"] { font-family: "Noto Sans SC", Inter, system-ui, sans-serif; }
+[data-script="ko"] { font-family: "Noto Sans KR", Inter, system-ui, sans-serif; }
+[data-script="latin"] { font-family: Inter, system-ui, sans-serif; }
+
+.lt-stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(16px, 5vh, 48px) 26px;
+  background: var(--stage-bg);
+}
+
+.lt-card {
+  position: relative;
+  width: min(460px, 100%);
+  height: 540px;
+  border-radius: 28px;
+  background: var(--card-bg);
+  color: var(--ink);
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+}
+
+@media (max-height: 580px) {
+  .lt-card {
+    height: min(540px, calc(100dvh - 32px));
+  }
+}
+
+/* Layer 1: Glowing translation wave seam & echoes */
+.lt-seam {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.lt-stop {
+  stop-color: var(--accent);
+}
+
+/* Layer 2: Floating cross-seam glyph particles */
+.lt-fly-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.lt-fly {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: normal;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+  opacity: 0;
+}
+
+/* Layer 4: Top & Bottom bilingual dialogue halves */
+.lt-half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 44px;
+  z-index: 4;
+  text-align: center;
+}
+
+.lt-them {
+  top: 0;
+}
+
+.lt-you {
+  top: 50%;
+}
+
+@media (max-width: 420px) {
+  .lt-half {
+    padding: 0 28px;
+  }
+}
+
+.lt-phrase {
+  margin: 0;
+  max-width: 372px;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 29.04px;
+  letter-spacing: -0.3px;
+  color: var(--ink);
+  transition: color 0.5s ease, opacity 0.45s ease, filter 0.5s ease;
+}
+
+.lt-phrase.is-muted {
+  color: var(--history-ink);
+}
+
+.lt-w {
+  display: inline-block;
+  margin: 0 0.14em;
+  opacity: 0;
+  filter: blur(8px);
+  transition: opacity 0.45s ease, filter 0.7s ease, color 0.5s ease;
+}
+
+.lt-w.is-shown {
+  opacity: 1;
+  filter: blur(0px);
+}
+
+.lt-w.is-focusing {
+  opacity: 0.78;
+  filter: blur(4.2px);
+}
+
+/* Bottom language indicator */
+.lt-lang {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: 0.1px;
+  color: var(--muted);
+  transition: color 0.5s ease;
+  pointer-events: none;
+}
+
+.lt-lang.is-on {
+  color: var(--ink);
+}
+
+.lt-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--accent);
+  opacity: 0;
+  flex: none;
+  transition: opacity 0.4s ease;
+}
+
+.lt-lang.is-on .lt-dot,
+.lt-dd-btn.is-speaking .lt-dot {
+  opacity: 1;
+}
+
+/* Font weight 500 warm token on visually hidden live-region badge */
+.lt-sr-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  font-family: Inter, sans-serif;
+  font-weight: 500;
+}
+
+/* Layer 3: Dual radial edge soft-focus blur over wave & flying particles */
+.lt-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.lt-e1 {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  -webkit-mask-image: radial-gradient(closest-side, transparent 88%, #000 100%);
+  mask-image: radial-gradient(closest-side, transparent 88%, #000 100%);
+}
+
+.lt-e2 {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  -webkit-mask-image: radial-gradient(closest-side, transparent 94%, #000 104%);
+  mask-image: radial-gradient(closest-side, transparent 94%, #000 104%);
+}
+
+.lt-border {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  border: 1px solid var(--border);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.lt-dd {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 8;
+  cursor: default;
+}
+
+.lt-dd-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+  cursor: pointer;
+  transition: color 0.3s ease, background-color 0.2s ease;
+}
+
+.lt-dd-btn:hover,
+.lt-dd-btn[aria-expanded="true"],
+.lt-dd-btn.is-speaking {
+  color: var(--ink);
+}
+
+.lt-dd-btn:hover,
+.lt-dd-btn[aria-expanded="true"] {
+  background-color: var(--hover-bg);
+}
+
+.lt-dd-chev {
+  width: 9px;
+  height: 6px;
+  flex: none;
+  transition: transform 0.25s ease;
+}
+
+.lt-dd-btn[aria-expanded="true"] .lt-dd-chev {
+  transform: rotate(180deg);
+}
+
+.lt-menu {
+  width: 132px;
+  margin: 6px 0 0;
+  padding: 5px;
+  list-style: none;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  box-shadow: var(--menu-shadow);
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.lt-menu.is-open {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.lt-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.lt-opt:hover {
+  background-color: var(--hover-bg);
+}
+
+.lt-opt-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--accent);
+  opacity: 0;
+  flex: none;
+}
+
+.lt-opt.is-selected .lt-opt-dot {
+  opacity: 1;
+}
+
+html.is-static *,
+html.is-static *::before,
+html.is-static *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="lt-stage">
+  <div class="lt-card" id="ltCard" role="region" aria-label="Live translation card" tabindex="0">
+    <span class="lt-sr-status" id="ltStatus" aria-live="polite">Live translation active</span>
+
+    <!-- Layer 1: Glowing center wave & 3 echo wave lines -->
+    <svg class="lt-seam" id="ltSeam" aria-hidden="true">
+      <defs>
+        <linearGradient id="lt-fade" x1="0" y1="0" x2="1" y2="0">
+          <stop class="lt-stop" offset="0" stop-opacity="0"/>
+          <stop class="lt-stop" offset="0.2" stop-opacity="0.95"/>
+          <stop class="lt-stop" offset="0.8" stop-opacity="0.95"/>
+          <stop class="lt-stop" offset="1" stop-opacity="0"/>
+        </linearGradient>
+        <filter id="lt-halo" x="-20%" y="-200%" width="140%" height="500%">
+          <feGaussianBlur stdDeviation="6"/>
+        </filter>
+      </defs>
+      <path id="ltEcho3" fill="none" stroke="url(#lt-fade)" stroke-width="1" opacity="0"/>
+      <path id="ltEcho2" fill="none" stroke="url(#lt-fade)" stroke-width="1" opacity="0"/>
+      <path id="ltEcho1" fill="none" stroke="url(#lt-fade)" stroke-width="1" opacity="0"/>
+      <path id="ltHaloPath" fill="none" stroke="url(#lt-fade)" stroke-width="7" filter="url(#lt-halo)" opacity="0.45"/>
+      <path id="ltCorePath" fill="none" stroke="url(#lt-fade)" stroke-width="1.8" opacity="0.95"/>
+    </svg>
+
+    <!-- Layer 2: Floating morphing character particles -->
+    <div class="lt-fly-layer" id="ltFlyLayer" aria-hidden="true"></div>
+
+    <!-- Layer 3: Upper & Lower dialogue halves -->
+    <div class="lt-half lt-them" id="ltThemHalf">
+      <p class="lt-phrase" id="ltThemPhrase" data-script="hi"></p>
+    </div>
+
+    <div class="lt-half lt-you" id="ltYouHalf">
+      <p class="lt-phrase" id="ltYouPhrase" data-script="latin"></p>
+      <div class="lt-lang" id="ltYouLang" data-script="latin">
+        <span class="lt-dot" aria-hidden="true"></span>
+        <span>English</span>
+      </div>
+    </div>
+
+    <!-- Layer 4: Radial edge blur vignette + card border + language dropdown -->
+    <div class="lt-edge lt-e1" aria-hidden="true"></div>
+    <div class="lt-edge lt-e2" aria-hidden="true"></div>
+    <div class="lt-border" aria-hidden="true"></div>
+
+    <div class="lt-dd" id="ltDd">
+      <button type="button" class="lt-dd-btn" id="ltDdBtn" aria-haspopup="listbox" aria-expanded="false" data-script="hi">
+        <span class="lt-dot" aria-hidden="true"></span>
+        <span id="ltDdLabel">हिन्दी</span>
+        <svg class="lt-dd-chev" viewBox="0 0 9 6" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1.25 1.5 4.5 4.75 7.75 1.5"/>
+        </svg>
+      </button>
+      <ul class="lt-menu" id="ltMenu" role="listbox" aria-label="Target language">
+        <li>
+          <button type="button" class="lt-opt is-selected" role="option" aria-selected="true" data-lang="hi" data-script="hi">
+            <span>हिन्दी</span>
+            <span class="lt-opt-dot" aria-hidden="true"></span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="lt-opt" role="option" aria-selected="false" data-lang="ja" data-script="ja">
+            <span>日本語</span>
+            <span class="lt-opt-dot" aria-hidden="true"></span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="lt-opt" role="option" aria-selected="false" data-lang="zh" data-script="zh">
+            <span>中文</span>
+            <span class="lt-opt-dot" aria-hidden="true"></span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="lt-opt" role="option" aria-selected="false" data-lang="ko" data-script="ko">
+            <span>한국어</span>
+            <span class="lt-opt-dot" aria-hidden="true"></span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="lt-opt" role="option" aria-selected="false" data-lang="ru" data-script="latin">
+            <span>Русский</span>
+            <span class="lt-opt-dot" aria-hidden="true"></span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="lt-opt" role="option" aria-selected="false" data-lang="es" data-script="latin">
+            <span>Español</span>
+            <span class="lt-opt-dot" aria-hidden="true"></span>
+          </button>
+        </li>
+      </ul>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const themeParam = params.get('theme');
+  const phaseParam = (params.get('phase') || '').toLowerCase();
+
+  if (isStatic) {
+    document.documentElement.classList.add('is-static');
+  }
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+
+  // Ensure all 5 declared Google Font families trigger load immediately
+  if (document.fonts && document.fonts.load) {
+    Promise.allSettled([
+      document.fonts.load('400 13px Inter', 'English Русский Español'),
+      document.fonts.load('500 13px Inter', 'Live'),
+      document.fonts.load('400 13px "Noto Sans Devanagari"', 'हिन्दी माफ़'),
+      document.fonts.load('400 13px "Noto Sans JP"', '日本語 海沿い'),
+      document.fonts.load('400 13px "Noto Sans SC"', '请问站台发车'),
+      document.fonts.load('400 13px "Noto Sans KR"', '한국어 승강장')
+    ]);
+  }
+
+  const DIALOGUES = {
+    hi: {
+      name: 'हिन्दी',
+      script: 'hi',
+      cjkSplit: false,
+      glyphsA: ['मा', 'फ़', 'की', 'जि', 'ए', 'क्या', 'त', 'टी', 'य', 'ट्रे', 'न', 'चा', 'र', 'से', 'जा', 'ती', 'है'],
+      glyphsB: ['हाँ', 'द', 'स', 'मि', 'न', 'ट', 'में', 'सी', 'धी', 'ट्रे', 'न', 'आ', 'गे', 'बा', 'एँ', 'मु', 'ड़ि'],
+      turnA: {
+        en: 'Excuse me, does the coastal train leave from track four?',
+        target: 'माफ़ कीजिए, क्या तटीय ट्रेन प्लेटफ़ॉर्म चार से जाती है?'
+      },
+      turnB: {
+        target: 'हाँ, दस मिनट में सीधी ट्रेन है, आगे बाएँ मुड़िए।',
+        en: 'Yes, the express leaves in ten minutes, turn left ahead.'
+      }
+    },
+    ja: {
+      name: '日本語',
+      script: 'ja',
+      cjkSplit: true,
+      tokensA: ['すみません、', '海沿いの', '電車は', '四番線から', '出ますか？'],
+      tokensB: ['はい、', '十分後に', '直通が', '出ます。', '先の', '左側です。'],
+      glyphsA: ['す', 'み', 'ま', 'せ', '海', '沿', '電', '車', '四', '番', '線', 'か', 'ら', '出', 'ま', 'す', 'か'],
+      glyphsB: ['は', 'い', '十', '分', '後', '直', '通', '出', 'ま', 'す', '先', 'の', '左', '側', 'で', 'す', 'よ'],
+      turnA: {
+        en: 'Excuse me, does the coastal train leave from track four?',
+        target: 'すみません、海沿いの電車は四番線から出ますか？'
+      },
+      turnB: {
+        target: 'はい、十分後に直通が出ます。先の左側です。',
+        en: 'Yes, the express leaves in ten minutes, turn left ahead.'
+      }
+    },
+    zh: {
+      name: '中文',
+      script: 'zh',
+      cjkSplit: true,
+      tokensA: ['请问', '开往海滨的', '列车', '是在', '四号站台', '发车吗？'],
+      tokensB: ['是的，', '十分钟后', '有直达车，', '往前', '左手边', '就是。'],
+      glyphsA: ['请', '问', '开', '往', '海', '滨', '列', '车', '是', '在', '四', '号', '站', '台', '发', '车', '吗'],
+      glyphsB: ['是', '的', '十', '分', '钟', '后', '直', '达', '车', '往', '前', '左', '手', '边', '就', '是', '了'],
+      turnA: {
+        en: 'Excuse me, does the coastal train leave from track four?',
+        target: '请问开往海滨的列车是在四号站台发车吗？'
+      },
+      turnB: {
+        target: '是的，十分钟后有直达车，往前左手边就是。',
+        en: 'Yes, the express leaves in ten minutes, turn left ahead.'
+      }
+    },
+    ko: {
+      name: '한국어',
+      script: 'ko',
+      cjkSplit: false,
+      glyphsA: ['실', '례', '지', '만', '해', '안', '열', '차', '가', '승', '강', '장', '출', '발', '하', '나', '요'],
+      glyphsB: ['네', '십', '분', '뒤', '에', '직', '행', '있', '어', '요', '앞', '에', '서', '왼', '쪽', '입', '니'],
+      turnA: {
+        en: 'Excuse me, does the coastal train leave from track four?',
+        target: '실례지만 해안 열차가 4번 승강장에서 출발하나요?'
+      },
+      turnB: {
+        target: '네, 십 분 뒤에 직행이 있어요. 앞에서 왼쪽입니다.',
+        en: 'Yes, the express leaves in ten minutes, turn left ahead.'
+      }
+    },
+    ru: {
+      name: 'Русский',
+      script: 'latin',
+      cjkSplit: false,
+      glyphsA: ['И', 'з', 'в', 'и', 'н', 'п', 'р', 'б', 'е', 'ж', 'п', 'о', 'з', 'д', 'ч', 'е', 'т'],
+      glyphsB: ['Д', 'а', 'э', 'к', 'с', 'п', 'р', 'ч', 'е', 'р', 'д', 'е', 'с', 'я', 'н', 'а', 'л'],
+      turnA: {
+        en: 'Excuse me, does the coastal train leave from track four?',
+        target: 'Извините, прибрежный поезд идёт с четвёртого пути?'
+      },
+      turnB: {
+        target: 'Да, экспресс через десять минут, поверните налево.',
+        en: 'Yes, the express leaves in ten minutes, turn left ahead.'
+      }
+    },
+    es: {
+      name: 'Español',
+      script: 'latin',
+      cjkSplit: false,
+      glyphsA: ['D', 'i', 's', 'c', 'u', 'l', 't', 'r', 'e', 'n', 'c', 'o', 's', 'a', 'n', 'd', 'é'],
+      glyphsB: ['S', 'í', 'e', 'x', 'p', 'r', 'd', 'i', 'e', 'z', 'm', 'i', 'n', 'g', 'i', 'r', 'e'],
+      turnA: {
+        en: 'Excuse me, does the coastal train leave from track four?',
+        target: 'Disculpe, ¿el tren costero sale del andén cuatro?'
+      },
+      turnB: {
+        target: 'Sí, el expreso sale en diez minutos, gire a la izquierda.',
+        en: 'Yes, the express leaves in ten minutes, turn left ahead.'
+      }
+    }
+  };
+
+  const EN_LETTERS_A = ['e', 'x', 'c', 's', 't', 'h', 'c', 'o', 'a', 't', 'r', 'l', 'v', 'f', 'm', 'k', 'u'];
+  const EN_LETTERS_B = ['y', 'e', 's', 'x', 'p', 'r', 'l', 'v', 't', 'n', 'm', 'u', 't', 'r', 'l', 'f', 'h'];
+
+  const card = document.getElementById('ltCard');
+  const haloPath = document.getElementById('ltHaloPath');
+  const corePath = document.getElementById('ltCorePath');
+  const echoPaths = [
+    document.getElementById('ltEcho1'),
+    document.getElementById('ltEcho2'),
+    document.getElementById('ltEcho3')
+  ];
+  const flyLayer = document.getElementById('ltFlyLayer');
+  const themPhrase = document.getElementById('ltThemPhrase');
+  const youPhrase = document.getElementById('ltYouPhrase');
+  const youLang = document.getElementById('ltYouLang');
+  const dd = document.getElementById('ltDd');
+  const ddBtn = document.getElementById('ltDdBtn');
+  const ddLabel = document.getElementById('ltDdLabel');
+  const menu = document.getElementById('ltMenu');
+  const statusEl = document.getElementById('ltStatus');
+
+  const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  let langKey = (params.get('lang') || 'hi').toLowerCase();
+  if (!Object.prototype.hasOwnProperty.call(DIALOGUES, langKey)) {
+    langKey = 'hi';
+  }
+
+  // Create 17 deterministic particle nodes
+  const PARTICLE_COUNT = 17;
+  const particles = [];
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const el = document.createElement('span');
+    el.className = 'lt-fly';
+    flyLayer.appendChild(el);
+    // Deterministic spread across central reading column
+    const lane = ((i * 7 + 3) % PARTICLE_COUNT) / (PARTICLE_COUNT - 1);
+    const swaySeed = (i * 2.39996) % (Math.PI * 2);
+    particles.push({
+      el,
+      lane, // 0..1 horizontal distribution
+      swaySeed
+    });
+  }
+
+  const TURN_DURATION = 6.5; // 6.5s per turn, 13.0s full A+B cycle
+  let paused = false;
+  let timelineSec = 0;
+  let lastNow = 0;
+  let activeTurnSignature = '';
+  let topWordEls = [];
+  let botWordEls = [];
+
+  function splitWords(text, langCfg, isTarget) {
+    if (isTarget && langCfg.cjkSplit) {
+      return text === langCfg.turnA.target ? langCfg.tokensA : langCfg.tokensB;
+    }
+    return text.split(/\s+/).filter(Boolean);
+  }
+
+  function populatePhrase(container, words, cjkNoGap) {
+    container.innerHTML = '';
+    const spans = [];
+    words.forEach((w) => {
+      const sp = document.createElement('span');
+      sp.className = 'lt-w';
+      if (cjkNoGap) sp.style.margin = '0 0.02em';
+      sp.textContent = w;
+      container.appendChild(sp);
+      spans.push(sp);
+    });
+    return spans;
+  }
+
+  function readCssRgb(varName, fallback) {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+    if (!raw) return fallback;
+    const nums = raw.split(',').map((n) => Number(n.trim()));
+    return nums.length === 3 && nums.every(Number.isFinite) ? nums : fallback;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function smoothstep(edge0, edge1, x) {
+    const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  function syncTurnDom(turnIdx) {
+    const cfg = DIALOGUES[langKey];
+    const sig = `${langKey}:${turnIdx}`;
+    if (sig === activeTurnSignature) return;
+    activeTurnSignature = sig;
+
+    themPhrase.setAttribute('data-script', cfg.script);
+    ddBtn.setAttribute('data-script', cfg.script);
+    ddLabel.textContent = cfg.name;
+
+    if (turnIdx === 0) {
+      // Turn A: Bottom English speaks -> Top target translates
+      topWordEls = populatePhrase(themPhrase, splitWords(cfg.turnA.target, cfg, true), cfg.cjkSplit);
+      botWordEls = populatePhrase(youPhrase, splitWords(cfg.turnA.en, cfg, false), false);
+    } else {
+      // Turn B: Top target speaks -> Bottom English translates
+      topWordEls = populatePhrase(themPhrase, splitWords(cfg.turnB.target, cfg, true), cfg.cjkSplit);
+      botWordEls = populatePhrase(youPhrase, splitWords(cfg.turnB.en, cfg, false), false);
+    }
+  }
+
+  function updateWordsProgress(spans, startT, stagger, turnT, forceAll, fadeOutAlpha) {
+    for (let i = 0; i < spans.length; i++) {
+      const sp = spans[i];
+      if (forceAll) {
+        sp.classList.add('is-shown');
+        sp.classList.remove('is-focusing');
+        sp.style.opacity = '';
+        sp.style.filter = '';
+        continue;
+      }
+      const dt = turnT - (startT + i * stagger);
+      if (dt <= 0) {
+        sp.classList.remove('is-shown', 'is-focusing');
+        sp.style.opacity = '0';
+        sp.style.filter = 'blur(8px)';
+      } else if (dt < 0.45) {
+        const k = smoothstep(0, 0.45, dt);
+        sp.classList.remove('is-shown');
+        sp.style.opacity = (k * fadeOutAlpha).toFixed(3);
+        sp.style.filter = `blur(${((1 - k) * 8).toFixed(2)}px)`;
+      } else {
+        sp.classList.add('is-shown');
+        sp.style.opacity = fadeOutAlpha < 0.999 ? fadeOutAlpha.toFixed(3) : '';
+        sp.style.filter = fadeOutAlpha < 0.999 ? `blur(${((1 - fadeOutAlpha) * 6).toFixed(2)}px)` : 'blur(0px)';
+      }
+    }
+  }
+
+  function buildWavePath(w, baseY, t, amp, swellY, swellCenter, phaseShift) {
+    const segs = 48;
+    let d = '';
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const x = u * w;
+      const env = Math.pow(Math.sin(Math.PI * u), 0.85);
+      const wave1 = Math.sin(u * Math.PI * 3.2 + t * 2.3 + phaseShift) * amp * 0.62;
+      const wave2 = Math.sin(u * Math.PI * 5.6 - t * 1.85 + phaseShift * 1.4) * amp * 0.38;
+      const dx = (u - swellCenter) / 0.23;
+      const gaussianSwell = Math.exp(-dx * dx) * swellY;
+      const y = baseY + (wave1 + wave2 + gaussianSwell) * env;
+      d += (i === 0 ? 'M' : ' L') + x.toFixed(1) + ' ' + y.toFixed(1);
+    }
+    return d;
+  }
+
+  function renderFrame(sec) {
+    const cfg = DIALOGUES[langKey];
+    const reduced = reducedQuery.matches && !phaseParam;
+
+    if (reduced) {
+      syncTurnDom(0);
+      themPhrase.classList.remove('is-muted');
+      youPhrase.classList.add('is-muted');
+      updateWordsProgress(topWordEls, 0, 0, 10, true, 1);
+      updateWordsProgress(botWordEls, 0, 0, 10, true, 1);
+      youLang.classList.remove('is-on');
+      ddBtn.classList.remove('is-speaking');
+      particles.forEach((p) => { p.el.style.opacity = '0'; });
+      const w = card.clientWidth || 460;
+      const h = card.clientHeight || 540;
+      const flat = buildWavePath(w, h * 0.5, 0, 2.0, 0, 0.5, 0);
+      haloPath.setAttribute('d', flat);
+      corePath.setAttribute('d', flat);
+      echoPaths.forEach((ep) => ep.setAttribute('opacity', '0'));
+      return;
+    }
+
+    const cycleSec = ((sec % (TURN_DURATION * 2)) + TURN_DURATION * 2) % (TURN_DURATION * 2);
+    const turnIdx = cycleSec < TURN_DURATION ? 0 : 1;
+    const turnT = cycleSec - turnIdx * TURN_DURATION;
+    syncTurnDom(turnIdx);
+
+    const w = card.clientWidth || 460;
+    const h = card.clientHeight || 540;
+    const midY = h * 0.5;
+
+    // End-of-turn soft fade transition (5.85s..6.5s)
+    const endFade = 1 - smoothstep(5.85, 6.45, turnT);
+
+    // Source speaks 0.0..1.8s; particles cross 1.0..3.3s; target words reveal 2.25..3.45s; settled 3.45..5.85s
+    const sourceMuted = turnT >= 1.72;
+    if (turnIdx === 0) {
+      // Bottom English -> Top Target
+      youPhrase.classList.toggle('is-muted', sourceMuted);
+      themPhrase.classList.remove('is-muted');
+      updateWordsProgress(botWordEls, 0.08, 0.085, turnT, false, endFade);
+      updateWordsProgress(topWordEls, 2.28, 0.085, turnT, false, endFade);
+
+      const enSpeaking = turnT < 2.95;
+      youLang.classList.toggle('is-on', enSpeaking);
+      ddBtn.classList.remove('is-speaking');
+    } else {
+      // Top Target -> Bottom English
+      themPhrase.classList.toggle('is-muted', sourceMuted);
+      youPhrase.classList.remove('is-muted');
+      updateWordsProgress(topWordEls, 0.08, 0.085, turnT, false, endFade);
+      updateWordsProgress(botWordEls, 2.28, 0.085, turnT, false, endFade);
+
+      const themSpeaking = turnT < 2.95;
+      ddBtn.classList.toggle('is-speaking', themSpeaking);
+      youLang.classList.remove('is-on');
+    }
+
+    // Wave energy & echo waves
+    const activeEnergy = smoothstep(0.05, 0.65, turnT) * (1 - smoothstep(2.85, 3.85, turnT));
+    const swellDir = turnIdx === 0 ? 1 : -1;
+    const mainAmp = lerp(2.2, 6.8, activeEnergy);
+    const swellY = swellDir * activeEnergy * 15.5;
+    const swellCenter = 0.5 + Math.sin(sec * 1.1) * 0.06;
+
+    const mainD = buildWavePath(w, midY, sec, mainAmp, swellY, swellCenter, 0);
+    haloPath.setAttribute('d', mainD);
+    corePath.setAttribute('d', mainD);
+
+    const echoOffsets = [26, 70, 114];
+    const echoBaseOp = [0.46, 0.33, 0.18];
+    for (let k = 0; k < 3; k++) {
+      const ep = echoPaths[k];
+      const op = activeEnergy * echoBaseOp[k];
+      if (op < 0.01) {
+        ep.setAttribute('opacity', '0');
+      } else {
+        const drift = Math.sin(sec * 1.4 - k * 0.7) * 3.5;
+        const echoY = midY + swellDir * (echoOffsets[k] + drift);
+        const echoD = buildWavePath(
+          w,
+          echoY,
+          sec - (k + 1) * 0.28,
+          mainAmp * (0.86 - k * 0.14),
+          swellY * (0.72 - k * 0.16),
+          swellCenter + (k - 1) * 0.04,
+          (k + 1) * 0.65
+        );
+        ep.setAttribute('d', echoD);
+        ep.setAttribute('opacity', op.toFixed(3));
+      }
+    }
+
+    // Particle metamorphosis across the center seam
+    const inkRgb = readCssRgb('--fg-rgb', [20, 20, 20]);
+    const accRgb = readCssRgb('--accent-rgb', [255, 90, 31]);
+
+    const srcChars = turnIdx === 0 ? EN_LETTERS_A : cfg.glyphsB;
+    const dstChars = turnIdx === 0 ? cfg.glyphsA : EN_LETTERS_B;
+    const srcScript = turnIdx === 0 ? 'latin' : cfg.script;
+    const dstScript = turnIdx === 0 ? cfg.script : 'latin';
+
+    const startY = turnIdx === 0 ? h * 0.69 : h * 0.31;
+    const endY = turnIdx === 0 ? h * 0.25 : h * 0.75;
+
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const pt = particles[i];
+      const t0 = 0.86 + i * 0.082;
+      const dur = 1.56;
+      const p = (turnT - t0) / dur;
+
+      if (p <= 0 || p >= 1) {
+        pt.el.style.opacity = '0';
+        continue;
+      }
+
+      // Seam proximity Gaussian bell curve: vibrant orange & soft blur at p = 0.50, crisp ink at ends
+      const seamNorm = (p - 0.5) / 0.19;
+      const seamProximity = Math.exp(-(seamNorm * seamNorm));
+
+      const crossed = p >= 0.5;
+      const ch = crossed ? dstChars[i % dstChars.length] : srcChars[i % srcChars.length];
+      const script = crossed ? dstScript : srcScript;
+      if (pt.el.textContent !== ch) pt.el.textContent = ch;
+      if (pt.el.getAttribute('data-script') !== script) pt.el.setAttribute('data-script', script);
+
+      // Smooth S-curve trajectory converging slightly near the center seam
+      const easeP = p < 0.5 ? 2 * p * p * 0.5 + 0.5 * p : 1 - Math.pow(-2 * p + 2, 1.7) / 2;
+      const y = lerp(startY, endY, easeP);
+
+      const spreadFactor = lerp(0.50, 0.28, seamProximity);
+      const baseX = w * (0.5 + (pt.lane - 0.5) * spreadFactor);
+      const swayX = Math.sin(p * Math.PI * 2 + pt.swaySeed) * 14 * (1 - seamProximity * 0.4);
+      const x = baseX + swayX;
+
+      // Color: ink -> accent orange at seam -> ink
+      const r = Math.round(lerp(inkRgb[0], accRgb[0], seamProximity));
+      const g = Math.round(lerp(inkRgb[1], accRgb[1], seamProximity));
+      const b = Math.round(lerp(inkRgb[2], accRgb[2], seamProximity));
+
+      // Scale: 0.84 -> 0.68 at seam -> 0.98
+      const endScale = crossed ? 0.98 : 0.84;
+      const scale = lerp(endScale, 0.68, seamProximity);
+
+      // Blur: 0px -> 2.85px at seam -> 0.2px
+      const baseBlur = crossed ? 0.18 : 0.0;
+      const blur = lerp(baseBlur, 2.85, seamProximity);
+
+      // Opacity envelope: smooth fade-in and dissolve into target words
+      const fadeIn = smoothstep(0.0, 0.14, p);
+      const fadeOut = 1 - smoothstep(0.80, 1.0, p);
+      const alpha = fadeIn * fadeOut * 0.95 * endFade;
+
+      pt.el.style.opacity = alpha.toFixed(3);
+      pt.el.style.color = `rgb(${r}, ${g}, ${b})`;
+      pt.el.style.filter = `blur(${blur.toFixed(2)}px)`;
+      pt.el.style.transform = `translate3d(${(x - 6).toFixed(1)}px, ${(y - 11).toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+    }
+  }
+
+  // Dropdown logic
+  function setMenuOpen(open) {
+    ddBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menu.classList.toggle('is-open', open);
+  }
+
+  function selectLanguage(newLang, restartCrossing = true) {
+    if (!Object.prototype.hasOwnProperty.call(DIALOGUES, newLang)) return;
+    langKey = newLang;
+    activeTurnSignature = '';
+    menu.querySelectorAll('.lt-opt').forEach((btn) => {
+      const sel = btn.getAttribute('data-lang') === langKey;
+      btn.classList.toggle('is-selected', sel);
+      btn.setAttribute('aria-selected', sel ? 'true' : 'false');
+    });
+    statusEl.textContent = `Target language set to ${DIALOGUES[langKey].name}`;
+    if (restartCrossing) {
+      timelineSec = isStatic ? getPhaseTime(phaseParam || 'crossing') : 0.95;
+      renderFrame(timelineSec);
+    }
+  }
+
+  ddBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMenuOpen(!menu.classList.contains('is-open'));
+  });
+
+  dd.addEventListener('click', (e) => {
+    e.stopPropagation();
+  });
+
+  menu.querySelectorAll('.lt-opt').forEach((opt) => {
+    opt.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const chosen = opt.getAttribute('data-lang');
+      setMenuOpen(false);
+      selectLanguage(chosen, true);
+      ddBtn.focus();
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (menu.classList.contains('is-open') && !dd.contains(e.target)) {
+      setMenuOpen(false);
+    }
+  });
+
+  // Card click advances to next turn's crossing phase
+  card.addEventListener('click', (e) => {
+    if (dd.contains(e.target)) return;
+    if (menu.classList.contains('is-open')) {
+      setMenuOpen(false);
+      return;
+    }
+    const curTurn = Math.floor(((timelineSec % (TURN_DURATION * 2)) / TURN_DURATION));
+    timelineSec = ((curTurn + 1) % 2) * TURN_DURATION + 0.25;
+    renderFrame(timelineSec);
+  });
+
+  // Keyboard navigation
+  document.addEventListener('keydown', (e) => {
+    const menuOpen = menu.classList.contains('is-open');
+    if (e.key === 'Escape' && menuOpen) {
+      e.preventDefault();
+      setMenuOpen(false);
+      ddBtn.focus();
+      return;
+    }
+
+    if (menuOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      const opts = Array.from(menu.querySelectorAll('.lt-opt'));
+      const cur = opts.indexOf(document.activeElement);
+      const next = cur < 0
+        ? (e.key === 'ArrowDown' ? 0 : opts.length - 1)
+        : (cur + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length;
+      opts[next].focus();
+      return;
+    }
+
+    if (!menuOpen && ddBtn === document.activeElement && e.key === 'ArrowDown') {
+      e.preventDefault();
+      setMenuOpen(true);
+      const sel = menu.querySelector('.lt-opt.is-selected') || menu.querySelector('.lt-opt');
+      if (sel) sel.focus();
+      return;
+    }
+
+    if (e.key.toLowerCase() === 'p' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      paused = !paused;
+      statusEl.textContent = paused ? 'Translation loop paused' : 'Translation loop resumed';
+      return;
+    }
+
+    if ((e.key === 'ArrowRight' || (e.key === ' ' && document.activeElement === card)) && !menuOpen) {
+      e.preventDefault();
+      const curTurn = Math.floor(((timelineSec % (TURN_DURATION * 2)) / TURN_DURATION));
+      timelineSec = ((curTurn + 1) % 2) * TURN_DURATION + 0.25;
+      renderFrame(timelineSec);
+    }
+  });
+
+  function getPhaseTime(phase) {
+    if (phase === 'settled') return 4.55;
+    if (phase === 'dropdown') return 0.92;
+    if (phase === 'crossing') return 2.15;
+    return 0.0;
+  }
+
+  // Initialize language & phase
+  selectLanguage(langKey, false);
+  timelineSec = getPhaseTime(phaseParam);
+
+  if (phaseParam === 'dropdown') {
+    setMenuOpen(true);
+  }
+
+  renderFrame(timelineSec);
+
+  window.addEventListener('resize', () => {
+    renderFrame(timelineSec);
+  });
+
+  function tick(now) {
+    if (!lastNow) lastNow = now;
+    const dt = Math.min((now - lastNow) / 1000, 0.05);
+    lastNow = now;
+    if (!paused && !isStatic) {
+      timelineSec += dt;
+      renderFrame(timelineSec);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  if (!isStatic) {
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>
