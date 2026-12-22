@@ -22,8 +22,9 @@
 
 ## 交互与无障碍
 - 失焦时：空的收起，有内容保持展开。Esc 第一下清空、第二下收起并把焦点还给圆钮。回车提交，结果写 `aria-live`。
+- 焦点态：收起态圆钮获 `:focus-visible` 时外框显 `outline: 2px solid var(--focus); outline-offset: 2px`；展开态输入框获 `:focus-visible` 时取消外轮廓，改为内描边 `box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--on) 16%, transparent)`（浅色下呈一圈浅灰细描边，展开并聚焦时可见）。
 - 圆钮有 `aria-expanded`；收起时输入框 `tabindex="-1"`。
 - 减少动态：直接切换宽度。
 
 ## 截图参数
-- `?open` 展开终态；`?open=140` 停在第 140ms。
+- `?open` 走真实展开逻辑（含自动聚焦输入框以呈现展开态 `1.5px` 内描边，并屏蔽失焦自动收起），同步推进 2000ms 到展开终态；`?open=140` 同步推进到第 140ms。

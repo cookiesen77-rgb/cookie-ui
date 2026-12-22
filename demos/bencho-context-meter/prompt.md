@@ -28,7 +28,7 @@
 
 ## 压缩
 - 点按钮：切换 Condense / Undo、按钮安静态，各段宽度按新用量走 0.82s 过渡。
-- 同时给分段条换一个 `data-wave`（a / b 交替，好让动画重播），除剩余段外每段播一次 `0.76s cubic-bezier(0.33, 0, 0.2, 1)`、`fill: both` 的挤压：关键帧 `0%, 100% { scale: 1 }`、`38% { scale: 1 var(--give) }`、`72% { scale: 1 1.03 }`。第 i 段延迟 `i × 55ms`；被压的 Thread 段 `--give: 0.78`，其余 `0.93`。缓动对每一段关键帧分别生效，所以 Thread 段约 290ms 时压到最扁、约 550ms 时回弹到 1.03。
+- 同时给分段条换一个 `data-wave`（a / b 交替，好让动画重播），除剩余段外每段播一次 `0.76s cubic-bezier(0.33, 0, 0.2, 1)`、`fill: both` 的挤压：关键帧 `0%, 100% { scale: 1 }`、`38% { scale: 1 var(--give) }`、`72% { scale: 1 1.03 }`（保持默认 `transform-origin: center`，上下对称向中间压扁，不要底对齐）。第 i 段延迟 `i × 55ms`；被压的 Thread 段 `--give: 0.78`，其余 `0.93`。缓动对每一段关键帧分别生效，所以 Thread 段约 289ms 时压到最扁（高度约 `31.2px`，在 40px 槽内上下各缩进 ~4.4px）、约 550ms 时回弹到 1.03。
 
 ## 读数滚动
 - 整数位**从右往左对齐**（个位对个位）。位数变少时多出来的高位滚轮直接移除；变多时新高位直接出现，都不做动画。
@@ -52,5 +52,5 @@
 - `prefers-reduced-motion: reduce`：按钮和胶囊不做过渡，分段宽度过渡 1ms，不播挤压，读数直接换字。音效照常。
 
 ## 截图参数
-- `?condense=ms`：真的点一次 Condense（程序点击不出声），把宽度过渡、挤压动画和读数动画全部暂停在 `ms` 毫秒（缺省 300）。
+- `?condense=ms`：在初始未压缩态渲染后，**先强制提交一次布局**（如读取 `bar.getBoundingClientRect()`，确保 `flex-grow` 已建立初值，否则改完 `--grow` 会跳过 CSS transition 直接跳到终态宽度），再触发程序点击 `act.click()`（不出声），随后**强制冲刷一次样式**（如读取 `getComputedStyle(bar.firstChild).animationName`）让 `flex-grow` 过渡、`@keyframes` 挤压动画和读数 WAAPI 动画全部实例建起，最后遍历 `document.getAnimations()` 统一 `a.pause(); a.currentTime = ms`（缺省 `300`）。校验点：在 `?condense=300` 时，`0.82s cubic-bezier(0.65, 0, 0.2, 1)` 的 `flex-grow` 过渡仅走了约 30%，Thread 蓝段仍宽于 Docs 紫段（比例约 72 vs 51.7，剩余灰段约 53，远未缩到终态的 25.9）；同时 Thread 处于 38% 挤压谷底附近（居中缩至约 `31.4px` 高，而非偏低或贴底）。
 - `?focus=key`：用同一个函数聚焦某一类（缺省 `docs`）。

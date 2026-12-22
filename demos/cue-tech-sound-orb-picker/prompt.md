@@ -14,11 +14,11 @@ Google Fonts `<link>` 加载 Inter 400 / 500（带 `preconnect`、`display=swap`
 
 ## 结构与数值（桌面 1440 与手机 390，零横向滚动）
 
-- 舞台容器：`min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 48px 40px;`（`< 640px` 改为 `padding: 60px 26px`）。
+- 舞台容器：`min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 48px 40px;`；在 **`@media (min-width: 640px) and (max-height: 680px)`** 时收紧为 `padding: 20px 40px`（确保 `1024×640` 视口下 `600px` 卡片上下各留 `20px` 边距，底圆角不被裁出视口）；`< 640px` 改为 `align-items: flex-start; padding: 60px 26px`。
 - 卡片：`position: relative; display: flex; align-items: center; width: min(1040px, 100%); height: 600px; border-radius: 44px; border: 1px solid var(--card-border); background: var(--card-bg); overflow: hidden;`
 - **左侧球体区（`flex: 0 0 52%; height: 100%; position: relative; cursor: pointer`，`role="button" tabindex="-1"`）**：
   - 球体 `<canvas>`：`position: absolute; top: 50%; left: 50%; width: min(330px, 100%); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.25, 1);`（1440 下精确 `330×330`、按 DPR 同步像素尺寸）。点击播放瞬间脉冲放大至 `scale(1.05)` 并扩散一圈 500ms 柔光环。
-  - 球体下方 `bottom: 26px` 居中放 12px 当前分类名；卡片左栏正下方 `left: 26%; bottom: 10px; transform: translateX(-50%); z-index: 6` 放 11px 次要色 `Click anywhere for audio`（首次触发音效后 `opacity: 0`）。
+  - 球体下方 `bottom: 26px` 居中放 12px 当前分类名（位于 `.orb-stage` 内、无 `z-index`，刻意**置于 `z-index: 5` 柔雾与内晕边下方**而被底部柔雾柔和淡隐，不要提到柔雾层之上）；卡片左栏正下方 `left: 26%; bottom: 10px; transform: translateX(-50%); z-index: 6` 放 11px 次要色 `Click anywhere for audio`（位于柔雾层**上方**保持清晰，首次触发音效后 `opacity: 0`）。
 - **右侧弧形滚轮（`<ul role="listbox" tabindex="0" aria-label="Sound effects">`）**：
   - `position: relative; flex: 0 0 48%; height: 100%; margin: 0; padding: 0 0 0 40px; list-style: none; overflow: hidden; user-select: none;`
   - 12 个 `<li role="option">`：`position: absolute; top: 50%; left: 40px; display: flex; align-items: baseline; gap: 14px; white-space: nowrap; transform-origin: 0 50%; cursor: pointer;`
@@ -28,8 +28,8 @@ Google Fonts `<link>` 加载 Inter 400 / 500（带 `preconnect`、`display=swap`
     3. 仅激活项显示的播放圆钮：`40×40px`、`border-radius: 50%`、`margin: 0 2px 0 6px`、`align-self: center`、`background: #3a3a3a`，内置 `10×11` 白色 SVG 播放三角（光学右偏 `1px`）；
     4. 分类标签：`12px / 400`、`#9b9b97`。
 - **卡片边缘 3 层渐进柔雾**（`position: absolute; inset: 0; border-radius: 44px; pointer-events: none; z-index: 5`）：
-  - 层 1：`backdrop-filter: blur(4px)` + 径向遮罩 `ellipse 76% 74%` 外缘生效；
-  - 层 2：`backdrop-filter: blur(14px)` + 径向遮罩 `ellipse 84% 82%` 外缘生效；
+  - 层 1：`backdrop-filter: blur(4px)` + 径向遮罩 `radial-gradient(62% 50% at 50% 50%, transparent 68%, black 98%)`；
+  - 层 2：`backdrop-filter: blur(14px)` + 径向遮罩 `radial-gradient(62% 50% at 50% 50%, transparent 80%, black 100%)`；
   - 层 3：`box-shadow: inset 0 0 40px 18px var(--card-bg)`。
 
 ## 弧形几何、过程球体与 12 套音效
@@ -41,7 +41,7 @@ Google Fonts `<link>` 加载 Inter 400 / 500（带 `preconnect`、`display=swap`
   - `scale = max(0.76, 1 - 0.08 × |d|)`
   - `opacity = max(0, 1 - 0.26 × |d|)`
   - 写入 `transform: translate3d(tx, calc(-50% + ty), 0) rotate(rot) scale(scale)`。
-- **2D Canvas 球体**：用离屏像素缓冲（如 `160×160`）绘斜向约 `-30°` 流动的 2D fbm 丝绸/星云纹路，按球面法线在边缘自然压暗并提亮中上部柔光带；切换选项时三色调色板在 `450ms` 内平滑插值。
+- **2D Canvas 球体**：用 `176×176` 离屏像素缓冲放大绘制到圆形裁剪区；先做球面透视投影（`nz = sqrt(1 − r²)`，`proj = 1 / (0.62 + 0.38·nz)`，`sx = nx·proj, sy = ny·proj`），再旋转 `30°` 得各向异性坐标：沿条纹方向 `along = sx·cos30° − sy·sin30°`（左下→右上斜向约 `-30°`）与垂直条纹方向 `across = sx·sin30° + sy·cos30°`。在 `across` 轴使用高于 `along` 轴 2–3 倍的采样频率，以低频 `fbm(along·0.95, across·2.15)` 域扭曲中频拉丝 `fbm(along·1.35 + warp, across·4.35 + warp·1.3)` 与高频丝绸 `fbm(along·2.35, across·7.6 + streak·1.15)`，叠加斜向正弦波纹 `0.5 + 0.5·sin(across·5.4 + (warp − 0.5)·3.6 + along·0.85)` 混合并 smoothstep，生成清晰、平行流动的左下至右上斜向丝带（非各向同性团状星云）；随后结合左上偏中主光（`ndotl = clamp(−0.28·nx − 0.34·ny + 0.88·nz, 0, 1)`）与球面边缘压暗（`limb = nz^0.44`）映射到暗→主→亮三色调色板（`0–0.48` 暗到主、`0.48–1` 主到亮），在条纹亮脊叠柔和珠光高光并在球缘加轻径向暗角（外缘 `rgba(0,0,0,0.26)`）。切换选项时三色调色板在 `450ms` 内平滑插值，`?static=1` 冻结在 `phase = 0`。
 - **12 项原创音效（编号 · 名称 · 分类 · 球体暗/主/亮三色）**：
   1. `01 Warm pop` · `Tap`（`#4d200a / #d95b1e / #ffd066`）
   2. `02 Silk glide` · `Move`（`#5c1c1e / #e05a47 / #ffbfa3`）
