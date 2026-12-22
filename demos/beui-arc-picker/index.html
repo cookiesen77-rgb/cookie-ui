@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI（https://beui.dev/components/motion/arc-picker），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Arc Picker (https://github.com/starc007/ui-components), Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite.
+  -->
+  <title>Arc Picker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --primary: #171717;
+      --card: #f7f7f7;
+      --muted: #efefef;
+      --secondary-bg: #efefef;
+      --muted-hover: rgba(23, 23, 23, 0.06);
+      --muted-fg: #737373;
+      --border: rgba(23, 23, 23, 0.08);
+      --border-strong: rgba(23, 23, 23, 0.14);
+      --focus-ring: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --primary: #f5f5f5;
+        --card: #1c1c1c;
+        --muted: #262626;
+        --secondary-bg: #262626;
+        --muted-hover: rgba(255, 255, 255, 0.08);
+        --muted-fg: #8c8c8c;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.14);
+        --focus-ring: #f5f5f5;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --primary: #f5f5f5;
+      --card: #1c1c1c;
+      --muted: #262626;
+      --secondary-bg: #262626;
+      --muted-hover: rgba(255, 255, 255, 0.08);
+      --muted-fg: #8c8c8c;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --focus-ring: #f5f5f5;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .arp-stage {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    .arp-shell {
+      width: 100%;
+      max-width: 576px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 28px;
+      padding: 8px 0;
+    }
+
+    .arp-sides {
+      border: 0;
+      margin: 0;
+      padding: 0 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .arp-side-btn {
+      height: 32px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted-fg);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      text-transform: capitalize;
+      cursor: pointer;
+      outline: none;
+      transition:
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .arp-side-btn:hover {
+        background: var(--muted-hover);
+        color: var(--fg);
+      }
+    }
+
+    .arp-side-btn[aria-pressed="true"] {
+      background: var(--secondary-bg);
+      color: var(--fg);
+    }
+
+    .arp-side-btn:active {
+      transform: scale(0.96);
+    }
+
+    .arp-side-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .arp-viewport {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 432px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .arp-picker {
+      position: relative;
+      width: 100%;
+      min-width: 0;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: grab;
+    }
+
+    .arp-picker[data-dragging="true"],
+    .arp-picker:active {
+      cursor: grabbing;
+    }
+
+    .arp-picker[data-orientation="vertical"] {
+      touch-action: pan-x pinch-zoom;
+      -webkit-mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
+      mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
+    }
+
+    .arp-picker[data-orientation="horizontal"] {
+      touch-action: pan-y pinch-zoom;
+      -webkit-mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
+      mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
+    }
+
+    .arp-option {
+      position: absolute;
+      margin: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      padding: 4px 12px;
+      font-family: var(--font-sans);
+      font-size: 24px;
+      line-height: 32px;
+      font-weight: 300;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      color: var(--muted-fg);
+      cursor: pointer;
+      outline: none;
+      transition: color 140ms cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform, opacity;
+    }
+
+    .arp-option[data-selected="true"] {
+      color: var(--primary);
+    }
+
+    .arp-option:focus-visible {
+      box-shadow: 0 0 0 2px var(--focus-ring);
+    }
+
+    .arp-label {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .arp-frame {
+      pointer-events: none;
+      position: absolute;
+      width: 0;
+      height: 0;
+      font-family: var(--font-sans);
+      font-size: 24px;
+      line-height: 32px;
+      font-weight: 300;
+      color: var(--primary);
+    }
+
+    .arp-bracket {
+      position: absolute;
+      top: 0;
+      will-change: transform, opacity;
+    }
+
+    .arp-bracket[data-edge="leading"] {
+      right: 0;
+    }
+
+    .arp-bracket[data-edge="trailing"] {
+      left: 0;
+    }
+
+    .arp-hint {
+      margin: 0;
+      padding: 0 24px;
+      text-align: center;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--muted-fg);
+    }
+
+    .arp-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .arp-side-btn,
+      .arp-option {
+        transition-duration: 0ms;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="arp-stage">
+    <div class="arp-shell">
+      <fieldset class="arp-sides" id="arp-sides">
+        <legend class="arp-sr-only">Curve side</legend>
+        <button type="button" class="arp-side-btn" data-side-btn="top" aria-pressed="false">top</button>
+        <button type="button" class="arp-side-btn" data-side-btn="bottom" aria-pressed="false">bottom</button>
+        <button type="button" class="arp-side-btn" data-side-btn="left" aria-pressed="false">left</button>
+        <button type="button" class="arp-side-btn" data-side-btn="right" aria-pressed="true">right</button>
+      </fieldset>
+
+      <div class="arp-viewport">
+        <div
+          class="arp-picker"
+          id="arp-picker"
+          role="radiogroup"
+          aria-label="Time of day"
+          aria-describedby="arp-instructions"
+          aria-orientation="vertical"
+          data-side="right"
+          data-orientation="vertical"
+        >
+          <span id="arp-instructions" class="arp-sr-only">
+            Drag vertically or scroll to choose. Use arrow keys to move, Home and End to jump.
+          </span>
+          <div id="arp-options-host"></div>
+          <div class="arp-frame" id="arp-frame" aria-hidden="true">
+            <span class="arp-bracket" id="arp-bracket-lead" data-edge="leading">[</span>
+            <span class="arp-bracket" id="arp-bracket-trail" data-edge="trailing">]</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="arp-hint" id="arp-hint">Drag vertically, scroll or use the arrow keys.</p>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var OPTIONS = [
+        { value: 'first-light', label: 'First light' },
+        { value: 'dawn', label: 'Dawn' },
+        { value: 'daybreak', label: 'Daybreak' },
+        { value: 'sunrise', label: 'Sunrise' },
+        { value: 'early-morning', label: 'Early morning' },
+        { value: 'morning', label: 'Morning' },
+        { value: 'late-morning', label: 'Late morning' },
+        { value: 'midday', label: 'Midday' },
+        { value: 'noon', label: 'Noon' },
+        { value: 'afternoon', label: 'Afternoon' },
+        { value: 'golden-hour', label: 'Golden hour' },
+        { value: 'sunset', label: 'Sunset' },
+        { value: 'blue-hour', label: 'Blue hour' },
+        { value: 'dusk', label: 'Dusk' },
+        { value: 'twilight', label: 'Twilight' },
+        { value: 'evening', label: 'Evening' },
+        { value: 'nightfall', label: 'Nightfall' },
+        { value: 'night', label: 'Night' },
+        { value: 'late-night', label: 'Late night' },
+        { value: 'midnight', label: 'Midnight' },
+        { value: 'deep-night', label: 'Deep night' },
+        { value: 'starlight', label: 'Starlight' }
+      ];
+
+      var BASE_RADIUS = 260;
+      var ITEM_HEIGHT = 48;
+      var VISIBLE_COUNT = 9;
+      var COAST_SECONDS = 0.18;
+      var WHEEL_SETTLE_MS = 120;
+      var BRACKET_SPACE = 24;
+      var BRACKET_GAP = 4;
+      var BRACKET_EXPANSION = 6;
+
+      var SPRING_LAYOUT = { k: 360, d: 32, m: 0.6 };
+      var SPRING_GLIDE = { k: 700, d: 50, m: 0.5 };
+
+      function clamp(v, lo, hi) {
+        return Math.min(hi, Math.max(lo, v));
+      }
+
+      // Pre-warm declared Inter weights so document.fonts reports all loaded
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load('300 24px "Inter"'),
+          document.fonts.load('400 12px "Inter"'),
+          document.fonts.load('500 13px "Inter"')
+        ]).catch(function () {});
+      }
+
+      // Parse URL parameters
+      var params = new URLSearchParams(window.location.search);
+      var rawSide = params.get('side');
+      var VALID_SIDES = ['top', 'bottom', 'left', 'right'];
+      var currentSide = VALID_SIDES.indexOf(rawSide) >= 0 ? rawSide : 'right';
+
+      var rawValue = params.get('value');
+      var initialIndex = OPTIONS.findIndex(function (o) { return o.value === rawValue; });
+      if (initialIndex < 0) {
+        initialIndex = OPTIONS.findIndex(function (o) { return o.value === 'golden-hour'; });
+      }
+      var selectedIndex = Math.max(0, initialIndex);
+
+      var isStatic = params.get('static') === '1' || params.get('static') === 'true';
+      var previewExpanded = params.get('expand') === '1' || params.get('expand') === 'true';
+
+      var reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var prefersReduced = reduceMql.matches;
+
+      // DOM elements
+      var sidesFieldset = document.getElementById('arp-sides');
+      var sideBtns = Array.from(sidesFieldset.querySelectorAll('[data-side-btn]'));
+      var pickerEl = document.getElementById('arp-picker');
+      var instructionsEl = document.getElementById('arp-instructions');
+      var optionsHost = document.getElementById('arp-options-host');
+      var frameEl = document.getElementById('arp-frame');
+      var leadBracket = document.getElementById('arp-bracket-lead');
+      var trailBracket = document.getElementById('arp-bracket-trail');
+      var hintEl = document.getElementById('arp-hint');
+
+      // Build option buttons
+      var optionBtns = OPTIONS.map(function (opt, idx) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'arp-option';
+        btn.setAttribute('role', 'radio');
+        btn.dataset.value = opt.value;
+        btn.dataset.index = String(idx);
+
+        var span = document.createElement('span');
+        span.className = 'arp-label';
+        span.textContent = opt.label;
+        btn.appendChild(span);
+
+        btn.addEventListener('click', function (e) {
+          if (e.defaultPrevented) return;
+          previewExpanded = false;
+          selectOption(idx, false);
+        });
+
+        optionsHost.appendChild(btn);
+        return btn;
+      });
+
+      // Measurements & geometry cache
+      var measurements = { width: 0, labelWidth: 0 };
+      var geom = {
+        horizontal: false,
+        spacing: ITEM_HEIGHT,
+        verticalAnchor: '42%',
+        curveRadius: BASE_RADIUS,
+        shownCount: VISIBLE_COUNT,
+        height: VISIBLE_COUNT * ITEM_HEIGHT
+      };
+
+      // Physics state
+      var posSpring = {
+        val: selectedIndex,
+        vel: 0,
+        target: selectedIndex,
+        active: false
+      };
+      var frameWidthSpring = {
+        val: 0,
+        vel: 0,
+        target: 0,
+        measured: false
+      };
+      var expansionSpring = {
+        val: previewExpanded && !prefersReduced ? 1 : 0,
+        vel: 0,
+        target: previewExpanded && !prefersReduced ? 1 : 0
+      };
+
+      var tracking = false;
+      var wheelTimer = null;
+      var wheelTarget = null;
+      var dragState = null;
+      var suppressClick = false;
+      var focusWithin = false;
+      var rafId = 0;
+      var lastFrameTime = 0;
+
+      function stepSpring(state, cfg, dt, eps) {
+        var steps = 4;
+        var h = dt / steps;
+        for (var i = 0; i < steps; i++) {
+          var disp = state.val - state.target;
+          var acc = (-cfg.k * disp - cfg.d * state.vel) / cfg.m;
+          state.vel += acc * h;
+          state.val += state.vel * h;
+        }
+        if (Math.abs(state.val - state.target) < eps && Math.abs(state.vel) < eps) {
+          state.val = state.target;
+          state.vel = 0;
+          return true;
+        }
+        return false;
+      }
+
+      function syncSideControls() {
+        var horizontal = currentSide === 'top' || currentSide === 'bottom';
+        sideBtns.forEach(function (btn) {
+          btn.setAttribute('aria-pressed', btn.dataset.sideBtn === currentSide ? 'true' : 'false');
+        });
+        pickerEl.dataset.side = currentSide;
+        pickerEl.dataset.orientation = horizontal ? 'horizontal' : 'vertical';
+        pickerEl.setAttribute('aria-orientation', horizontal ? 'horizontal' : 'vertical');
+        instructionsEl.textContent = horizontal
+          ? 'Drag horizontally or scroll to choose. Use arrow keys to move, Home and End to jump.'
+          : 'Drag vertically or scroll to choose. Use arrow keys to move, Home and End to jump.';
+        hintEl.textContent =
+          'Drag ' + (horizontal ? 'horizontally' : 'vertically') + ', scroll or use the arrow keys.';
+      }
+
+      function syncOptionStaticStyles() {
+        var horizontal = geom.horizontal;
+        var topAnchor = horizontal ? (currentSide === 'top' ? '36px' : 'calc(100% - 36px)') : '50%';
+        var leftAnchor = horizontal ? '50%' : geom.verticalAnchor;
+        var origin = horizontal ? 'center' : currentSide === 'left' ? 'right center' : 'left center';
+        var align = horizontal ? 'center' : currentSide === 'left' ? 'right' : 'left';
+        var maxW = horizontal ? 'calc(100% - 64px)' : 'calc(100% - 48px)';
+
+        pickerEl.style.height = geom.height + 'px';
+
+        optionBtns.forEach(function (btn) {
+          btn.style.top = topAnchor;
+          btn.style.left = leftAnchor;
+          btn.style.transformOrigin = origin;
+          btn.style.textAlign = align;
+          btn.style.maxWidth = maxW;
+        });
+
+        frameEl.style.top = topAnchor;
+        frameEl.style.left = leftAnchor;
+      }
+
+      function syncSelectedAttributes() {
+        optionBtns.forEach(function (btn, idx) {
+          var isSel = idx === selectedIndex;
+          btn.setAttribute('aria-checked', isSel ? 'true' : 'false');
+          btn.tabIndex = isSel ? 0 : -1;
+          if (isSel) {
+            btn.setAttribute('data-selected', 'true');
+          } else {
+            btn.removeAttribute('data-selected');
+          }
+        });
+      }
+
+      function updateFrameWidthTarget(immediate) {
+        var selBtn = optionBtns[selectedIndex];
+        var w = selBtn ? selBtn.offsetWidth : 0;
+        frameWidthSpring.target = w;
+        if (!frameWidthSpring.measured || immediate || prefersReduced || isStatic) {
+          frameWidthSpring.val = w;
+          frameWidthSpring.vel = 0;
+          frameWidthSpring.measured = true;
+        } else {
+          scheduleTick();
+        }
+      }
+
+      function recomputeGeometry(snapFrame) {
+        var horizontal = currentSide === 'top' || currentSide === 'bottom';
+        var w = pickerEl.clientWidth;
+        var maxLabel = 0;
+        for (var i = 0; i < optionBtns.length; i++) {
+          var bw = optionBtns[i].offsetWidth;
+          if (bw > maxLabel) maxLabel = bw;
+        }
+        measurements.width = w;
+        measurements.labelWidth = maxLabel;
+
+        var spacing = horizontal
+          ? Math.max(ITEM_HEIGHT, maxLabel + BRACKET_SPACE * 2)
+          : ITEM_HEIGHT;
+
+        var verticalInset = Math.max(
+          BRACKET_SPACE,
+          Math.min(w * 0.42, w - maxLabel - BRACKET_SPACE)
+        );
+        var verticalAnchor = w > 0
+          ? (currentSide === 'left' ? (w - verticalInset) + 'px' : verticalInset + 'px')
+          : (currentSide === 'left' ? '58%' : '42%');
+
+        var curveRadius = horizontal ? Math.max(BASE_RADIUS, spacing * 2) : BASE_RADIUS;
+        var shownCount = horizontal
+          ? Math.min(VISIBLE_COUNT, Math.max(1, (w || VISIBLE_COUNT * spacing) / spacing))
+          : VISIBLE_COUNT;
+
+        var horizHeight = Math.ceil(
+          Math.max(
+            ITEM_HEIGHT * 2,
+            curveRadius * (1 - Math.cos(Math.min(1.35, (shownCount * spacing) / (2 * curveRadius)))) +
+              ITEM_HEIGHT +
+              24
+          )
+        );
+
+        geom.horizontal = horizontal;
+        geom.spacing = spacing;
+        geom.verticalAnchor = verticalAnchor;
+        geom.curveRadius = curveRadius;
+        geom.shownCount = shownCount;
+        geom.height = horizontal ? horizHeight : VISIBLE_COUNT * ITEM_HEIGHT;
+
+        syncOptionStaticStyles();
+        updateFrameWidthTarget(Boolean(snapFrame));
+        renderArcFrame();
+      }
+
+      function renderArcFrame() {
+        var at = posSpring.val;
+        var horizontal = geom.horizontal;
+        var spacing = geom.spacing;
+        var radius = geom.curveRadius;
+        var shown = geom.shownCount;
+        var anchorX = horizontal ? '-50%' : currentSide === 'left' ? '-100%' : '0%';
+
+        for (var i = 0; i < optionBtns.length; i++) {
+          var btn = optionBtns[i];
+          var angle = clamp(((i - at) * spacing) / radius, -1.5, 1.5);
+          var bend = radius * (1 - Math.cos(angle));
+          var along = radius * Math.sin(angle);
+          var x = horizontal ? along : currentSide === 'left' ? bend : -bend;
+          var y = horizontal ? (currentSide === 'top' ? bend : -bend) : along;
+          var rotDeg = ((currentSide === 'left' || currentSide === 'bottom' ? -angle : angle) * 180) / Math.PI;
+          var dist = Math.abs(i - at);
+          var op = clamp((shown / 2 + 0.5 - dist) / 1.5, 0, 1);
+
+          btn.style.transform =
+            'translate3d(' + x.toFixed(2) + 'px, ' + y.toFixed(2) + 'px, 0) ' +
+            'translate(' + anchorX + ', -50%) ' +
+            'rotate(' + rotDeg.toFixed(3) + 'deg)';
+          btn.style.opacity = op.toFixed(4);
+          btn.style.pointerEvents = dist < shown / 2 ? 'auto' : 'none';
+        }
+
+        var fw = frameWidthSpring.val;
+        var exp = clamp(expansionSpring.val, 0, 1);
+        var leadExtent = horizontal ? fw / 2 : currentSide === 'left' ? fw : 0;
+        var trailExtent = horizontal ? fw / 2 : currentSide === 'right' ? fw : 0;
+        var gap = BRACKET_GAP + exp * BRACKET_EXPANSION;
+        var scaleY = 1 - exp * 0.08;
+        var bracketOp = fw > 0 ? '0.85' : '0';
+
+        leadBracket.style.transform =
+          'translate3d(' + (-leadExtent - gap).toFixed(2) + 'px, -50%, 0) scaleY(' + scaleY.toFixed(4) + ')';
+        leadBracket.style.opacity = bracketOp;
+
+        trailBracket.style.transform =
+          'translate3d(' + (trailExtent + gap).toFixed(2) + 'px, -50%, 0) scaleY(' + scaleY.toFixed(4) + ')';
+        trailBracket.style.opacity = bracketOp;
+      }
+
+      function updateLiveCrossing(atPos) {
+        if (!tracking) return;
+        var next = clamp(Math.round(atPos), 0, OPTIONS.length - 1);
+        if (next !== selectedIndex) {
+          selectedIndex = next;
+          syncSelectedAttributes();
+          updateFrameWidthTarget(false);
+          if (focusWithin && optionBtns[selectedIndex]) {
+            optionBtns[selectedIndex].focus({ preventScroll: true });
+          }
+        }
+      }
+
+      function stopGestures() {
+        posSpring.active = false;
+        posSpring.vel = 0;
+        if (wheelTimer) {
+          clearTimeout(wheelTimer);
+          wheelTimer = null;
+        }
+        wheelTarget = null;
+        tracking = false;
+        setExpansionTarget(previewExpanded ? 1 : 0, prefersReduced);
+        if (dragState) {
+          var pid = dragState.id;
+          dragState = null;
+          pickerEl.removeAttribute('data-dragging');
+          if (pickerEl.hasPointerCapture && pickerEl.hasPointerCapture(pid)) {
+            try { pickerEl.releasePointerCapture(pid); } catch (_e) {}
+          }
+        }
+      }
+
+      function setExpansionTarget(val, immediate) {
+        var target = prefersReduced ? 0 : val;
+        expansionSpring.target = target;
+        if (immediate || prefersReduced || isStatic) {
+          expansionSpring.val = target;
+          expansionSpring.vel = 0;
+        } else {
+          scheduleTick();
+        }
+      }
+
+      function settleTo(index, immediate) {
+        var clamped = clamp(index, 0, OPTIONS.length - 1);
+        posSpring.target = clamped;
+        if (immediate || prefersReduced) {
+          posSpring.val = clamped;
+          posSpring.vel = 0;
+          posSpring.active = false;
+          tracking = false;
+          wheelTarget = null;
+          setExpansionTarget(previewExpanded ? 1 : 0, true);
+          renderArcFrame();
+        } else {
+          posSpring.active = true;
+          scheduleTick();
+        }
+      }
+
+      function selectOption(index, keyboard) {
+        var clamped = clamp(index, 0, OPTIONS.length - 1);
+        if (isStatic && !keyboard) isStatic = false;
+        stopGestures();
+        selectedIndex = clamped;
+        syncSelectedAttributes();
+        updateFrameWidthTarget(keyboard);
+        if (keyboard) {
+          setExpansionTarget(0, true);
+        }
+        settleTo(clamped, keyboard);
+        if (keyboard && optionBtns[clamped]) {
+          optionBtns[clamped].focus({ preventScroll: true });
+        }
+      }
+
+      function tick(now) {
+        rafId = 0;
+        var dt = lastFrameTime ? Math.min(0.032, Math.max(0.001, (now - lastFrameTime) / 1000)) : 0.016;
+        lastFrameTime = now;
+
+        var allDone = true;
+
+        if (posSpring.active) {
+          var posDone = stepSpring(posSpring, SPRING_LAYOUT, dt, 0.002);
+          updateLiveCrossing(posSpring.val);
+          if (posDone) {
+            posSpring.active = false;
+            tracking = false;
+            wheelTarget = null;
+            setExpansionTarget(0, false);
+          } else {
+            allDone = false;
+          }
+        }
+
+        if (!stepSpring(frameWidthSpring, SPRING_LAYOUT, dt, 0.08)) {
+          allDone = false;
+        }
+        if (!stepSpring(expansionSpring, SPRING_GLIDE, dt, 0.003)) {
+          allDone = false;
+        }
+
+        renderArcFrame();
+
+        if (!allDone) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          lastFrameTime = 0;
+        }
+      }
+
+      function scheduleTick() {
+        if (!rafId) {
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      // Side toggle buttons
+      sideBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var nextSide = btn.dataset.sideBtn;
+          if (!nextSide || nextSide === currentSide) return;
+          previewExpanded = false;
+          isStatic = false;
+          stopGestures();
+          suppressClick = false;
+          currentSide = nextSide;
+          syncSideControls();
+          recomputeGeometry(true);
+          settleTo(selectedIndex, true);
+        });
+      });
+
+      // Pointer drag handlers
+      pickerEl.addEventListener('pointerdown', function (e) {
+        if (e.defaultPrevented || e.button !== 0 || !e.isPrimary) return;
+        previewExpanded = false;
+        isStatic = false;
+        stopGestures();
+        suppressClick = false;
+        var coord = geom.horizontal ? e.clientX : e.clientY;
+        dragState = {
+          id: e.pointerId,
+          coordinate: coord,
+          startPos: posSpring.val,
+          lastCoordinate: coord,
+          time: performance.now(),
+          velocity: 0,
+          moved: false
+        };
+      });
+
+      pickerEl.addEventListener('pointermove', function (e) {
+        if (e.defaultPrevented || !dragState || dragState.id !== e.pointerId) return;
+        var coord = geom.horizontal ? e.clientX : e.clientY;
+        var delta = coord - dragState.coordinate;
+        if (!dragState.moved && Math.abs(delta) < 6) return;
+
+        dragState.moved = true;
+        tracking = true;
+        pickerEl.setAttribute('data-dragging', 'true');
+        setExpansionTarget(1, false);
+
+        if (pickerEl.setPointerCapture && !pickerEl.hasPointerCapture(e.pointerId)) {
+          try { pickerEl.setPointerCapture(e.pointerId); } catch (_err) {}
+        }
+
+        var now = performance.now();
+        var elapsed = Math.max(8, now - dragState.time);
+        dragState.velocity =
+          dragState.velocity * 0.35 +
+          ((dragState.lastCoordinate - coord) / geom.spacing / elapsed) * 1000 * 0.65;
+        dragState.lastCoordinate = coord;
+        dragState.time = now;
+
+        var next = clamp(dragState.startPos - delta / geom.spacing, 0, OPTIONS.length - 1);
+        posSpring.val = prefersReduced ? Math.round(next) : next;
+        posSpring.target = posSpring.val;
+        updateLiveCrossing(posSpring.val);
+        renderArcFrame();
+      });
+
+      function finishDrag(e, cancelled) {
+        if (!dragState || dragState.id !== e.pointerId) return;
+        var cur = dragState;
+        dragState = null;
+        pickerEl.removeAttribute('data-dragging');
+        if (pickerEl.hasPointerCapture && pickerEl.hasPointerCapture(e.pointerId)) {
+          try { pickerEl.releasePointerCapture(e.pointerId); } catch (_err) {}
+        }
+        if (!cur.moved) return;
+        suppressClick = true;
+
+        if (cancelled) {
+          tracking = false;
+          setExpansionTarget(0, false);
+          settleTo(selectedIndex, false);
+        } else {
+          var vel = performance.now() - cur.time > 100 ? 0 : cur.velocity;
+          var projected = posSpring.val + (prefersReduced ? 0 : vel * COAST_SECONDS);
+          var targetIdx = clamp(Math.round(projected), 0, OPTIONS.length - 1);
+          if (targetIdx !== selectedIndex && prefersReduced) {
+            selectedIndex = targetIdx;
+            syncSelectedAttributes();
+            updateFrameWidthTarget(true);
+          }
+          setExpansionTarget(0, false);
+          settleTo(targetIdx, false);
+        }
+      }
+
+      pickerEl.addEventListener('pointerup', function (e) { finishDrag(e, false); });
+      pickerEl.addEventListener('pointercancel', function (e) { finishDrag(e, true); });
+      pickerEl.addEventListener('lostpointercapture', function (e) { finishDrag(e, true); });
+
+      pickerEl.addEventListener('click', function (e) {
+        if (suppressClick && e.detail > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressClick = false;
+        }
+      }, true);
+
+      // Wheel handler
+      pickerEl.addEventListener('wheel', function (e) {
+        if (e.ctrlKey || (dragState && dragState.moved)) return;
+        var useX = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+        if (!geom.horizontal && useX) return;
+        var rawDelta = geom.horizontal && useX ? e.deltaX : e.deltaY;
+        var mult = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? (geom.horizontal ? pickerEl.clientWidth : pickerEl.clientHeight) : 1;
+        var delta = rawDelta * mult;
+        if (!delta) return;
+
+        var first = 0;
+        var last = OPTIONS.length - 1;
+        var from = wheelTarget !== null ? wheelTarget : posSpring.val;
+        if ((from <= first && delta < 0) || (from >= last && delta > 0)) return;
+
+        e.preventDefault();
+        previewExpanded = false;
+        isStatic = false;
+        if (wheelTimer) clearTimeout(wheelTimer);
+
+        if (prefersReduced) {
+          var stepped = clamp(selectedIndex + Math.sign(delta), first, last);
+          selectOption(stepped, true);
+        } else {
+          if (wheelTarget === null) {
+            posSpring.active = false;
+            posSpring.vel = 0;
+          }
+          tracking = true;
+          setExpansionTarget(1, false);
+          var next = clamp(from + delta / geom.spacing, first, last);
+          wheelTarget = next;
+          posSpring.val = next;
+          posSpring.target = next;
+          updateLiveCrossing(next);
+          renderArcFrame();
+
+          wheelTimer = setTimeout(function () {
+            wheelTimer = null;
+            wheelTarget = null;
+            setExpansionTarget(0, false);
+            settleTo(clamp(Math.round(next), first, last), false);
+          }, WHEEL_SETTLE_MS);
+        }
+      }, { passive: false });
+
+      // Keyboard navigation
+      pickerEl.addEventListener('keydown', function (e) {
+        var next;
+        switch (e.key) {
+          case 'ArrowDown':
+          case 'ArrowRight':
+            next = selectedIndex + (e.shiftKey ? 5 : 1);
+            break;
+          case 'ArrowUp':
+          case 'ArrowLeft':
+            next = selectedIndex - (e.shiftKey ? 5 : 1);
+            break;
+          case 'Home':
+            next = 0;
+            break;
+          case 'End':
+            next = OPTIONS.length - 1;
+            break;
+          case 'PageDown':
+            next = selectedIndex + 5;
+            break;
+          case 'PageUp':
+            next = selectedIndex - 5;
+            break;
+          default:
+            return;
+        }
+        e.preventDefault();
+        previewExpanded = false;
+        selectOption(clamp(next, 0, OPTIONS.length - 1), true);
+      });
+
+      pickerEl.addEventListener('focusin', function () {
+        focusWithin = true;
+      });
+      pickerEl.addEventListener('focusout', function (e) {
+        if (e.relatedTarget && pickerEl.contains(e.relatedTarget)) return;
+        focusWithin = false;
+      });
+
+      reduceMql.addEventListener('change', function (e) {
+        prefersReduced = e.matches;
+        if (prefersReduced) {
+          stopGestures();
+          updateFrameWidthTarget(true);
+          settleTo(selectedIndex, true);
+        }
+      });
+
+      // Initialize
+      syncSideControls();
+      syncSelectedAttributes();
+      recomputeGeometry(true);
+      settleTo(selectedIndex, true);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          recomputeGeometry(!tracking);
+        });
+        ro.observe(pickerEl);
+        optionBtns.forEach(function (btn) { ro.observe(btn); });
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          recomputeGeometry(true);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
