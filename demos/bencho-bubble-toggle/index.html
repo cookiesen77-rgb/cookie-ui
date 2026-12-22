@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bubble Glass Toggle · 虹彩气泡折射开关</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Bubble Toggle」（原设计 Cristian Javier，https://bencho.dev/finds/crisjav-bubble-toggle），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --muted: #575b63;
+  --track-on: #3cda57;
+  --track-off: #d7d7d9;
+  --focus: #2231dd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --on: #f4f4f6;
+    --muted: #9398a3;
+    --track-on: #2cc94c;
+    --track-off: #2c2d31;
+    --focus: #8f98ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.stage-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  user-select: none;
+}
+
+.toggle-rig {
+  position: relative;
+  width: min(360px, calc(100vw - 24px));
+  aspect-ratio: 360 / 220;
+  display: grid;
+  place-items: center;
+}
+
+.bubble-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.switch-hit {
+  position: absolute;
+  width: 63.8889%;
+  height: 45.4545%;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.switch-hit:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 6px;
+}
+
+.caption {
+  margin: 0;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+  letter-spacing: -0.005em;
+}
+
+.caption strong {
+  font-weight: 500;
+  color: var(--on);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+</style>
+</head>
+<body>
+<main class="stage-wrap">
+  <div class="toggle-rig" id="toggleRig">
+    <canvas class="bubble-canvas" id="bubbleCanvas" width="0" height="0" aria-hidden="true"></canvas>
+    <button
+      type="button"
+      class="switch-hit"
+      id="switchBtn"
+      role="switch"
+      aria-checked="true"
+      aria-label="Bubble glass toggle"
+    ></button>
+  </div>
+  <p class="caption" aria-hidden="true"><strong id="stateWord">On</strong> · Click or drag bubble</p>
+  <div class="sr-only" id="liveStatus" aria-live="polite"></div>
+</main>
+
+<script>
+(() => {
+  const LOGICAL_W = 360;
+  const LOGICAL_H = 220;
+  const TRACK_W = 230;
+  const TRACK_H = 100;
+  const BUB_REST_W = 136;
+  const BUB_REST_H = 86;
+  const BUB_INFL_W = 194;
+  const BUB_INFL_H = 138;
+  const TRAVEL_HALF = 47; // 关闭 -47px ↔ 开启 +47px
+
+  const rigEl = document.getElementById('toggleRig');
+  const canvas = document.getElementById('bubbleCanvas');
+  const switchBtn = document.getElementById('switchBtn');
+  const stateWordEl = document.getElementById('stateWord');
+  const liveStatusEl = document.getElementById('liveStatus');
+
+  const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const fineHoverMedia = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  // 默认状态与 URL 定格参数解析
+  let checked = true;
+  let pos = 1;
+  let vPos = 0;
+  let targetPos = 1;
+
+  let colorFront = 1;
+  let vFront = 0;
+  let targetFront = 1;
+
+  let inflate = 0;
+  let vInflate = 0;
+  let targetInflate = 0;
+
+  let hoverActive = false;
+  let frozenByUrl = false;
+  let deflateTimer = 0;
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('checked')) {
+    const raw = params.get('checked');
+    checked = !(raw === '0' || raw === 'false' || raw === 'off');
+    pos = checked ? 1 : 0;
+    targetPos = pos;
+    colorFront = pos;
+    targetFront = pos;
+    inflate = 0;
+    targetInflate = 0;
+  }
+  if (params.has('mid')) {
+    checked = true;
+    pos = 0.56;
+    targetPos = 0.56;
+    colorFront = 0.44;
+    targetFront = 0.44;
+    inflate = 1.0;
+    targetInflate = 1.0;
+    frozenByUrl = true;
+  }
+  if (params.has('pos')) {
+    const p = Number(params.get('pos'));
+    if (Number.isFinite(p)) {
+      pos = clamp(p, -0.1, 1.1);
+      targetPos = pos;
+      checked = pos >= 0.5;
+      frozenByUrl = true;
+    }
+  }
+  if (params.has('front')) {
+    const f = Number(params.get('front'));
+    if (Number.isFinite(f)) {
+      colorFront = clamp(f, 0, 1);
+      targetFront = colorFront;
+      frozenByUrl = true;
+    }
+  }
+  if (params.has('inflate')) {
+    const inf = Number(params.get('inflate'));
+    if (Number.isFinite(inf)) {
+      inflate = clamp(inf, 0, 1.2);
+      targetInflate = inflate;
+      frozenByUrl = true;
+    }
+  }
+
+  function syncAria(announceChange = false) {
+    switchBtn.setAttribute('aria-checked', String(checked));
+    stateWordEl.textContent = checked ? 'On' : 'Off';
+    if (announceChange) {
+      liveStatusEl.textContent = `Toggle ${checked ? 'on' : 'off'}`;
+    }
+  }
+  syncAria(false);
+
+  function isDarkScheme() {
+    const inline = document.documentElement.style.colorScheme;
+    if (inline === 'dark') return true;
+    if (inline === 'light') return false;
+    return darkMedia.matches;
+  }
+
+  function parseCssRgb(str) {
+    const m = str && str.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([0-9.]+))?\s*\)/i);
+    if (!m) return null;
+    if (m[4] !== undefined && Number(m[4]) === 0) return null;
+    return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
+  }
+
+  function getThemeColors() {
+    const dark = isDarkScheme();
+    const htmlBg = parseCssRgb(window.getComputedStyle(document.documentElement).backgroundColor);
+    const bodyBg = parseCssRgb(window.getComputedStyle(document.body).backgroundColor);
+    const defaultStage = dark
+      ? [0x11 / 255, 0x11 / 255, 0x13 / 255]
+      : [0xf3 / 255, 0xf3 / 255, 0xf4 / 255];
+    const stageRgb = htmlBg || bodyBg || defaultStage;
+    const toHex = (arr) =>
+      '#' + arr.map((v) => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join('');
+
+    if (dark) {
+      return {
+        stage: stageRgb,
+        trackOn: [0x2c / 255, 0xc9 / 255, 0x4c / 255],
+        trackOff: [0x2c / 255, 0x2d / 255, 0x31 / 255],
+        isDark: 1.0,
+        stageHex: toHex(stageRgb),
+        onHex: '#2cc94c',
+        offHex: '#2c2d31'
+      };
+    }
+    return {
+      stage: stageRgb,
+      trackOn: [0x3c / 255, 0xda / 255, 0x57 / 255],
+      trackOff: [0xd7 / 255, 0xd7 / 255, 0xd9 / 255],
+      isDark: 0.0,
+      stageHex: toHex(stageRgb),
+      onHex: '#3cda57',
+      offHex: '#d7d7d9'
+    };
+  }
+
+  // ---------------- WebGL2 光学着色器 ----------------
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: true,
+    premultipliedAlpha: false
+  });
+
+  let glProg = null;
+  let glUniforms = null;
+  let glVao = null;
+
+  if (gl) {
+    const vsSrc = `#version 300 es
+    in vec2 a_pos;
+    out vec2 v_uv;
+    void main() {
+      v_uv = a_pos * 0.5 + 0.5;
+      gl_Position = vec4(a_pos, 0.0, 1.0);
+    }`;
+
+    const fsSrc = `#version 300 es
+    precision highp float;
+    in vec2 v_uv;
+    out vec4 outColor;
+
+    uniform vec2 u_logicalSize;
+    uniform vec3 u_stage;
+    uniform vec3 u_trackOn;
+    uniform vec3 u_trackOff;
+    uniform float u_isDark;
+    uniform float u_pos;
+    uniform float u_front;
+    uniform float u_inflate;
+    uniform float u_stretch;
+
+    float sdCapsuleX(vec2 p, float halfLen, float r) {
+      vec2 q = p;
+      q.x -= clamp(q.x, -halfLen, halfLen);
+      return length(q) - r;
+    }
+
+    vec2 gradCapsuleX(vec2 p, float halfLen) {
+      vec2 q = p;
+      q.x -= clamp(q.x, -halfLen, halfLen);
+      float len = length(q);
+      return len > 1e-4 ? (q / len) : vec2(0.0, 1.0);
+    }
+
+    // 底层轨道采样（含圆头绿色前沿推进；可选是否叠加外部接触投影）
+    vec3 sampleTrackOnly(vec2 p) {
+      float trackHalfLen = 65.0;
+      float trackRadius = 50.0;
+      float dTrack = sdCapsuleX(p, trackHalfLen, trackRadius);
+
+      // 轨道内绿色推进胶囊：随 u_front 从左端圆头扫满全轨，产生自然的圆弧前沿
+      float f = clamp(u_front, 0.0, 1.0);
+      float rightCapX = mix(-82.0, trackHalfLen, f);
+      float leftCapX = -trackHalfLen;
+      float fillCenter = 0.5 * (leftCapX + rightCapX);
+      float fillHalfLen = max(0.0, 0.5 * (rightCapX - leftCapX));
+      float dGreen = sdCapsuleX(p - vec2(fillCenter, 0.0), fillHalfLen, trackRadius);
+      float greenMask = smoothstep(1.25, -1.25, dGreen) * smoothstep(0.005, 0.055, f);
+      greenMask = mix(greenMask, 1.0, smoothstep(0.965, 0.998, f));
+
+      vec3 trackCol = mix(u_trackOff, u_trackOn, greenMask);
+      float trackAlpha = smoothstep(0.85, -0.85, dTrack);
+      return mix(u_stage, trackCol, trackAlpha);
+    }
+
+    vec3 addBubbleShadow(vec3 base, vec2 p, vec2 bubCenter, float bubHalfLen, float bubRadius, float inf) {
+      vec2 shOff = vec2(0.0, -mix(3.2, 8.5, inf));
+      float shBlur = mix(9.0, 19.0, inf);
+      float dSh = sdCapsuleX(p - (bubCenter + shOff), bubHalfLen, bubRadius);
+      float shStrength = mix(0.095, 0.07, inf) * mix(1.0, 1.85, u_isDark);
+      float sh = (1.0 - smoothstep(-shBlur * 0.35, shBlur, dSh)) * shStrength;
+      return base * (1.0 - sh);
+    }
+
+    // 真实 3D 球面反射投射的 2x2 摄影棚弯弧窗格高光
+    float studioWindow3D(vec3 capN, vec2 targetProj, float rotAngle, vec2 halfSize, float softness) {
+      vec3 R = reflect(vec3(0.0, 0.0, -1.0), capN);
+      vec2 proj = R.xy / (max(R.z, -0.35) + 1.15);
+      vec2 d = proj - targetProj;
+      float c = cos(rotAngle);
+      float s = sin(rotAngle);
+      vec2 uv = mat2(c, -s, s, c) * d;
+      vec2 q = uv / halfSize;
+      float box = (1.0 - smoothstep(1.0 - softness, 1.0 + softness, abs(q.x))) *
+                  (1.0 - smoothstep(1.0 - softness, 1.0 + softness, abs(q.y)));
+      // 十字窗棂分割为 2x2 弯弧亮格
+      float barX = smoothstep(0.06, 0.145, abs(q.x));
+      float barY = smoothstep(0.07, 0.155, abs(q.y));
+      return box * barX * barY;
+    }
+
+    void main() {
+      // p 以画布中心为原点，单位为逻辑 CSS 像素（+x 向右，+y 向上）
+      vec2 p = (v_uv - 0.5) * u_logicalSize;
+
+      float inf = clamp(u_inflate, 0.0, 1.2);
+      float bubW = mix(${BUB_REST_W}.0, ${BUB_INFL_W}.0, inf);
+      float bubH = mix(${BUB_REST_H}.0, ${BUB_INFL_H}.0, inf);
+
+      // 速度拉伸形变
+      float st = abs(u_stretch);
+      bubW *= (1.0 + st);
+      bubH *= (1.0 - 0.35 * st);
+
+      float bubRadius = 0.5 * bubH;
+      float bubHalfLen = max(0.0, 0.5 * (bubW - bubH));
+      vec2 bubCenter = vec2(mix(-${TRAVEL_HALF}.0, ${TRAVEL_HALF}.0, u_pos), 0.0);
+
+      vec3 bg = addBubbleShadow(sampleTrackOnly(p), p, bubCenter, bubHalfLen, bubRadius, inf);
+
+      vec2 lp = p - bubCenter;
+      float dBub = sdCapsuleX(lp, bubHalfLen, bubRadius);
+
+      if (dBub > 2.0) {
+        outColor = vec4(bg, 1.0);
+        return;
+      }
+
+      // 气泡 3D 胶囊穹顶法线场
+      float rho = clamp(1.0 + dBub / bubRadius, 0.0, 1.0);
+      vec2 g = gradCapsuleX(lp, bubHalfLen);
+      float domeZ = sqrt(max(0.0, 1.0 - pow(rho, 2.15)));
+      vec3 N = normalize(vec3(g * pow(rho, 1.28) * 1.18, max(domeZ, 0.14)));
+
+      // 凸透镜放大折射 + RGB 分通道色散（不把外部阴影折射进玻璃内部，保持通透清亮）
+      float refractAmp = (15.5 + 20.5 * inf) * pow(rho, 1.78);
+      vec2 offset = N.xy * refractAmp;
+
+      vec3 sOuter = sampleTrackOnly(p - offset * 1.11);
+      vec3 sMid   = sampleTrackOnly(p - offset * 1.00);
+      vec3 sInner = sampleTrackOnly(p - offset * 0.89);
+      vec3 refracted = vec3(sOuter.r, sMid.g, sInner.b);
+
+      // 绿/灰折射分界边缘的暖金琥珀色散光晕（复刻参考视频弯月交界暖橙色散带）
+      float edgeDisp = length(sOuter - sInner);
+      vec3 warmHalo = vec3(1.0, 0.76, 0.24) * smoothstep(0.06, 0.45, edgeDisp) * 0.42;
+      refracted = mix(refracted, clamp(refracted + warmHalo, 0.0, 1.0), 0.85);
+
+      // 气泡透镜聚光清透感（轻微焦散提亮 + 顶部柔亮）
+      float causticLift = mix(0.038, 0.018, u_isDark) * (1.0 - 0.5 * rho) + 0.032 * N.y;
+      refracted = clamp(refracted + causticLift, 0.0, 1.0);
+
+      // 肥皂泡薄膜干涉虹彩（角度整周期 1.0 保证左缘 +-pi 完全无缝）
+      float fresnel = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.35);
+      float angle = atan(N.y, N.x);
+      float phase = fresnel * 5.2 + angle * 1.0 + bubCenter.x * 0.012 + rho * 2.0;
+      vec3 irid = 0.5 + 0.5 * cos(phase + vec3(0.0, 2.094, 4.188));
+      irid = mix(vec3(0.95, 0.97, 1.0), irid, 0.70);
+
+      float greenNess = clamp((refracted.g - max(refracted.r, refracted.b)) * 2.2, 0.0, 1.0);
+      float iridWeight = mix(0.28, 0.20, greenNess) * mix(1.0, 1.15, u_isDark) * fresnel;
+      vec3 glass = mix(refracted, irid, clamp(iridWeight, 0.0, 0.62));
+      glass += irid * fresnel * mix(0.09, 0.13, u_isDark);
+
+      // 顶部丝滑水平弧光脊线 + 底部柔和反弹光
+      float topArc = smoothstep(0.36, 0.78, N.y) *
+                     smoothstep(0.45, 0.76, rho) *
+                     (1.0 - smoothstep(0.82, 0.96, rho));
+      glass = mix(glass, vec3(1.0), topArc * mix(0.30, 0.22, u_isDark));
+
+      float bottomBounce = smoothstep(0.38, 0.88, -N.y) *
+                           smoothstep(0.58, 0.94, rho) *
+                           (1.0 - smoothstep(0.95, 1.0, rho));
+      glass += vec3(0.93, 0.99, 0.95) * bottomBounce * (0.16 + 0.08 * edgeDisp);
+
+      // 左上主 2x2 弯弧窗格高光 + 右下副 2x2 对称补光窗格（球面反射自然贴弧）
+      vec2 lxy = vec2((lp.x + bubHalfLen) / bubRadius, lp.y / bubRadius);
+      float lr = length(lxy);
+      vec3 leftCapN = normalize(vec3(lxy * 1.05, sqrt(max(0.08, 1.0 - min(lr * lr, 0.92)))));
+      float leftMask = smoothstep(bubHalfLen * 0.15, -bubHalfLen * 0.55, lp.x) * (1.0 - smoothstep(0.75, 0.85, lr));
+      float winTL = studioWindow3D(leftCapN, vec2(-0.62, 0.58), 0.74, vec2(0.185, 0.105), 0.18) * leftMask;
+
+      vec2 rxy = vec2((lp.x - bubHalfLen) / bubRadius, lp.y / bubRadius);
+      float rr = length(rxy);
+      vec3 rightCapN = normalize(vec3(rxy * 1.05, sqrt(max(0.08, 1.0 - min(rr * rr, 0.92)))));
+      float rightMask = smoothstep(-bubHalfLen * 0.15, bubHalfLen * 0.55, lp.x) * (1.0 - smoothstep(0.75, 0.85, rr));
+      float winBR = studioWindow3D(rightCapN, vec2(0.60, -0.56), 0.74, vec2(0.150, 0.086), 0.20) * rightMask;
+
+      glass = mix(glass, vec3(1.0), clamp(winTL * 0.92 + winBR * 0.56, 0.0, 0.95));
+
+      // 1.5px 珍珠白晶莹内描边高光
+      float rimLine = smoothstep(0.855, 0.975, rho) * (1.0 - smoothstep(0.985, 1.005, rho));
+      vec3 rimTint = mix(vec3(1.0), irid, 0.26);
+      glass = mix(glass, rimTint, rimLine * mix(0.60, 0.48, greenNess));
+
+      // 气泡外轮廓抗锯齿融合
+      float bubAlpha = smoothstep(0.85, -0.85, dBub);
+      vec3 finalCol = mix(bg, clamp(glass, 0.0, 1.0), bubAlpha);
+
+      outColor = vec4(finalCol, 1.0);
+    }`;
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    }
+
+    const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    if (vs && fs) {
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        glProg = prog;
+        glVao = gl.createVertexArray();
+        gl.bindVertexArray(glVao);
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(
+          gl.ARRAY_BUFFER,
+          new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+          gl.STATIC_DRAW
+        );
+        const loc = gl.getAttribLocation(prog, 'a_pos');
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+        glUniforms = {
+          logicalSize: gl.getUniformLocation(prog, 'u_logicalSize'),
+          stage: gl.getUniformLocation(prog, 'u_stage'),
+          trackOn: gl.getUniformLocation(prog, 'u_trackOn'),
+          trackOff: gl.getUniformLocation(prog, 'u_trackOff'),
+          isDark: gl.getUniformLocation(prog, 'u_isDark'),
+          pos: gl.getUniformLocation(prog, 'u_pos'),
+          front: gl.getUniformLocation(prog, 'u_front'),
+          inflate: gl.getUniformLocation(prog, 'u_inflate'),
+          stretch: gl.getUniformLocation(prog, 'u_stretch')
+        };
+      }
+    }
+  }
+
+  const ctx2d = !glProg ? canvas.getContext('2d') : null;
+
+  let curW = 0;
+  let curH = 0;
+  let curDpr = 0;
+
+  function resizeCanvas() {
+    const rect = rigEl.getBoundingClientRect();
+    const w = Math.max(180, Math.round(rect.width));
+    const h = Math.max(110, Math.round(rect.height));
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    if (w === curW && h === curH && dpr === curDpr) return;
+
+    curW = w;
+    curH = h;
+    curDpr = dpr;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    renderFrame();
+  }
+
+  function renderFrame() {
+    if (!curW || !curH) return;
+    const theme = getThemeColors();
+    const stretch = clamp(vPos * 94 * 0.00018, -0.09, 0.09);
+
+    if (glProg) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(glProg);
+      gl.bindVertexArray(glVao);
+      gl.uniform2f(glUniforms.logicalSize, LOGICAL_W, LOGICAL_H);
+      gl.uniform3fv(glUniforms.stage, theme.stage);
+      gl.uniform3fv(glUniforms.trackOn, theme.trackOn);
+      gl.uniform3fv(glUniforms.trackOff, theme.trackOff);
+      gl.uniform1f(glUniforms.isDark, theme.isDark);
+      gl.uniform1f(glUniforms.pos, pos);
+      gl.uniform1f(glUniforms.front, colorFront);
+      gl.uniform1f(glUniforms.inflate, inflate);
+      gl.uniform1f(glUniforms.stretch, stretch);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      return;
+    }
+
+    if (ctx2d) {
+      // Canvas 2D 降级渲染
+      const scaleX = curW / LOGICAL_W;
+      const scaleY = curH / LOGICAL_H;
+      ctx2d.save();
+      ctx2d.setTransform(curDpr * scaleX, 0, 0, curDpr * scaleY, 0, 0);
+      ctx2d.fillStyle = theme.stageHex;
+      ctx2d.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+      const cx = LOGICAL_W / 2;
+      const cy = LOGICAL_H / 2;
+      const tx = cx - TRACK_W / 2;
+      const ty = cy - TRACK_H / 2;
+
+      ctx2d.save();
+      ctx2d.beginPath();
+      ctx2d.roundRect(tx, ty, TRACK_W, TRACK_H, TRACK_H / 2);
+      ctx2d.clip();
+      ctx2d.fillStyle = theme.offHex;
+      ctx2d.fillRect(tx, ty, TRACK_W, TRACK_H);
+      if (colorFront > 0.01) {
+        ctx2d.fillStyle = theme.onHex;
+        ctx2d.beginPath();
+        ctx2d.roundRect(tx, ty, TRACK_W * clamp(colorFront, 0, 1), TRACK_H, TRACK_H / 2);
+        ctx2d.fill();
+      }
+      ctx2d.restore();
+
+      const bw = lerp(BUB_REST_W, BUB_INFL_W, inflate);
+      const bh = lerp(BUB_REST_H, BUB_INFL_H, inflate);
+      const bx = cx + lerp(-TRAVEL_HALF, TRAVEL_HALF, pos) - bw / 2;
+      const by = cy - bh / 2;
+
+      ctx2d.save();
+      ctx2d.beginPath();
+      ctx2d.roundRect(bx, by, bw, bh, bh / 2);
+      ctx2d.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx2d.fill();
+      ctx2d.lineWidth = 2;
+      ctx2d.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx2d.stroke();
+      ctx2d.restore();
+      ctx2d.restore();
+    }
+  }
+
+  // ---------------- 弹簧物理与交互编排 ----------------
+  let rafId = 0;
+  let lastTime = 0;
+  let accum = 0;
+  let dragging = false;
+
+  function stepPhysics(now) {
+    const frameDt = clamp((now - lastTime) / 1000, 0.001, 0.05);
+    lastTime = now;
+    accum += frameDt;
+
+    const FIXED_DT = 1 / 120;
+    const posK = dragging ? 520 : 210;
+    const posC = dragging ? 32 : 20;
+    const frontK = 165;
+    const frontC = 21;
+    const infK = targetInflate > inflate ? 360 : 300;
+    const infC = 24;
+
+    while (accum >= FIXED_DT) {
+      accum -= FIXED_DT;
+
+      const aPos = posK * (targetPos - pos) - posC * vPos;
+      vPos += aPos * FIXED_DT;
+      pos += vPos * FIXED_DT;
+
+      const aFront = frontK * (targetFront - colorFront) - frontC * vFront;
+      vFront += aFront * FIXED_DT;
+      colorFront = clamp(colorFront + vFront * FIXED_DT, 0, 1);
+
+      const aInf = infK * (targetInflate - inflate) - infC * vInflate;
+      vInflate += aInf * FIXED_DT;
+      inflate = Math.max(0, inflate + vInflate * FIXED_DT);
+    }
+
+    renderFrame();
+
+    const settled =
+      !dragging &&
+      Math.abs(targetPos - pos) < 0.0008 &&
+      Math.abs(vPos) < 0.004 &&
+      Math.abs(targetFront - colorFront) < 0.0008 &&
+      Math.abs(vFront) < 0.004 &&
+      Math.abs(targetInflate - inflate) < 0.0008 &&
+      Math.abs(vInflate) < 0.004;
+
+    if (settled) {
+      pos = targetPos;
+      vPos = 0;
+      colorFront = targetFront;
+      vFront = 0;
+      inflate = targetInflate;
+      vInflate = 0;
+      renderFrame();
+      rafId = 0;
+    } else {
+      rafId = requestAnimationFrame(stepPhysics);
+    }
+  }
+
+  function ensureLoop() {
+    if (rafId) return;
+    lastTime = performance.now();
+    accum = 0;
+    rafId = requestAnimationFrame(stepPhysics);
+  }
+
+  function restInflateGoal() {
+    return hoverActive && fineHoverMedia.matches && !reducedMedia.matches ? 0.08 : 0;
+  }
+
+  function triggerToggle(nextChecked) {
+    frozenByUrl = false;
+    clearTimeout(deflateTimer);
+    checked = nextChecked;
+    targetPos = checked ? 1 : 0;
+    targetFront = checked ? 1 : 0;
+    syncAria(true);
+
+    if (reducedMedia.matches) {
+      pos = targetPos;
+      vPos = 0;
+      colorFront = targetFront;
+      vFront = 0;
+      inflate = 0;
+      vInflate = 0;
+      targetInflate = 0;
+      renderFrame();
+      return;
+    }
+
+    targetInflate = 1;
+    ensureLoop();
+    deflateTimer = window.setTimeout(() => {
+      if (!dragging) {
+        targetInflate = restInflateGoal();
+        ensureLoop();
+      }
+    }, 340);
+  }
+
+  // 指针按压、跟手拖拽与单击翻转
+  let activePointer = null;
+  let downClientX = 0;
+  let downPos = 0;
+  let movedAsDrag = false;
+  let suppressClick = false;
+
+  switchBtn.addEventListener('pointerenter', () => {
+    hoverActive = true;
+    if (!frozenByUrl && !dragging && !deflateTimer && !reducedMedia.matches) {
+      targetInflate = restInflateGoal();
+      ensureLoop();
+    }
+  });
+
+  switchBtn.addEventListener('pointerleave', () => {
+    hoverActive = false;
+    if (!frozenByUrl && !dragging && !deflateTimer && !reducedMedia.matches) {
+      targetInflate = 0;
+      ensureLoop();
+    }
+  });
+
+  switchBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    frozenByUrl = false;
+    clearTimeout(deflateTimer);
+    deflateTimer = 0;
+    activePointer = e.pointerId;
+    downClientX = e.clientX;
+    downPos = pos;
+    movedAsDrag = false;
+    dragging = true;
+    switchBtn.setPointerCapture(e.pointerId);
+
+    if (!reducedMedia.matches) {
+      targetInflate = 1;
+      ensureLoop();
+    }
+  });
+
+  switchBtn.addEventListener('pointermove', (e) => {
+    if (!dragging || e.pointerId !== activePointer) return;
+    const dx = e.clientX - downClientX;
+    if (!movedAsDrag && Math.abs(dx) > 4) {
+      movedAsDrag = true;
+    }
+    if (!movedAsDrag) return;
+
+    const rect = rigEl.getBoundingClientRect();
+    const scale = rect.width / LOGICAL_W;
+    const travelPx = Math.max(40, TRAVEL_HALF * 2 * scale);
+    const nextPos = clamp(downPos + dx / travelPx, 0, 1);
+    targetPos = nextPos;
+    targetFront = nextPos;
+
+    if (reducedMedia.matches) {
+      pos = nextPos;
+      colorFront = nextPos;
+      renderFrame();
+    } else {
+      ensureLoop();
+    }
+  });
+
+  function finishPointer(e, canceled) {
+    if (!dragging || e.pointerId !== activePointer) return;
+    dragging = false;
+    activePointer = null;
+
+    if (movedAsDrag && !canceled) {
+      suppressClick = true;
+      const projected = pos + vPos * 0.12;
+      checked = projected >= 0.5;
+      targetPos = checked ? 1 : 0;
+      targetFront = checked ? 1 : 0;
+      targetInflate = restInflateGoal();
+      syncAria(true);
+      if (reducedMedia.matches) {
+        pos = targetPos;
+        vPos = 0;
+        colorFront = targetFront;
+        vFront = 0;
+        inflate = 0;
+        vInflate = 0;
+        renderFrame();
+      } else {
+        ensureLoop();
+      }
+    } else if (canceled) {
+      targetPos = checked ? 1 : 0;
+      targetFront = checked ? 1 : 0;
+      targetInflate = restInflateGoal();
+      ensureLoop();
+    }
+  }
+
+  switchBtn.addEventListener('pointerup', (e) => finishPointer(e, false));
+  switchBtn.addEventListener('pointercancel', (e) => finishPointer(e, true));
+
+  switchBtn.addEventListener('click', (e) => {
+    if (suppressClick) {
+      suppressClick = false;
+      e.preventDefault();
+      return;
+    }
+    triggerToggle(!checked);
+  });
+
+  // 初始化与主题/尺寸响应
+  resizeCanvas();
+  const ro = new ResizeObserver(() => resizeCanvas());
+  ro.observe(rigEl);
+  darkMedia.addEventListener('change', () => renderFrame());
+  window.addEventListener('message', () => requestAnimationFrame(() => renderFrame()));
+
+  if (document.fonts && document.fonts.ready) {
+    Promise.all([
+      document.fonts.load('400 12px Inter'),
+      document.fonts.load('500 12px Inter')
+    ]).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
