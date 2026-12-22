@@ -1,0 +1,1307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- 改写自 beUI（https://beui.dev/charts/returns-calendar），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。 -->
+  <title>Monthly Returns Calendar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', monospace;
+
+      --rtc-bg: #fcfcfc;
+      --rtc-fg: #0b0b0b;
+      --rtc-muted-fg: #636363;
+      --rtc-border: rgba(11, 11, 11, 0.08);
+      --rtc-border-strong: rgba(11, 11, 11, 0.14);
+      --rtc-focus: #171717;
+      --rtc-up: oklch(70% 0.18 155);
+      --rtc-down: oklch(62% 0.22 25);
+      --rtc-up-text: oklch(50% 0.18 155);
+      --rtc-down-text: oklch(50% 0.22 25);
+      --rtc-year-bg: color-mix(in srgb, var(--rtc-fg) 6%, transparent);
+      --rtc-tip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.16);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --rtc-bg: #151515;
+        --rtc-fg: #f2f2f2;
+        --rtc-muted-fg: #8c8c8c;
+        --rtc-border: rgba(255, 255, 255, 0.08);
+        --rtc-border-strong: rgba(255, 255, 255, 0.16);
+        --rtc-focus: #f5f5f5;
+        --rtc-up: oklch(70% 0.18 155);
+        --rtc-down: oklch(62% 0.22 25);
+        --rtc-up-text: oklch(70% 0.18 155);
+        --rtc-down-text: oklch(66% 0.20 25);
+        --rtc-year-bg: color-mix(in srgb, var(--rtc-fg) 6%, transparent);
+        --rtc-tip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --rtc-bg: #151515;
+      --rtc-fg: #f2f2f2;
+      --rtc-muted-fg: #8c8c8c;
+      --rtc-border: rgba(255, 255, 255, 0.08);
+      --rtc-border-strong: rgba(255, 255, 255, 0.16);
+      --rtc-focus: #f5f5f5;
+      --rtc-up: oklch(70% 0.18 155);
+      --rtc-down: oklch(62% 0.22 25);
+      --rtc-up-text: oklch(70% 0.18 155);
+      --rtc-down-text: oklch(66% 0.20 25);
+      --rtc-year-bg: color-mix(in srgb, var(--rtc-fg) 6%, transparent);
+      --rtc-tip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--rtc-bg);
+      color: var(--rtc-fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .rtc-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .rtc-font-warm {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .rtc-warm-sans-400 {
+      font-family: var(--font-sans);
+      font-weight: 400;
+    }
+
+    .rtc-warm-sans-500 {
+      font-family: var(--font-sans);
+      font-weight: 500;
+    }
+
+    .rtc-warm-mono-400 {
+      font-family: var(--font-mono);
+      font-weight: 400;
+    }
+
+    .rtc-warm-mono-500 {
+      font-family: var(--font-mono);
+      font-weight: 500;
+    }
+
+    .rtc-page {
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: var(--rtc-bg);
+      color: var(--rtc-fg);
+      font-family: var(--font-sans);
+      overflow-x: clip;
+    }
+
+    .rtc-root {
+      width: 480px;
+      max-width: 100%;
+    }
+
+    .rtc-grid {
+      container-type: inline-size;
+      position: relative;
+      display: grid;
+      gap: 4px;
+      grid-template-columns: 32px repeat(12, minmax(0, 1fr)) 52px;
+      user-select: none;
+    }
+
+    .rtc-col-head {
+      padding-bottom: 4px;
+      text-align: center;
+      font-size: 11px;
+      line-height: 14px;
+      font-weight: 400;
+      color: var(--rtc-muted-fg);
+      transition: color 200ms ease;
+    }
+
+    .rtc-col-head.is-hot {
+      color: var(--rtc-fg);
+    }
+
+    .rtc-year-label {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 14px;
+      font-weight: 400;
+      font-variant-numeric: tabular-nums;
+      color: var(--rtc-muted-fg);
+      transition: color 200ms ease;
+    }
+
+    .rtc-year-label.is-hot {
+      color: var(--rtc-fg);
+    }
+
+    .rtc-cell-wrap {
+      position: relative;
+      display: block;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      transition: opacity 200ms ease;
+    }
+
+    .rtc-year-wrap {
+      position: relative;
+      display: block;
+      min-height: 20px;
+      transition: opacity 200ms ease;
+    }
+
+    .rtc-cell-btn,
+    .rtc-year-btn {
+      position: absolute;
+      inset: -2px;
+      display: block;
+      padding: 0;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      cursor: pointer;
+      outline: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .rtc-cell-btn:active {
+      transform: scale(0.92);
+    }
+
+    .rtc-year-btn:active {
+      transform: scale(0.96);
+    }
+
+    .rtc-cell-btn:focus-visible,
+    .rtc-year-btn:focus-visible {
+      box-shadow: 0 0 0 2px var(--rtc-focus);
+      z-index: 6;
+    }
+
+    .rtc-cell-tile,
+    .rtc-year-tile {
+      pointer-events: none;
+      position: absolute;
+      inset: 2px;
+      display: grid;
+      place-items: center;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      transition: background 150ms ease, box-shadow 150ms ease;
+      will-change: transform, opacity;
+    }
+
+    .rtc-hover-ring {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      border: 1.5px solid transparent;
+      opacity: 0;
+      transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .rtc-hover-ring.is-visible {
+      opacity: 1;
+    }
+
+    .rtc-cell-num {
+      display: none;
+    }
+
+    @container (min-width: 424px) {
+      .rtc-cell-num {
+        display: inline;
+      }
+    }
+
+    .rtc-tooltip-pos {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 30;
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .rtc-tooltip-pos.is-gliding {
+      transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .rtc-tooltip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      border-radius: 13px;
+      border: 1px solid var(--rtc-border);
+      background: var(--rtc-bg);
+      padding: 4px 12px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--rtc-fg);
+      box-shadow: var(--rtc-tip-shadow);
+      opacity: 0;
+      transform: scale(0.97);
+      transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .rtc-tooltip.is-open {
+      opacity: 1;
+      transform: scale(1);
+      transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .rtc-tooltip.is-instant {
+      transition: none;
+    }
+
+    .rtc-tip-label,
+    .rtc-tip-note {
+      color: var(--rtc-muted-fg);
+    }
+
+    .rtc-tip-note:empty {
+      display: none;
+    }
+
+    .rtc-tip-value {
+      display: inline-flex;
+      align-items: baseline;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rtc-ticker {
+      display: inline-flex;
+      align-items: baseline;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rtc-ticker-static {
+      display: inline-block;
+      height: 1.1em;
+      line-height: 1.1em;
+      white-space: pre;
+    }
+
+    .rtc-digit-slot {
+      position: relative;
+      display: inline-block;
+      width: 1ch;
+      height: 1.1em;
+      line-height: 1.1em;
+      text-align: center;
+      clip-path: inset(0);
+    }
+
+    .rtc-digit-ghost {
+      visibility: hidden;
+    }
+
+    .rtc-digit-col {
+      position: absolute;
+      inset: 0 0 auto 0;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      will-change: transform;
+      transition: transform 350ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .rtc-digit-col.is-instant {
+      transition: none;
+    }
+
+    .rtc-digit-glyph {
+      display: block;
+      height: 1.1em;
+      line-height: 1.1em;
+      text-align: center;
+    }
+
+    :root.is-static .rtc-col-head,
+    :root.is-static .rtc-year-label,
+    :root.is-static .rtc-cell-wrap,
+    :root.is-static .rtc-year-wrap,
+    :root.is-static .rtc-cell-btn,
+    :root.is-static .rtc-year-btn,
+    :root.is-static .rtc-cell-tile,
+    :root.is-static .rtc-year-tile,
+    :root.is-static .rtc-hover-ring,
+    :root.is-static .rtc-tooltip-pos,
+    :root.is-static .rtc-tooltip,
+    :root.is-static .rtc-digit-col {
+      transition: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .rtc-col-head,
+      .rtc-year-label,
+      .rtc-cell-wrap,
+      .rtc-year-wrap,
+      .rtc-cell-btn,
+      .rtc-year-btn,
+      .rtc-cell-tile,
+      .rtc-year-tile,
+      .rtc-hover-ring,
+      .rtc-tooltip-pos,
+      .rtc-tooltip,
+      .rtc-digit-col {
+        transition: none;
+      }
+      .rtc-cell-btn:active,
+      .rtc-year-btn:active {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="rtc-font-warm" aria-hidden="true">
+    <span class="rtc-warm-sans-400">Year Jan Feb Mar</span>
+    <span class="rtc-warm-sans-500">Apr 2023 – Oct 2023 7 months</span>
+    <span class="rtc-warm-mono-400">’21 ’22 ’23 ’24 ’25</span>
+    <span class="rtc-warm-mono-500">+25.8% −14% +32%</span>
+  </div>
+
+  <main class="rtc-page">
+    <div class="rtc-root">
+      <div class="rtc-grid" id="rtcGrid" role="group" aria-label="Monthly returns calendar">
+        <div class="rtc-tooltip-pos" id="rtcTooltipPos">
+          <div class="rtc-tooltip" id="rtcTooltip" role="tooltip">
+            <span class="rtc-tip-label" id="rtcTipLabel"></span>
+            <span class="rtc-tip-value" id="rtcTipValue">
+              <span class="rtc-sr-only" id="rtcTipSr"></span>
+              <span class="rtc-ticker" id="rtcTicker" aria-hidden="true"></span>
+            </span>
+            <span class="rtc-tip-note" id="rtcTipNote"></span>
+          </div>
+        </div>
+      </div>
+      <span class="rtc-sr-only" id="rtcLive" aria-live="polite"></span>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('400 11px Inter');
+        document.fonts.load('500 12px Inter');
+        document.fonts.load('400 11px "JetBrains Mono"');
+        document.fonts.load('500 11px "JetBrains Mono"');
+      }
+
+      var YEARS = [2021, 2022, 2023, 2024, 2025];
+      var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      var YEAR_COL = 12;
+      var RANGE = 8;
+
+      var RETURNS = (function () {
+        var seed = 2021;
+        function rnd() {
+          seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+          return seed / 0x7fffffff;
+        }
+        return YEARS.map(function (_, yi) {
+          var row = [];
+          for (var m = 0; m < 12; m++) {
+            var val = Math.round(((yi === 1 ? -1.6 : 0.9) + (rnd() - 0.5) * 12) * 10) / 10;
+            row.push(val);
+          }
+          return row;
+        });
+      })();
+
+      function compound(run) {
+        var acc = 1;
+        for (var i = 0; i < run.length; i++) {
+          acc *= 1 + run[i] / 100;
+        }
+        return (acc - 1) * 100;
+      }
+
+      function signed(v, dp) {
+        return (v >= 0 ? '+' : '\u2212') + Math.abs(v).toFixed(dp);
+      }
+
+      function tintBg(v, on) {
+        var hueVar = v >= 0 ? 'var(--rtc-up)' : 'var(--rtc-down)';
+        var pct = Math.round(Math.min(Math.abs(v) / RANGE, 1) * 55 + (on ? 24 : 8));
+        return 'color-mix(in srgb, ' + hueVar + ' ' + pct + '%, transparent)';
+      }
+
+      function tileFg(v) {
+        var pct = Math.round(85 + Math.min(Math.abs(v) / RANGE, 1) * 15);
+        return 'color-mix(in srgb, var(--rtc-fg) ' + pct + '%, transparent)';
+      }
+
+      function sameCell(a, y, m) {
+        return a !== null && a.y === y && a.m === m;
+      }
+
+      function validCell(c) {
+        return (
+          c !== null &&
+          Number.isInteger(c.y) &&
+          Number.isInteger(c.m) &&
+          c.y >= 0 &&
+          c.y < YEARS.length &&
+          c.m >= 0 &&
+          c.m <= YEAR_COL
+        );
+      }
+
+      function parseCellToken(str) {
+        if (!str) return null;
+        var parts = str.trim().split('-');
+        if (parts.length !== 2) return null;
+        var y = Number(parts[0]);
+        var m = Number(parts[1]);
+        var c = { y: y, m: m };
+        return validCell(c) ? c : null;
+      }
+
+      var TOTALS = RETURNS.map(compound);
+      var FLAT = [];
+      for (var ry = 0; ry < RETURNS.length; ry++) {
+        for (var rm = 0; rm < 12; rm++) {
+          FLAT.push(RETURNS[ry][rm]);
+        }
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      if (isStatic) {
+        document.documentElement.classList.add('is-static');
+      }
+
+      var reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var hoverMq = window.matchMedia('(hover: hover) and (pointer: fine)');
+      var isReduced = reducedMq.matches;
+      var canHover = hoverMq.matches;
+
+      var hoverCell = parseCellToken(params.get('hover'));
+      var selection = null;
+      var spanParam = params.get('span');
+      if (spanParam) {
+        var spanTokens = spanParam.split(',');
+        var s0 = parseCellToken(spanTokens[0]);
+        var s1 = spanTokens.length > 1 ? parseCellToken(spanTokens[1]) : null;
+        if (s0 && s1 && (s0.m === YEAR_COL) === (s1.m === YEAR_COL)) {
+          selection = { start: s0, end: s1 };
+        } else if (s0) {
+          selection = { start: s0, end: null };
+        }
+      }
+
+      var settled = isStatic || isReduced;
+
+      var gridEl = document.getElementById('rtcGrid');
+      var tooltipPosEl = document.getElementById('rtcTooltipPos');
+      var tooltipEl = document.getElementById('rtcTooltip');
+      var tipLabelEl = document.getElementById('rtcTipLabel');
+      var tipValueEl = document.getElementById('rtcTipValue');
+      var tipSrEl = document.getElementById('rtcTipSr');
+      var tickerEl = document.getElementById('rtcTicker');
+      var tipNoteEl = document.getElementById('rtcTipNote');
+      var liveEl = document.getElementById('rtcLive');
+
+      // Build header row + 5×13 grid before tooltipPosEl
+      var topLeft = document.createElement('span');
+      gridEl.insertBefore(topLeft, tooltipPosEl);
+
+      var colHeads = [];
+      for (var cm = 0; cm < 12; cm++) {
+        var head = document.createElement('span');
+        head.className = 'rtc-col-head';
+        head.textContent = MONTHS[cm].charAt(0);
+        gridEl.insertBefore(head, tooltipPosEl);
+        colHeads.push(head);
+      }
+
+      var yearHead = document.createElement('span');
+      yearHead.className = 'rtc-col-head';
+      yearHead.textContent = 'Year';
+      gridEl.insertBefore(yearHead, tooltipPosEl);
+
+      var yearLabels = [];
+      var monthCells = []; // [y][m]
+      var yearCells = [];  // [y]
+
+      for (var y = 0; y < YEARS.length; y++) {
+        var yearVal = YEARS[y];
+        var yLabel = document.createElement('span');
+        yLabel.className = 'rtc-year-label';
+        yLabel.textContent = '\u2019' + String(yearVal).slice(2);
+        gridEl.insertBefore(yLabel, tooltipPosEl);
+        yearLabels.push(yLabel);
+
+        var rowMonths = [];
+        for (var m = 0; m < 12; m++) {
+          var v = RETURNS[y][m];
+          var wrap = document.createElement('span');
+          wrap.className = 'rtc-cell-wrap';
+
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'rtc-cell-btn';
+          btn.setAttribute('data-return-cell', y + '-' + m);
+          btn.setAttribute('aria-label', MONTHS[m] + ' ' + yearVal + ' ' + signed(v, 1) + '%');
+          btn.setAttribute('aria-pressed', 'false');
+
+          var tile = document.createElement('span');
+          tile.className = 'rtc-cell-tile';
+          tile.style.background = tintBg(v, false);
+          tile.style.color = tileFg(v);
+
+          var ring = document.createElement('span');
+          ring.className = 'rtc-hover-ring';
+          ring.style.borderColor = v >= 0 ? 'var(--rtc-up)' : 'var(--rtc-down)';
+          tile.appendChild(ring);
+
+          if (Math.abs(v) >= 4) {
+            var numSpan = document.createElement('span');
+            numSpan.className = 'rtc-cell-num';
+            numSpan.textContent = String(Math.round(v));
+            tile.appendChild(numSpan);
+          }
+
+          btn.appendChild(tile);
+          wrap.appendChild(btn);
+          gridEl.insertBefore(wrap, tooltipPosEl);
+
+          rowMonths.push({
+            y: y,
+            m: m,
+            v: v,
+            wrap: wrap,
+            btn: btn,
+            tile: tile,
+            ring: ring,
+            scale: settled ? 1 : 0.6,
+            vel: 0,
+            targetScale: 1,
+            opacity: settled ? 1 : 0,
+            delayMs: (y + m) * 20
+          });
+        }
+        monthCells.push(rowMonths);
+
+        var yTotal = TOTALS[y];
+        var yWrap = document.createElement('span');
+        yWrap.className = 'rtc-year-wrap';
+
+        var yBtn = document.createElement('button');
+        yBtn.type = 'button';
+        yBtn.className = 'rtc-year-btn';
+        yBtn.setAttribute('data-return-cell', y + '-' + YEAR_COL);
+        yBtn.setAttribute('aria-label', yearVal + ' ' + signed(yTotal, 1) + '% for the year');
+        yBtn.setAttribute('aria-pressed', 'false');
+
+        var yTile = document.createElement('span');
+        yTile.className = 'rtc-year-tile';
+        yTile.style.background = 'var(--rtc-year-bg)';
+        yTile.style.color = yTotal >= 0 ? 'var(--rtc-up-text)' : 'var(--rtc-down-text)';
+
+        var yRing = document.createElement('span');
+        yRing.className = 'rtc-hover-ring';
+        yRing.style.borderColor = yTotal >= 0 ? 'var(--rtc-up)' : 'var(--rtc-down)';
+        yTile.appendChild(yRing);
+
+        var yText = document.createElement('span');
+        yText.textContent = signed(yTotal, 0) + '%';
+        yTile.appendChild(yText);
+
+        yBtn.appendChild(yTile);
+        yWrap.appendChild(yBtn);
+        gridEl.insertBefore(yWrap, tooltipPosEl);
+
+        yearCells.push({
+          y: y,
+          total: yTotal,
+          wrap: yWrap,
+          btn: yBtn,
+          tile: yTile,
+          ring: yRing,
+          opacity: settled ? 1 : 0,
+          delayMs: (y + 13) * 20
+        });
+      }
+
+      // Rolling NumberTicker DOM cache keyed by place-from-right
+      var tickerState = {
+        prefixEl: null,
+        suffixEl: null,
+        slots: {},
+        order: [],
+        initialized: false
+      };
+
+      function createDigitColumn(digit, instant) {
+        var slot = document.createElement('span');
+        slot.className = 'rtc-digit-slot';
+
+        var ghost = document.createElement('span');
+        ghost.className = 'rtc-digit-ghost';
+        ghost.textContent = String(digit);
+        slot.appendChild(ghost);
+
+        var col = document.createElement('span');
+        col.className = 'rtc-digit-col' + (instant ? ' is-instant' : '');
+        for (var n = 0; n < 10; n++) {
+          var g = document.createElement('span');
+          g.className = 'rtc-digit-glyph';
+          g.textContent = String(n);
+          col.appendChild(g);
+        }
+        col.style.transform = 'translateY(-' + (digit * 1.1).toFixed(2) + 'em)';
+        slot.appendChild(col);
+
+        return {
+          type: 'digit',
+          el: slot,
+          ghost: ghost,
+          col: col,
+          digit: digit
+        };
+      }
+
+      function createStaticGlyph(ch) {
+        var s = document.createElement('span');
+        s.className = 'rtc-ticker-static';
+        s.textContent = ch;
+        return {
+          type: 'static',
+          el: s,
+          ch: ch
+        };
+      }
+
+      function updateNumberTicker(tipVal, instant) {
+        var prefix = tipVal >= 0 ? '+' : '\u2212';
+        var tenths = Math.round(Math.abs(tipVal) * 10);
+        var formatted = (tenths / 10).toFixed(1);
+        var suffix = '%';
+
+        tipSrEl.textContent = prefix + formatted + suffix;
+        tipValueEl.style.color = tipVal >= 0 ? 'var(--rtc-up-text)' : 'var(--rtc-down-text)';
+
+        if (!tickerState.prefixEl) {
+          tickerState.prefixEl = document.createElement('span');
+          tickerState.prefixEl.className = 'rtc-ticker-static';
+          tickerState.suffixEl = document.createElement('span');
+          tickerState.suffixEl.className = 'rtc-ticker-static';
+        }
+        tickerState.prefixEl.textContent = prefix;
+        tickerState.suffixEl.textContent = suffix;
+
+        var chars = formatted.split('');
+        var nextSlots = {};
+        var fragChildren = [tickerState.prefixEl];
+
+        for (var i = 0; i < chars.length; i++) {
+          var ch = chars[i];
+          var key = 'g-' + (chars.length - 1 - i);
+          var isDigit = ch >= '0' && ch <= '9';
+          var existing = tickerState.slots[key];
+
+          if (isDigit) {
+            var d = Number(ch);
+            if (existing && existing.type === 'digit') {
+              existing.ghost.textContent = ch;
+              if (instant || isReduced || isStatic) {
+                existing.col.classList.add('is-instant');
+                existing.col.style.transform = 'translateY(-' + (d * 1.1).toFixed(2) + 'em)';
+              } else {
+                existing.col.classList.remove('is-instant');
+                if (existing.digit !== d) {
+                  existing.col.style.transform = 'translateY(-' + (d * 1.1).toFixed(2) + 'em)';
+                }
+              }
+              existing.digit = d;
+              nextSlots[key] = existing;
+              fragChildren.push(existing.el);
+            } else {
+              var startDigit = (instant || isReduced || isStatic || !tickerState.initialized) ? d : 0;
+              var created = createDigitColumn(startDigit, true);
+              nextSlots[key] = created;
+              fragChildren.push(created.el);
+              if (startDigit !== d) {
+                (function (slotObj, targetD) {
+                  requestAnimationFrame(function () {
+                    slotObj.col.classList.remove('is-instant');
+                    slotObj.ghost.textContent = String(targetD);
+                    slotObj.col.style.transform = 'translateY(-' + (targetD * 1.1).toFixed(2) + 'em)';
+                    slotObj.digit = targetD;
+                  });
+                })(created, d);
+              }
+            }
+          } else {
+            if (existing && existing.type === 'static' && existing.ch === ch) {
+              nextSlots[key] = existing;
+              fragChildren.push(existing.el);
+            } else {
+              var st = createStaticGlyph(ch);
+              nextSlots[key] = st;
+              fragChildren.push(st.el);
+            }
+          }
+        }
+
+        fragChildren.push(tickerState.suffixEl);
+        tickerState.slots = nextSlots;
+        tickerState.initialized = true;
+
+        // Reconcile children order without disturbing existing DOM nodes so transitions run smoothly
+        var cursor = tickerEl.firstChild;
+        for (var cIdx = 0; cIdx < fragChildren.length; cIdx++) {
+          var desired = fragChildren[cIdx];
+          if (cursor === desired) {
+            cursor = cursor.nextSibling;
+          } else {
+            tickerEl.insertBefore(desired, cursor);
+          }
+        }
+        while (cursor) {
+          var next = cursor.nextSibling;
+          tickerEl.removeChild(cursor);
+          cursor = next;
+        }
+      }
+
+      // Spring & wave animation state
+      var SPRING_K = 500;
+      var SPRING_D = 30;
+      var SPRING_M = 0.6;
+      var mountStart = performance.now();
+      var settleTimer = 0;
+      if (!settled) {
+        settleTimer = window.setTimeout(function () {
+          settled = true;
+          renderModel(false);
+        }, (YEARS.length + 13) * 20 + 500);
+      }
+
+      var activeSweepRow = null;
+      var sweepStartTime = 0;
+      var animRaf = 0;
+      var animLastT = 0;
+
+      function easeOutExpoish(t) {
+        // cubic-bezier(0.16, 1, 0.3, 1) close analytical fit for pulse envelope
+        return 1 - Math.pow(1 - clamp01(t), 3.4);
+      }
+
+      function clamp01(x) {
+        return x < 0 ? 0 : x > 1 ? 1 : x;
+      }
+
+      function ensureAnimLoop() {
+        if (isStatic || isReduced) return;
+        if (!animRaf) {
+          animLastT = performance.now();
+          animRaf = requestAnimationFrame(stepAnimations);
+        }
+      }
+
+      function applyStaticCellTransforms() {
+        for (var y = 0; y < YEARS.length; y++) {
+          for (var m = 0; m < 12; m++) {
+            var mc = monthCells[y][m];
+            mc.scale = mc.targetScale;
+            mc.opacity = 1;
+            mc.tile.style.opacity = '1';
+            mc.tile.style.transform = mc.scale === 1 ? 'none' : 'scale(' + mc.scale.toFixed(3) + ')';
+            mc.wrap.style.zIndex = mc.scale > 1.01 ? '3' : '';
+          }
+          var yc = yearCells[y];
+          yc.opacity = 1;
+          yc.tile.style.opacity = '1';
+        }
+      }
+
+      function stepAnimations(now) {
+        animRaf = 0;
+        var dt = Math.min(0.064, Math.max(0.001, (now - animLastT) / 1000));
+        animLastT = now;
+        var elapsedMount = now - mountStart;
+        var stillMoving = false;
+
+        var steps = Math.max(1, Math.ceil(dt / 0.004));
+        var subDt = dt / steps;
+
+        for (var y = 0; y < YEARS.length; y++) {
+          for (var m = 0; m < 12; m++) {
+            var mc = monthCells[y][m];
+            var started = settled || elapsedMount >= mc.delayMs;
+            if (!started) {
+              mc.tile.style.opacity = '0';
+              mc.tile.style.transform = 'scale(0.6)';
+              stillMoving = true;
+              continue;
+            }
+
+            if (mc.opacity < 1) {
+              mc.opacity = Math.min(1, mc.opacity + dt * 5.5);
+              if (mc.opacity < 1) stillMoving = true;
+            }
+
+            for (var s = 0; s < steps; s++) {
+              var acc = (SPRING_K * (mc.targetScale - mc.scale) - SPRING_D * mc.vel) / SPRING_M;
+              mc.vel += acc * subDt;
+              mc.scale += mc.vel * subDt;
+            }
+
+            if (Math.abs(mc.targetScale - mc.scale) > 0.0015 || Math.abs(mc.vel) > 0.008) {
+              stillMoving = true;
+            } else {
+              mc.scale = mc.targetScale;
+              mc.vel = 0;
+            }
+
+            var pulse = 1;
+            if (activeSweepRow === y) {
+              var sweepAge = (now - sweepStartTime - m * 35) / 360;
+              if (sweepAge < 0) {
+                stillMoving = true;
+              } else if (sweepAge < 1) {
+                var u = easeOutExpoish(sweepAge);
+                pulse = 1 + 0.10 * Math.sin(Math.PI * u);
+                stillMoving = true;
+              }
+            }
+
+            var finalScale = mc.scale * pulse;
+            mc.tile.style.opacity = mc.opacity.toFixed(3);
+            mc.tile.style.transform = Math.abs(finalScale - 1) < 0.001 ? 'none' : 'scale(' + finalScale.toFixed(4) + ')';
+            mc.wrap.style.zIndex = finalScale > 1.02 ? '3' : '';
+          }
+
+          var yc = yearCells[y];
+          if (!settled) {
+            var yAge = (elapsedMount - yc.delayMs) / 400;
+            if (yAge <= 0) {
+              yc.opacity = 0;
+              stillMoving = true;
+            } else if (yAge < 1) {
+              yc.opacity = easeOutExpoish(yAge);
+              stillMoving = true;
+            } else {
+              yc.opacity = 1;
+            }
+          } else {
+            yc.opacity = 1;
+          }
+          yc.tile.style.opacity = yc.opacity.toFixed(3);
+        }
+
+        if (stillMoving) {
+          animRaf = requestAnimationFrame(stepAnimations);
+        }
+      }
+
+      var wasTooltipOpen = false;
+      var lastTipKey = '';
+
+      function positionTooltip(tipCell, instant) {
+        if (!tipCell) {
+          tooltipEl.classList.remove('is-open');
+          wasTooltipOpen = false;
+          lastTipKey = '';
+          return;
+        }
+
+        var anchor = gridEl.querySelector('[data-return-cell="' + tipCell.y + '-' + tipCell.m + '"]');
+        if (!anchor) return;
+
+        var gridRect = gridEl.getBoundingClientRect();
+        var anchorRect = anchor.getBoundingClientRect();
+        var tipW = tooltipEl.offsetWidth;
+        var tipH = tooltipEl.offsetHeight;
+
+        var centerX = anchorRect.left - gridRect.left + anchorRect.width / 2;
+        var left = centerX - tipW / 2;
+        var minLeft = 8 - gridRect.left;
+        var maxLeft = window.innerWidth - 8 - gridRect.left - tipW;
+        if (maxLeft >= minLeft) {
+          left = Math.max(minLeft, Math.min(maxLeft, left));
+        }
+
+        // Visual tile sits 2px inside the hit button; place 8px above visual tile
+        var topCandidate = anchorRect.top - gridRect.top + 2 - 8 - tipH;
+        var viewportTop = gridRect.top + topCandidate;
+        var top = topCandidate;
+        if (viewportTop < 6) {
+          top = anchorRect.bottom - gridRect.top - 2 + 8;
+        }
+
+        var shouldGlide = wasTooltipOpen && !instant && !isStatic && !isReduced;
+        if (shouldGlide) {
+          tooltipPosEl.classList.add('is-gliding');
+        } else {
+          tooltipPosEl.classList.remove('is-gliding');
+        }
+        tooltipPosEl.style.transform = 'translate3d(' + Math.round(left) + 'px, ' + Math.round(top) + 'px, 0)';
+
+        if (instant || isStatic || isReduced) {
+          tooltipEl.classList.add('is-instant');
+        } else {
+          tooltipEl.classList.remove('is-instant');
+        }
+        tooltipEl.classList.add('is-open');
+        wasTooltipOpen = true;
+      }
+
+      function computeDerived() {
+        var pinned = selection ? selection.start : null;
+        var spanEnd = selection && selection.end ? selection.end : null;
+        var ci = function (c) { return c.y * 12 + c.m; };
+
+        var anchored = pinned !== null && pinned.m !== YEAR_COL;
+        var spanTo = spanEnd || (anchored && hoverCell && hoverCell.m !== YEAR_COL ? hoverCell : null);
+        var span = null;
+        if (anchored && pinned) {
+          span = spanTo
+            ? { lo: Math.min(ci(pinned), ci(spanTo)), hi: Math.max(ci(pinned), ci(spanTo)) }
+            : { lo: ci(pinned), hi: ci(pinned) };
+        }
+        var spanValue = span ? compound(FLAT.slice(span.lo, span.hi + 1)) : 0;
+
+        var yearAnchored = pinned !== null && pinned.m === YEAR_COL;
+        var yearTo = spanEnd || (yearAnchored && hoverCell && hoverCell.m === YEAR_COL ? hoverCell : null);
+        var yearSpan = null;
+        if (yearAnchored && pinned) {
+          var targetY = (yearTo || pinned).y;
+          yearSpan = { lo: Math.min(pinned.y, targetY), hi: Math.max(pinned.y, targetY) };
+        }
+        var yearSpanValue = yearSpan ? compound(FLAT.slice(yearSpan.lo * 12, (yearSpan.hi + 1) * 12)) : 0;
+
+        var hot = hoverCell || spanEnd || pinned;
+        var tip = spanEnd || hoverCell || pinned;
+        var nextSweepRow = !yearAnchored && hot && hot.m === YEAR_COL ? hot.y : null;
+
+        var showSpan = span !== null && span.lo !== span.hi;
+        var showYearSpan = yearSpan !== null && yearSpan.lo !== yearSpan.hi;
+
+        var tipValue = 0;
+        if (showYearSpan) {
+          tipValue = yearSpanValue;
+        } else if (showSpan) {
+          tipValue = spanValue;
+        } else if (tip) {
+          tipValue = tip.m === YEAR_COL ? TOTALS[tip.y] : RETURNS[tip.y][tip.m];
+        }
+
+        var tipLabel = '';
+        if (showYearSpan && yearSpan) {
+          tipLabel = YEARS[yearSpan.lo] + ' \u2013 ' + YEARS[yearSpan.hi];
+        } else if (showSpan && span) {
+          tipLabel =
+            MONTHS[span.lo % 12] + ' ' + YEARS[Math.floor(span.lo / 12)] +
+            ' \u2013 ' +
+            MONTHS[span.hi % 12] + ' ' + YEARS[Math.floor(span.hi / 12)];
+        } else if (tip) {
+          tipLabel = tip.m === YEAR_COL ? String(YEARS[tip.y]) : MONTHS[tip.m] + ' ' + YEARS[tip.y];
+        }
+
+        var tipNote = '';
+        if (showYearSpan && yearSpan) {
+          tipNote = (yearSpan.hi - yearSpan.lo + 1) + ' years';
+        } else if (showSpan && span) {
+          tipNote = (span.hi - span.lo + 1) + ' months';
+        } else if (tip && tip.m === YEAR_COL) {
+          tipNote = 'for the year';
+        }
+
+        return {
+          pinned: pinned,
+          spanEnd: spanEnd,
+          span: span,
+          yearSpan: yearSpan,
+          hot: hot,
+          tip: tip,
+          sweepRow: nextSweepRow,
+          tipValue: tipValue,
+          tipLabel: tipLabel,
+          tipNote: tipNote
+        };
+      }
+
+      function renderModel(instant) {
+        var d = computeDerived();
+
+        if (d.sweepRow !== activeSweepRow) {
+          activeSweepRow = d.sweepRow;
+          if (activeSweepRow !== null && !isReduced && !isStatic) {
+            sweepStartTime = performance.now();
+          }
+        }
+
+        for (var cm = 0; cm < 12; cm++) {
+          colHeads[cm].classList.toggle('is-hot', Boolean(d.hot && d.hot.m === cm));
+        }
+        yearHead.classList.toggle('is-hot', Boolean(d.hot && d.hot.m === YEAR_COL));
+
+        for (var y = 0; y < YEARS.length; y++) {
+          yearLabels[y].classList.toggle('is-hot', Boolean(d.hot && d.hot.y === y));
+
+          for (var m = 0; m < 12; m++) {
+            var mc = monthCells[y][m];
+            var idx = y * 12 + m;
+            var on = sameCell(d.hot, y, m);
+            var isEnd = d.span ? (idx === d.span.lo || idx === d.span.hi) : sameCell(d.pinned, y, m);
+            var dim = d.span
+              ? (idx < d.span.lo || idx > d.span.hi)
+              : d.yearSpan
+                ? (y < d.yearSpan.lo || y > d.yearSpan.hi)
+                : Boolean(d.hot && !on && d.hot.y !== y && d.hot.m !== m);
+
+            mc.wrap.style.opacity = dim ? '0.35' : '1';
+            mc.tile.style.background = tintBg(mc.v, on);
+            mc.tile.style.boxShadow = isEnd ? 'inset 0 0 0 1.5px var(--rtc-fg)' : 'none';
+            mc.ring.classList.toggle('is-visible', Boolean(on && !isEnd));
+            mc.btn.setAttribute('aria-pressed', isEnd ? 'true' : 'false');
+            if (sameCell(d.tip, y, m)) {
+              mc.btn.setAttribute('aria-describedby', 'rtcTooltip');
+            } else {
+              mc.btn.removeAttribute('aria-describedby');
+            }
+
+            mc.targetScale = (settled && on && canHover && !isReduced && !isStatic) ? 1.15 : 1;
+          }
+
+          var yc = yearCells[y];
+          var yOn = sameCell(d.hot, y, YEAR_COL);
+          var yEnd = d.yearSpan ? (y === d.yearSpan.lo || y === d.yearSpan.hi) : sameCell(d.pinned, y, YEAR_COL);
+          var yDim = d.span
+            ? (y < Math.floor(d.span.lo / 12) || y > Math.floor(d.span.hi / 12))
+            : d.yearSpan
+              ? (y < d.yearSpan.lo || y > d.yearSpan.hi)
+              : Boolean(d.hot && d.hot.y !== y);
+
+          yc.wrap.style.opacity = yDim ? '0.35' : '1';
+          yc.tile.style.background = yOn ? 'var(--rtc-bg)' : 'var(--rtc-year-bg)';
+          yc.tile.style.boxShadow = yEnd
+            ? 'inset 0 0 0 1.5px var(--rtc-fg)'
+            : yOn
+              ? 'inset 0 0 0 1px var(--rtc-border-strong)'
+              : 'none';
+          yc.ring.classList.toggle('is-visible', Boolean(yOn && !yEnd));
+          yc.btn.setAttribute('aria-pressed', yEnd ? 'true' : 'false');
+          if (sameCell(d.tip, y, YEAR_COL)) {
+            yc.btn.setAttribute('aria-describedby', 'rtcTooltip');
+          } else {
+            yc.btn.removeAttribute('aria-describedby');
+          }
+        }
+
+        if (d.tip) {
+          tipLabelEl.textContent = d.tipLabel;
+          tipNoteEl.textContent = d.tipNote;
+          var tipKey = d.tip.y + '-' + d.tip.m;
+          var firstShow = !wasTooltipOpen;
+          updateNumberTicker(d.tipValue, Boolean(instant || firstShow));
+          positionTooltip(d.tip, Boolean(instant || firstShow));
+          lastTipKey = tipKey;
+        } else {
+          positionTooltip(null, true);
+        }
+
+        if (isStatic || isReduced) {
+          applyStaticCellTransforms();
+        } else {
+          ensureAnimLoop();
+        }
+      }
+
+      function selectCell(cell) {
+        var pinned = selection ? selection.start : null;
+        var spanEnd = selection && selection.end ? selection.end : null;
+        if (spanEnd || sameCell(pinned, cell.y, cell.m)) {
+          selection = null;
+          liveEl.textContent = 'Selection cleared';
+        } else if (pinned && (pinned.m === YEAR_COL) === (cell.m === YEAR_COL)) {
+          selection = { start: pinned, end: cell };
+          renderModel(false);
+          var d = computeDerived();
+          liveEl.textContent = 'Locked span ' + d.tipLabel + ': ' + signed(d.tipValue, 1) + '%';
+          return;
+        } else {
+          selection = { start: cell, end: null };
+          liveEl.textContent = 'Anchored at ' + (cell.m === YEAR_COL ? YEARS[cell.y] : MONTHS[cell.m] + ' ' + YEARS[cell.y]);
+        }
+        renderModel(false);
+      }
+
+      function focusCell(y, m) {
+        var target = gridEl.querySelector('[data-return-cell="' + y + '-' + m + '"]');
+        if (target) target.focus();
+      }
+
+      // Bind cell pointer, focus, click, and arrow-key events
+      function bindCellEvents(btn, y, m) {
+        btn.addEventListener('pointerenter', function () {
+          hoverCell = { y: y, m: m };
+          renderModel(false);
+        });
+        btn.addEventListener('focus', function () {
+          hoverCell = { y: y, m: m };
+          renderModel(true);
+        });
+        btn.addEventListener('blur', function () {
+          if (sameCell(hoverCell, y, m)) {
+            hoverCell = null;
+            renderModel(true);
+          }
+        });
+        btn.addEventListener('click', function () {
+          selectCell({ y: y, m: m });
+        });
+        btn.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') {
+            if (selection) {
+              e.preventDefault();
+              selection = null;
+              liveEl.textContent = 'Selection cleared';
+              renderModel(false);
+            }
+            return;
+          }
+          var ny = y;
+          var nm = m;
+          if (e.key === 'ArrowRight') {
+            if (m < YEAR_COL) nm = m + 1;
+            else if (y < YEARS.length - 1) { ny = y + 1; nm = 0; }
+          } else if (e.key === 'ArrowLeft') {
+            if (m > 0) nm = m - 1;
+            else if (y > 0) { ny = y - 1; nm = YEAR_COL; }
+          } else if (e.key === 'ArrowDown') {
+            if (y < YEARS.length - 1) ny = y + 1;
+          } else if (e.key === 'ArrowUp') {
+            if (y > 0) ny = y - 1;
+          } else if (e.key === 'Home') {
+            nm = 0;
+          } else if (e.key === 'End') {
+            nm = YEAR_COL;
+          } else {
+            return;
+          }
+          if (ny !== y || nm !== m) {
+            e.preventDefault();
+            focusCell(ny, nm);
+          }
+        });
+      }
+
+      for (var by = 0; by < YEARS.length; by++) {
+        for (var bm = 0; bm < 12; bm++) {
+          bindCellEvents(monthCells[by][bm].btn, by, bm);
+        }
+        bindCellEvents(yearCells[by].btn, by, YEAR_COL);
+      }
+
+      gridEl.addEventListener('pointerleave', function () {
+        hoverCell = null;
+        renderModel(false);
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && selection) {
+          selection = null;
+          liveEl.textContent = 'Selection cleared';
+          renderModel(false);
+        }
+      });
+
+      reducedMq.addEventListener('change', function (e) {
+        isReduced = e.matches;
+        if (isReduced) {
+          settled = true;
+          if (settleTimer) clearTimeout(settleTimer);
+        }
+        renderModel(true);
+      });
+
+      hoverMq.addEventListener('change', function (e) {
+        canHover = e.matches;
+        renderModel(true);
+      });
+
+      window.addEventListener('resize', function () {
+        var d = computeDerived();
+        if (d.tip) positionTooltip(d.tip, true);
+      });
+
+      renderModel(true);
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          var d = computeDerived();
+          if (d.tip) positionTooltip(d.tip, true);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
