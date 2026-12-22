@@ -1,0 +1,1663 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass ColorCard Picker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<!-- 技法复刻：参考 Cue 组件 Glass ColorCard Picker（https://www.cuedesign.space/?c=cue293），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --page-bg: #f3f3f2;
+  --card: rgba(34, 34, 38, 0.95);
+  --fg: #ececf0;
+  --muted: rgba(236, 236, 240, 0.55);
+  --faint: rgba(236, 236, 240, 0.42);
+  --fill: rgba(255, 255, 255, 0.07);
+  --field: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.10);
+  --edge: rgba(255, 255, 255, 0.16);
+  --ring: #2b2b2f;
+  --ok: #7fd69e;
+  --badge-bg: #1c1c1f;
+  --badge-fg: #ffffff;
+  --cur-color: #8997FC;
+  --drop-fg: #111111;
+  --pill-side: 83px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page-bg: #141416;
+    --card: rgba(36, 36, 40, 0.94);
+    --edge: rgba(255, 255, 255, 0.18);
+  }
+}
+
+html[data-theme="dark"] {
+  --page-bg: #141416;
+  --card: rgba(36, 36, 40, 0.94);
+  --edge: rgba(255, 255, 255, 0.18);
+}
+
+html[data-card="light"] {
+  --card: rgba(250, 250, 252, 0.96);
+  --fg: #1d1d1f;
+  --muted: rgba(29, 29, 31, 0.56);
+  --faint: rgba(29, 29, 31, 0.42);
+  --fill: rgba(0, 0, 0, 0.06);
+  --field: rgba(0, 0, 0, 0.045);
+  --line: rgba(0, 0, 0, 0.09);
+  --edge: rgba(0, 0, 0, 0.10);
+  --ring: #f3f3f5;
+  --ok: #1f9d55;
+  --badge-bg: #27272a;
+  --badge-fg: #ffffff;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--page-bg);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.gcp-backdrop {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--page-bg);
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+
+.gcp-wrap {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 40px 0;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.006em;
+}
+
+.gcp-wrap button {
+  font: inherit;
+  letter-spacing: normal;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.gcp-wrap input {
+  font: inherit;
+  letter-spacing: normal;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  outline: none;
+  min-width: 0;
+}
+
+.gcp-wrap button:focus-visible,
+.gcp-track:focus-visible,
+.gcp-hex input:focus-visible,
+.gcp-box input:focus-visible {
+  outline: 2px solid #6c8cff;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.gcp-wrap .gcp-pill:focus-visible,
+.gcp-wrap .gcp-drop:focus-visible,
+.gcp-wrap .gcp-sw button:focus-visible,
+.gcp-wrap .gcp-pm:focus-visible,
+.gcp-wrap .gcp-done:focus-visible,
+.gcp-track:focus-visible {
+  border-radius: 999px;
+}
+
+.gcp-stage {
+  position: relative;
+  width: min(352px, 100%);
+  height: 535px;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gcp-stage.is-open {
+  transform: translate3d(67px, 0, 0);
+}
+
+.gcp-svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Gooey metaball liquid drop layer */
+.gcp-goo {
+  position: absolute;
+  left: -160px;
+  top: -47px;
+  width: 233px;
+  height: 160px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.gcp-goo.is-filtering {
+  filter: url(#gcp-goo);
+}
+
+.gcp-blob {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  background: var(--cur-color);
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.gcp-blob-bud {
+  width: 56px;
+  height: 56px;
+  transform: translate3d(139px, 52px, 0) scale(0);
+  transition: transform 0.4s cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+
+.gcp-blob-bud.is-pop {
+  transform: translate3d(132px, 52px, 0) scale(1);
+}
+
+.gcp-blob-bud.is-sink {
+  transform: translate3d(139px, 52px, 0) scale(0);
+  transition: transform 0.2s cubic-bezier(0.5, 0, 0.75, 0);
+}
+
+.gcp-blob-main {
+  width: 108px;
+  height: 108px;
+  transform: translate3d(134px, 26px, 0) scale(0);
+  transition: transform 0.36s cubic-bezier(0.5, 0, 0.7, 0.4);
+}
+
+.gcp-stage.is-open .gcp-blob-main {
+  transform: translate3d(26px, 26px, 0) scale(1);
+  transition: transform 0.9s cubic-bezier(0.55, 0, 0.2, 1);
+}
+
+/* Interactive clickable drop orb */
+.gcp-wrap .gcp-drop {
+  position: absolute;
+  z-index: 3;
+  left: -134px;
+  top: -21px;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: var(--cur-color);
+  color: var(--drop-fg);
+  visibility: hidden;
+  pointer-events: none;
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.35),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.25),
+    inset 0 -12px 20px rgba(0, 0, 0, 0.16);
+  transition: transform 0.15s ease;
+}
+
+.gcp-wrap .gcp-drop.is-ready {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.gcp-wrap .gcp-drop:active {
+  transform: scale(0.97);
+}
+
+.gcp-drop b,
+.gcp-drop span {
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.gcp-drop.is-ready b {
+  opacity: 1;
+  transition: opacity 0.35s ease 0.05s;
+}
+
+.gcp-drop.is-ready span {
+  opacity: 0.8;
+  transition: opacity 0.35s ease 0.05s;
+}
+
+.gcp-drop b {
+  font-size: 22px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.gcp-drop span {
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums 冒号间隔正常无撑开 */
+}
+
+/* Frosted glass card */
+.gcp-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 535px;
+  border-radius: 17px;
+  background: var(--card);
+  backdrop-filter: blur(28px) saturate(1.7);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7);
+  box-shadow:
+    inset 0 0 0 0.5px var(--edge),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  clip-path: inset(0 var(--pill-side) calc(100% - 40px) var(--pill-side) round 20px);
+  transition: clip-path 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gcp-stage.is-open .gcp-card {
+  clip-path: inset(0px round 17px);
+}
+
+/* Collapsed trigger pill */
+.gcp-wrap .gcp-pill {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 40px;
+  border-radius: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 13px 0 11px;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 0.5px var(--edge);
+  opacity: 1;
+  transition: opacity 0.25s ease 0.2s;
+}
+
+.gcp-stage.is-open .gcp-pill {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.gcp-pill-dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--cur-color);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.gcp-pill strong {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.gcp-pill span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums 冒号间隔正常无撑开 */
+}
+
+.gcp-pill svg {
+  width: 9px;
+  height: 9px;
+  margin-left: 1px;
+  stroke: var(--muted);
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Card body */
+.gcp-body {
+  padding: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.gcp-stage.is-open .gcp-body {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.3s ease 0.18s;
+}
+
+.gcp-stage.is-closing .gcp-body {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.gcp-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-bottom: 12px;
+}
+
+.gcp-wrap .gcp-tile {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 0.5px var(--edge);
+  display: grid;
+  place-items: center;
+}
+
+.gcp-tile-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--cur-color);
+  transition: background-color 0.15s ease;
+}
+
+.gcp-tile-pen {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--badge-bg);
+  box-shadow: 0 0 0 1.5px var(--ring);
+  display: grid;
+  place-items: center;
+}
+
+.gcp-tile-pen svg {
+  width: 8px;
+  height: 8px;
+  stroke: var(--badge-fg);
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gcp-wrap .gcp-name {
+  flex: 1;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.gcp-wrap .gcp-name:focus {
+  box-shadow: 0 0 0 2px rgba(108, 140, 255, 0.5);
+  padding: 0 4px;
+  margin: 0 -4px;
+}
+
+.gcp-card hr {
+  border: 0;
+  height: 0.5px;
+  background: var(--line);
+  margin: 0;
+}
+
+/* 10 Swatches */
+.gcp-sw {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 1px 10px;
+}
+
+.gcp-wrap .gcp-sw button {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15);
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.gcp-wrap .gcp-sw button:hover {
+  transform: scale(1.1);
+}
+
+.gcp-wrap .gcp-sw button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--ring), 0 0 0 3.5px var(--fg);
+}
+
+/* Hex field */
+.gcp-hex {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 0.5px var(--line);
+  padding: 0 9px;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+}
+
+.gcp-hex-dot {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--cur-color);
+}
+
+.gcp-hex input {
+  flex: 1;
+  font-size: 12.5px;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums 冒号间隔正常无撑开 */
+}
+
+.gcp-wrap .gcp-copy {
+  font-size: 11.5px;
+  color: var(--faint);
+  transition: color 0.2s ease;
+}
+
+.gcp-wrap .gcp-copy:hover {
+  color: var(--fg);
+}
+
+/* Section headings */
+.gcp-section-title {
+  margin: 11px 0 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+/* Slider rows */
+.gcp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  margin-bottom: 7px;
+  color: var(--muted);
+}
+
+.gcp-val {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gcp-box {
+  width: 56px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 0.5px var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg);
+}
+
+.gcp-box input {
+  width: 100%;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums 冒号间隔正常无撑开 */
+}
+
+.gcp-sl {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  margin-bottom: 11px;
+}
+
+.gcp-wrap .gcp-pm {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--fill);
+  display: grid;
+  place-items: center;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.gcp-wrap .gcp-pm:hover {
+  background: var(--line);
+}
+
+.gcp-wrap .gcp-pm:active {
+  transform: scale(0.92);
+}
+
+.gcp-pm svg {
+  width: 9px;
+  height: 9px;
+  stroke: var(--muted);
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.gcp-track {
+  position: relative;
+  flex: 1;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--fill);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.gcp-grad {
+  position: absolute;
+  inset: 0;
+  transition: clip-path 0.08s linear;
+}
+
+.gcp-grad-h {
+  background: linear-gradient(
+    90deg,
+    #f09595 0%,
+    #f0d995 16.6%,
+    #c3f095 33.3%,
+    #95f0ac 50%,
+    #95f0f0 66.6%,
+    #95acf0 78%,
+    #c395f0 88%,
+    #f095d9 94%,
+    #f09595 100%
+  );
+}
+
+.gcp-track.is-dragging .gcp-grad,
+.gcp-track.is-dragging .gcp-thumb {
+  transition: none;
+}
+
+.gcp-dot {
+  position: absolute;
+  top: 50%;
+  width: 3.5px;
+  height: 3.5px;
+  margin: -1.75px 0 0 -1.75px;
+  border-radius: 50%;
+  background: var(--faint);
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+.gcp-dot.is-covered {
+  opacity: 0;
+}
+
+.gcp-thumb {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  width: 5px;
+  margin-left: -2.5px;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.25);
+  transition: left 0.08s linear;
+  pointer-events: none;
+}
+
+/* Contrast list */
+.gcp-contrast .gcp-crow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 15px;
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
+.gcp-contrast b {
+  font-weight: 400;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums 冒号间隔正常无撑开 */
+}
+
+.gcp-contrast small {
+  font-size: 11px;
+  margin-left: 6px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums 冒号间隔正常无撑开 */
+}
+
+.gcp-contrast small.is-ok {
+  color: var(--ok);
+}
+
+/* Footer actions */
+.gcp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 11px;
+  color: var(--muted);
+}
+
+.gcp-foot-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.gcp-wrap .gcp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  transition: color 0.2s ease;
+}
+
+.gcp-wrap .gcp-link:hover {
+  color: var(--fg);
+}
+
+.gcp-link svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gcp-wrap .gcp-done {
+  height: 26px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 0.5px var(--line);
+  transition: background-color 0.2s ease;
+}
+
+.gcp-wrap .gcp-done:hover {
+  background: var(--edge);
+}
+
+.gcp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Narrow / Mobile layout (zero horizontal overflow at 390x844) */
+@media (max-width: 520px) {
+  .gcp-backdrop {
+    padding: 12px 16px 28px;
+    align-items: start;
+  }
+
+  .gcp-stage.is-open {
+    transform: translate3d(0, 122px, 0);
+  }
+
+  .gcp-goo {
+    left: 0;
+    top: -142px;
+    width: 140px;
+    height: 205px;
+  }
+
+  .gcp-blob-bud {
+    width: 48px;
+    height: 48px;
+    transform: translate3d(21px, 124px, 0) scale(0);
+  }
+
+  .gcp-blob-bud.is-pop {
+    transform: translate3d(21px, 118px, 0) scale(1);
+  }
+
+  .gcp-blob-bud.is-sink {
+    transform: translate3d(21px, 124px, 0) scale(0);
+  }
+
+  .gcp-blob-main {
+    width: 88px;
+    height: 88px;
+    transform: translate3d(26px, 134px, 0) scale(0);
+  }
+
+  .gcp-stage.is-open .gcp-blob-main {
+    transform: translate3d(26px, 26px, 0) scale(1);
+  }
+
+  .gcp-wrap .gcp-drop {
+    left: 26px;
+    top: -116px;
+    width: 88px;
+    height: 88px;
+  }
+}
+
+@media (max-width: 420px) {
+  .gcp-pill span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gcp-stage,
+  .gcp-stage * {
+    transition: none !important;
+  }
+}
+
+html.is-static .gcp-stage,
+html.is-static .gcp-stage * {
+  transition: none !important;
+}
+</style>
+</head>
+<body>
+<main class="gcp-backdrop">
+  <div class="gcp-wrap">
+    <div class="gcp-stage" id="gcpStage">
+      <svg class="gcp-svg-defs" aria-hidden="true" width="0" height="0">
+        <defs>
+          <filter id="gcp-goo">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="b" />
+            <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" />
+          </filter>
+        </defs>
+      </svg>
+
+      <div class="gcp-goo" id="gcpGoo" aria-hidden="true">
+        <div class="gcp-blob gcp-blob-bud" id="gcpBud"></div>
+        <div class="gcp-blob gcp-blob-main" id="gcpMainBlob"></div>
+      </div>
+
+      <button type="button" class="gcp-drop" id="gcpDrop" aria-label="Copy #8997FC">
+        <b>Aa</b>
+        <span id="gcpDropHex">#8997FC</span>
+      </button>
+
+      <section class="gcp-card" id="gcpCard" aria-label="Accent color picker">
+        <button type="button" class="gcp-pill" id="gcpPill" aria-expanded="false">
+          <i class="gcp-pill-dot" aria-hidden="true"></i>
+          <strong id="gcpPillName">Accent color</strong>
+          <span id="gcpPillHex">#8997FC</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+
+        <div class="gcp-body" id="gcpBody">
+          <div class="gcp-head">
+            <button type="button" class="gcp-tile" id="gcpTile" aria-label="Edit color name">
+              <i class="gcp-tile-dot" aria-hidden="true"></i>
+              <b class="gcp-tile-pen" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+              </b>
+            </button>
+            <input type="text" class="gcp-name" id="gcpName" aria-label="Color name" value="Accent color" spellcheck="false">
+          </div>
+
+          <hr>
+
+          <div class="gcp-sw" id="gcpSwatches" role="group" aria-label="Preset swatches"></div>
+
+          <div class="gcp-hex">
+            <i class="gcp-hex-dot" aria-hidden="true"></i>
+            <input type="text" id="gcpHexInput" aria-label="Hex value" value="#8997FC" maxlength="7" spellcheck="false">
+            <button type="button" class="gcp-copy" id="gcpCopyHex">Copy</button>
+          </div>
+
+          <hr>
+
+          <h4 class="gcp-section-title">Adjust</h4>
+
+          <!-- Hue -->
+          <div>
+            <div class="gcp-row">
+              <span>Hue</span>
+              <span class="gcp-val">
+                <span id="gcpHueWord">Periwinkle</span>
+                <span class="gcp-box">
+                  <input type="text" id="gcpHueInput" aria-label="Hue degrees" value="233°">
+                </span>
+              </span>
+            </div>
+            <div class="gcp-sl">
+              <button type="button" class="gcp-pm" data-step="h:-1" aria-label="Decrease hue">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+              </button>
+              <div class="gcp-track" id="gcpTrackH" role="slider" tabindex="0" aria-label="Hue" aria-valuemin="0" aria-valuemax="360" aria-valuenow="233">
+                <div class="gcp-grad gcp-grad-h" id="gcpGradH"></div>
+                <i class="gcp-dot" style="left:55%"></i>
+                <i class="gcp-dot" style="left:64%"></i>
+                <i class="gcp-dot" style="left:73%"></i>
+                <i class="gcp-dot" style="left:82%"></i>
+                <i class="gcp-dot" style="left:91%"></i>
+                <div class="gcp-thumb" id="gcpThumbH"></div>
+              </div>
+              <button type="button" class="gcp-pm" data-step="h:1" aria-label="Increase hue">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Saturation -->
+          <div>
+            <div class="gcp-row">
+              <span>Saturation</span>
+              <span class="gcp-val">
+                <span id="gcpSatWord">Vivid</span>
+                <span class="gcp-box">
+                  <input type="text" id="gcpSatInput" aria-label="Saturation percentage" value="95%">
+                </span>
+              </span>
+            </div>
+            <div class="gcp-sl">
+              <button type="button" class="gcp-pm" data-step="s:-1" aria-label="Decrease saturation">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+              </button>
+              <div class="gcp-track" id="gcpTrackS" role="slider" tabindex="0" aria-label="Saturation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="95">
+                <div class="gcp-grad" id="gcpGradS"></div>
+                <i class="gcp-dot" style="left:55%"></i>
+                <i class="gcp-dot" style="left:64%"></i>
+                <i class="gcp-dot" style="left:73%"></i>
+                <i class="gcp-dot" style="left:82%"></i>
+                <i class="gcp-dot" style="left:91%"></i>
+                <div class="gcp-thumb" id="gcpThumbS"></div>
+              </div>
+              <button type="button" class="gcp-pm" data-step="s:1" aria-label="Increase saturation">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Lightness -->
+          <div>
+            <div class="gcp-row">
+              <span>Lightness</span>
+              <span class="gcp-val">
+                <span class="gcp-box">
+                  <input type="text" id="gcpLitInput" aria-label="Lightness percentage" value="76%">
+                </span>
+              </span>
+            </div>
+            <div class="gcp-sl">
+              <button type="button" class="gcp-pm" data-step="l:-1" aria-label="Decrease lightness">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+              </button>
+              <div class="gcp-track" id="gcpTrackL" role="slider" tabindex="0" aria-label="Lightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="76">
+                <div class="gcp-grad" id="gcpGradL"></div>
+                <i class="gcp-dot" style="left:55%"></i>
+                <i class="gcp-dot" style="left:64%"></i>
+                <i class="gcp-dot" style="left:73%"></i>
+                <i class="gcp-dot" style="left:82%"></i>
+                <i class="gcp-dot" style="left:91%"></i>
+                <div class="gcp-thumb" id="gcpThumbL"></div>
+              </div>
+              <button type="button" class="gcp-pm" data-step="l:1" aria-label="Increase lightness">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <hr>
+
+          <div class="gcp-contrast">
+            <h4 class="gcp-section-title">Contrast</h4>
+            <div class="gcp-crow">
+              <span>On white</span>
+              <b><span id="gcpConWhite">2.7 : 1</span><small id="gcpGradeWhite">too low</small></b>
+            </div>
+            <div class="gcp-crow">
+              <span>On black</span>
+              <b><span id="gcpConBlack">7.9 : 1</span><small id="gcpGradeBlack" class="is-ok">AAA</small></b>
+            </div>
+            <div class="gcp-crow">
+              <span>Text color</span>
+              <b id="gcpTextRec">Black</b>
+            </div>
+          </div>
+
+          <hr>
+
+          <div class="gcp-foot">
+            <div class="gcp-foot-left">
+              <button type="button" class="gcp-link" id="gcpReset">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                <span>Reset</span>
+              </button>
+              <button type="button" class="gcp-link" id="gcpCopyCss">Copy CSS</button>
+            </div>
+            <button type="button" class="gcp-done" id="gcpDone">Done</button>
+          </div>
+        </div>
+        <span class="gcp-sr" id="gcpSr" role="status" aria-live="polite"></span>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const SWATCHES = [
+    '#8997FC',
+    '#A98BF5',
+    '#EE72B5',
+    '#F29A46',
+    '#F3CB4F',
+    '#55B97F',
+    '#62C8E3',
+    '#E8565A',
+    '#E9E9EC',
+    '#9B9BA1',
+  ];
+
+  const DEFAULT_HEX = '#8997FC';
+  const DEFAULT_NAME = 'Accent color';
+  const DOT_PCTS = [55, 64, 73, 82, 91];
+
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+  const cardParam = params.get('card');
+  if (cardParam === 'light' || cardParam === 'dark') {
+    document.documentElement.setAttribute('data-card', cardParam);
+  }
+  const isStatic = params.get('static') === '1' || params.has('static') && params.get('static') !== '0';
+  if (isStatic) {
+    document.documentElement.classList.add('is-static');
+  }
+
+  const reducedMotion = () =>
+    isStatic || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const root = document.documentElement;
+  const stageEl = document.getElementById('gcpStage');
+  const cardEl = document.getElementById('gcpCard');
+  const pillEl = document.getElementById('gcpPill');
+  const pillNameEl = document.getElementById('gcpPillName');
+  const pillHexEl = document.getElementById('gcpPillHex');
+  const gooEl = document.getElementById('gcpGoo');
+  const budEl = document.getElementById('gcpBud');
+  const dropEl = document.getElementById('gcpDrop');
+  const dropHexEl = document.getElementById('gcpDropHex');
+  const tileEl = document.getElementById('gcpTile');
+  const nameInput = document.getElementById('gcpName');
+  const swatchesWrap = document.getElementById('gcpSwatches');
+  const hexInput = document.getElementById('gcpHexInput');
+  const copyHexBtn = document.getElementById('gcpCopyHex');
+  const hueWordEl = document.getElementById('gcpHueWord');
+  const satWordEl = document.getElementById('gcpSatWord');
+  const hueInput = document.getElementById('gcpHueInput');
+  const satInput = document.getElementById('gcpSatInput');
+  const litInput = document.getElementById('gcpLitInput');
+  const trackH = document.getElementById('gcpTrackH');
+  const trackS = document.getElementById('gcpTrackS');
+  const trackL = document.getElementById('gcpTrackL');
+  const gradH = document.getElementById('gcpGradH');
+  const gradS = document.getElementById('gcpGradS');
+  const gradL = document.getElementById('gcpGradL');
+  const thumbH = document.getElementById('gcpThumbH');
+  const thumbS = document.getElementById('gcpThumbS');
+  const thumbL = document.getElementById('gcpThumbL');
+  const conWhiteEl = document.getElementById('gcpConWhite');
+  const gradeWhiteEl = document.getElementById('gcpGradeWhite');
+  const conBlackEl = document.getElementById('gcpConBlack');
+  const gradeBlackEl = document.getElementById('gcpGradeBlack');
+  const textRecEl = document.getElementById('gcpTextRec');
+  const resetBtn = document.getElementById('gcpReset');
+  const copyCssBtn = document.getElementById('gcpCopyCss');
+  const doneBtn = document.getElementById('gcpDone');
+  const srEl = document.getElementById('gcpSr');
+
+  let state = {
+    open: false,
+    name: DEFAULT_NAME,
+    hex: DEFAULT_HEX,
+    h: 232.7,
+    s: 95.04,
+    l: 76.27,
+  };
+
+  let timers = [];
+  const clearTimers = () => {
+    while (timers.length) clearTimeout(timers.pop());
+  };
+
+  // Build preset swatch buttons
+  const swatchBtns = SWATCHES.map((swHex) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.style.background = swHex;
+    btn.setAttribute('aria-label', swHex.toLowerCase());
+    btn.setAttribute('aria-pressed', 'false');
+    btn.addEventListener('click', () => setFromHex(swHex));
+    swatchesWrap.appendChild(btn);
+    return btn;
+  });
+
+  function parseHex(raw) {
+    const cleaned = String(raw || '').trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+      const full = cleaned
+        .split('')
+        .map((c) => c + c)
+        .join('')
+        .toUpperCase();
+      return '#' + full;
+    }
+    if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+      return '#' + cleaned.toUpperCase();
+    }
+    return null;
+  }
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return {
+      r: (n >> 16) & 255,
+      g: (n >> 8) & 255,
+      b: n & 255,
+    };
+  }
+
+  function rgbToHsl(r, g, b) {
+    const rn = r / 255;
+    const gn = g / 255;
+    const bn = b / 255;
+    const max = Math.max(rn, gn, bn);
+    const min = Math.min(rn, gn, bn);
+    const d = max - min;
+    const l = (max + min) / 2;
+    let h = 0;
+    let s = 0;
+    if (d > 1e-6) {
+      s = d / (1 - Math.abs(2 * l - 1));
+      if (max === rn) {
+        h = ((gn - bn) / d) % 6;
+      } else if (max === gn) {
+        h = (bn - rn) / d + 2;
+      } else {
+        h = (rn - gn) / d + 4;
+      }
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return { h, s: s * 100, l: l * 100 };
+  }
+
+  function hslToHex(h, s, l) {
+    const hn = ((h % 360) + 360) % 360;
+    const sn = Math.max(0, Math.min(100, s)) / 100;
+    const ln = Math.max(0, Math.min(100, l)) / 100;
+    const c = (1 - Math.abs(2 * ln - 1)) * sn;
+    const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+    const m = ln - c / 2;
+    let r1 = 0, g1 = 0, b1 = 0;
+    if (hn < 60) { r1 = c; g1 = x; }
+    else if (hn < 120) { r1 = x; g1 = c; }
+    else if (hn < 180) { g1 = c; b1 = x; }
+    else if (hn < 240) { g1 = x; b1 = c; }
+    else if (hn < 300) { r1 = x; b1 = c; }
+    else { r1 = c; b1 = x; }
+    const toHex = (v) =>
+      Math.round((v + m) * 255)
+        .toString(16)
+        .padStart(2, '0')
+        .toUpperCase();
+    return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`;
+  }
+
+  function relLuminance({ r, g, b }) {
+    const chan = (c) => {
+      const v = c / 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b);
+  }
+
+  function hueLabel(h, s) {
+    if (s < 7) return 'Neutral';
+    const deg = ((Math.round(h) % 360) + 360) % 360;
+    if (deg < 15 || deg >= 345) return 'Crimson';
+    if (deg < 42) return 'Orange';
+    if (deg < 68) return 'Amber';
+    if (deg < 110) return 'Lime';
+    if (deg < 168) return 'Emerald';
+    if (deg < 208) return 'Sky';
+    if (deg < 250) return 'Periwinkle';
+    if (deg < 295) return 'Violet';
+    return 'Rose';
+  }
+
+  function satLabel(s) {
+    const v = Math.round(s);
+    if (v < 10) return 'Gray';
+    if (v < 35) return 'Muted';
+    if (v < 70) return 'Balanced';
+    return 'Vivid';
+  }
+
+  function gradeInfo(ratio) {
+    if (ratio >= 7) return { text: 'AAA', ok: true };
+    if (ratio >= 4.5) return { text: 'AA', ok: true };
+    if (ratio >= 3) return { text: 'AA large', ok: false };
+    return { text: 'too low', ok: false };
+  }
+
+  function updatePillClip() {
+    const cw = cardEl.offsetWidth || 352;
+    const pw = pillEl.offsetWidth || 186;
+    const side = Math.max(0, (cw - pw) / 2);
+    root.style.setProperty('--pill-side', `${side.toFixed(2)}px`);
+  }
+
+  function updateSliderVisual(trackEl, gradEl, thumbEl, p) {
+    const clamped = Math.max(0, Math.min(1, p));
+    gradEl.style.clipPath = `inset(0 calc(${(1 - clamped).toFixed(5)} * (100% - 14px) + 7px) 0 0)`;
+    thumbEl.style.left = `calc(7px + ${clamped.toFixed(5)} * (100% - 14px))`;
+    const dots = trackEl.querySelectorAll('.gcp-dot');
+    const pct = clamped * 100;
+    dots.forEach((dot, idx) => {
+      dot.classList.toggle('is-covered', DOT_PCTS[idx] <= pct + 1.5);
+    });
+  }
+
+  function render() {
+    const hRound = Math.round(state.h);
+    const sRound = Math.round(state.s);
+    const lRound = Math.round(state.l);
+
+    root.style.setProperty('--cur-color', state.hex);
+
+    const rgb = hexToRgb(state.hex);
+    const lum = relLuminance(rgb);
+    const ratioWhite = (1.05) / (lum + 0.05);
+    const ratioBlack = (lum + 0.05) / 0.05;
+    const preferBlack = ratioBlack >= ratioWhite;
+
+    root.style.setProperty('--drop-fg', preferBlack ? '#111111' : '#FFFFFF');
+
+    pillNameEl.textContent = state.name || DEFAULT_NAME;
+    pillHexEl.textContent = state.hex;
+    if (!dropEl.dataset.flash) {
+      dropHexEl.textContent = state.hex;
+    }
+    dropEl.setAttribute('aria-label', `Copy ${state.hex}`);
+    cardEl.setAttribute('aria-label', `${state.name || DEFAULT_NAME} picker`);
+
+    if (document.activeElement !== hexInput) {
+      hexInput.value = state.hex;
+    }
+
+    swatchBtns.forEach((btn, idx) => {
+      const match = SWATCHES[idx].toUpperCase() === state.hex.toUpperCase();
+      btn.setAttribute('aria-pressed', match ? 'true' : 'false');
+    });
+
+    const hWord = hueLabel(state.h, state.s);
+    const sWord = satLabel(state.s);
+    hueWordEl.textContent = hWord;
+    satWordEl.textContent = sWord;
+
+    if (document.activeElement !== hueInput) hueInput.value = `${hRound}°`;
+    if (document.activeElement !== satInput) satInput.value = `${sRound}%`;
+    if (document.activeElement !== litInput) litInput.value = `${lRound}%`;
+
+    trackH.setAttribute('aria-valuenow', String(hRound));
+    trackH.setAttribute('aria-valuetext', `${hRound} degrees, ${hWord}`);
+    trackS.setAttribute('aria-valuenow', String(sRound));
+    trackS.setAttribute('aria-valuetext', `${sRound} percent, ${sWord}`);
+    trackL.setAttribute('aria-valuenow', String(lRound));
+    trackL.setAttribute('aria-valuetext', `${lRound} percent`);
+
+    gradS.style.background = `linear-gradient(90deg, hsl(${hRound}, 0%, ${lRound}%), hsl(${hRound}, 100%, ${lRound}%))`;
+    gradL.style.background = `linear-gradient(90deg, hsl(${hRound}, ${sRound}%, 6%) 0%, hsl(${hRound}, ${sRound}%, 50%) 50%, hsl(${hRound}, ${sRound}%, 96%) 100%)`;
+
+    updateSliderVisual(trackH, gradH, thumbH, state.h / 360);
+    updateSliderVisual(trackS, gradS, thumbS, state.s / 100);
+    updateSliderVisual(trackL, gradL, thumbL, state.l / 100);
+
+    conWhiteEl.textContent = `${ratioWhite.toFixed(1)} : 1`;
+    const gw = gradeInfo(ratioWhite);
+    gradeWhiteEl.textContent = gw.text;
+    gradeWhiteEl.classList.toggle('is-ok', gw.ok);
+
+    conBlackEl.textContent = `${ratioBlack.toFixed(1)} : 1`;
+    const gb = gradeInfo(ratioBlack);
+    gradeBlackEl.textContent = gb.text;
+    gradeBlackEl.classList.toggle('is-ok', gb.ok);
+
+    textRecEl.textContent = preferBlack ? 'Black' : 'White';
+    updatePillClip();
+  }
+
+  function setFromHex(hexStr) {
+    const valid = parseHex(hexStr);
+    if (!valid) return false;
+    const rgb = hexToRgb(valid);
+    const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+    state.hex = valid;
+    if (hsl.s > 0.2) state.h = hsl.h;
+    state.s = hsl.s;
+    state.l = hsl.l;
+    render();
+    return true;
+  }
+
+  function setFromHsl(h, s, l) {
+    state.h = Math.max(0, Math.min(360, h));
+    state.s = Math.max(0, Math.min(100, s));
+    state.l = Math.max(0, Math.min(100, l));
+    state.hex = hslToHex(state.h, state.s, state.l);
+    render();
+  }
+
+  function openCard(immediate = false) {
+    if (state.open && !immediate) return;
+    clearTimers();
+    state.open = true;
+    pillEl.setAttribute('aria-expanded', 'true');
+    stageEl.classList.remove('is-closing');
+    stageEl.classList.add('is-open');
+
+    if (immediate || reducedMotion()) {
+      gooEl.classList.remove('is-filtering');
+      budEl.classList.remove('is-pop');
+      budEl.classList.add('is-sink');
+      dropEl.classList.add('is-ready');
+      return;
+    }
+
+    dropEl.classList.remove('is-ready');
+    gooEl.classList.add('is-filtering');
+    budEl.classList.remove('is-sink');
+    budEl.classList.add('is-pop');
+
+    timers.push(
+      setTimeout(() => {
+        budEl.classList.remove('is-pop');
+        budEl.classList.add('is-sink');
+      }, 310),
+      setTimeout(() => {
+        dropEl.classList.add('is-ready');
+      }, 540),
+      setTimeout(() => {
+        gooEl.classList.remove('is-filtering');
+      }, 930)
+    );
+  }
+
+  function closeCard(returnFocus = true) {
+    if (!state.open) return;
+    clearTimers();
+    state.open = false;
+    updatePillClip();
+    pillEl.setAttribute('aria-expanded', 'false');
+    dropEl.classList.remove('is-ready');
+
+    if (reducedMotion()) {
+      stageEl.classList.remove('is-open', 'is-closing');
+      gooEl.classList.remove('is-filtering');
+      if (returnFocus) pillEl.focus();
+      return;
+    }
+
+    stageEl.classList.add('is-closing');
+    gooEl.classList.add('is-filtering');
+    budEl.classList.remove('is-sink');
+    budEl.classList.add('is-pop');
+    stageEl.classList.remove('is-open');
+
+    timers.push(
+      setTimeout(() => {
+        budEl.classList.remove('is-pop');
+        budEl.classList.add('is-sink');
+      }, 170),
+      setTimeout(() => {
+        stageEl.classList.remove('is-closing');
+        gooEl.classList.remove('is-filtering');
+        if (returnFocus) pillEl.focus();
+      }, 460)
+    );
+  }
+
+  async function writeClipboard(text, announceMsg) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      }
+    } catch {}
+    srEl.textContent = announceMsg;
+  }
+
+  function flashButtonText(el, tempText, restoreFn) {
+    const prevTimer = Number(el.dataset.flashTimer || 0);
+    if (prevTimer) clearTimeout(prevTimer);
+    el.dataset.flash = '1';
+    el.textContent = tempText;
+    const tid = setTimeout(() => {
+      delete el.dataset.flash;
+      delete el.dataset.flashTimer;
+      restoreFn();
+    }, 1200);
+    el.dataset.flashTimer = String(tid);
+  }
+
+  pillEl.addEventListener('click', () => openCard(false));
+  doneBtn.addEventListener('click', () => closeCard(true));
+
+  tileEl.addEventListener('click', () => {
+    nameInput.focus();
+    nameInput.select();
+  });
+
+  nameInput.addEventListener('input', () => {
+    state.name = nameInput.value.trim() || DEFAULT_NAME;
+    pillNameEl.textContent = state.name;
+    cardEl.setAttribute('aria-label', `${state.name} picker`);
+    updatePillClip();
+  });
+
+  nameInput.addEventListener('blur', () => {
+    if (!nameInput.value.trim()) {
+      nameInput.value = DEFAULT_NAME;
+      state.name = DEFAULT_NAME;
+      render();
+    }
+  });
+
+  nameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      nameInput.blur();
+    }
+  });
+
+  hexInput.addEventListener('input', () => {
+    const v = hexInput.value.trim();
+    if (/^#?[0-9a-fA-F]{6}$/.test(v)) {
+      setFromHex(v);
+    }
+  });
+
+  hexInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!setFromHex(hexInput.value)) {
+        hexInput.value = state.hex;
+      }
+      hexInput.blur();
+    }
+  });
+
+  hexInput.addEventListener('blur', () => {
+    if (!setFromHex(hexInput.value)) {
+      hexInput.value = state.hex;
+    }
+  });
+
+  copyHexBtn.addEventListener('click', () => {
+    writeClipboard(state.hex, `Copied ${state.hex}`);
+    flashButtonText(copyHexBtn, 'Copied', () => {
+      copyHexBtn.textContent = 'Copy';
+    });
+  });
+
+  dropEl.addEventListener('click', () => {
+    writeClipboard(state.hex, `Copied ${state.hex}`);
+    flashButtonText(dropHexEl, 'Copied', () => {
+      dropHexEl.textContent = state.hex;
+    });
+  });
+
+  resetBtn.addEventListener('click', () => {
+    state.name = DEFAULT_NAME;
+    nameInput.value = DEFAULT_NAME;
+    setFromHex(DEFAULT_HEX);
+    srEl.textContent = 'Reset to default accent color';
+  });
+
+  copyCssBtn.addEventListener('click', () => {
+    const slug = (state.name || DEFAULT_NAME)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'accent-color';
+    const cssText = `--${slug}: ${state.hex};`;
+    writeClipboard(cssText, `Copied ${cssText}`);
+    const labelSpan = copyCssBtn;
+    flashButtonText(labelSpan, 'Copied', () => {
+      labelSpan.textContent = 'Copy CSS';
+    });
+  });
+
+  // Step +/- buttons
+  document.querySelectorAll('.gcp-pm').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      const [chan, dirStr] = (btn.dataset.step || '').split(':');
+      const step = Number(dirStr) * (e.shiftKey ? 10 : 1);
+      if (chan === 'h') setFromHsl(Math.round(state.h) + step, state.s, state.l);
+      else if (chan === 's') setFromHsl(state.h, Math.round(state.s) + step, state.l);
+      else if (chan === 'l') setFromHsl(state.h, state.s, Math.round(state.l) + step);
+    });
+  });
+
+  // Slider track pointer & keyboard handling
+  function bindTrack(trackEl, chan, maxVal) {
+    const applyClientX = (clientX) => {
+      const rect = trackEl.getBoundingClientRect();
+      const inner = Math.max(1, rect.width - 14);
+      const p = Math.max(0, Math.min(1, (clientX - (rect.left + 7)) / inner));
+      const val = Math.round(p * maxVal);
+      if (chan === 'h') setFromHsl(val, state.s, state.l);
+      else if (chan === 's') setFromHsl(state.h, val, state.l);
+      else setFromHsl(state.h, state.s, val);
+    };
+
+    trackEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      trackEl.focus();
+      trackEl.classList.add('is-dragging');
+      trackEl.setPointerCapture(e.pointerId);
+      applyClientX(e.clientX);
+    });
+
+    trackEl.addEventListener('pointermove', (e) => {
+      if (!trackEl.classList.contains('is-dragging')) return;
+      applyClientX(e.clientX);
+    });
+
+    const stopDrag = (e) => {
+      if (!trackEl.classList.contains('is-dragging')) return;
+      trackEl.classList.remove('is-dragging');
+      try {
+        trackEl.releasePointerCapture(e.pointerId);
+      } catch {}
+    };
+    trackEl.addEventListener('pointerup', stopDrag);
+    trackEl.addEventListener('pointercancel', stopDrag);
+
+    trackEl.addEventListener('keydown', (e) => {
+      const cur =
+        chan === 'h'
+          ? Math.round(state.h)
+          : chan === 's'
+          ? Math.round(state.s)
+          : Math.round(state.l);
+      let next = null;
+      const big = 10;
+      const delta = e.shiftKey ? big : 1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = cur + delta;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = cur - delta;
+      else if (e.key === 'PageUp') next = cur + big;
+      else if (e.key === 'PageDown') next = cur - big;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = maxVal;
+      if (next !== null) {
+        e.preventDefault();
+        const clamped = Math.max(0, Math.min(maxVal, next));
+        if (chan === 'h') setFromHsl(clamped, state.s, state.l);
+        else if (chan === 's') setFromHsl(state.h, clamped, state.l);
+        else setFromHsl(state.h, state.s, clamped);
+      }
+    });
+  }
+
+  bindTrack(trackH, 'h', 360);
+  bindTrack(trackS, 's', 100);
+  bindTrack(trackL, 'l', 100);
+
+  function bindValueInput(inputEl, chan, maxVal, suffix) {
+    const commit = () => {
+      const num = parseInt(inputEl.value.replace(/[^\d-]/g, ''), 10);
+      if (Number.isFinite(num)) {
+        const clamped = Math.max(0, Math.min(maxVal, num));
+        if (chan === 'h') setFromHsl(clamped, state.s, state.l);
+        else if (chan === 's') setFromHsl(state.h, clamped, state.l);
+        else setFromHsl(state.h, state.s, clamped);
+      }
+      const cur =
+        chan === 'h'
+          ? Math.round(state.h)
+          : chan === 's'
+          ? Math.round(state.s)
+          : Math.round(state.l);
+      inputEl.value = `${cur}${suffix}`;
+    };
+
+    inputEl.addEventListener('focus', () => inputEl.select());
+    inputEl.addEventListener('blur', commit);
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit();
+        inputEl.blur();
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const step = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1);
+        const cur =
+          chan === 'h'
+            ? Math.round(state.h)
+            : chan === 's'
+            ? Math.round(state.s)
+            : Math.round(state.l);
+        const clamped = Math.max(0, Math.min(maxVal, cur + step));
+        if (chan === 'h') setFromHsl(clamped, state.s, state.l);
+        else if (chan === 's') setFromHsl(state.h, clamped, state.l);
+        else setFromHsl(state.h, state.s, clamped);
+        inputEl.value = `${clamped}${suffix}`;
+      }
+    });
+  }
+
+  bindValueInput(hueInput, 'h', 360, '°');
+  bindValueInput(satInput, 's', 100, '%');
+  bindValueInput(litInput, 'l', 100, '%');
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.open) {
+      e.preventDefault();
+      closeCard(true);
+    }
+  });
+
+  // Apply URL initial parameters
+  const swatchParam = params.get('swatch');
+  const hexParam = params.get('hex');
+  if (hexParam) {
+    setFromHex(hexParam);
+  } else if (swatchParam !== null) {
+    const idx = parseInt(swatchParam, 10);
+    if (idx >= 0 && idx < SWATCHES.length) {
+      setFromHex(SWATCHES[idx]);
+    } else {
+      setFromHex(DEFAULT_HEX);
+    }
+  } else {
+    setFromHex(DEFAULT_HEX);
+  }
+
+  const openParam = params.get('open');
+  if (openParam === '1' || (params.has('open') && openParam !== '0')) {
+    openCard(true);
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => updatePillClip());
+    ro.observe(cardEl);
+    ro.observe(pillEl);
+  }
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => updatePillClip());
+  }
+})();
+</script>
+</body>
+</html>
