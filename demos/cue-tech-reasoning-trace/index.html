@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap">
+<title>AI Reasoning Path Trace</title>
+<!--
+  技法参考：Cue · AI Reasoning Path Trace（https://www.cuedesign.space/?c=cue289），代码、文案与 SVG 全部自写，MIT License。
+  核心技法：11s 确定性推理分支树时间线 + 主轨与圆弧分支 SVG 无缝衔接 + 排除假设划线淡化与 grid-template-rows 自动收拢 + 完成态蓝轨高亮 + 逐词流式答案浮入。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --rt-page-bg: #f3f3f2;
+  --rt-card-bg: #ffffff;
+  --rt-text: #1d1d22;
+  --rt-text-try: #55555e;
+  --rt-muted: #8a8a93;
+  --rt-subtle: #b0b0b8;
+  --rt-bubble-bg: #f4f4f6;
+  --rt-rail: #e6e6eb;
+  --rt-dot-past: #cfcfd6;
+  --rt-dot-active: #1d1d22;
+  --rt-dot-won: #3b6cf6;
+  --rt-strike: #c4c4cb;
+  --rt-focus: #3b6cf6;
+  --rt-font: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --rt-mono: 'JetBrains Mono', ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --rt-page-bg: #111114;
+    --rt-card-bg: #18181d;
+    --rt-text: #f0f0f5;
+    --rt-text-try: #b4b4c0;
+    --rt-muted: #8e8e9b;
+    --rt-subtle: #6e6e7a;
+    --rt-bubble-bg: #25252d;
+    --rt-rail: #2e2e38;
+    --rt-dot-past: #4a4a57;
+    --rt-dot-active: #f0f0f5;
+    --rt-dot-won: #5b87ff;
+    --rt-strike: #585866;
+    --rt-focus: #6e96ff;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --rt-page-bg: #111114;
+  --rt-card-bg: #18181d;
+  --rt-text: #f0f0f5;
+  --rt-text-try: #b4b4c0;
+  --rt-muted: #8e8e9b;
+  --rt-subtle: #6e6e7a;
+  --rt-bubble-bg: #25252d;
+  --rt-rail: #2e2e38;
+  --rt-dot-past: #4a4a57;
+  --rt-dot-active: #f0f0f5;
+  --rt-dot-won: #5b87ff;
+  --rt-strike: #585866;
+  --rt-focus: #6e96ff;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --rt-page-bg: #f3f3f2;
+  --rt-card-bg: #ffffff;
+  --rt-text: #1d1d22;
+  --rt-text-try: #55555e;
+  --rt-muted: #8a8a93;
+  --rt-subtle: #b0b0b8;
+  --rt-bubble-bg: #f4f4f6;
+  --rt-rail: #e6e6eb;
+  --rt-dot-past: #cfcfd6;
+  --rt-dot-active: #1d1d22;
+  --rt-dot-won: #3b6cf6;
+  --rt-strike: #c4c4cb;
+  --rt-focus: #3b6cf6;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--rt-page-bg);
+  color: var(--rt-text);
+  font-family: var(--rt-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.rt-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.rt-stage {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--rt-page-bg);
+}
+
+.rt-card {
+  width: 100%;
+  max-width: 1392px;
+  min-height: 424px;
+  background: var(--rt-card-bg);
+  color: var(--rt-text);
+  padding: 40px 24px;
+  font-family: var(--rt-font);
+  font-size: 13.5px;
+}
+
+.rt-col {
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.rt-you {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 28px;
+}
+
+.rt-you span {
+  background: var(--rt-bubble-bg);
+  color: var(--rt-text);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 21px;
+  padding: 10px 15px;
+  border-radius: 18px;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.rt-head,
+.rt-rc,
+.rt-replay {
+  font-family: var(--rt-font);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.rt-head:focus-visible,
+.rt-rc:focus-visible,
+.rt-replay:focus-visible {
+  outline: 2px solid var(--rt-focus);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.rt-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--rt-muted);
+  transition: color 0.2s ease;
+}
+
+.rt-head:hover {
+  color: var(--rt-text);
+}
+
+.rt-head-label {
+  font-weight: 400;
+}
+
+.rt-shim {
+  font-weight: 500;
+  background: linear-gradient(
+    90deg,
+    var(--rt-muted) 0%,
+    var(--rt-muted) 40%,
+    var(--rt-text) 50%,
+    var(--rt-muted) 60%,
+    var(--rt-muted) 100%
+  );
+  background-size: 240% 100%;
+  background-position: 55% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rtShim 1.8s linear infinite;
+}
+
+.rt-sec {
+  color: var(--rt-subtle);
+  font-variant-numeric: tabular-nums; /* tnum-checked: plain integer seconds without colon or comma separators */
+}
+
+.rt-n {
+  color: var(--rt-subtle);
+}
+
+.rt-chev {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-right: 1.2px solid currentColor;
+  border-bottom: 1.2px solid currentColor;
+  opacity: 0.72;
+  transform: translateY(-1.5px) rotate(45deg);
+  transition: transform 0.3s ease;
+  flex-shrink: 0;
+}
+
+.rt-head[aria-expanded="false"] .rt-chev {
+  transform: translateY(-0.5px) rotate(-45deg);
+}
+
+.rt-rc[aria-expanded="true"] .rt-chev {
+  transform: translateY(1.5px) rotate(-135deg);
+}
+
+.rt-trace {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+}
+
+.rt-trace.is-collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rt-trace-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding-top: 14px;
+}
+
+.rt-group {
+  position: relative;
+}
+
+.rt-group.has-next::before {
+  content: "";
+  position: absolute;
+  left: 5.25px;
+  top: 16px;
+  bottom: -16px;
+  width: 1.5px;
+  background: var(--rt-rail);
+  z-index: 1;
+  transition: background 0.4s ease;
+}
+
+.rt-card.is-won .rt-group.has-next::before {
+  background: var(--rt-dot-won);
+}
+
+.rt-step {
+  position: relative;
+  padding: 6px 0 6px 24px;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--rt-text);
+  transition: opacity 0.4s ease;
+  animation: rtIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-step.has-open-try::after {
+  content: "";
+  position: absolute;
+  left: 5.25px;
+  top: 16px;
+  bottom: 0;
+  width: 1.5px;
+  background: var(--rt-rail);
+  z-index: 0;
+}
+
+.rt-dot {
+  position: absolute;
+  left: 2.5px;
+  top: 12.5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rt-dot-active);
+  z-index: 2;
+  transition: background 0.3s ease;
+}
+
+.rt-group.is-past .rt-step-text {
+  opacity: 0.5;
+  transition: opacity 0.4s ease;
+}
+
+.rt-group.is-past .rt-dot {
+  background: var(--rt-dot-past);
+}
+
+.rt-card.is-won .rt-group .rt-step-text {
+  opacity: 1;
+}
+
+.rt-card.is-won .rt-dot {
+  background: var(--rt-dot-won);
+}
+
+.rt-step code,
+.rt-ans code {
+  font-family: var(--rt-mono);
+  font-size: 0.9em;
+  font-weight: 400;
+  background: transparent;
+}
+
+.rt-rc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--rt-subtle);
+  vertical-align: baseline;
+  transition: color 0.2s ease;
+  animation: rtFade 0.5s ease both;
+}
+
+.rt-rc:hover {
+  color: var(--rt-muted);
+}
+
+.rt-try {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+}
+
+.rt-try.is-gone {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rt-try-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.rt-tryin {
+  position: relative;
+  padding: 6px 0 6px 44px;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--rt-text-try);
+  transition: opacity 0.6s ease;
+  animation: rtIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-try.has-next-open .rt-tryin::before {
+  content: "";
+  position: absolute;
+  left: 5.25px;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: var(--rt-rail);
+  z-index: 0;
+}
+
+.rt-branch-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34px;
+  height: 24px;
+  overflow: visible;
+  pointer-events: none;
+  color: var(--rt-text-try);
+  transition: color 0.4s ease;
+}
+
+.rt-try.is-ruled .rt-branch-svg {
+  color: var(--rt-dot-past);
+}
+
+.rt-try-txt {
+  transition: opacity 0.6s ease;
+}
+
+.rt-try.is-ruled .rt-try-txt {
+  opacity: 0.48;
+}
+
+.rt-t {
+  display: inline-block;
+  position: relative;
+}
+
+.rt-try.is-thru .rt-t::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 1px;
+  background: var(--rt-strike);
+  transform-origin: left center;
+  animation: rtStrike 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-reason {
+  display: block;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--rt-muted);
+  animation: rtFade 0.5s ease both;
+}
+
+.rt-ans {
+  margin: 20px 0 0;
+  padding-left: 24px;
+  font-size: 14.5px;
+  line-height: 23.925px;
+  color: var(--rt-text);
+}
+
+.rt-ans[hidden],
+.rt-replay[hidden],
+.rt-rc[hidden],
+.rt-n[hidden],
+.rt-sec[hidden],
+.rt-head .rt-chev[hidden],
+.rt-group[hidden],
+.rt-try[hidden],
+.rt-reason[hidden],
+[hidden] {
+  display: none !important;
+}
+
+.rt-w {
+  display: inline;
+  animation: rtWord 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-replay {
+  display: block;
+  margin: 36px 0 0 auto;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--rt-subtle);
+  transition: color 0.2s ease;
+  animation: rtFade 0.45s ease both;
+}
+
+.rt-replay:hover {
+  color: var(--rt-text);
+}
+
+@keyframes rtIn {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+@keyframes rtWord {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes rtFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes rtStrike {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes rtShim {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+
+@media (max-width: 600px) {
+  .rt-stage {
+    padding: 12px 10px 28px;
+    align-content: start;
+  }
+  .rt-card {
+    padding: 40px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rt-shim,
+  .rt-step,
+  .rt-tryin,
+  .rt-rc,
+  .rt-reason,
+  .rt-w,
+  .rt-replay,
+  .rt-try.is-thru .rt-t::after {
+    animation: none !important;
+  }
+  .rt-shim {
+    background: none;
+    color: var(--rt-muted);
+  }
+  .rt-trace,
+  .rt-try,
+  .rt-chev,
+  .rt-dot,
+  .rt-group.has-next::before,
+  .rt-step,
+  .rt-tryin,
+  .rt-try-txt {
+    transition: none !important;
+  }
+}
+
+html.is-static *,
+html.is-static *::before,
+html.is-static *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
+html.is-static .rt-shim {
+  animation: none !important;
+  background-position: 52% 0 !important;
+}
+</style>
+</head>
+<body>
+<main class="rt-stage">
+  <section class="rt-card" id="rtCard" aria-label="AI reasoning conversation">
+    <div class="rt-col">
+      <div class="rt-you">
+        <span>Why does the quota badge show 0% for some teams?</span>
+      </div>
+
+      <button type="button" class="rt-head" id="rtHead" aria-expanded="true" aria-controls="rtTrace">
+        <span class="rt-head-label rt-shim" id="rtHeadText">Thinking</span>
+        <span class="rt-sec" id="rtSec">1s</span>
+        <span class="rt-n" id="rtTotalRuled" hidden></span>
+        <i class="rt-chev" id="rtHeadChev" aria-hidden="true" hidden></i>
+      </button>
+
+      <div class="rt-trace" id="rtTrace">
+        <div class="rt-trace-inner" id="rtGroups"></div>
+      </div>
+
+      <p class="rt-ans" id="rtAns" hidden></p>
+
+      <button type="button" class="rt-replay" id="rtReplay" hidden>Replay</button>
+      <div class="rt-sr" id="rtLive" aria-live="polite"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 14px "Inter"'),
+      document.fonts.load('500 14px "Inter"'),
+      document.fonts.load('400 13px "JetBrains Mono"')
+    ]).catch(() => {});
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+  const isStatic = params.get('static') === '1' || params.get('static') === 'true';
+  if (isStatic) {
+    document.documentElement.classList.add('is-static');
+  }
+
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const stateParam = params.get('state');
+  const ruledParam = params.get('ruled');
+  const atParam = params.get('at');
+
+  const STEPS = [
+    {
+      appearAt: 200,
+      pastAt: 5000,
+      html: 'Inspecting the usage badge',
+      tries: [
+        {
+          id: '1a',
+          appearAt: 1200,
+          ruledAt: 2400,
+          collapseAt: 3500,
+          label: 'Wrong billing cycle?',
+          reason: 'all seats share UTC monthly resets'
+        },
+        {
+          id: '1b',
+          appearAt: 2700,
+          ruledAt: 3900,
+          collapseAt: 5000,
+          label: 'An enterprise override?',
+          reason: 'no custom limits were applied'
+        }
+      ]
+    },
+    {
+      appearAt: 5850,
+      pastAt: 9150,
+      html: 'The badge mounts before telemetry arrives',
+      tries: [
+        {
+          id: '2a',
+          appearAt: 6850,
+          ruledAt: 8050,
+          collapseAt: 9150,
+          label: 'A stale edge cache?',
+          reason: 'responses bypass CDN on every load'
+        }
+      ]
+    },
+    {
+      appearAt: 10000,
+      pastAt: Infinity,
+      html: '<code>formatUsage</code> turns null into 0%',
+      tries: []
+    }
+  ];
+
+  const DONE_AT = 11100;
+  const ANSWER_TOKENS = [
+    'The', 'badge', 'mounts', 'before', 'the', 'workspace', 'metrics', 'load,',
+    'and', '<code>formatUsage</code>', 'renders', 'a', 'missing', 'total', 'as', '0%.',
+    'Show', 'a', 'placeholder', 'shimmer', 'until', 'data', 'arrives,',
+    'and', 'retain', 'the', 'previous', 'reading', 'if', 'the', 'fetch', 'fails.'
+  ];
+
+  const cardEl = document.getElementById('rtCard');
+  const headEl = document.getElementById('rtHead');
+  const headTextEl = document.getElementById('rtHeadText');
+  const secEl = document.getElementById('rtSec');
+  const totalRuledEl = document.getElementById('rtTotalRuled');
+  const headChevEl = document.getElementById('rtHeadChev');
+  const traceEl = document.getElementById('rtTrace');
+  const groupsEl = document.getElementById('rtGroups');
+  const ansEl = document.getElementById('rtAns');
+  const replayEl = document.getElementById('rtReplay');
+  const liveEl = document.getElementById('rtLive');
+
+  let traceExpanded = true;
+  let manualOpen = { 0: false, 1: false };
+  let rafId = 0;
+  let startTs = 0;
+  let currentElapsed = 0;
+  let answerRendered = false;
+  let lastLiveMsg = '';
+
+  const domGroups = [];
+
+  function buildTreeSkeleton() {
+    groupsEl.innerHTML = '';
+    domGroups.length = 0;
+
+    STEPS.forEach((step, gIdx) => {
+      const gEl = document.createElement('div');
+      gEl.className = 'rt-group';
+      gEl.hidden = true;
+
+      const stepEl = document.createElement('div');
+      stepEl.className = 'rt-step';
+
+      const dotEl = document.createElement('span');
+      dotEl.className = 'rt-dot';
+      dotEl.setAttribute('aria-hidden', 'true');
+
+      const txtEl = document.createElement('span');
+      txtEl.className = 'rt-step-text';
+      txtEl.innerHTML = step.html;
+
+      stepEl.appendChild(dotEl);
+      stepEl.appendChild(txtEl);
+
+      let rcBtn = null;
+      let rcText = null;
+      if (step.tries.length > 0) {
+        rcBtn = document.createElement('button');
+        rcBtn.type = 'button';
+        rcBtn.className = 'rt-rc';
+        rcBtn.hidden = true;
+        rcBtn.setAttribute('aria-expanded', 'false');
+
+        rcText = document.createElement('span');
+        const rcChev = document.createElement('i');
+        rcChev.className = 'rt-chev';
+        rcChev.setAttribute('aria-hidden', 'true');
+
+        rcBtn.appendChild(rcText);
+        rcBtn.appendChild(rcChev);
+        rcBtn.addEventListener('click', () => {
+          manualOpen[gIdx] = !manualOpen[gIdx];
+          applyTimeline(currentElapsed);
+        });
+        stepEl.appendChild(rcBtn);
+      }
+
+      gEl.appendChild(stepEl);
+
+      const domTries = step.tries.map((tr) => {
+        const tryEl = document.createElement('div');
+        tryEl.className = 'rt-try';
+        tryEl.hidden = true;
+
+        const clipEl = document.createElement('div');
+        clipEl.className = 'rt-try-clip';
+
+        const inEl = document.createElement('div');
+        inEl.className = 'rt-tryin';
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('class', 'rt-branch-svg');
+        svg.setAttribute('viewBox', '0 0 34 24');
+        svg.setAttribute('aria-hidden', 'true');
+
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', 'M 6 0 L 6 8 Q 6 16 14 16 L 23.5 16');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', 'var(--rt-rail)');
+        path.setAttribute('stroke-width', '1.5');
+        path.setAttribute('stroke-linecap', 'round');
+
+        const circle = document.createElementNS(svgNS, 'circle');
+        circle.setAttribute('cx', '30');
+        circle.setAttribute('cy', '16');
+        circle.setAttribute('r', '2.75');
+        circle.setAttribute('fill', 'currentColor');
+
+        svg.appendChild(path);
+        svg.appendChild(circle);
+
+        const wrapTxt = document.createElement('div');
+        wrapTxt.className = 'rt-try-txt';
+
+        const srEl = document.createElement('span');
+        srEl.className = 'rt-sr';
+        srEl.textContent = 'Ruled out: ';
+        srEl.hidden = true;
+
+        const labelEl = document.createElement('span');
+        labelEl.className = 'rt-t';
+        labelEl.textContent = tr.label;
+
+        const reasonEl = document.createElement('small');
+        reasonEl.className = 'rt-reason';
+        reasonEl.textContent = tr.reason;
+        reasonEl.hidden = true;
+
+        wrapTxt.appendChild(srEl);
+        wrapTxt.appendChild(labelEl);
+        wrapTxt.appendChild(reasonEl);
+
+        inEl.appendChild(svg);
+        inEl.appendChild(wrapTxt);
+        clipEl.appendChild(inEl);
+        tryEl.appendChild(clipEl);
+        gEl.appendChild(tryEl);
+
+        return { cfg: tr, tryEl, srEl, reasonEl };
+      });
+
+      groupsEl.appendChild(gEl);
+      domGroups.push({ cfg: step, gEl, stepEl, rcBtn, rcText, domTries });
+    });
+  }
+
+  function renderAnswer() {
+    if (answerRendered) return;
+    answerRendered = true;
+    ansEl.innerHTML = '';
+    ANSWER_TOKENS.forEach((tok, i) => {
+      const span = document.createElement('span');
+      span.className = 'rt-w';
+      span.style.animationDelay = `${i * 28}ms`;
+      span.innerHTML = tok;
+      ansEl.appendChild(span);
+      if (i < ANSWER_TOKENS.length - 1) {
+        ansEl.appendChild(document.createTextNode(' '));
+      }
+    });
+    ansEl.hidden = false;
+  }
+
+  function announce(msg) {
+    if (msg && msg !== lastLiveMsg) {
+      lastLiveMsg = msg;
+      liveEl.textContent = msg;
+    }
+  }
+
+  function applyTimeline(elapsed) {
+    currentElapsed = elapsed;
+    const isDone = elapsed >= DONE_AT;
+
+    let totalRuled = 0;
+    domGroups.forEach((g) => {
+      g.domTries.forEach((t) => {
+        if (elapsed >= t.cfg.ruledAt) totalRuled++;
+      });
+    });
+
+    cardEl.classList.toggle('is-won', isDone);
+    headEl.classList.toggle('is-done', isDone);
+    headEl.setAttribute('aria-expanded', String(traceExpanded));
+    traceEl.classList.toggle('is-collapsed', !traceExpanded);
+
+    if (isDone) {
+      headTextEl.textContent = 'Thought for 11s';
+      headTextEl.classList.remove('rt-shim');
+      secEl.hidden = true;
+      headChevEl.hidden = false;
+      announce('Reasoning complete in 11 seconds with 3 hypotheses ruled out.');
+    } else {
+      headTextEl.textContent = 'Thinking';
+      headTextEl.classList.add('rt-shim');
+      const sec = Math.max(1, Math.min(11, Math.floor(elapsed / 1000) || 1));
+      secEl.textContent = `${sec}s`;
+      secEl.hidden = false;
+      headChevEl.hidden = true;
+    }
+
+    if (totalRuled > 0) {
+      totalRuledEl.textContent = `\u00b7 ${totalRuled} ruled out`;
+      totalRuledEl.hidden = false;
+    } else {
+      totalRuledEl.hidden = true;
+    }
+
+    domGroups.forEach((g, gIdx) => {
+      const visible = elapsed >= g.cfg.appearAt;
+      g.gEl.hidden = !visible;
+      if (!visible) return;
+
+      const nextGroupVisible =
+        gIdx + 1 < domGroups.length && elapsed >= domGroups[gIdx + 1].cfg.appearAt;
+      g.gEl.classList.toggle('has-next', nextGroupVisible);
+      g.gEl.classList.toggle('is-past', !isDone && elapsed >= g.cfg.pastAt);
+
+      let collapsedRuledCount = 0;
+      const openTryElements = [];
+
+      g.domTries.forEach((t) => {
+        const tVis = elapsed >= t.cfg.appearAt;
+        t.tryEl.hidden = !tVis;
+        if (!tVis) return;
+
+        const isRuled = elapsed >= t.cfg.ruledAt;
+        const autoCollapsed = elapsed >= t.cfg.collapseAt;
+        if (autoCollapsed) collapsedRuledCount++;
+
+        const isGone = autoCollapsed && !manualOpen[gIdx];
+        t.tryEl.classList.toggle('is-ruled', isRuled);
+        t.tryEl.classList.toggle('is-thru', isRuled);
+        t.tryEl.classList.toggle('is-gone', isGone);
+        t.reasonEl.hidden = !isRuled;
+        t.srEl.hidden = !isRuled;
+
+        if (!isGone) {
+          openTryElements.push(t.tryEl);
+        }
+      });
+
+      g.domTries.forEach((t) => t.tryEl.classList.remove('has-next-open'));
+      for (let i = 0; i < openTryElements.length - 1; i++) {
+        openTryElements[i].classList.add('has-next-open');
+      }
+      g.stepEl.classList.toggle('has-open-try', openTryElements.length > 0);
+
+      if (g.rcBtn) {
+        if (collapsedRuledCount > 0) {
+          g.rcBtn.hidden = false;
+          g.rcText.textContent = `${collapsedRuledCount} ruled out`;
+          g.rcBtn.setAttribute('aria-expanded', String(Boolean(manualOpen[gIdx])));
+        } else {
+          g.rcBtn.hidden = true;
+        }
+      }
+    });
+
+    if (isDone) {
+      renderAnswer();
+      replayEl.hidden = false;
+    } else {
+      ansEl.hidden = true;
+      ansEl.innerHTML = '';
+      answerRendered = false;
+      replayEl.hidden = true;
+    }
+  }
+
+  function stopPlayback() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function startPlayback() {
+    stopPlayback();
+    traceExpanded = true;
+    manualOpen = { 0: false, 1: false };
+    answerRendered = false;
+    buildTreeSkeleton();
+
+    if (prefersReduced) {
+      applyTimeline(DONE_AT + 100);
+      return;
+    }
+
+    startTs = performance.now();
+    applyTimeline(0);
+
+    const tick = (now) => {
+      const elapsed = now - startTs;
+      applyTimeline(elapsed);
+      if (elapsed < DONE_AT + 100) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  headEl.addEventListener('click', () => {
+    traceExpanded = !traceExpanded;
+    headEl.setAttribute('aria-expanded', String(traceExpanded));
+    traceEl.classList.toggle('is-collapsed', !traceExpanded);
+  });
+
+  replayEl.addEventListener('click', () => {
+    if (prefersReduced) {
+      traceExpanded = true;
+      manualOpen = { 0: false, 1: false };
+      answerRendered = false;
+      buildTreeSkeleton();
+      applyTimeline(3100);
+      setTimeout(() => applyTimeline(DONE_AT + 100), 260);
+      return;
+    }
+    startPlayback();
+  });
+
+  buildTreeSkeleton();
+
+  if (ruledParam === 'open') {
+    manualOpen = { 0: true, 1: true };
+  }
+
+  if (atParam !== null && !Number.isNaN(Number(atParam))) {
+    applyTimeline(Math.max(0, Number(atParam)));
+  } else if (stateParam === 'thinking') {
+    applyTimeline(3100);
+  } else if (stateParam === 'collapsed') {
+    traceExpanded = false;
+    applyTimeline(DONE_AT + 100);
+  } else if (stateParam === 'done' || isStatic || prefersReduced) {
+    applyTimeline(DONE_AT + 100);
+  } else {
+    startPlayback();
+  }
+})();
+</script>
+</body>
+</html>
