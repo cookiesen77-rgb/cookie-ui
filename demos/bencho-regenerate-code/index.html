@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>验证码重新生成与复制条 · Regenerate Code</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Regenerate Code」（原设计 Moiz Arshi，https://bencho.dev/finds/moiz-regenerate-code），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f4;
+  --pill-bg: #e9e9ec;
+  --pill-ring: rgba(20, 21, 24, 0.06);
+  --pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --code-hl: #dadade;
+  --ink: #141518;
+  --scramble: #5e616a;
+  --dash: #737680;
+  --icon: #2c2e35;
+  --icon-hover: #141518;
+  --btn-hover: #dcdce0;
+  --btn-active: #d2d2d7;
+  --focus: #2231dd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113;
+    --pill-bg: #1e1f24;
+    --pill-ring: rgba(255, 255, 255, 0.08);
+    --pill-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+    --code-hl: #2f313a;
+    --ink: #f3f4f6;
+    --scramble: #9ca0ab;
+    --dash: #808490;
+    --icon: #d4d6de;
+    --icon-hover: #ffffff;
+    --btn-hover: #2b2d35;
+    --btn-active: #343742;
+    --focus: #8f98ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.code-pill {
+  height: 56px;
+  padding: 0 10px 0 16px;
+  border-radius: 16px;
+  background: var(--pill-bg);
+  box-shadow: inset 0 0 0 1px var(--pill-ring), var(--pill-shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+  max-width: 100%;
+  user-select: none;
+}
+
+.code-display {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 9px;
+  margin-left: -4px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.code-highlight {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: var(--code-hl);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, opacity;
+}
+
+.code-chars {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  font: 500 20px/24px 'Inter', system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.char-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 24px;
+  color: var(--ink);
+  will-change: transform, opacity, filter;
+}
+
+.char-slot[data-scrambling="true"] {
+  color: var(--scramble);
+}
+
+.code-dash {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 24px;
+  color: var(--dash);
+  font-weight: 400;
+  /* 光学对齐：大写字母与数字视觉中线略高于小写连字符，上提 0.5px 居中 */
+  transform: translateY(-0.5px);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.btn-regen,
+.btn-copy {
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--icon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, color 140ms ease, transform 100ms ease-out;
+}
+
+.btn-regen {
+  width: 36px;
+  flex: 0 0 36px;
+}
+
+.btn-copy {
+  width: 36px;
+  overflow: hidden;
+  will-change: width;
+}
+
+@media (hover: hover) {
+  .btn-regen:hover,
+  .btn-copy:hover {
+    background: var(--btn-hover);
+    color: var(--icon-hover);
+  }
+}
+
+.btn-regen[data-hover="true"] {
+  background: var(--btn-hover);
+  color: var(--icon-hover);
+}
+
+.btn-regen[data-pressed="true"],
+.btn-copy[data-pressed="true"] {
+  background: var(--btn-active);
+  color: var(--icon-hover);
+  transform: scale(0.94);
+}
+
+.btn-regen:focus-visible,
+.btn-copy:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.regen-icon {
+  width: 16px;
+  height: 16px;
+  display: block;
+  will-change: transform;
+}
+
+.copy-idle {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+
+.copy-idle svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.copy-done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 12px;
+  white-space: nowrap;
+  font: 500 13.5px/18px 'Inter', system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+
+.copy-done svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex: 0 0 14px;
+  /* 光学微调：对勾底角重、右上扬，下移 0.25px 与 Copied 字面视觉齐平 */
+  transform: translateY(0.25px);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-regen,
+  .btn-copy {
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .btn-regen[data-pressed="true"],
+  .btn-copy[data-pressed="true"] {
+    transform: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="code-pill" id="codePill" role="group" aria-label="Verification code">
+  <div class="code-display" id="codeDisplay" title="Click to copy code">
+    <span class="code-highlight" id="codeHighlight" aria-hidden="true"></span>
+    <div class="code-chars" id="codeChars" aria-label="Current code K7M4-R9PX">
+      <span class="char-slot">K</span>
+      <span class="char-slot">7</span>
+      <span class="char-slot">M</span>
+      <span class="char-slot">4</span>
+      <span class="code-dash" aria-hidden="true">-</span>
+      <span class="char-slot">R</span>
+      <span class="char-slot">9</span>
+      <span class="char-slot">P</span>
+      <span class="char-slot">X</span>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="btn-regen" id="btnRegen" aria-label="Regenerate code" aria-keyshortcuts="R">
+      <svg class="regen-icon" id="regenIcon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M17.1 10a7.1 7.1 0 1 1-2.08-5.02L17.1 7" />
+        <path d="M17.1 3.2V7h-3.8" />
+      </svg>
+    </button>
+
+    <button type="button" class="btn-copy" id="btnCopy" aria-label="Copy code" aria-keyshortcuts="C">
+      <span class="copy-idle" id="copyIdle" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="7" y="7" width="9" height="9" rx="2" />
+          <path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+        </svg>
+      </span>
+      <span class="copy-done" id="copyDone" aria-hidden="true">
+        <span>Copied</span>
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path id="checkPath" d="M2.5 7.5 L5.6 10.6 L11.5 3.8" pathLength="14" stroke-dasharray="14" stroke-dashoffset="14" />
+        </svg>
+      </span>
+    </button>
+  </div>
+
+  <span class="sr-only" id="liveStatus" aria-live="polite" aria-atomic="true"></span>
+</div>
+
+<script>
+(() => {
+  const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const DEFAULT_CODE = 'K7M4R9PX';
+  const IDLE_BTN_W = 36;
+  const DT = 1 / 240;
+
+  const codeDisplay = document.getElementById('codeDisplay');
+  const codeHighlight = document.getElementById('codeHighlight');
+  const codeChars = document.getElementById('codeChars');
+  const slots = Array.from(codeChars.querySelectorAll('.char-slot'));
+  const btnRegen = document.getElementById('btnRegen');
+  const regenIcon = document.getElementById('regenIcon');
+  const btnCopy = document.getElementById('btnCopy');
+  const copyIdle = document.getElementById('copyIdle');
+  const copyDone = document.getElementById('copyDone');
+  const checkPath = document.getElementById('checkPath');
+  const liveStatus = document.getElementById('liveStatus');
+
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isReduced = () => reducedMedia.matches;
+
+  // 贝塞尔 cubic-bezier(0.22, 1, 0.36, 1) 精确求解
+  function easeOutQuinticBezier(t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    const x1 = 0.22, y1 = 1.0, x2 = 0.36, y2 = 1.0;
+    const cx = 3 * x1;
+    const bx = 3 * (x2 - x1) - cx;
+    const ax = 1 - cx - bx;
+    const cy = 3 * y1;
+    const by = 3 * (y2 - y1) - cy;
+    const ay = 1 - cy - by;
+    const sampleX = (u) => ((ax * u + bx) * u + cx) * u;
+    const sampleDX = (u) => (3 * ax * u + 2 * bx) * u + cx;
+    const sampleY = (u) => ((ay * u + by) * u + cy) * u;
+
+    let u = t;
+    for (let i = 0; i < 6; i++) {
+      const dx = sampleX(u) - t;
+      if (Math.abs(dx) < 1e-5) break;
+      const d = sampleDX(u);
+      if (Math.abs(d) < 1e-6) break;
+      u -= dx / d;
+    }
+    u = Math.max(0, Math.min(1, u));
+    return sampleY(u);
+  }
+
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  function parseCodeParam(raw) {
+    if (!raw) return DEFAULT_CODE;
+    const cleaned = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (cleaned.length === 8) return cleaned;
+    return DEFAULT_CODE;
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const initialState = (params.get('state') || 'idle').toLowerCase();
+  let targetChars = parseCodeParam(params.get('code')).split('');
+
+  function formatHyphenated(chars) {
+    return chars.slice(0, 4).join('') + '-' + chars.slice(4, 8).join('');
+  }
+
+  function updateAriaCode(chars) {
+    codeChars.setAttribute('aria-label', 'Current code ' + formatHyphenated(chars));
+  }
+
+  // 测量 Copied ✓ 展开后的自然宽度（含左右 12px 内边距）
+  let expandedCopyWidth = 90;
+  function measureCopiedWidth() {
+    const w = Math.ceil(copyDone.scrollWidth);
+    if (w >= 64) {
+      expandedCopyWidth = w;
+    }
+  }
+
+  // 固定步长二阶弹簧 a = k * (to - x) - c * v
+  const copyWidthSpring = { x: IDLE_BTN_W, v: 0, to: IDLE_BTN_W, k: 420, c: 36 };
+  const regenAngleSpring = { x: 0, v: 0, to: 0, k: 260, c: 24 };
+
+  function stepSpring(s, dt) {
+    const a = s.k * (s.to - s.x) - s.c * s.v;
+    s.v += a * dt;
+    s.x += s.v * dt;
+  }
+
+  function isSpringSettled(s, epsPos = 0.05, epsVel = 0.15) {
+    return Math.abs(s.to - s.x) < epsPos && Math.abs(s.v) < epsVel;
+  }
+
+  // 复制交叉切换与高亮横扫状态（支持从任意中间值平滑打断）
+  const copyVis = {
+    mode: 'idle', // 'idle' | 'entering' | 'exiting'
+    elapsed: 0,
+    resetDelay: 1800,
+    autoResetElapsed: 0,
+    autoResetActive: false,
+    idleOp: 1,
+    idleScale: 1,
+    idleBlur: 0,
+    doneOp: 0,
+    doneScale: 0.88,
+    doneBlur: 3,
+    checkOffset: 14,
+    hlScale: 0,
+    hlOp: 0,
+    // 打断起点快照
+    fromIdleOp: 1,
+    fromIdleScale: 1,
+    fromIdleBlur: 0,
+    fromDoneOp: 0,
+    fromDoneScale: 0.88,
+    fromDoneBlur: 3,
+    fromCheckOffset: 14,
+    fromHlOp: 0,
+  };
+
+  function snapshotCopyVis() {
+    copyVis.fromIdleOp = copyVis.idleOp;
+    copyVis.fromIdleScale = copyVis.idleScale;
+    copyVis.fromIdleBlur = copyVis.idleBlur;
+    copyVis.fromDoneOp = copyVis.doneOp;
+    copyVis.fromDoneScale = copyVis.doneScale;
+    copyVis.fromDoneBlur = copyVis.doneBlur;
+    copyVis.fromCheckOffset = copyVis.checkOffset;
+    copyVis.fromHlOp = copyVis.hlOp;
+  }
+
+  function renderCopyVis() {
+    btnCopy.style.width = copyWidthSpring.x.toFixed(2) + 'px';
+
+    copyIdle.style.opacity = copyVis.idleOp.toFixed(3);
+    const idleB = copyVis.idleBlur > 0.04 ? `blur(${copyVis.idleBlur.toFixed(2)}px)` : 'none';
+    copyIdle.style.filter = idleB;
+    copyIdle.style.transform = `scale(${copyVis.idleScale.toFixed(4)})`;
+
+    copyDone.style.opacity = copyVis.doneOp.toFixed(3);
+    const doneB = copyVis.doneBlur > 0.04 ? `blur(${copyVis.doneBlur.toFixed(2)}px)` : 'none';
+    copyDone.style.filter = doneB;
+    copyDone.style.transform = `scale(${copyVis.doneScale.toFixed(4)})`;
+
+    checkPath.style.strokeDashoffset = copyVis.checkOffset.toFixed(3);
+
+    codeHighlight.style.opacity = copyVis.hlOp.toFixed(3);
+    codeHighlight.style.transform = `scaleX(${copyVis.hlScale.toFixed(4)})`;
+  }
+
+  function updateCopyTimeline(dtMs) {
+    if (copyVis.autoResetActive) {
+      copyVis.autoResetElapsed += dtMs;
+      if (copyVis.autoResetElapsed >= copyVis.resetDelay) {
+        copyVis.autoResetActive = false;
+        exitCopiedState();
+      }
+    }
+
+    if (copyVis.mode === 'entering') {
+      copyVis.elapsed += dtMs;
+      const t = copyVis.elapsed;
+
+      // .copy-idle: 0..140ms 模糊缩小淡出
+      const pIdle = easeOutQuinticBezier(clamp01(t / 140));
+      copyVis.idleOp = lerp(copyVis.fromIdleOp, 0, pIdle);
+      copyVis.idleScale = lerp(copyVis.fromIdleScale, 0.78, pIdle);
+      copyVis.idleBlur = lerp(copyVis.fromIdleBlur, 3, pIdle);
+
+      // .copy-done: 延迟 40ms，220ms 清晰弹入
+      const pDone = easeOutQuinticBezier(clamp01((t - 40) / 220));
+      copyVis.doneOp = lerp(copyVis.fromDoneOp, 1, pDone);
+      copyVis.doneScale = lerp(copyVis.fromDoneScale, 1, pDone);
+      copyVis.doneBlur = lerp(copyVis.fromDoneBlur, 0, pDone);
+
+      // 对勾描边: 延迟 90ms，280ms 描出 14 -> 0
+      const pCheck = easeOutQuinticBezier(clamp01((t - 90) / 280));
+      copyVis.checkOffset = lerp(copyVis.fromCheckOffset, 0, pCheck);
+
+      // 左向右高亮横扫: 280ms 展开 -> 停留 340ms -> 420ms 淡出
+      if (t <= 280) {
+        const pHl = easeOutQuinticBezier(clamp01(t / 280));
+        copyVis.hlScale = pHl;
+        copyVis.hlOp = 1;
+      } else if (t <= 620) {
+        copyVis.hlScale = 1;
+        copyVis.hlOp = 1;
+      } else if (t <= 1040) {
+        const pFade = easeOutQuinticBezier(clamp01((t - 620) / 420));
+        copyVis.hlScale = 1;
+        copyVis.hlOp = 1 - pFade;
+      } else {
+        copyVis.hlScale = 0;
+        copyVis.hlOp = 0;
+        copyVis.mode = 'copied-steady';
+      }
+      return true;
+    }
+
+    if (copyVis.mode === 'exiting') {
+      copyVis.elapsed += dtMs;
+      const t = copyVis.elapsed;
+
+      const pDone = easeOutQuinticBezier(clamp01(t / 150));
+      copyVis.doneOp = lerp(copyVis.fromDoneOp, 0, pDone);
+      copyVis.doneScale = lerp(copyVis.fromDoneScale, 0.88, pDone);
+      copyVis.doneBlur = lerp(copyVis.fromDoneBlur, 3, pDone);
+
+      const pIdle = easeOutQuinticBezier(clamp01((t - 30) / 190));
+      copyVis.idleOp = lerp(copyVis.fromIdleOp, 1, pIdle);
+      copyVis.idleScale = lerp(copyVis.fromIdleScale, 1, pIdle);
+      copyVis.idleBlur = lerp(copyVis.fromIdleBlur, 0, pIdle);
+
+      const pHl = easeOutQuinticBezier(clamp01(t / 180));
+      copyVis.hlOp = lerp(copyVis.fromHlOp, 0, pHl);
+      if (pHl >= 1) copyVis.hlScale = 0;
+
+      if (t >= 230) {
+        copyVis.checkOffset = 14;
+        copyVis.mode = 'idle';
+      }
+      return true;
+    }
+
+    return copyVis.autoResetActive;
+  }
+
+  // 左到右字符扰动波状态
+  const scrambleState = {
+    active: false,
+    elapsed: 0,
+    lastTickBucket: -1,
+    noiseChars: targetChars.slice(),
+  };
+
+  function randomCharDifferentFrom(prev) {
+    let ch = CHARSET[Math.floor(Math.random() * CHARSET.length)];
+    if (ch === prev) {
+      const idx = (CHARSET.indexOf(ch) + 7) % CHARSET.length;
+      ch = CHARSET[idx];
+    }
+    return ch;
+  }
+
+  function applySlotRender(i, char, locked, settleProgress) {
+    const el = slots[i];
+    if (el.textContent !== char) {
+      el.textContent = char;
+    }
+    if (!locked) {
+      el.setAttribute('data-scrambling', 'true');
+      el.style.opacity = '0.78';
+      el.style.transform = 'none';
+      el.style.filter = 'none';
+      return;
+    }
+    el.removeAttribute('data-scrambling');
+    if (settleProgress >= 1 || isReduced()) {
+      el.style.opacity = '1';
+      el.style.transform = 'none';
+      el.style.filter = 'none';
+      return;
+    }
+    const e = easeOutQuinticBezier(clamp01(settleProgress));
+    const rem = 1 - e;
+    const ty = -3 * rem;
+    const sc = 1 + 0.06 * rem;
+    const bl = 2.6 * rem;
+    const op = 0.7 + 0.3 * e;
+    el.style.opacity = op.toFixed(3);
+    el.style.transform = `translateY(${ty.toFixed(2)}px) scale(${sc.toFixed(4)})`;
+    el.style.filter = bl > 0.04 ? `blur(${bl.toFixed(2)}px)` : 'none';
+  }
+
+  function updateScrambleTimeline(dtMs) {
+    if (!scrambleState.active) return false;
+    scrambleState.elapsed += dtMs;
+    const t = scrambleState.elapsed;
+    const bucket = Math.floor(t / 42);
+    const shouldRefreshNoise = bucket !== scrambleState.lastTickBucket;
+    if (shouldRefreshNoise) {
+      scrambleState.lastTickBucket = bucket;
+    }
+
+    let allDone = true;
+    for (let i = 0; i < 8; i++) {
+      const lockAt = 90 + i * 65;
+      if (t < lockAt) {
+        allDone = false;
+        if (shouldRefreshNoise) {
+          scrambleState.noiseChars[i] = randomCharDifferentFrom(scrambleState.noiseChars[i]);
+        }
+        applySlotRender(i, scrambleState.noiseChars[i], false, 0);
+      } else {
+        const u = (t - lockAt) / 200;
+        if (u < 1) allDone = false;
+        applySlotRender(i, targetChars[i], true, u);
+      }
+    }
+
+    if (allDone) {
+      scrambleState.active = false;
+    }
+    return true;
+  }
+
+  function renderRegenIcon() {
+    if (Math.abs(regenAngleSpring.x) < 0.01) {
+      regenIcon.style.transform = 'none';
+    } else {
+      regenIcon.style.transform = `rotate(${regenAngleSpring.x.toFixed(2)}deg)`;
+    }
+  }
+
+  // 主物理与时间轴循环
+  let rafId = 0;
+  let lastNow = 0;
+  let physAccum = 0;
+
+  function tick(now) {
+    rafId = 0;
+    const rawDt = lastNow ? Math.min(0.064, (now - lastNow) / 1000) : 1 / 60;
+    lastNow = now;
+    physAccum += rawDt;
+
+    while (physAccum >= DT) {
+      stepSpring(copyWidthSpring, DT);
+      stepSpring(regenAngleSpring, DT);
+      physAccum -= DT;
+    }
+
+    const dtMs = rawDt * 1000;
+    const copyBusy = updateCopyTimeline(dtMs);
+    const scrambleBusy = updateScrambleTimeline(dtMs);
+
+    renderCopyVis();
+    renderRegenIcon();
+
+    const springsBusy =
+      !isSpringSettled(copyWidthSpring) || !isSpringSettled(regenAngleSpring);
+
+    if (copyBusy || scrambleBusy || springsBusy) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      copyWidthSpring.x = copyWidthSpring.to;
+      copyWidthSpring.v = 0;
+      regenAngleSpring.x = regenAngleSpring.to;
+      regenAngleSpring.v = 0;
+      renderCopyVis();
+      renderRegenIcon();
+      lastNow = 0;
+      physAccum = 0;
+    }
+  }
+
+  function wake() {
+    if (!rafId) {
+      lastNow = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function exitCopiedState() {
+    copyVis.autoResetActive = false;
+    copyWidthSpring.to = IDLE_BTN_W;
+    if (isReduced()) {
+      copyWidthSpring.x = IDLE_BTN_W;
+      copyWidthSpring.v = 0;
+      copyVis.mode = 'idle';
+      copyVis.idleOp = 1;
+      copyVis.idleScale = 1;
+      copyVis.idleBlur = 0;
+      copyVis.doneOp = 0;
+      copyVis.doneScale = 1;
+      copyVis.doneBlur = 0;
+      copyVis.checkOffset = 14;
+      copyVis.hlScale = 0;
+      copyVis.hlOp = 0;
+      renderCopyVis();
+      return;
+    }
+    snapshotCopyVis();
+    copyVis.mode = 'exiting';
+    copyVis.elapsed = 0;
+    wake();
+  }
+
+  async function writeClipboardSafe(text) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      ta.style.pointerEvents = 'none';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    } catch {}
+  }
+
+  function triggerCopy(opts = {}) {
+    const { freeze = false, skipClipboard = false } = opts;
+    measureCopiedWidth();
+    const formatted = formatHyphenated(targetChars);
+    if (!skipClipboard) {
+      writeClipboardSafe(formatted);
+      liveStatus.textContent = 'Copied code ' + formatted;
+    }
+
+    copyWidthSpring.to = expandedCopyWidth;
+
+    if (isReduced() || freeze) {
+      copyWidthSpring.x = expandedCopyWidth;
+      copyWidthSpring.v = 0;
+      copyVis.mode = 'copied-steady';
+      copyVis.autoResetActive = !freeze;
+      copyVis.autoResetElapsed = 0;
+      copyVis.idleOp = 0;
+      copyVis.idleScale = 0.78;
+      copyVis.idleBlur = 0;
+      copyVis.doneOp = 1;
+      copyVis.doneScale = 1;
+      copyVis.doneBlur = 0;
+      copyVis.checkOffset = 0;
+      copyVis.hlScale = freeze ? 1 : 0;
+      copyVis.hlOp = freeze ? 1 : 0;
+      renderCopyVis();
+      if (!freeze) wake();
+      return;
+    }
+
+    snapshotCopyVis();
+    // 新一轮复制重新播放对勾描边与左向右高亮横扫
+    copyVis.fromCheckOffset = 14;
+    copyVis.mode = 'entering';
+    copyVis.elapsed = 0;
+    copyVis.autoResetActive = true;
+    copyVis.autoResetElapsed = 0;
+    wake();
+  }
+
+  function generateNextChars(prevChars) {
+    const next = [];
+    for (let i = 0; i < 8; i++) {
+      next.push(randomCharDifferentFrom(prevChars[i]));
+    }
+    return next;
+  }
+
+  function triggerRegenerate() {
+    btnRegen.removeAttribute('data-hover');
+    if (copyVis.mode !== 'idle' || copyWidthSpring.to !== IDLE_BTN_W) {
+      exitCopiedState();
+    }
+
+    targetChars = generateNextChars(targetChars);
+    updateAriaCode(targetChars);
+    liveStatus.textContent = 'Regenerated new code ' + formatHyphenated(targetChars);
+
+    if (isReduced()) {
+      scrambleState.active = false;
+      for (let i = 0; i < 8; i++) {
+        applySlotRender(i, targetChars[i], true, 1);
+      }
+      return;
+    }
+
+    regenAngleSpring.to += 360;
+    scrambleState.active = true;
+    scrambleState.elapsed = 0;
+    scrambleState.lastTickBucket = -1;
+    for (let i = 0; i < 8; i++) {
+      scrambleState.noiseChars[i] = randomCharDifferentFrom(targetChars[i]);
+      applySlotRender(i, scrambleState.noiseChars[i], false, 0);
+    }
+    wake();
+  }
+
+  // 按压微缩反馈
+  function bindPressFeedback(btn) {
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      btn.setAttribute('data-pressed', 'true');
+    });
+    const clear = () => btn.removeAttribute('data-pressed');
+    btn.addEventListener('pointerup', clear);
+    btn.addEventListener('pointercancel', clear);
+    btn.addEventListener('pointerleave', clear);
+    btn.addEventListener('blur', clear);
+  }
+
+  bindPressFeedback(btnRegen);
+  bindPressFeedback(btnCopy);
+
+  btnRegen.addEventListener('click', () => triggerRegenerate());
+  btnCopy.addEventListener('click', () => triggerCopy());
+  codeDisplay.addEventListener('click', () => triggerCopy());
+
+  // 键盘快捷键：R 重新生成、C 复制当前码（忽略输入框与组合修饰键）
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) {
+      return;
+    }
+    if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      triggerRegenerate();
+    } else if (e.key === 'c' || e.key === 'C') {
+      e.preventDefault();
+      triggerCopy();
+    }
+  });
+
+  // 初始化默认字符与 URL ?state=... 定格态（复用真实渲染管线）
+  function applyInitialState() {
+    updateAriaCode(targetChars);
+    measureCopiedWidth();
+
+    if (initialState === 'copied') {
+      for (let i = 0; i < 8; i++) {
+        applySlotRender(i, targetChars[i], true, 1);
+      }
+      triggerCopy({ freeze: true, skipClipboard: true });
+      return;
+    }
+
+    if (initialState === 'scrambling') {
+      // 定格在左到右锁定波中段：前 4 位锐利落定，第 5 位处于模糊微跳峰值，后 3 位扰动灰字，刷新图标 165deg + 悬停底
+      const midNoise = ['8', '5', 'U'];
+      for (let i = 0; i < 4; i++) {
+        applySlotRender(i, targetChars[i], true, 1);
+      }
+      // settleProgress = 0.056 -> easeOutQuinticBezier ≈ 0.154 -> blur ≈ 2.20px, translateY ≈ -2.5px -> 精确匹配微跳峰值
+      applySlotRender(4, targetChars[4], true, 0.056);
+      slots[4].style.transform = 'translateY(-2px) scale(1.05)';
+      slots[4].style.filter = 'blur(2.2px)';
+      slots[4].style.opacity = '0.76';
+      for (let i = 5; i < 8; i++) {
+        applySlotRender(i, midNoise[i - 5], false, 0);
+      }
+      regenAngleSpring.x = 165;
+      regenAngleSpring.to = 165;
+      regenAngleSpring.v = 0;
+      btnRegen.setAttribute('data-hover', 'true');
+      renderRegenIcon();
+      renderCopyVis();
+      return;
+    }
+
+    // 默认 idle
+    for (let i = 0; i < 8; i++) {
+      applySlotRender(i, targetChars[i], true, 1);
+    }
+    renderCopyVis();
+    renderRegenIcon();
+  }
+
+  applyInitialState();
+
+  if (document.fonts && document.fonts.ready) {
+    Promise.allSettled([
+      document.fonts.load('400 20px Inter'),
+      document.fonts.load('500 20px Inter'),
+      document.fonts.load('600 14px Inter'),
+      document.fonts.ready,
+    ]).then(() => {
+      const prevExpanded = expandedCopyWidth;
+      measureCopiedWidth();
+      if (copyWidthSpring.to === prevExpanded && prevExpanded !== IDLE_BTN_W) {
+        copyWidthSpring.to = expandedCopyWidth;
+        if (initialState === 'copied' || isReduced()) {
+          copyWidthSpring.x = expandedCopyWidth;
+          renderCopyVis();
+        } else {
+          wake();
+        }
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>
