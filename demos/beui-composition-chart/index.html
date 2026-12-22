@@ -1,0 +1,1580 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Composition Chart（https://beui.dev/charts/composition-chart · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写，示例获客渠道数据已中性虚构化。
+    Adapted from beUI Composition Chart (https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite with neutral illustrative channel share data.
+  -->
+  <title>Composition Chart — Acquisition Mix</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --card: #f7f7f7;
+      --muted: #f2f2f2;
+      --muted-fg: #6b6b6b;
+      --border: rgba(23, 23, 23, 0.08);
+      --border-strong: rgba(23, 23, 23, 0.14);
+      --seg-thumb: #ffffff;
+      --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      --tooltip-bg: #fcfcfc;
+      --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.16);
+      --focus-ring: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --card: #1c1c1c;
+        --muted: #1e1e1e;
+        --muted-fg: #949494;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.15);
+        --seg-thumb: #2a2a2a;
+        --seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+        --tooltip-bg: #1c1c1c;
+        --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+        --focus-ring: #f2f2f2;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --card: #1c1c1c;
+      --muted: #1e1e1e;
+      --muted-fg: #949494;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --seg-thumb: #2a2a2a;
+      --seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --tooltip-bg: #1c1c1c;
+      --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+      --focus-ring: #f2f2f2;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .cmp-sr-only {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .cmp-font-warm {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .cmp-warm-s400 { font-family: var(--font-sans); font-weight: 400; }
+    .cmp-warm-s500 { font-family: var(--font-sans); font-weight: 500; }
+    .cmp-warm-m400 { font-family: var(--font-mono); font-weight: 400; }
+    .cmp-warm-m500 { font-family: var(--font-mono); font-weight: 500; }
+
+    .cmp-stage {
+      min-height: 100vh;
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px;
+      background: var(--bg);
+      color: var(--fg);
+      overflow-x: clip;
+    }
+
+    @media (max-width: 479px) {
+      .cmp-stage {
+        padding: 24px 12px;
+      }
+    }
+
+    .cmp-shell {
+      width: 100%;
+      max-width: 768px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .cmp-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .cmp-titles {
+      min-width: 0;
+    }
+
+    .cmp-title {
+      margin: 0;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .cmp-subtitle {
+      margin: 4px 0 0;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--muted-fg);
+    }
+
+    .cmp-seg {
+      position: relative;
+      display: inline-grid;
+      grid-template-columns: repeat(2, 1fr);
+      padding: 3px;
+      border-radius: 9999px;
+      background: var(--muted);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .cmp-seg-thumb {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 0;
+      border-radius: 9999px;
+      background: var(--seg-thumb);
+      box-shadow: var(--seg-shadow);
+      pointer-events: none;
+      will-change: transform, width;
+    }
+
+    .cmp-seg-btn {
+      appearance: none;
+      position: relative;
+      z-index: 1;
+      height: 28px;
+      min-width: 64px;
+      padding: 0 12px;
+      border: 0;
+      background: transparent;
+      border-radius: 9999px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--muted-fg);
+      cursor: pointer;
+      outline: none;
+      transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .cmp-seg-btn[aria-selected="true"] {
+      color: var(--fg);
+    }
+
+    .cmp-seg-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .cmp-plot-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .cmp-meta-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--muted-fg);
+    }
+
+    .cmp-meta-pct {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono 100% label verified */
+    }
+
+    .cmp-plot-box {
+      position: relative;
+      width: 100%;
+      height: 320px;
+      border-radius: 4px;
+    }
+
+    @media (max-width: 639px) {
+      .cmp-plot-box {
+        height: 256px;
+      }
+    }
+
+    .cmp-plot-box:has(.cmp-range:focus-visible),
+    .cmp-plot-box.is-focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 4px;
+    }
+
+    .cmp-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+
+    .cmp-bar-seg,
+    .cmp-area-path {
+      opacity: 0.9;
+      transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .cmp-bar-seg.is-dim,
+    .cmp-area-path.is-dim {
+      opacity: 0.18;
+    }
+
+    .cmp-range {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: crosshair;
+    }
+
+    .cmp-meta-bottom {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--muted-fg);
+    }
+
+    .cmp-tooltip {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 40;
+      pointer-events: none;
+      width: 288px;
+      max-width: calc(100vw - 16px);
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--tooltip-bg);
+      color: var(--fg);
+      padding: 10px 12px;
+      box-shadow: var(--tooltip-shadow);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform, opacity;
+    }
+
+    .cmp-tooltip.is-open {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .cmp-tooltip.is-instant {
+      transition: none;
+    }
+
+    .cmp-tip-title {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .cmp-tip-rows {
+      display: grid;
+      gap: 8px;
+    }
+
+    .cmp-tip-rows[hidden],
+    .cmp-tip-empty[hidden] {
+      display: none;
+    }
+
+    .cmp-tip-empty {
+      display: block;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+    }
+
+    .cmp-tip-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      line-height: 15px;
+      min-width: 0;
+    }
+
+    .cmp-tip-dot {
+      width: 6px;
+      height: 6px;
+      flex-shrink: 0;
+      border-radius: 9999px;
+    }
+
+    .cmp-tip-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--fg);
+    }
+
+    .cmp-tip-visits {
+      max-width: 112px;
+      flex-shrink: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono visits readout verified */
+      color: var(--muted-fg);
+    }
+
+    .cmp-tip-share {
+      width: 48px;
+      flex-shrink: 0;
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono percentage readout verified */
+      color: var(--fg);
+    }
+
+    .cmp-ticker {
+      display: inline-flex;
+      align-items: baseline;
+      white-space: pre;
+    }
+
+    .cmp-ticker-char {
+      display: inline-block;
+      white-space: pre;
+    }
+
+    .cmp-digit-slot {
+      position: relative;
+      display: inline-block;
+      height: 1.1em;
+      line-height: 1.1em;
+      width: 1ch;
+      text-align: center;
+      clip-path: inset(0);
+    }
+
+    .cmp-digit-ghost {
+      visibility: hidden;
+    }
+
+    .cmp-digit-col {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform;
+    }
+
+    .cmp-digit-col.is-instant {
+      transition: none;
+    }
+
+    .cmp-digit-glyph {
+      display: flex;
+      height: 1.1em;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .cmp-legend {
+      display: grid;
+      min-width: 0;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: 16px;
+      row-gap: 4px;
+    }
+
+    @media (max-width: 479px) {
+      .cmp-legend {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .cmp-legend-btn {
+      appearance: none;
+      display: flex;
+      min-height: 48px;
+      min-width: 0;
+      align-items: center;
+      gap: 10px;
+      border-radius: 8px;
+      padding: 6px 8px;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--fg);
+      cursor: pointer;
+      outline: none;
+      transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .cmp-legend-btn[aria-pressed="true"] {
+      background: var(--muted);
+    }
+
+    .cmp-legend-btn.is-dim {
+      opacity: 0.4;
+    }
+
+    .cmp-legend-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .cmp-legend-bar {
+      width: 4px;
+      height: 24px;
+      flex-shrink: 0;
+      border-radius: 9999px;
+    }
+
+    .cmp-legend-stack {
+      display: grid;
+      min-width: 0;
+      gap: 2px;
+    }
+
+    .cmp-legend-name {
+      color: var(--muted-fg);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .cmp-legend-val {
+      flex-shrink: 0;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums; /* tnum-checked: JetBrains Mono legend share verified */
+      color: var(--fg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .cmp-seg-btn,
+      .cmp-bar-seg,
+      .cmp-area-path,
+      .cmp-tooltip,
+      .cmp-digit-col,
+      .cmp-legend-btn {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="cmp-font-warm" aria-hidden="true">
+    <span class="cmp-warm-s400">Normalized 100% channel share across 36 days.</span>
+    <span class="cmp-warm-s500">Acquisition mix Bars Area</span>
+    <span class="cmp-warm-m400">4,464 visits 37.2%</span>
+    <span class="cmp-warm-m500">100% 37.2%</span>
+  </div>
+
+  <main class="cmp-stage">
+    <section class="cmp-shell" aria-label="Illustrative acquisition channel shares">
+      <header class="cmp-header">
+        <div class="cmp-titles">
+          <h1 class="cmp-title">Acquisition mix</h1>
+          <p class="cmp-subtitle">Normalized 100% channel share across 36 days.</p>
+        </div>
+
+        <div class="cmp-seg" role="tablist" aria-label="Chart view" id="cmpTablist">
+          <span class="cmp-seg-thumb" id="cmpSegThumb" aria-hidden="true"></span>
+          <button type="button" role="tab" class="cmp-seg-btn" id="cmpTabBar" data-view="bar" aria-selected="true" tabindex="0">Bars</button>
+          <button type="button" role="tab" class="cmp-seg-btn" id="cmpTabArea" data-view="area" aria-selected="false" tabindex="-1">Area</button>
+        </div>
+      </header>
+
+      <div class="cmp-plot-wrap">
+        <div class="cmp-meta-top">
+          <span id="cmpMetaDate">Sep 5</span>
+          <span class="cmp-meta-pct">100%</span>
+        </div>
+
+        <div class="cmp-plot-box" id="cmpPlotBox">
+          <svg class="cmp-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <g id="cmpGridLines">
+              <line x1="0" x2="100" y1="0" y2="0" stroke="var(--border)" stroke-width="1" vector-effect="non-scaling-stroke"></line>
+              <line x1="0" x2="100" y1="25" y2="25" stroke="var(--border)" stroke-width="1" vector-effect="non-scaling-stroke"></line>
+              <line x1="0" x2="100" y1="50" y2="50" stroke="var(--border)" stroke-width="1" vector-effect="non-scaling-stroke"></line>
+              <line x1="0" x2="100" y1="75" y2="75" stroke="var(--border)" stroke-width="1" vector-effect="non-scaling-stroke"></line>
+              <line x1="0" x2="100" y1="100" y2="100" stroke="var(--border)" stroke-width="1" vector-effect="non-scaling-stroke"></line>
+            </g>
+            <g id="cmpBarsLayer"></g>
+            <g id="cmpAreaLayer" style="display:none;"></g>
+            <line
+              id="cmpCrossLine"
+              x1="0"
+              x2="0"
+              y1="0"
+              y2="100"
+              stroke="var(--fg)"
+              stroke-opacity="0.7"
+              stroke-width="1"
+              stroke-dasharray="3 3"
+              vector-effect="non-scaling-stroke"
+            ></line>
+          </svg>
+
+          <input
+            type="range"
+            class="cmp-range"
+            id="cmpRange"
+            aria-label="Inspect period"
+            min="0"
+            max="35"
+            step="1"
+            value="35"
+          >
+        </div>
+
+        <div class="cmp-meta-bottom">
+          <span id="cmpFirstPeriod">Aug 1</span>
+          <span id="cmpLastPeriod">Sep 5</span>
+        </div>
+      </div>
+
+      <div class="cmp-legend" id="cmpLegend"></div>
+
+      <div class="cmp-sr-only">
+        <table aria-label="Acquisition channel share breakdown">
+          <caption id="cmpSrCaption">Channel breakdown for Sep 5</caption>
+          <thead>
+            <tr>
+              <th scope="col">Channel</th>
+              <th scope="col">Visits</th>
+              <th scope="col">Share</th>
+            </tr>
+          </thead>
+          <tbody id="cmpSrBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="cmp-tooltip is-instant" id="cmpTooltip" role="tooltip">
+      <span class="cmp-tip-title" id="cmpTipTitle">Sep 5</span>
+      <div class="cmp-tip-rows" id="cmpTipRows"></div>
+      <span class="cmp-tip-empty" id="cmpTipEmpty" hidden>No complete data for this period.</span>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var SVG_NS = 'http://www.w3.org/2000/svg';
+      var PERIOD_COUNT = 36;
+
+      // SPRING_LAYOUT: stiffness = 360, damping = 32, mass = 0.6
+      var SPRING_K = 360;
+      var SPRING_D = 32;
+      var SPRING_M = 0.6;
+      var EPS_POS = 0.04;
+      var EPS_VEL = 0.4;
+
+      var params = new URLSearchParams(window.location.search);
+      var forcedTheme = params.get('theme');
+      if (forcedTheme !== 'light' && forcedTheme !== 'dark') {
+        forcedTheme = null;
+      }
+      var isStatic = params.get('static') === '1' || (params.has('static') && params.get('static') !== '0');
+      var viewParam = params.get('view');
+      var periodParam = params.get('period');
+      var tooltipParam = params.get('tooltip');
+      var pinParam = params.get('pin');
+      var gapParam = params.get('gap');
+
+      // Font prewarm
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load("400 12px 'Inter'", 'Normalized channel share'),
+          document.fonts.load("500 14px 'Inter'", 'Acquisition mix Bars Area'),
+          document.fonts.load("400 11px 'JetBrains Mono'", '4,464 visits 37.2%'),
+          document.fonts.load("500 11px 'JetBrains Mono'", '100%')
+        ]).catch(function () {});
+      }
+
+      var darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+      if (darkMql.addEventListener) {
+        darkMql.addEventListener('change', function () {
+          if (!forcedTheme) {
+            document.documentElement.removeAttribute('data-theme');
+          }
+        });
+      }
+
+      var reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var hoverMql = window.matchMedia('(hover: hover) and (pointer: fine)');
+      var isReduced = reduceMql.matches;
+      var canHover = hoverMql.matches;
+
+      // Build 36 periods (UTC Aug 1 .. Sep 5, 2026)
+      var periods = [];
+      for (var pi = 0; pi < PERIOD_COUNT; pi++) {
+        periods.push(
+          new Date(Date.UTC(2026, 7, pi + 1)).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            timeZone: 'UTC'
+          })
+        );
+      }
+
+      var gapIdx = -1;
+      if (gapParam !== null && gapParam !== '') {
+        var parsedGap = parseInt(gapParam, 10);
+        if (Number.isInteger(parsedGap) && parsedGap >= 0 && parsedGap < PERIOD_COUNT) {
+          gapIdx = parsedGap;
+        }
+      }
+
+      var RAW_SERIES = [
+        { id: 'organic',  name: 'Organic search', color: '#2563eb', base: 46, trend: -0.45 },
+        { id: 'direct',   name: 'Direct',         color: '#38bdf8', base: 24, trend:  0.12 },
+        { id: 'referral', name: 'Referrals',      color: '#0d9488', base: 10, trend:  0.32 },
+        { id: 'social',   name: 'Social',         color: '#fbbf24', base: 12, trend:  0.06 },
+        { id: 'email',    name: 'Email',          color: '#f472b6', base:  5, trend:  0.09 },
+        { id: 'other',    name: 'Other',          color: '#a1a1aa', base:  3, trend:  0.02 }
+      ];
+
+      var seriesInput = RAW_SERIES.map(function (item, sIdx) {
+        var vals = periods.map(function (_, day) {
+          if (day === gapIdx && item.id === 'organic') return null;
+          return Math.round(
+            (item.base + day * item.trend + Math.sin(day * 1.7 + sIdx * 2) * Math.min(item.base / 3, 5)) * 120
+          );
+        });
+        return {
+          id: item.id,
+          name: item.name,
+          color: item.color,
+          values: vals
+        };
+      });
+
+      function buildComposition(seriesList, periodList) {
+        var seen = new Set();
+        var rows = seriesList.filter(function (r) {
+          if (seen.has(r.id)) return false;
+          seen.add(r.id);
+          return true;
+        });
+        var periodIds = new Set();
+        var columns = [];
+        for (var idx = 0; idx < periodList.length; idx++) {
+          var id = periodList[idx];
+          if (periodIds.has(id)) continue;
+          periodIds.add(id);
+          var vals = rows.map(function (r) { return r.values[idx]; });
+          var valid = vals.length > 0 && vals.every(function (v) {
+            return typeof v === 'number' && Number.isFinite(v) && v >= 0;
+          });
+          var max = 0;
+          if (valid) {
+            for (var m = 0; m < vals.length; m++) {
+              if (vals[m] > max) max = vals[m];
+            }
+          }
+          var scaledTotal = 0;
+          if (max > 0) {
+            for (var st = 0; st < vals.length; st++) {
+              scaledTotal += (vals[st] || 0) / max;
+            }
+          }
+          var offset = 0;
+          var segments = rows.map(function (row, ri) {
+            var val = vals[ri] !== undefined ? vals[ri] : null;
+            var share = scaledTotal > 0 ? (((val || 0) / max) / scaledTotal) * 100 : 0;
+            var seg = {
+              id: row.id,
+              name: row.name,
+              color: row.color,
+              value: val,
+              share: share,
+              offset: offset
+            };
+            offset += share;
+            return seg;
+          });
+          columns.push({
+            id: id,
+            valid: Boolean(valid && scaledTotal > 0),
+            segments: segments
+          });
+        }
+        return { rows: rows, columns: columns };
+      }
+
+      function compositionArea(columns, rowIdx) {
+        var paths = [];
+        var run = [];
+        var len = columns.length;
+        function flush() {
+          if (!run.length) return;
+          if (run.length === 1) {
+            var only = run[0];
+            var seg = columns[only].segments[rowIdx];
+            var left = (only / len) * 100;
+            var right = ((only + 1) / len) * 100;
+            var bot = 100 - seg.offset;
+            var top = 100 - seg.offset - seg.share;
+            paths.push('M' + left + ',' + bot + ' L' + left + ',' + top + ' L' + right + ',' + top + ' L' + right + ',' + bot + ' Z');
+          } else {
+            var topPts = run.map(function (ci) {
+              var s = columns[ci].segments[rowIdx];
+              return (((ci + 0.5) / len) * 100).toFixed(4) + ',' + (100 - s.offset - s.share).toFixed(4);
+            });
+            var botPts = run.slice().reverse().map(function (ci) {
+              var s = columns[ci].segments[rowIdx];
+              return (((ci + 0.5) / len) * 100).toFixed(4) + ',' + (100 - s.offset).toFixed(4);
+            });
+            paths.push('M' + topPts.join(' L') + ' L' + botPts.join(' L') + ' Z');
+          }
+          run = [];
+        }
+        for (var i = 0; i < len; i++) {
+          if (columns[i].valid) run.push(i);
+          else flush();
+        }
+        flush();
+        return paths.join(' ');
+      }
+
+      var numFmt = new Intl.NumberFormat('en-US');
+      function formatVisits(val) {
+        return numFmt.format(Math.round(val)) + ' visits';
+      }
+
+      function formatShare(share) {
+        return share.toFixed(1) + '%';
+      }
+
+      var model = buildComposition(seriesInput, periods);
+      var rows = model.rows;
+      var columns = model.columns;
+
+      // State initialization
+      var currentView = viewParam === 'area' ? 'area' : 'bar';
+      var currentIndex = columns.length - 1;
+      if (periodParam !== null && periodParam !== '') {
+        var parsedPeriod = parseInt(periodParam, 10);
+        if (Number.isInteger(parsedPeriod) && parsedPeriod >= 0 && parsedPeriod < columns.length) {
+          currentIndex = parsedPeriod;
+        }
+      }
+
+      var tooltipPinnedByUrl = tooltipParam === '1' || (params.has('tooltip') && tooltipParam !== '0');
+      var tooltipOpen = tooltipPinnedByUrl;
+      var pinnedSeries = null;
+      if (pinParam && rows.some(function (r) { return r.id === pinParam; })) {
+        pinnedSeries = pinParam;
+      }
+      var hoveredSeries = null;
+      var focusedSeries = null;
+      var touching = false;
+      var pointerDriven = false;
+      var lastPointerClientX = null;
+
+      // DOM elements
+      var tabBarBtn = document.getElementById('cmpTabBar');
+      var tabAreaBtn = document.getElementById('cmpTabArea');
+      var segThumbEl = document.getElementById('cmpSegThumb');
+      var metaDateEl = document.getElementById('cmpMetaDate');
+      var plotBoxEl = document.getElementById('cmpPlotBox');
+      var barsLayerEl = document.getElementById('cmpBarsLayer');
+      var areaLayerEl = document.getElementById('cmpAreaLayer');
+      var crossLineEl = document.getElementById('cmpCrossLine');
+      var rangeEl = document.getElementById('cmpRange');
+      var firstPeriodEl = document.getElementById('cmpFirstPeriod');
+      var lastPeriodEl = document.getElementById('cmpLastPeriod');
+      var legendEl = document.getElementById('cmpLegend');
+      var tooltipEl = document.getElementById('cmpTooltip');
+      var tipTitleEl = document.getElementById('cmpTipTitle');
+      var tipRowsEl = document.getElementById('cmpTipRows');
+      var tipEmptyEl = document.getElementById('cmpTipEmpty');
+      var srCaptionEl = document.getElementById('cmpSrCaption');
+      var srBodyEl = document.getElementById('cmpSrBody');
+
+      firstPeriodEl.textContent = columns[0].id;
+      lastPeriodEl.textContent = columns[columns.length - 1].id;
+      rangeEl.max = String(columns.length - 1);
+      rangeEl.value = String(currentIndex);
+
+      // Build SVG bars & area paths
+      var barNodesBySeries = new Map();
+      var areaNodesBySeries = new Map();
+      rows.forEach(function (r) {
+        barNodesBySeries.set(r.id, []);
+      });
+
+      var colLen = columns.length;
+      var barW = (80 / colLen).toFixed(4);
+      for (var ci = 0; ci < colLen; ci++) {
+        var col = columns[ci];
+        if (!col.valid) continue;
+        var barX = ((ci / colLen) * 100 + 10 / colLen).toFixed(4);
+        for (var si = 0; si < col.segments.length; si++) {
+          var seg = col.segments[si];
+          var rect = document.createElementNS(SVG_NS, 'rect');
+          rect.setAttribute('class', 'cmp-bar-seg');
+          rect.setAttribute('x', barX);
+          rect.setAttribute('y', '0');
+          rect.setAttribute('width', barW);
+          rect.setAttribute('height', '1');
+          rect.setAttribute('fill', seg.color);
+          var ty = (100 - seg.offset - seg.share).toFixed(4);
+          var sy = Math.max(0.0001, seg.share).toFixed(4);
+          rect.setAttribute('transform', 'translate(0,' + ty + ') scale(1,' + sy + ')');
+          barsLayerEl.appendChild(rect);
+          barNodesBySeries.get(seg.id).push(rect);
+        }
+      }
+
+      for (var ri = 0; ri < rows.length; ri++) {
+        var areaPath = document.createElementNS(SVG_NS, 'path');
+        areaPath.setAttribute('class', 'cmp-area-path');
+        areaPath.setAttribute('d', compositionArea(columns, ri));
+        areaPath.setAttribute('fill', rows[ri].color);
+        areaLayerEl.appendChild(areaPath);
+        areaNodesBySeries.set(rows[ri].id, areaPath);
+      }
+
+      // Build reusable place-value-keyed NumberTicker controller for formatted strings
+      function createStringTicker(containerEl) {
+        var wrapper = document.createElement('span');
+        wrapper.className = 'cmp-ticker';
+        wrapper.setAttribute('aria-hidden', 'true');
+        var srSpan = document.createElement('span');
+        srSpan.className = 'cmp-sr-only';
+        containerEl.appendChild(srSpan);
+        containerEl.appendChild(wrapper);
+
+        var slots = new Map();
+        var initialized = false;
+
+        return {
+          update: function (text, instant) {
+            srSpan.textContent = text;
+            var chars = text.split('');
+            var len = chars.length;
+            var wanted = new Set();
+            var ordered = [];
+            var useNoAnim = Boolean(instant || !initialized || isStatic || isReduced);
+
+            for (var i = 0; i < len; i++) {
+              var ch = chars[i];
+              var placeKey = 'p-' + (len - 1 - i);
+              var isDigit = ch >= '0' && ch <= '9';
+              var slotKey = placeKey + (isDigit ? ':d' : ':c:' + ch);
+              wanted.add(slotKey);
+              var rec = slots.get(slotKey);
+
+              if (!isDigit) {
+                if (!rec) {
+                  var charEl = document.createElement('span');
+                  charEl.className = 'cmp-ticker-char';
+                  charEl.textContent = ch;
+                  rec = { key: slotKey, el: charEl, isDigit: false };
+                  slots.set(slotKey, rec);
+                }
+                ordered.push(rec.el);
+              } else {
+                var dVal = ch.charCodeAt(0) - 48;
+                if (!rec) {
+                  var slotEl = document.createElement('span');
+                  slotEl.className = 'cmp-digit-slot';
+                  var ghostEl = document.createElement('span');
+                  ghostEl.className = 'cmp-digit-ghost';
+                  ghostEl.textContent = ch;
+                  var colEl = document.createElement('span');
+                  colEl.className = 'cmp-digit-col' + (useNoAnim ? ' is-instant' : '');
+                  for (var n = 0; n <= 9; n++) {
+                    var g = document.createElement('span');
+                    g.className = 'cmp-digit-glyph';
+                    g.textContent = String(n);
+                    colEl.appendChild(g);
+                  }
+                  var initD = useNoAnim ? dVal : 0;
+                  colEl.style.transform = 'translateY(-' + (initD * 1.1).toFixed(2) + 'em)';
+                  slotEl.appendChild(ghostEl);
+                  slotEl.appendChild(colEl);
+
+                  rec = {
+                    key: slotKey,
+                    el: slotEl,
+                    ghostEl: ghostEl,
+                    colEl: colEl,
+                    digit: initD,
+                    isDigit: true
+                  };
+                  slots.set(slotKey, rec);
+
+                  if (!useNoAnim && initD !== dVal) {
+                    (function (targetRec, targetDigit) {
+                      window.requestAnimationFrame(function () {
+                        targetRec.colEl.classList.remove('is-instant');
+                        targetRec.colEl.style.transform = 'translateY(-' + (targetDigit * 1.1).toFixed(2) + 'em)';
+                        targetRec.digit = targetDigit;
+                      });
+                    })(rec, dVal);
+                  }
+                } else {
+                  rec.ghostEl.textContent = ch;
+                  if (useNoAnim) {
+                    rec.colEl.classList.add('is-instant');
+                    rec.colEl.style.transform = 'translateY(-' + (dVal * 1.1).toFixed(2) + 'em)';
+                    rec.digit = dVal;
+                  } else if (rec.digit !== dVal) {
+                    rec.colEl.classList.remove('is-instant');
+                    rec.colEl.style.transform = 'translateY(-' + (dVal * 1.1).toFixed(2) + 'em)';
+                    rec.digit = dVal;
+                  }
+                }
+                ordered.push(rec.el);
+              }
+            }
+
+            slots.forEach(function (rec, k) {
+              if (!wanted.has(k)) {
+                if (rec.el.parentNode === wrapper) {
+                  wrapper.removeChild(rec.el);
+                }
+                slots.delete(k);
+              }
+            });
+
+            for (var oi = 0; oi < ordered.length; oi++) {
+              if (wrapper.children[oi] !== ordered[oi]) {
+                wrapper.insertBefore(ordered[oi], wrapper.children[oi] || null);
+              }
+            }
+            initialized = true;
+          }
+        };
+      }
+
+      // Build 6 tooltip rows + 6 legend buttons
+      var tipRowRecords = [];
+      var legendBtnRecords = [];
+
+      rows.forEach(function (row) {
+        // Tooltip row
+        var tRow = document.createElement('div');
+        tRow.className = 'cmp-tip-row';
+
+        var dot = document.createElement('span');
+        dot.className = 'cmp-tip-dot';
+        dot.style.backgroundColor = row.color;
+        dot.setAttribute('aria-hidden', 'true');
+
+        var nameSpan = document.createElement('span');
+        nameSpan.className = 'cmp-tip-name';
+        nameSpan.textContent = row.name;
+
+        var visitsWrap = document.createElement('span');
+        visitsWrap.className = 'cmp-tip-visits';
+
+        var shareWrap = document.createElement('span');
+        shareWrap.className = 'cmp-tip-share';
+
+        tRow.appendChild(dot);
+        tRow.appendChild(nameSpan);
+        tRow.appendChild(visitsWrap);
+        tRow.appendChild(shareWrap);
+        tipRowsEl.appendChild(tRow);
+
+        tipRowRecords.push({
+          id: row.id,
+          visitsWrap: visitsWrap,
+          visitsTicker: createStringTicker(visitsWrap),
+          shareTicker: createStringTicker(shareWrap)
+        });
+
+        // Legend button
+        var lBtn = document.createElement('button');
+        lBtn.type = 'button';
+        lBtn.className = 'cmp-legend-btn';
+        lBtn.setAttribute('aria-label', 'Highlight ' + row.name);
+        lBtn.setAttribute('aria-pressed', 'false');
+
+        var lBar = document.createElement('span');
+        lBar.className = 'cmp-legend-bar';
+        lBar.style.backgroundColor = row.color;
+        lBar.setAttribute('aria-hidden', 'true');
+
+        var lStack = document.createElement('span');
+        lStack.className = 'cmp-legend-stack';
+
+        var lName = document.createElement('span');
+        lName.className = 'cmp-legend-name';
+        lName.textContent = row.name;
+
+        var lVal = document.createElement('span');
+        lVal.className = 'cmp-legend-val';
+        lVal.textContent = '0.0%';
+
+        lStack.appendChild(lName);
+        lStack.appendChild(lVal);
+        lBtn.appendChild(lBar);
+        lBtn.appendChild(lStack);
+        legendEl.appendChild(lBtn);
+
+        lBtn.addEventListener('click', function () {
+          pinnedSeries = pinnedSeries === row.id ? null : row.id;
+          syncHighlights();
+        });
+        lBtn.addEventListener('pointerenter', function () {
+          if (canHover) {
+            hoveredSeries = row.id;
+            syncHighlights();
+          }
+        });
+        lBtn.addEventListener('pointerleave', function () {
+          if (hoveredSeries === row.id) {
+            hoveredSeries = null;
+            syncHighlights();
+          }
+        });
+        lBtn.addEventListener('focus', function () {
+          focusedSeries = row.id;
+          syncHighlights();
+        });
+        lBtn.addEventListener('blur', function () {
+          if (focusedSeries === row.id) {
+            focusedSeries = null;
+            syncHighlights();
+          }
+        });
+        lBtn.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') {
+            pinnedSeries = null;
+            hoveredSeries = null;
+            focusedSeries = null;
+            syncHighlights();
+          }
+        });
+
+        legendBtnRecords.push({
+          id: row.id,
+          btn: lBtn,
+          valEl: lVal
+        });
+      });
+
+      // Springs: crosshair X (0..100 in viewBox) + segmented control thumb X & W (px)
+      function createSpring(val) {
+        return { value: val, target: val, velocity: 0 };
+      }
+
+      function stepSpring(sp, dt) {
+        var dx = sp.value - sp.target;
+        if (Math.abs(dx) < EPS_POS && Math.abs(sp.velocity) < EPS_VEL) {
+          sp.value = sp.target;
+          sp.velocity = 0;
+          return false;
+        }
+        var force = -SPRING_K * dx - SPRING_D * sp.velocity;
+        sp.velocity += (force / SPRING_M) * dt;
+        sp.value += sp.velocity * dt;
+        if (Math.abs(sp.value - sp.target) < EPS_POS && Math.abs(sp.velocity) < EPS_VEL) {
+          sp.value = sp.target;
+          sp.velocity = 0;
+          return false;
+        }
+        return true;
+      }
+
+      function snapSpring(sp, val) {
+        sp.value = val;
+        sp.target = val;
+        sp.velocity = 0;
+      }
+
+      function crosshairTargetX(idx) {
+        return ((idx + 0.5) / columns.length) * 100;
+      }
+
+      var crossXSpring = createSpring(crosshairTargetX(currentIndex));
+      var thumbXSpring = createSpring(3);
+      var thumbWSpring = createSpring(64);
+      var thumbInitialized = false;
+      var rafId = null;
+      var lastFrameTs = 0;
+
+      function applySpringTransforms() {
+        crossLineEl.setAttribute('transform', 'translate(' + crossXSpring.value.toFixed(4) + ',0)');
+        segThumbEl.style.transform = 'translateX(' + thumbXSpring.value.toFixed(2) + 'px)';
+        segThumbEl.style.width = thumbWSpring.value.toFixed(2) + 'px';
+      }
+
+      function onSpringFrame(now) {
+        rafId = null;
+        var rawDt = lastFrameTs ? (now - lastFrameTs) / 1000 : 1 / 60;
+        lastFrameTs = now;
+        var dt = Math.min(0.032, Math.max(0.001, rawDt));
+        var subDt = dt / 4;
+
+        var moving = false;
+        for (var s = 0; s < 4; s++) {
+          if (stepSpring(crossXSpring, subDt)) moving = true;
+          if (stepSpring(thumbXSpring, subDt)) moving = true;
+          if (stepSpring(thumbWSpring, subDt)) moving = true;
+        }
+        applySpringTransforms();
+
+        if (tooltipOpen && lastPointerClientX === null) {
+          positionTooltip();
+        }
+
+        if (moving) {
+          rafId = window.requestAnimationFrame(onSpringFrame);
+        } else {
+          lastFrameTs = 0;
+        }
+      }
+
+      function ensureSpringLoop() {
+        if (rafId !== null) return;
+        var hasDelta =
+          Math.abs(crossXSpring.value - crossXSpring.target) >= EPS_POS ||
+          Math.abs(crossXSpring.velocity) >= EPS_VEL ||
+          Math.abs(thumbXSpring.value - thumbXSpring.target) >= EPS_POS ||
+          Math.abs(thumbXSpring.velocity) >= EPS_VEL ||
+          Math.abs(thumbWSpring.value - thumbWSpring.target) >= EPS_POS ||
+          Math.abs(thumbWSpring.velocity) >= EPS_VEL;
+        if (!hasDelta) return;
+        lastFrameTs = 0;
+        rafId = window.requestAnimationFrame(onSpringFrame);
+      }
+
+      function stopSpringLoop() {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+          lastFrameTs = 0;
+        }
+      }
+
+      function syncSegmentedThumb(instant) {
+        var activeTab = currentView === 'area' ? tabAreaBtn : tabBarBtn;
+        var tx = activeTab.offsetLeft;
+        var tw = activeTab.offsetWidth;
+        if (tw <= 0) return;
+
+        var useNoAnim = Boolean(instant || !thumbInitialized || isStatic || isReduced);
+        thumbInitialized = true;
+        if (useNoAnim) {
+          snapSpring(thumbXSpring, tx);
+          snapSpring(thumbWSpring, tw);
+          applySpringTransforms();
+        } else {
+          thumbXSpring.target = tx;
+          thumbWSpring.target = tw;
+          ensureSpringLoop();
+        }
+      }
+
+      function syncViewMode(instant) {
+        var isArea = currentView === 'area';
+        tabBarBtn.setAttribute('aria-selected', isArea ? 'false' : 'true');
+        tabAreaBtn.setAttribute('aria-selected', isArea ? 'true' : 'false');
+        tabBarBtn.tabIndex = isArea ? -1 : 0;
+        tabAreaBtn.tabIndex = isArea ? 0 : -1;
+
+        barsLayerEl.style.display = isArea ? 'none' : '';
+        areaLayerEl.style.display = isArea ? '' : 'none';
+
+        syncSegmentedThumb(instant);
+      }
+
+      function syncHighlights() {
+        var highlight = hoveredSeries || focusedSeries || pinnedSeries;
+
+        rows.forEach(function (r) {
+          var isDim = Boolean(highlight && highlight !== r.id);
+          var rects = barNodesBySeries.get(r.id);
+          for (var i = 0; i < rects.length; i++) {
+            rects[i].classList.toggle('is-dim', isDim);
+          }
+          var areaNode = areaNodesBySeries.get(r.id);
+          if (areaNode) {
+            areaNode.classList.toggle('is-dim', isDim);
+          }
+        });
+
+        for (var li = 0; li < legendBtnRecords.length; li++) {
+          var lRec = legendBtnRecords[li];
+          var isPinned = pinnedSeries === lRec.id;
+          var isLegendDim = Boolean(highlight && highlight !== lRec.id);
+          lRec.btn.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
+          lRec.btn.classList.toggle('is-dim', isLegendDim);
+        }
+      }
+
+      function positionTooltip() {
+        if (!tooltipOpen) {
+          tooltipEl.classList.remove('is-open');
+          rangeEl.removeAttribute('aria-describedby');
+          return;
+        }
+        tooltipEl.classList.add('is-open');
+        rangeEl.setAttribute('aria-describedby', 'cmpTooltip');
+
+        var boxRect = plotBoxEl.getBoundingClientRect();
+        var tipRect = tooltipEl.getBoundingClientRect();
+        var vw = document.documentElement.clientWidth || window.innerWidth;
+        var vh = document.documentElement.clientHeight || window.innerHeight;
+
+        var fracX = lastPointerClientX !== null
+          ? Math.max(0, Math.min(1, (lastPointerClientX - boxRect.left) / (boxRect.width || 1)))
+          : (crossXSpring.value / 100);
+        var anchorX = boxRect.left + fracX * boxRect.width;
+
+        var left = anchorX - tipRect.width / 2;
+        left = Math.max(8, Math.min(vw - tipRect.width - 8, left));
+
+        var top = boxRect.top - 8 - tipRect.height;
+        if (top < 8) {
+          // Flip below plot box if fits, otherwise beside crosshair inside viewport
+          var belowTop = boxRect.bottom + 8;
+          if (belowTop + tipRect.height <= vh - 8) {
+            top = belowTop;
+          } else {
+            top = Math.max(8, Math.min(vh - tipRect.height - 8, boxRect.top + 12));
+            var sideRight = anchorX + 14;
+            var sideLeft = anchorX - tipRect.width - 14;
+            if (sideRight + tipRect.width <= vw - 8) {
+              left = sideRight;
+            } else if (sideLeft >= 8) {
+              left = sideLeft;
+            }
+          }
+        }
+
+        tooltipEl.style.transform = 'translate3d(' + Math.round(left) + 'px,' + Math.round(top) + 'px,0)';
+      }
+
+      var wasTooltipOpen = false;
+
+      function syncPeriod(instant) {
+        var col = columns[currentIndex];
+        if (!col) return;
+
+        metaDateEl.textContent = col.id + (col.valid ? '' : ' \u00b7 No data');
+        rangeEl.value = String(currentIndex);
+        rangeEl.setAttribute('aria-valuetext', col.id);
+
+        // Update legend values + SR table
+        srCaptionEl.textContent = 'Channel breakdown for ' + col.id;
+        var srHtml = '';
+        for (var i = 0; i < col.segments.length; i++) {
+          var seg = col.segments[i];
+          var shareText = col.valid ? formatShare(seg.share) : '\u2013';
+          var visitsText = seg.value === null ? 'Missing value' : formatVisits(seg.value);
+          legendBtnRecords[i].valEl.textContent = shareText;
+          legendBtnRecords[i].valEl.title = visitsText;
+          srHtml += '<tr><td>' + seg.name + '</td><td>' + visitsText + '</td><td>' + shareText + '</td></tr>';
+        }
+        srBodyEl.innerHTML = srHtml;
+
+        // Tooltip content
+        tipTitleEl.textContent = col.id;
+        var tickerInstant = Boolean(instant || !wasTooltipOpen || isStatic || isReduced);
+        if (col.valid) {
+          tipRowsEl.hidden = false;
+          tipEmptyEl.hidden = true;
+          for (var ti = 0; ti < col.segments.length; ti++) {
+            var s = col.segments[ti];
+            var vStr = formatVisits(s.value || 0);
+            var shStr = formatShare(s.share);
+            tipRowRecords[ti].visitsWrap.title = vStr;
+            tipRowRecords[ti].visitsTicker.update(vStr, tickerInstant);
+            tipRowRecords[ti].shareTicker.update(shStr, tickerInstant);
+          }
+        } else {
+          tipRowsEl.hidden = true;
+          tipEmptyEl.hidden = false;
+        }
+
+        // Crosshair spring
+        var tx = crosshairTargetX(currentIndex);
+        var useNoAnim = Boolean(instant || touching || isStatic || isReduced);
+        if (useNoAnim) {
+          snapSpring(crossXSpring, tx);
+          applySpringTransforms();
+        } else {
+          crossXSpring.target = tx;
+          ensureSpringLoop();
+        }
+
+        if (isStatic || isReduced || !wasTooltipOpen) {
+          tooltipEl.classList.add('is-instant');
+        } else {
+          tooltipEl.classList.remove('is-instant');
+        }
+        positionTooltip();
+        wasTooltipOpen = tooltipOpen;
+      }
+
+      // Segmented view tabs events
+      function setView(nextView) {
+        if (nextView === currentView) return;
+        currentView = nextView;
+        syncViewMode(false);
+      }
+
+      tabBarBtn.addEventListener('click', function () { setView('bar'); });
+      tabAreaBtn.addEventListener('click', function () { setView('area'); });
+
+      document.getElementById('cmpTablist').addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          var next = currentView === 'bar' ? 'area' : 'bar';
+          setView(next);
+          (next === 'area' ? tabAreaBtn : tabBarBtn).focus();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          setView('bar');
+          tabBarBtn.focus();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          setView('area');
+          tabAreaBtn.focus();
+        }
+      });
+
+      // Plot pointer & keyboard range inspection
+      function inspectClientX(clientX, instant) {
+        var bounds = plotBoxEl.getBoundingClientRect();
+        if (!bounds.width || !columns.length) return;
+        var ratio = Math.min(1, Math.max(0, (clientX - bounds.left) / bounds.width));
+        var idx = Math.min(columns.length - 1, Math.floor(ratio * columns.length));
+        lastPointerClientX = null; // keep tooltip cleanly centered over inspected column crosshair
+        if (idx !== currentIndex || !tooltipOpen) {
+          currentIndex = idx;
+          syncPeriod(Boolean(instant));
+        } else {
+          positionTooltip();
+        }
+      }
+
+      plotBoxEl.addEventListener('pointerenter', function (e) {
+        if (e.pointerType !== 'touch' && !e.buttons) {
+          tooltipOpen = true;
+          inspectClientX(e.clientX, false);
+        }
+      });
+
+      plotBoxEl.addEventListener('pointerdown', function (e) {
+        pointerDriven = true;
+        if (e.pointerType === 'touch') touching = true;
+        tooltipOpen = true;
+        inspectClientX(e.clientX, e.pointerType === 'touch');
+      });
+
+      plotBoxEl.addEventListener('pointermove', function (e) {
+        if (e.pointerType === 'touch' ? e.buttons === 1 : canHover) {
+          tooltipOpen = true;
+          inspectClientX(e.clientX, e.pointerType === 'touch');
+        }
+      });
+
+      plotBoxEl.addEventListener('pointerup', function () {
+        pointerDriven = false;
+        touching = false;
+      });
+
+      plotBoxEl.addEventListener('pointercancel', function () {
+        pointerDriven = false;
+        touching = false;
+        if (!tooltipPinnedByUrl) {
+          tooltipOpen = false;
+          positionTooltip();
+          wasTooltipOpen = false;
+        }
+      });
+
+      plotBoxEl.addEventListener('pointerleave', function () {
+        pointerDriven = false;
+        touching = false;
+        if (!tooltipPinnedByUrl) {
+          tooltipOpen = false;
+          positionTooltip();
+          wasTooltipOpen = false;
+        }
+      });
+
+      rangeEl.addEventListener('focus', function () {
+        if (rangeEl.matches(':focus-visible')) {
+          plotBoxEl.classList.add('is-focus-visible');
+        }
+        tooltipOpen = true;
+        lastPointerClientX = null;
+        syncPeriod(true);
+      });
+
+      rangeEl.addEventListener('blur', function () {
+        pointerDriven = false;
+        plotBoxEl.classList.remove('is-focus-visible');
+        if (!tooltipPinnedByUrl) {
+          tooltipOpen = false;
+          positionTooltip();
+          wasTooltipOpen = false;
+        }
+      });
+
+      rangeEl.addEventListener('keydown', function (e) {
+        pointerDriven = false;
+        lastPointerClientX = null;
+        if (e.key === 'Escape') {
+          tooltipPinnedByUrl = false;
+          tooltipOpen = false;
+          positionTooltip();
+          wasTooltipOpen = false;
+        }
+      });
+
+      rangeEl.addEventListener('input', function () {
+        if (pointerDriven) return;
+        var nextIdx = parseInt(rangeEl.value, 10);
+        if (Number.isInteger(nextIdx) && nextIdx >= 0 && nextIdx < columns.length) {
+          currentIndex = nextIdx;
+          tooltipOpen = true;
+          lastPointerClientX = null;
+          syncPeriod(false);
+        }
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          var changed = Boolean(pinnedSeries || hoveredSeries || focusedSeries || tooltipOpen);
+          if (!changed) return;
+          pinnedSeries = null;
+          hoveredSeries = null;
+          focusedSeries = null;
+          tooltipPinnedByUrl = false;
+          tooltipOpen = false;
+          syncHighlights();
+          positionTooltip();
+          wasTooltipOpen = false;
+        }
+      });
+
+      window.addEventListener('resize', function () {
+        syncSegmentedThumb(true);
+        if (tooltipOpen) positionTooltip();
+      });
+
+      if (reduceMql.addEventListener) {
+        reduceMql.addEventListener('change', function (e) {
+          isReduced = e.matches;
+          if (isReduced) {
+            stopSpringLoop();
+            syncSegmentedThumb(true);
+            syncPeriod(true);
+          }
+        });
+      }
+
+      if (hoverMql.addEventListener) {
+        hoverMql.addEventListener('change', function (e) {
+          canHover = e.matches;
+        });
+      }
+
+      // Initial render
+      syncViewMode(true);
+      syncHighlights();
+      syncPeriod(true);
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          syncSegmentedThumb(true);
+          if (tooltipOpen) positionTooltip();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
