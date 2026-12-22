@@ -1,0 +1,1365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add Funds · 钱包充值共享卡片与字符矩阵</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Add funds」（原设计 Dorian，https://bencho.dev/finds/doriannvdv-add-funds），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --slab: #ffffff;
+  --card-border: rgba(23, 24, 26, 0.08);
+  --card-shadow: 0 1px 2px rgba(23, 24, 26, 0.04), 0 12px 32px rgba(23, 24, 26, 0.07);
+  --on: #151619;
+  --muted: #5b606b;
+  --placeholder: #a2a7b2;
+  --upper-bg: #ffffff;
+  --lower-bg: #f7f8fa;
+  --box-border: rgba(23, 24, 26, 0.10);
+  --divider: rgba(23, 24, 26, 0.08);
+  --chip-bg: #f1f2f5;
+  --chip-bg-hover: #e6e8ee;
+  --chip-ink: #2b2e36;
+  --chip-active-bg: #17181a;
+  --chip-active-ink: #ffffff;
+  --cta-bg: #17181a;
+  --cta-bg-hover: #292b30;
+  --cta-ink: #ffffff;
+  --hero-shadow: 0 10px 24px rgba(37, 99, 235, 0.28), 0 2px 6px rgba(29, 98, 240, 0.16);
+  --pill-bg: #ffffff;
+  --pill-border: rgba(23, 24, 26, 0.09);
+  --pill-shadow: 0 2px 10px rgba(23, 24, 26, 0.06);
+  --spinner-track: rgba(37, 99, 235, 0.18);
+  --spinner-arc: #2563eb;
+  --badge-bg: #1ea446;
+  --badge-ring: #ffffff;
+  --vault-hover: rgba(23, 24, 26, 0.05);
+  --focus: #2231dd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --slab: #16171b;
+    --card-border: rgba(255, 255, 255, 0.09);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 16px 40px rgba(0, 0, 0, 0.50);
+    --on: #f4f5f7;
+    --muted: #989da8;
+    --placeholder: #5c616d;
+    --upper-bg: #1c1e24;
+    --lower-bg: #14161b;
+    --box-border: rgba(255, 255, 255, 0.10);
+    --divider: rgba(255, 255, 255, 0.08);
+    --chip-bg: rgba(255, 255, 255, 0.08);
+    --chip-bg-hover: rgba(255, 255, 255, 0.14);
+    --chip-ink: #dcdfe6;
+    --chip-active-bg: #f4f5f7;
+    --chip-active-ink: #111113;
+    --cta-bg: #f4f5f7;
+    --cta-bg-hover: #ffffff;
+    --cta-ink: #111113;
+    --hero-shadow: 0 12px 28px rgba(37, 99, 235, 0.36), 0 2px 8px rgba(0, 0, 0, 0.45);
+    --pill-bg: #1f2128;
+    --pill-border: rgba(255, 255, 255, 0.11);
+    --pill-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+    --spinner-track: rgba(96, 165, 250, 0.20);
+    --spinner-arc: #60a5fa;
+    --badge-bg: #22c55e;
+    --badge-ring: #16171b;
+    --vault-hover: rgba(255, 255, 255, 0.06);
+    --focus: #8f98ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.topup-card {
+  position: relative;
+  width: min(404px, calc(100vw - 28px));
+  height: 372px;
+  border-radius: 24px;
+  padding: 20px 22px;
+  background: var(--slab);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+  user-select: none;
+}
+
+/* Radial cryptographic ASCII field */
+.ascii-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 220px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topup-card[data-phase="processing"] .ascii-canvas {
+  opacity: 1;
+}
+
+/* Shared morphing hero blue wallet card (base 156x98) */
+.hero-card {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 156px;
+  height: 98px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #5ca0ff 0%, #317dff 52%, #1d62f0 100%); /* theme: fixed */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 0 0 0 1px rgba(255, 255, 255, 0.16), var(--hero-shadow);
+  transform-origin: top center;
+  transform: translate3d(-50%, 18px, 0) scale(0.34615);
+  z-index: 4;
+  transition: transform 0.56s cubic-bezier(0.22, 1.12, 0.36, 1), box-shadow 0.4s ease;
+  will-change: transform;
+}
+
+.hero-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.05) 36%, rgba(255, 255, 255, 0) 54%);
+  pointer-events: none;
+}
+
+.topup-card[data-phase="processing"] .hero-card {
+  transform: translate3d(-50%, 66px, 0) scale(1);
+  cursor: pointer;
+}
+
+.topup-card[data-phase="success"] .hero-card {
+  transform: translate3d(-50%, 56px, 0) scale(1);
+}
+
+.hero-logo {
+  position: absolute;
+  top: 12px;
+  left: 13px;
+  width: 22px;
+  height: 15px;
+  color: #ffffff; /* theme: fixed */
+}
+
+.hero-vault-name {
+  position: absolute;
+  top: 12px;
+  right: 13px;
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 15px;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.94); /* theme: fixed */
+  white-space: nowrap;
+}
+
+.hero-vault-addr {
+  position: absolute;
+  bottom: 12px;
+  left: 13px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 15px;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.90); /* theme: fixed */
+}
+
+.success-badge {
+  position: absolute;
+  right: -9px;
+  bottom: -9px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--badge-bg);
+  border: 3px solid var(--badge-ring);
+  display: grid;
+  place-items: center;
+  color: #ffffff; /* theme: fixed */
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.30);
+  opacity: 0;
+  transform: scale(0.3);
+  transition: transform 0.44s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.22s ease;
+  pointer-events: none;
+}
+
+.topup-card[data-phase="success"] .success-badge {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.check-path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  transition: stroke-dashoffset 0.34s 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topup-card[data-phase="success"] .check-path {
+  stroke-dashoffset: 0;
+}
+
+/* Phase A: Idle Form */
+.idle-layer {
+  position: relative;
+  z-index: 3;
+  padding-top: 42px;
+  transition: opacity 0.26s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topup-card:not([data-phase="idle"]) .idle-layer {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0) scale(0.985);
+  pointer-events: none;
+}
+
+.idle-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 18.5px;
+  line-height: 23px;
+  letter-spacing: -0.02em;
+  text-align: center;
+  color: var(--on);
+}
+
+.idle-subtitle {
+  margin: 2px 0 0;
+  font-weight: 400;
+  font-size: 12.5px;
+  line-height: 17px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.form-box {
+  margin-top: 12px;
+  border-radius: 15px;
+  border: 1px solid var(--box-border);
+  overflow: hidden;
+  background: var(--upper-bg);
+}
+
+.amount-row {
+  height: 48px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--upper-bg);
+}
+
+.amount-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.currency-prefix {
+  font-weight: 500;
+  font-size: 19px;
+  line-height: 24px;
+  color: var(--muted);
+}
+
+.amount-input {
+  width: 96px;
+  min-width: 0;
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 500;
+  font-size: 19px;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: 纯数字输入无冒号逗号 */
+  letter-spacing: -0.015em;
+  outline: none;
+}
+
+.amount-input::placeholder {
+  color: var(--placeholder);
+}
+
+.preset-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.preset-chip {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--chip-bg);
+  color: var(--chip-ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums; /* tnum-checked: 预设整数无冒号逗号 */
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+@media (hover: hover) {
+  .preset-chip:hover:not(.is-active) {
+    background: var(--chip-bg-hover);
+  }
+}
+
+.preset-chip:active {
+  transform: scale(0.95);
+}
+
+.preset-chip.is-active {
+  background: var(--chip-active-bg);
+  color: var(--chip-active-ink);
+}
+
+.vault-row {
+  height: 38px;
+  padding: 0 12px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--upper-bg);
+}
+
+.vault-btn {
+  height: 28px;
+  padding: 0 7px 0 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+@media (hover: hover) {
+  .vault-btn:hover {
+    background: var(--vault-hover);
+  }
+}
+
+.mini-card-icon {
+  width: 22px;
+  height: 14px;
+  border-radius: 3.5px;
+  background: linear-gradient(135deg, #5ca0ff 0%, #317dff 55%, #1d62f0 100%); /* theme: fixed */
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.45);
+  position: relative;
+  flex-shrink: 0;
+}
+
+.mini-card-icon::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 5px;
+  height: 3.5px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.vault-chevron {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.deposit-tag {
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.fees-box {
+  background: var(--lower-bg);
+  border-top: 1px solid var(--divider);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fee-row {
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fee-divider {
+  height: 1px;
+  background: var(--divider);
+  margin: 1px 0;
+}
+
+.fee-label {
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.fee-row.is-total .fee-label {
+  font-weight: 500;
+  color: var(--on);
+}
+
+.fee-slot {
+  position: relative;
+  height: 18px;
+  min-width: 82px;
+  overflow: hidden;
+  text-align: right;
+}
+
+.fee-val {
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 18px;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 金额千分位与小数点字距正常 */
+  color: var(--on);
+  white-space: nowrap;
+  will-change: transform, opacity, filter;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, filter 0.24s ease;
+}
+
+.fee-row.is-total .fee-val {
+  font-weight: 600;
+}
+
+.primary-btn {
+  margin-top: 12px;
+  width: 100%;
+  height: 40px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 18px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, opacity 0.16s ease, transform 0.12s ease;
+}
+
+@media (hover: hover) {
+  .primary-btn:hover:not(:disabled) {
+    background: var(--cta-bg-hover);
+  }
+}
+
+.primary-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Phase B: Processing Layer */
+.processing-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.32s ease;
+}
+
+.topup-card[data-phase="processing"] .processing-layer {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.status-pill {
+  position: absolute;
+  top: 186px;
+  left: 50%;
+  transform: translate3d(-50%, 6px, 0);
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  box-shadow: var(--pill-shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+}
+
+.topup-card[data-phase="processing"] .status-pill {
+  transform: translate3d(-50%, 0, 0);
+}
+
+.spinner-svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  transform: rotate(225deg);
+}
+
+.topup-card[data-phase="processing"]:not([data-frozen="true"]) .spinner-svg {
+  animation: spin 0.85s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.status-pill-text {
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--on);
+}
+
+.proc-copy {
+  position: absolute;
+  top: 242px;
+  left: 22px;
+  right: 22px;
+  text-align: center;
+  transform: translate3d(0, 8px, 0);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topup-card[data-phase="processing"] .proc-copy {
+  transform: translate3d(0, 0, 0);
+}
+
+.proc-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 25px;
+  letter-spacing: -0.02em;
+  color: var(--on);
+}
+
+.ellipsis-dots span:nth-child(1) { opacity: 0.66; }
+.ellipsis-dots span:nth-child(2) { opacity: 0.42; }
+.ellipsis-dots span:nth-child(3) { opacity: 0.22; }
+
+.topup-card[data-phase="processing"]:not([data-frozen="true"]) .ellipsis-dots span {
+  animation: dotWave 1.4s ease-in-out infinite;
+}
+.topup-card[data-phase="processing"]:not([data-frozen="true"]) .ellipsis-dots span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+.topup-card[data-phase="processing"]:not([data-frozen="true"]) .ellipsis-dots span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes dotWave {
+  0%, 100% { opacity: 0.24; }
+  50% { opacity: 0.92; }
+}
+
+.proc-desc {
+  margin: 7px 0 0;
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--muted);
+}
+
+/* Phase C: Success Layer */
+.success-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.32s ease;
+}
+
+.topup-card[data-phase="success"] .success-layer {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.success-copy {
+  position: absolute;
+  top: 186px;
+  left: 22px;
+  right: 22px;
+  text-align: center;
+  transform: translate3d(0, 10px, 0);
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topup-card[data-phase="success"] .success-copy {
+  transform: translate3d(0, 0, 0);
+}
+
+.success-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 19.5px;
+  line-height: 25px;
+  letter-spacing: -0.02em;
+  color: var(--on);
+}
+
+.success-desc {
+  margin: 7px 0 0;
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 金额千分位与小数点字距正常 */
+}
+
+.reset-cta {
+  position: absolute;
+  bottom: 22px;
+  left: 22px;
+  right: 22px;
+  margin-top: 0;
+  width: auto;
+  height: 42px;
+  border-radius: 12px;
+}
+
+.preset-chip:focus-visible,
+.vault-btn:focus-visible,
+.primary-btn:focus-visible,
+.hero-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.amount-input-wrap:focus-within {
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 420px) {
+  .topup-card {
+    padding: 18px 16px;
+  }
+
+  .amount-input {
+    width: 78px;
+    font-size: 18px;
+  }
+
+  .preset-chip {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .proc-copy,
+  .success-copy,
+  .reset-cta {
+    left: 16px;
+    right: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ascii-canvas,
+  .hero-card,
+  .success-badge,
+  .check-path,
+  .idle-layer,
+  .processing-layer,
+  .status-pill,
+  .proc-copy,
+  .success-layer,
+  .success-copy,
+  .fee-val,
+  .preset-chip,
+  .primary-btn {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<section class="topup-card" id="topupCard" data-phase="idle" aria-label="Wallet Top Up">
+  <canvas class="ascii-canvas" id="asciiCanvas" width="0" height="0" aria-hidden="true"></canvas>
+
+  <!-- Shared Element: Cobalt Blue Wallet Card -->
+  <div class="hero-card" id="heroCard" aria-hidden="true">
+    <svg class="hero-logo" viewBox="0 0 22 15" fill="none">
+      <circle cx="7.5" cy="7.5" r="5.3" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M11.6 3.3A5.3 5.3 0 1 1 11.6 11.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M9.6 5.4A2.9 2.9 0 0 1 9.6 9.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+    <span class="hero-vault-name" id="heroVaultName">Primary vault</span>
+    <span class="hero-vault-addr" id="heroVaultAddr">4f92 ... 814</span>
+    <span class="success-badge" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path class="check-path" d="M3.6 8.3L6.6 11.3L12.5 5.1" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </span>
+  </div>
+
+  <!-- Phase A: Idle Top-up Form -->
+  <div class="idle-layer" id="idleLayer">
+    <h1 class="idle-title">Top up wallet</h1>
+    <p class="idle-subtitle">Add balance to your USD account</p>
+
+    <div class="form-box">
+      <div class="amount-row">
+        <label class="amount-input-wrap" for="amountInput">
+          <span class="currency-prefix">$</span>
+          <input
+            type="text"
+            inputmode="decimal"
+            class="amount-input"
+            id="amountInput"
+            value="500"
+            placeholder="0.00"
+            maxlength="7"
+            aria-label="Top-up amount in USD"
+          >
+        </label>
+        <div class="preset-group" role="group" aria-label="Preset amounts">
+          <button type="button" class="preset-chip" data-amount="10">$ 10</button>
+          <button type="button" class="preset-chip" data-amount="100">$ 100</button>
+          <button type="button" class="preset-chip is-active" data-amount="500">$ 500</button>
+        </div>
+      </div>
+
+      <div class="vault-row">
+        <button type="button" class="vault-btn" id="vaultBtn" aria-label="Switch destination vault, current Primary vault">
+          <span class="mini-card-icon" aria-hidden="true"></span>
+          <span id="vaultBtnLabel">Primary vault</span>
+          <svg class="vault-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <span class="deposit-tag">Deposit to</span>
+      </div>
+
+      <div class="fees-box" aria-label="Fee breakdown">
+        <div class="fee-row">
+          <span class="fee-label">Credited to wallet</span>
+          <span class="fee-slot" id="slotCredited"><span class="fee-val">$500.00</span></span>
+        </div>
+        <div class="fee-row">
+          <span class="fee-label">Card processing fee (1%)</span>
+          <span class="fee-slot" id="slotFee"><span class="fee-val">$5.00</span></span>
+        </div>
+        <div class="fee-divider" aria-hidden="true"></div>
+        <div class="fee-row is-total">
+          <span class="fee-label">Total card charge</span>
+          <span class="fee-slot" id="slotTotal"><span class="fee-val">$505.00</span></span>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="primary-btn" id="submitBtn">Add Funds</button>
+  </div>
+
+  <!-- Phase B: Cryptographic Processing -->
+  <div class="processing-layer" id="processingLayer" aria-hidden="true">
+    <div class="status-pill">
+      <svg class="spinner-svg" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <circle cx="7" cy="7" r="5.25" stroke="var(--spinner-track)" stroke-width="1.75"/>
+        <circle cx="7" cy="7" r="5.25" stroke="var(--spinner-arc)" stroke-width="1.75" stroke-linecap="round" stroke-dasharray="23.5 33"/>
+      </svg>
+      <span class="status-pill-text">Updating your wallet balance</span>
+    </div>
+    <div class="proc-copy">
+      <h2 class="proc-title">Adding your funds<span class="ellipsis-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></h2>
+      <p class="proc-desc">We're confirming your card payment.<br>Your balance will update once it's ready.</p>
+    </div>
+  </div>
+
+  <!-- Phase C: Top-up Success -->
+  <div class="success-layer" id="successLayer" aria-hidden="true">
+    <div class="success-copy">
+      <h2 class="success-title">You're all topped up</h2>
+      <p class="success-desc"><span id="successSummaryLine">$500.00 is now in your USD vault.</span><br>Ready for your next allocation.</p>
+    </div>
+    <button type="button" class="primary-btn reset-cta" id="resetBtn">Add more funds</button>
+  </div>
+
+  <div class="sr-only" id="liveRegion" aria-live="polite" aria-atomic="true"></div>
+</section>
+
+<script>
+(() => {
+  const VAULTS = [
+    { name: 'Primary vault', summaryTarget: 'USD vault', addr: '4f92 ... 814' },
+    { name: 'Reserve vault', summaryTarget: 'Reserve vault', addr: '9c18 ... 307' },
+    { name: 'Travel vault', summaryTarget: 'Travel vault', addr: '7a4e ... 529' },
+  ];
+
+  const CHARSET = '0123456789ABCDEF%#&/<>[]{}*+=$:';
+
+  const cardEl = document.getElementById('topupCard');
+  const canvas = document.getElementById('asciiCanvas');
+  const ctx = canvas.getContext('2d');
+  const heroCard = document.getElementById('heroCard');
+  const heroVaultName = document.getElementById('heroVaultName');
+  const heroVaultAddr = document.getElementById('heroVaultAddr');
+  const idleLayer = document.getElementById('idleLayer');
+  const processingLayer = document.getElementById('processingLayer');
+  const successLayer = document.getElementById('successLayer');
+  const amountInput = document.getElementById('amountInput');
+  const presetChips = Array.from(document.querySelectorAll('.preset-chip'));
+  const vaultBtn = document.getElementById('vaultBtn');
+  const vaultBtnLabel = document.getElementById('vaultBtnLabel');
+  const slotCredited = document.getElementById('slotCredited');
+  const slotFee = document.getElementById('slotFee');
+  const slotTotal = document.getElementById('slotTotal');
+  const submitBtn = document.getElementById('submitBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const successSummaryLine = document.getElementById('successSummaryLine');
+  const liveRegion = document.getElementById('liveRegion');
+
+  const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let isDark = darkMedia.matches;
+  let reducedMotion = reducedMedia.matches;
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      ...['400', '500', '600', '700'].map((w) => document.fonts.load(`${w} 14px Inter`)),
+      ...['400', '500'].map((w) => document.fonts.load(`${w} 11px "JetBrains Mono"`)),
+    ]).then(() => {
+      if (phase === 'processing') drawAsciiFrame();
+    }).catch(() => {});
+  }
+
+  function mulberry32(seed) {
+    let t = seed >>> 0;
+    return function () {
+      t += 0x6D2B79F5;
+      let r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+
+  function formatUsd(val) {
+    const safe = Number.isFinite(val) && val > 0 ? val : 0;
+    return '$' + safe.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  // State
+  let amount = 500;
+  let vaultIdx = 0;
+  let phase = 'idle'; // 'idle' | 'processing' | 'success'
+  let frozenCapture = false;
+  let phaseTimer = 0;
+
+  // Parse URL params
+  const params = new URLSearchParams(window.location.search);
+  const rawAmount = params.get('amount');
+  if (rawAmount !== null && rawAmount !== '') {
+    const parsed = parseFloat(rawAmount);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      amount = clamp(parsed, 0, 9999);
+    }
+  }
+  const rawState = params.get('state') || params.get('phase');
+  if (rawState === 'processing' || rawState === 'idle' || rawState === 'success') {
+    phase = rawState;
+    if (rawState === 'processing') {
+      frozenCapture = true;
+    }
+  }
+
+  // ASCII Matrix Canvas (starts from 0x0 to never skip 1x DPR)
+  let canvasCssW = 0;
+  let canvasCssH = 0;
+  let canvasBufW = 0;
+  let canvasBufH = 0;
+  let gridCols = 0;
+  let gridRows = 0;
+  let cells = [];
+  let asciiRaf = 0;
+  let lastFlipTime = 0;
+  let stepRng = mulberry32(0x9E3779B9);
+
+  function buildAsciiGrid(targetTick = 0) {
+    const colPitch = 10;
+    const rowPitch = 12;
+    gridCols = Math.max(1, Math.floor(canvasCssW / colPitch));
+    gridRows = Math.max(1, Math.floor(canvasCssH / rowPitch));
+    const offsetX = (canvasCssW - (gridCols - 1) * colPitch) * 0.5;
+    const cx = canvasCssW * 0.5;
+    const cy = 96;
+    const rx = Math.max(120, canvasCssW * 0.44);
+    const ry = 96;
+
+    const initRng = mulberry32(1337);
+    cells = [];
+
+    for (let r = 0; r < gridRows; r++) {
+      const y = 10 + r * rowPitch;
+      for (let c = 0; c < gridCols; c++) {
+        const x = offsetX + c * colPitch;
+        const dist = Math.hypot((x - cx) / rx, (y - cy) / ry);
+        // Smooth radial falloff: 1 near center, 0 at dist >= 1.0
+        const mask = 1 - smoothstep(0.18, 1.0, dist);
+        if (mask <= 0.015) continue;
+
+        const chIdx = Math.floor(initRng() * CHARSET.length);
+        const isAccent = initRng() < 0.18;
+        const baseWeight = initRng();
+        cells.push({
+          x,
+          y,
+          mask,
+          ch: CHARSET[chIdx],
+          accent: isAccent,
+          w: baseWeight,
+        });
+      }
+    }
+
+    stepRng = mulberry32(20261222);
+    for (let s = 0; s < targetTick; s++) {
+      advanceAsciiTick();
+    }
+  }
+
+  function advanceAsciiTick() {
+    for (let i = 0; i < cells.length; i++) {
+      if (stepRng() < 0.12) {
+        const cell = cells[i];
+        cell.ch = CHARSET[Math.floor(stepRng() * CHARSET.length)];
+        cell.accent = stepRng() < 0.18;
+        cell.w = stepRng();
+      }
+    }
+  }
+
+  function syncCanvasSize() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const nextBufW = Math.round(rect.width * dpr);
+    const nextBufH = Math.round(rect.height * dpr);
+    if (nextBufW <= 0 || nextBufH <= 0) return;
+
+    const sizeChanged = nextBufW !== canvasBufW || nextBufH !== canvasBufH;
+    canvasCssW = rect.width;
+    canvasCssH = rect.height;
+
+    if (sizeChanged) {
+      canvasBufW = nextBufW;
+      canvasBufH = nextBufH;
+      canvas.width = canvasBufW;
+      canvas.height = canvasBufH;
+      buildAsciiGrid(frozenCapture ? 42 : 12);
+    }
+    if (phase === 'processing') {
+      drawAsciiFrame();
+    }
+  }
+
+  function drawAsciiFrame() {
+    if (canvasBufW <= 0 || canvasBufH <= 0) return;
+    const dpr = canvasBufW / (canvasCssW || 1);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, canvasCssW, canvasCssH);
+
+    ctx.font = '500 10px "JetBrains Mono", ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const neutralRgb = isDark ? '148, 163, 184' : '100, 116, 139';
+    const accentRgb = isDark ? '96, 165, 250' : '37, 99, 235';
+    const neutralMin = isDark ? 0.16 : 0.14;
+    const neutralSpan = isDark ? 0.22 : 0.22;
+    const accentMin = isDark ? 0.34 : 0.30;
+    const accentSpan = isDark ? 0.32 : 0.32;
+
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      const baseAlpha = c.accent
+        ? accentMin + c.w * accentSpan
+        : neutralMin + c.w * neutralSpan;
+      const alpha = baseAlpha * c.mask;
+      if (alpha < 0.015) continue;
+      ctx.fillStyle = `rgba(${c.accent ? accentRgb : neutralRgb}, ${alpha.toFixed(3)})`;
+      ctx.fillText(c.ch, c.x, c.y);
+    }
+  }
+
+  function stopAsciiLoop() {
+    if (asciiRaf) {
+      cancelAnimationFrame(asciiRaf);
+      asciiRaf = 0;
+    }
+  }
+
+  function tickAsciiLoop(now) {
+    if (phase !== 'processing' || frozenCapture || reducedMotion) {
+      asciiRaf = 0;
+      return;
+    }
+    if (!lastFlipTime || now - lastFlipTime >= 75) {
+      lastFlipTime = now;
+      advanceAsciiTick();
+      drawAsciiFrame();
+    }
+    asciiRaf = requestAnimationFrame(tickAsciiLoop);
+  }
+
+  function startAsciiLoop() {
+    stopAsciiLoop();
+    drawAsciiFrame();
+    if (!frozenCapture && !reducedMotion) {
+      lastFlipTime = 0;
+      asciiRaf = requestAnimationFrame(tickAsciiLoop);
+    }
+  }
+
+  darkMedia.addEventListener('change', (e) => {
+    isDark = e.matches;
+    if (phase === 'processing') drawAsciiFrame();
+  });
+
+  reducedMedia.addEventListener('change', (e) => {
+    reducedMotion = e.matches;
+    if (phase === 'processing') startAsciiLoop();
+  });
+
+  // Animated vertical blurry fee value roll
+  function updateSlot(slotEl, nextText, dir, animate) {
+    const curr = slotEl.querySelector('.fee-val[data-active="1"]') || slotEl.querySelector('.fee-val');
+    if (curr && curr.textContent === nextText) return;
+
+    if (!animate || reducedMotion || !curr) {
+      slotEl.innerHTML = '';
+      const span = document.createElement('span');
+      span.className = 'fee-val';
+      span.dataset.active = '1';
+      span.textContent = nextText;
+      slotEl.appendChild(span);
+      return;
+    }
+
+    // Remove any stale exiting spans
+    slotEl.querySelectorAll('.fee-val:not([data-active="1"])').forEach((el) => el.remove());
+
+    curr.dataset.active = '0';
+    const nextSpan = document.createElement('span');
+    nextSpan.className = 'fee-val';
+    nextSpan.dataset.active = '1';
+    nextSpan.textContent = nextText;
+    nextSpan.style.transition = 'none';
+    nextSpan.style.transform = `translate3d(0, ${dir * 10}px, 0)`;
+    nextSpan.style.opacity = '0';
+    nextSpan.style.filter = 'blur(2px)';
+    slotEl.appendChild(nextSpan);
+
+    // Force style flush for deterministic transition
+    void nextSpan.offsetWidth;
+
+    curr.style.transform = `translate3d(0, ${-dir * 10}px, 0)`;
+    curr.style.opacity = '0';
+    curr.style.filter = 'blur(2px)';
+
+    nextSpan.style.transition = '';
+    nextSpan.style.transform = 'translate3d(0, 0, 0)';
+    nextSpan.style.opacity = '1';
+    nextSpan.style.filter = 'blur(0px)';
+
+    setTimeout(() => {
+      if (curr.parentNode === slotEl) curr.remove();
+    }, 280);
+  }
+
+  function syncAmountUI(prevAmount, { animate = true, updateInput = true } = {}) {
+    if (updateInput) {
+      amountInput.value = amount === 0 ? (rawAmount === '0' ? '' : '') : String(amount);
+      if (amount > 0) {
+        amountInput.value = Number.isInteger(amount) ? String(amount) : String(amount);
+      }
+    }
+
+    for (const chip of presetChips) {
+      const chipVal = parseFloat(chip.dataset.amount);
+      chip.classList.toggle('is-active', Math.abs(chipVal - amount) < 0.001);
+    }
+
+    const dir = amount >= prevAmount ? 1 : -1;
+    const fee = Math.round(amount * 1) / 100; // exact 1% in cents
+    const total = amount + fee;
+
+    updateSlot(slotCredited, formatUsd(amount), dir, animate);
+    updateSlot(slotFee, formatUsd(fee), dir, animate);
+    updateSlot(slotTotal, formatUsd(total), dir, animate);
+
+    submitBtn.disabled = !(amount > 0);
+    syncSuccessCopy();
+  }
+
+  function syncVaultUI() {
+    const v = VAULTS[vaultIdx];
+    heroVaultName.textContent = v.name;
+    heroVaultAddr.textContent = v.addr;
+    vaultBtnLabel.textContent = v.name;
+    vaultBtn.setAttribute('aria-label', `Switch destination vault, current ${v.name}`);
+    syncSuccessCopy();
+  }
+
+  function syncSuccessCopy() {
+    const v = VAULTS[vaultIdx];
+    successSummaryLine.textContent = `${formatUsd(amount)} is now in your ${v.summaryTarget}.`;
+  }
+
+  function setInteractiveTabOrder(nextPhase) {
+    const isIdle = nextPhase === 'idle';
+    const isProc = nextPhase === 'processing';
+    const isSucc = nextPhase === 'success';
+
+    idleLayer.setAttribute('aria-hidden', String(!isIdle));
+    processingLayer.setAttribute('aria-hidden', String(!isProc));
+    successLayer.setAttribute('aria-hidden', String(!isSucc));
+
+    amountInput.tabIndex = isIdle ? 0 : -1;
+    vaultBtn.tabIndex = isIdle ? 0 : -1;
+    submitBtn.tabIndex = isIdle ? 0 : -1;
+    for (const chip of presetChips) chip.tabIndex = isIdle ? 0 : -1;
+
+    resetBtn.tabIndex = isSucc ? 0 : -1;
+
+    if (isProc) {
+      heroCard.tabIndex = 0;
+      heroCard.setAttribute('role', 'button');
+      heroCard.removeAttribute('aria-hidden');
+      heroCard.setAttribute('aria-label', 'Processing card payment. Press Enter to finish or Escape to return');
+    } else {
+      heroCard.removeAttribute('tabindex');
+      heroCard.removeAttribute('role');
+      heroCard.removeAttribute('aria-label');
+      heroCard.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function setPhase(nextPhase, { frozen = false, announce = false, focusTarget = false } = {}) {
+    clearTimeout(phaseTimer);
+    phase = nextPhase;
+    frozenCapture = frozen;
+    cardEl.dataset.phase = nextPhase;
+    if (frozen) {
+      cardEl.dataset.frozen = 'true';
+    } else {
+      delete cardEl.dataset.frozen;
+    }
+
+    setInteractiveTabOrder(nextPhase);
+
+    if (nextPhase === 'processing') {
+      if (canvasBufW === 0) syncCanvasSize();
+      if (frozen) {
+        buildAsciiGrid(42);
+        drawAsciiFrame();
+      } else {
+        startAsciiLoop();
+        const dwell = reducedMotion ? 320 : 2300;
+        phaseTimer = setTimeout(() => {
+          setPhase('success', { announce: true, focusTarget: true });
+        }, dwell);
+      }
+      if (announce) {
+        liveRegion.textContent = `Adding ${formatUsd(amount)} to ${VAULTS[vaultIdx].name}. Updating your wallet balance.`;
+      }
+      if (focusTarget) {
+        heroCard.focus({ preventScroll: true });
+      }
+    } else {
+      stopAsciiLoop();
+      if (nextPhase === 'success') {
+        syncSuccessCopy();
+        if (announce) {
+          liveRegion.textContent = `Top up complete. ${formatUsd(amount)} is now in your ${VAULTS[vaultIdx].summaryTarget}.`;
+        }
+        if (focusTarget) {
+          resetBtn.focus({ preventScroll: true });
+        }
+      } else if (nextPhase === 'idle') {
+        if (announce) {
+          liveRegion.textContent = 'Returned to wallet top-up form.';
+        }
+        if (focusTarget) {
+          amountInput.focus({ preventScroll: true });
+        }
+      }
+    }
+  }
+
+  // Events
+  for (const chip of presetChips) {
+    chip.addEventListener('click', () => {
+      const next = parseFloat(chip.dataset.amount);
+      if (!Number.isFinite(next)) return;
+      const prev = amount;
+      amount = next;
+      syncAmountUI(prev, { animate: true, updateInput: true });
+    });
+  }
+
+  amountInput.addEventListener('input', () => {
+    const cleaned = amountInput.value.replace(/[^0-9.]/g, '');
+    const parts = cleaned.split('.');
+    const normalized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : cleaned;
+    const trimmed = normalized.includes('.')
+      ? `${parts[0].slice(0, 4)}.${(parts[1] || '').slice(0, 2)}`
+      : normalized.slice(0, 4);
+    if (trimmed !== amountInput.value) {
+      amountInput.value = trimmed;
+    }
+    const parsed = parseFloat(trimmed);
+    const next = Number.isFinite(parsed) ? clamp(parsed, 0, 9999) : 0;
+    const prev = amount;
+    amount = next;
+    syncAmountUI(prev, { animate: true, updateInput: false });
+  });
+
+  amountInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && amount > 0) {
+      e.preventDefault();
+      setPhase('processing', { frozen: false, announce: true, focusTarget: true });
+    }
+  });
+
+  vaultBtn.addEventListener('click', () => {
+    vaultIdx = (vaultIdx + 1) % VAULTS.length;
+    syncVaultUI();
+    liveRegion.textContent = `Destination changed to ${VAULTS[vaultIdx].name}`;
+  });
+
+  submitBtn.addEventListener('click', () => {
+    if (!(amount > 0)) return;
+    setPhase('processing', { frozen: false, announce: true, focusTarget: true });
+  });
+
+  resetBtn.addEventListener('click', () => {
+    setPhase('idle', { frozen: false, announce: true, focusTarget: true });
+  });
+
+  // In processing state (especially frozen ?state=processing), click or Enter advances to success, Escape returns to idle
+  function handleProcessingAdvance() {
+    if (phase !== 'processing') return;
+    setPhase('success', { frozen: false, announce: true, focusTarget: true });
+  }
+
+  heroCard.addEventListener('click', handleProcessingAdvance);
+  processingLayer.addEventListener('click', handleProcessingAdvance);
+
+  document.addEventListener('keydown', (e) => {
+    if (phase === 'processing') {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handleProcessingAdvance();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setPhase('idle', { frozen: false, announce: true, focusTarget: true });
+      }
+    } else if (phase === 'success' && e.key === 'Escape') {
+      e.preventDefault();
+      setPhase('idle', { frozen: false, announce: true, focusTarget: true });
+    }
+  });
+
+  // Boot
+  syncVaultUI();
+  syncAmountUI(amount, { animate: false, updateInput: true });
+  syncCanvasSize();
+  setPhase(phase, { frozen: frozenCapture, announce: false });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => syncCanvasSize());
+    ro.observe(canvas);
+  } else {
+    window.addEventListener('resize', syncCanvasSize);
+  }
+})();
+</script>
+</body>
+</html>
