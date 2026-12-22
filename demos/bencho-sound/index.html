@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>播放器卡片 · Now playing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Now playing」（https://bencho.dev/blocks/sound）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.stage { display: grid; place-items: center; width: 300px; height: 209px; }
+/* 所有子元素绝对定位，位置和大小由脚本按同一个展开量 p 插值，不走布局 */
+.box { position: relative; width: 300px; background: var(--slab); overflow: hidden; transition: scale 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+.box:has(.tap:active) { scale: 0.985; }
+.box > * { position: absolute; }
+.art { left: 12px; top: 12px; }
+.say { top: 12px; display: flex; flex-direction: column; justify-content: center; gap: 2px; pointer-events: none; }
+.title, .by { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.title { font-family: Inter, system-ui, sans-serif; font-weight: 500; line-height: 1.25; letter-spacing: -0.01em; }
+.by { font-family: Inter, system-ui, sans-serif; line-height: 1.25; color: color-mix(in srgb, var(--on) 60%, var(--slab)); }
+.bar { left: 12px; width: 276px; pointer-events: none; }
+.rail { height: 3px; border-radius: 999px; background: color-mix(in srgb, var(--on) 12%, transparent); overflow: hidden; }
+.run { width: 100%; height: 100%; border-radius: inherit; background: var(--on); transform-origin: 0 50%; }
+.clock { display: flex; justify-content: space-between; margin-top: 8px; font: 400 12px/12px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--on) 60%, var(--slab)); }
+.tap { inset: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.ops { display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.op, .like {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: color-mix(in srgb, var(--on) 68%, var(--slab));
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 0.16s, background 0.16s, scale 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+:is(.op, .like):hover { background: color-mix(in srgb, var(--on) 6%, transparent); color: var(--on); }
+:is(.op, .like):active { scale: 0.92; }
+.op.main { background: var(--on); color: var(--slab); }
+.op.main:hover { background: color-mix(in srgb, var(--on) 88%, var(--slab)); color: var(--slab); }
+.like { right: 14px; top: 12px; width: 34px; height: 34px; }
+.like svg { width: 24px; height: 24px; }
+.like[aria-pressed="true"] { color: var(--on); }
+.like[aria-pressed="true"] svg { fill: currentColor; }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.op svg { fill: currentColor; }
+.main svg { stroke: none; }
+:is(.op, .like, .tap):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tap:focus-visible { outline-offset: -3px; border-radius: inherit; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .box, .op, .like { transition: none; } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="box" id="box" role="group" aria-label="播放器">
+    <div class="art" id="art"></div>
+    <div class="say" id="say"><span class="title" id="title"></span><span class="by" id="by"></span></div>
+    <button class="tap" id="tap" type="button" aria-label="展开播放器" aria-expanded="false"></button>
+    <div class="bar" id="bar"><div class="rail"><div class="run" id="run"></div></div><div class="clock" id="clock"><span id="now"></span><span id="left"></span></div></div>
+    <button class="like" id="like" type="button" aria-label="收藏" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.6a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg></button>
+    <div class="ops" id="ops">
+      <button class="op" id="back" type="button" aria-label="从头播放"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5.5v13L8.5 12Z"/><path d="M4.5 5v14"/></svg></button>
+      <button class="op main" id="play" type="button" aria-label="播放"><svg viewBox="0 0 24 24" aria-hidden="true"><path/><path/></svg></button>
+      <button class="op" id="next" type="button" aria-label="下一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13L15.500 12Z"/><path d="M19.5 5v14"/></svg></button>
+    </div>
+    <span class="sr" id="said" aria-live="polite"></span>
+  </div>
+</div>
+<script>
+// 封面全部是渐变叠出来的，不用图片
+const TRACKS = [
+  { title: 'Paper Tide', by: 'Low Harbour', sec: 214, at: 52, art: 'radial-gradient(circle at 30% 24%, #ffd98a 0 12%, transparent 13%), radial-gradient(120% 60% at 20% 105%, #12355f 0 48%, transparent 49%), radial-gradient(110% 62% at 85% 100%, #2a6fb0 0 52%, transparent 53%), linear-gradient(#ff8f70, #ffc7a0 62%, #8fc7e8 62%)' },
+  { title: 'Night Orchard', by: 'Fern & Wire', sec: 187, at: 0, art: 'radial-gradient(circle at 72% 26%, #f4f0d8 0 10%, transparent 11%), radial-gradient(circle at 24% 74%, #ff6f61 0 11%, transparent 12%), radial-gradient(circle at 56% 60%, #ffb14e 0 9%, transparent 10%), radial-gradient(90% 70% at 50% 110%, #0d4a3c 0 60%, transparent 61%), linear-gradient(#1b2452, #3f3a86)' },
+  { title: 'Slow Copper', by: 'Vera Lund', sec: 241, at: 0, art: 'conic-gradient(from 210deg at 50% 118%, #f5c37a 0 12%, #d9713c 12% 24%, #a63d2f 24% 36%, #f5c37a 36% 100%), linear-gradient(#f5c37a, #f5c37a)' },
+]
+const SPRING = { k: 300, c: 34.6 } // 临界阻尼：约 0.35s 展开，不过冲
+const MORPH = 0.22 // 播放 / 暂停图标变形
+// 两半各四个点：播放是三角形从中间切开，暂停是两根竖条，点一一对应
+const PLAY = [[[6.5, 4], [13.25, 8], [13.25, 16], [6.5, 20]], [[13.25, 8], [20, 12], [20, 12], [13.25, 16]]]
+const PAUSE = [[[6, 4], [10, 4], [10, 20], [6, 20]], [[14, 4], [18, 4], [18, 20], [14, 20]]]
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const el = Object.fromEntries(['box', 'art', 'say', 'title', 'by', 'tap', 'bar', 'run', 'clock', 'now', 'left', 'like', 'ops', 'back', 'play', 'next', 'said'].map((id) => [id, document.getElementById(id)]))
+const halves = [...el.play.querySelectorAll('path')]
+
+let track = 0
+let time = TRACKS[0].at
+let playing = false
+const liked = new Set()
+const s = { x: 0, v: 0, to: 0 }
+let morph = 0
+const px = (e, o) => { for (const [k, v] of Object.entries(o)) e.style[k] = `${v}px` }
+
+function paint() {
+  const p = s.x
+  const mix = (a, b) => a + (b - a) * p
+  px(el.box, { height: mix(92, 209), borderRadius: mix(22.67, 28) })
+  px(el.art, { width: mix(48, 72), height: mix(48, 72), borderRadius: mix(10.67, 16) })
+  px(el.say, { left: mix(72, 96), width: mix(104, 148), height: mix(48, 72) })
+  px(el.title, { fontSize: mix(15, 17) })
+  px(el.by, { fontSize: mix(13, 14) })
+  px(el.bar, { top: mix(77, 106) })
+  // 次要信息等卡片长到六成才淡入，避免挤在一起
+  const late = Math.max(0, Math.min(1, (p - 0.6) / 0.4))
+  el.clock.style.opacity = el.like.style.opacity = String(late)
+  el.like.style.visibility = late ? 'visible' : 'hidden'
+  const [side, main] = [mix(28, 38), mix(36, 52)]
+  const w = side * 2 + main + mix(6, 16) * 2
+  px(el.ops, { width: w, height: main, left: mix(236, 150) - w / 2, top: mix(36, 171) - main / 2, gap: mix(6, 16) })
+  for (const b of [el.back, el.next]) { px(b, { width: side, height: side }); px(b.firstElementChild, { width: mix(16, 18), height: mix(16, 18) }) }
+  px(el.play, { width: main, height: main })
+  px(el.play.firstElementChild, { width: mix(16, 20), height: mix(16, 20) })
+  const e = morph * morph * (3 - 2 * morph)
+  halves.forEach((h, i) => h.setAttribute('d', `M${PLAY[i].map(([x, y], k) => `${(x + (PAUSE[i][k][0] - x) * e).toFixed(2)} ${(y + (PAUSE[i][k][1] - y) * e).toFixed(2)}`).join('L')}Z`))
+}
+const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+function paintTime() {
+  const { sec } = TRACKS[track]
+  el.run.style.transform = `scaleX(${time / sec})`
+  el.now.textContent = mmss(time)
+  el.left.textContent = `−${mmss(Math.ceil(sec - time))}`
+}
+function paintTrack() {
+  const t = TRACKS[track]
+  el.art.style.background = t.art
+  el.title.textContent = t.title
+  el.by.textContent = t.by
+  el.like.setAttribute('aria-pressed', String(liked.has(track)))
+  paintTime()
+}
+
+let raf = 0
+let last = null
+function advance(dt) {
+  for (let t = 0; t < dt - 1e-9; t += 1 / 240) {
+    s.v += (SPRING.k * (s.to - s.x) - SPRING.c * s.v) / 240
+    s.x += s.v / 240
+  }
+  const done = Math.abs(s.to - s.x) < 1e-4 && Math.abs(s.v) < 1e-3
+  if (done) { s.x = s.to; s.v = 0 }
+  const goal = playing ? 1 : 0
+  morph = goal > morph ? Math.min(goal, morph + dt / MORPH) : Math.max(goal, morph - dt / MORPH)
+  return !done || morph !== goal
+}
+// 首帧没有上一帧可比，按 1/60s 走：rAF 时间戳可能早于触发时刻，相减得 0 或负数会被误判成已静止
+function tick(now) {
+  const busy = advance(last === null ? 1 / 60 : Math.min(0.05, (now - last) / 1000))
+  last = now
+  paint()
+  raf = busy ? requestAnimationFrame(tick) : 0
+}
+function run() {
+  if (reduce.matches) { s.x = s.to; s.v = 0; morph = playing ? 1 : 0; paint() }
+  else if (!raf) { last = null; raf = requestAnimationFrame(tick) }
+}
+
+function set(open) {
+  if (s.to === (open ? 1 : 0)) return
+  s.to = open ? 1 : 0
+  el.tap.setAttribute('aria-expanded', String(open))
+  el.tap.setAttribute('aria-label', open ? '收起播放器' : '展开播放器')
+  run()
+}
+// 进度每 250ms 走一次，暂停时没有定时器
+let timer = 0
+let stamp = 0
+function setPlaying(on) {
+  playing = on
+  el.play.setAttribute('aria-label', on ? '暂停' : '播放')
+  clearInterval(timer)
+  if (on) {
+    stamp = performance.now()
+    timer = setInterval(() => {
+      const t = performance.now()
+      time += (t - stamp) / 1000
+      stamp = t
+      if (time >= TRACKS[track].sec) go(1)
+      else paintTime()
+    }, 250)
+  }
+  run()
+}
+function go(d) {
+  track = (track + d + TRACKS.length) % TRACKS.length
+  time = 0
+  paintTrack()
+  el.said.textContent = `${TRACKS[track].title}，${TRACKS[track].by}`
+  if (reduce.matches) return
+  // 换歌：封面从 0.92 弹回，文字从右侧 8px 滑入
+  el.art.animate([{ scale: 0.92, opacity: 0.4 }, { scale: 1, opacity: 1 }], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+  el.say.animate([{ translate: '8px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+}
+el.tap.addEventListener('click', () => set(!s.to))
+el.play.addEventListener('click', () => setPlaying(!playing))
+el.next.addEventListener('click', () => go(1))
+el.back.addEventListener('click', () => { time = 0; paintTime() })
+el.like.addEventListener('click', () => {
+  const on = !liked.has(track)
+  if (on) liked.add(track)
+  else liked.delete(track)
+  el.like.setAttribute('aria-pressed', String(on))
+  if (on && !reduce.matches) el.like.firstElementChild.animate([{ scale: 0.7 }, { scale: 1.16, offset: 0.45 }, { scale: 1 }], { duration: 340, easing: 'ease-out' })
+})
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && s.to) { set(false); el.tap.focus() } })
+addEventListener('pointerdown', (e) => { if (s.to && !el.box.contains(e.target)) set(false) })
+paintTrack()
+paint()
+
+// 截图参数：?open 展开并播放的终态；?open=110 停在展开后第 110ms。走真实弹簧，只是同步推进
+const q = new URLSearchParams(location.search)
+if (q.has('open')) {
+  const ms = q.get('open') ? +q.get('open') : 2000
+  if (ms === 2000) playing = true
+  set(true)
+  cancelAnimationFrame(raf)
+  for (let t = 0; t < ms; t += 5) advance(0.005)
+  paint()
+  raf = ms === 2000 ? 0 : 1
+}
+</script>
+</body>
+</html>

@@ -60,3 +60,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-drag-ball` | [Dragging ball](https://bencho.dev/blocks/drag-ball) | 56px 小球用 k360 / c22.8 弹簧追手、限制在 300×200 内；沿速度方向最多伸长 17%、另一轴收 0.65 倍，顶边往外拽时这一轴压扁、另一轴鼓出 |
 | `bencho-picker` | [Assignees](https://bencho.dev/blocks/picker) | 面板以左上角为原点从 scale(0.86, 0.72) 用 k520 / c18.2 弹开（约 23% 过冲），行每个晚 42ms 从上方 8px 落入；头像 k670 / c52 进出和补位、k630 / c21 转正，间隔 18px 叠放 |
 | `bencho-seek` | [Search](https://bencho.dev/blocks/seek) | 48 圆钮用 k400 / c27.2 弹簧展成 240 宽（两端各过冲约 6px），输入框展开过 45% 才 80ms 淡入，收起先 75ms 淡出；按下 0.93 倍 |
+| `bencho-sound` | [Now playing](https://bencho.dev/blocks/sound) | 卡片高 92 → 209，封面 48 → 72、控制区从右侧移到底部居中，全部由一根 k300 / c34.6 临界阻尼弹簧插值，时间与收藏在 60% 后淡入；播放三角沿中线切成两半变形成暂停 |
