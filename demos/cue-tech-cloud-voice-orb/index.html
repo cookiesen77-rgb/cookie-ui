@@ -1,0 +1,1069 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Cloud Voice Orb · 云雾语音球</title>
+<!--
+  技法复刻：参考 Cue 组件 Cloud Voice Orb（https://www.cuedesign.space/?c=cue391），代码自写，文案与图标全部替换，MIT。
+  技法：3D 球面法线投影与多层 domain-warped fBM 云雾着色器构成会呼吸的语音球体，
+  在待机、倾听、思考、讲述与暂停间平滑插值半径、流速与色调；底部胶囊主钮与三枚圆形控制钮原地弹性形变切换。
+  纯本地模拟声波与对话阶段状态机，零麦克风调用、零外部脚本依赖。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --page-bg: #f2f2f0;
+  --card-bg: #ffffff;
+  --card-border: transparent;
+  --ink: #17181a;
+  --muted: #8e8e94;
+  --talk-bg: #17181a;
+  --talk-hover: #2a2b2f;
+  --talk-fg: #ffffff;
+  --opt-bg: #f1f1ef;
+  --opt-hover: #e6e6e3;
+  --opt-fg: #17181a;
+  --opt-on-bg: #17181a;
+  --opt-on-fg: #ffffff;
+  --end-bg: #e8462a;
+  --end-fg: #ffffff;
+  --ring: #4c7ef3;
+  --font: Inter, system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page-bg: #101012;
+    --card-bg: #1a1a1d;
+    --card-border: rgba(255, 255, 255, 0.08);
+    --ink: #f2f2f4;
+    --muted: #94949c;
+    --talk-bg: #f2f2f4;
+    --talk-hover: #e2e2e7;
+    --talk-fg: #17181a;
+    --opt-bg: #28282d;
+    --opt-hover: #33333a;
+    --opt-fg: #f2f2f4;
+    --opt-on-bg: #f2f2f4;
+    --opt-on-fg: #17181a;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #101012;
+  --card-bg: #1a1a1d;
+  --card-border: rgba(255, 255, 255, 0.08);
+  --ink: #f2f2f4;
+  --muted: #94949c;
+  --talk-bg: #f2f2f4;
+  --talk-hover: #e2e2e7;
+  --talk-fg: #17181a;
+  --opt-bg: #28282d;
+  --opt-hover: #33333a;
+  --opt-fg: #f2f2f4;
+  --opt-on-bg: #f2f2f4;
+  --opt-on-fg: #17181a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--page-bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.vorb {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--page-bg);
+}
+
+.vorb-card {
+  position: relative;
+  width: min(400px, 100%);
+  aspect-ratio: 4 / 5;
+  border-radius: 28px;
+  background: var(--card-bg);
+  box-shadow: inset 0 0 0 1px var(--card-border);
+  overflow: hidden;
+  user-select: none;
+}
+
+.vorb-top {
+  position: absolute;
+  top: 28px;
+  left: 28px;
+  right: 28px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 2;
+}
+
+.vorb-top h3 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.4px;
+  color: var(--ink);
+}
+
+.vorb-top p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+  color: var(--muted);
+}
+
+.vorb-tm {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 冒号在 tabular-nums 下视觉紧凑无撑开 */
+  opacity: 0;
+  transition: opacity 0.4s;
+  flex-shrink: 0;
+}
+
+.vorb-card[data-active="true"] .vorb-tm {
+  opacity: 1;
+}
+
+.vorb-cv {
+  position: absolute;
+  left: 0;
+  top: 45%;
+  width: 100%;
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  display: block;
+  pointer-events: none;
+}
+
+.vorb-st {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 68%;
+  height: 20px;
+  overflow: hidden;
+  text-align: center;
+  z-index: 2;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.vorb-st-item {
+  position: absolute;
+  inset: 0;
+  display: block;
+  height: 20px;
+  line-height: 20px;
+  transform: translateY(0);
+  opacity: 1;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.5s;
+}
+
+.vorb-st-item.is-enter {
+  transform: translateY(20px);
+  opacity: 0;
+}
+
+.vorb-st-item.is-leave {
+  transform: translateY(-20px);
+  opacity: 0;
+}
+
+.vorb-ctl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 30px;
+  height: 56px;
+  z-index: 2;
+}
+
+.vorb-ctl button {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 56px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.55s cubic-bezier(0.3, 1.35, 0.45, 1),
+    opacity 0.35s,
+    background-color 0.2s,
+    color 0.2s,
+    filter 0.2s;
+}
+
+.vorb-ctl button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.vorb-ctl svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.vorb-talk {
+  width: 132px;
+  margin-left: -66px;
+  border-radius: 28px;
+  gap: 8px;
+  background: var(--talk-bg);
+  color: var(--talk-fg);
+  font-size: 15px;
+  font-weight: 500;
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vorb-talk:hover {
+    background: var(--talk-hover);
+  }
+}
+
+.vorb-talk:active {
+  transform: scale(0.95);
+}
+
+.vorb-card[data-active="true"] .vorb-talk {
+  opacity: 0;
+  transform: scale(0.4);
+  pointer-events: none;
+}
+
+.vorb-opt {
+  --tx: 0px;
+  width: 56px;
+  margin-left: -28px;
+  border-radius: 50%;
+  background: var(--opt-bg);
+  color: var(--opt-fg);
+  opacity: 0;
+  transform: translateX(0) scale(0.5);
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vorb-opt:not(.vorb-end):not([aria-pressed="true"]):hover {
+    background: var(--opt-hover);
+  }
+  .vorb-opt[aria-pressed="true"]:hover {
+    filter: brightness(1.12);
+  }
+  .vorb-end:hover {
+    filter: brightness(0.93);
+  }
+}
+
+.vorb-opt[aria-pressed="true"] {
+  background: var(--opt-on-bg);
+  color: var(--opt-on-fg);
+}
+
+.vorb-end {
+  background: var(--end-bg);
+  color: var(--end-fg);
+}
+
+.vorb-card[data-active="true"] .vorb-opt {
+  opacity: 1;
+  transform: translateX(var(--tx)) scale(1);
+  pointer-events: auto;
+}
+
+.vorb-card[data-active="true"] .vorb-mute {
+  --tx: -76px;
+  transition-delay: 0s;
+}
+
+.vorb-card[data-active="true"] .vorb-pause {
+  --tx: 0px;
+  transition-delay: 0.04s;
+}
+
+.vorb-card[data-active="true"] .vorb-end {
+  --tx: 76px;
+  transition-delay: 0.08s;
+}
+
+.vorb-card[data-active="true"] .vorb-opt:active {
+  transform: translateX(var(--tx)) scale(0.95);
+  transition-delay: 0s;
+}
+
+.vorb-play-ic {
+  transform: translateX(1px);
+}
+
+.vorb-no-anim *,
+.vorb-no-anim *::before,
+.vorb-no-anim *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vorb-tm {
+    transition: opacity 0.15s;
+  }
+  .vorb-st-item {
+    transition: opacity 0.15s;
+  }
+  .vorb-st-item.is-enter,
+  .vorb-st-item.is-leave {
+    transform: none;
+    opacity: 0;
+  }
+  .vorb-ctl button {
+    transition: opacity 0.15s, background-color 0.15s, color 0.15s, filter 0.15s;
+  }
+  .vorb-card[data-active="true"] .vorb-talk {
+    transform: scale(1);
+  }
+  .vorb-opt {
+    transform: translateX(var(--tx)) scale(1);
+  }
+  .vorb-mute { --tx: -76px; }
+  .vorb-pause { --tx: 0px; }
+  .vorb-end { --tx: 76px; }
+  .vorb-card[data-active="true"] .vorb-mute,
+  .vorb-card[data-active="true"] .vorb-pause,
+  .vorb-card[data-active="true"] .vorb-end {
+    transition-delay: 0s;
+  }
+}
+</style>
+</head>
+<body>
+<main class="vorb">
+  <section class="vorb-card" id="card" data-active="false" aria-label="Voice assistant">
+    <header class="vorb-top">
+      <div>
+        <h3>Talk to Sol</h3>
+        <p>Speak freely, anytime.</p>
+      </div>
+      <span class="vorb-tm" id="timer">0:00</span>
+    </header>
+
+    <canvas class="vorb-cv" id="orb" aria-hidden="true"></canvas>
+
+    <div class="vorb-st" id="status" role="status" aria-live="polite">
+      <span class="vorb-st-item">Tap to talk</span>
+    </div>
+
+    <div class="vorb-ctl">
+      <button class="vorb-talk" id="btnTalk" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="3" width="6" height="11" rx="3"/>
+          <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/>
+          <path d="M12 17v4"/>
+        </svg>
+        <span>Talk</span>
+      </button>
+
+      <button class="vorb-opt vorb-mute" id="btnMute" type="button" aria-label="Mute" title="Mute" aria-pressed="false" tabindex="-1">
+        <svg id="icMicOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="3" width="6" height="11" rx="3"/>
+          <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/>
+          <path d="M12 17v4"/>
+        </svg>
+        <svg id="icMicOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+          <path d="M3 3l18 18"/>
+          <path d="M9 9v2a3 3 0 0 0 5.12 2.12"/>
+          <path d="M15 9.34V6a3 3 0 0 0-5.68-1.33"/>
+          <path d="M17.1 16.6A6.5 6.5 0 0 1 5.5 10.5"/>
+          <path d="M18.5 10.5c0 .54-.07 1.07-.2 1.57"/>
+          <path d="M12 17v4"/>
+        </svg>
+      </button>
+
+      <button class="vorb-opt vorb-pause" id="btnPause" type="button" aria-label="Pause" title="Pause" aria-pressed="false" tabindex="-1">
+        <svg id="icPause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M9.5 6.5v11"/>
+          <path d="M14.5 6.5v11"/>
+        </svg>
+        <svg id="icPlay" class="vorb-play-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+          <polygon points="8 6.5 17.5 12 8 17.5"/>
+        </svg>
+      </button>
+
+      <button class="vorb-opt vorb-end" id="btnEnd" type="button" aria-label="End call" title="End call" tabindex="-1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M7.5 7.5l9 9"/>
+          <path d="M16.5 7.5l-9 9"/>
+        </svg>
+      </button>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const STAGES = [
+    { key: 'listening', label: 'Listening', ms: 3200 },
+    { key: 'thinking',  label: 'Thinking',  ms: 1800 },
+    { key: 'speaking',  label: 'Speaking',  ms: 4000 },
+  ];
+
+  const TARGETS = {
+    idle:      { radius: 0.405, amp: 0.007, speed: 0.34, tint: 0.00, bright: 0.02 },
+    listening: { radius: 0.428, amp: 0.015, speed: 0.56, tint: 0.00, bright: 0.14 },
+    muted:     { radius: 0.405, amp: 0.003, speed: 0.22, tint: 0.00, bright: -0.02 },
+    thinking:  { radius: 0.390, amp: 0.009, speed: 1.05, tint: -0.18, bright: -0.04 },
+    speaking:  { radius: 0.414, amp: 0.021, speed: 0.78, tint: 0.34, bright: 0.11 },
+    paused:    { radius: 0.398, amp: 0.002, speed: 0.055, tint: 0.00, bright: 0.00 },
+  };
+
+  const card = document.getElementById('card');
+  const timerEl = document.getElementById('timer');
+  const statusEl = document.getElementById('status');
+  const canvas = document.getElementById('orb');
+  const btnTalk = document.getElementById('btnTalk');
+  const btnMute = document.getElementById('btnMute');
+  const btnPause = document.getElementById('btnPause');
+  const btnEnd = document.getElementById('btnEnd');
+  const icMicOn = document.getElementById('icMicOn');
+  const icMicOff = document.getElementById('icMicOff');
+  const icPause = document.getElementById('icPause');
+  const icPlay = document.getElementById('icPlay');
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'dark' || urlTheme === 'light') {
+    document.documentElement.dataset.theme = urlTheme;
+  }
+  const freezeOrb = params.has('freeze');
+
+  let active = false;
+  let muted = false;
+  let paused = false;
+  let stageIdx = 0;
+  let seconds = 0;
+  let tickTimer = 0;
+  let stageTimer = 0;
+  let stageRemaining = 0;
+  let stageStartedAt = 0;
+  let currentStatusText = 'Tap to talk';
+
+  const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+  function setStatus(nextText, instant = false) {
+    if (nextText === currentStatusText && statusEl.children.length === 1) return;
+    currentStatusText = nextText;
+    if (instant) {
+      statusEl.innerHTML = '';
+      const sp = document.createElement('span');
+      sp.className = 'vorb-st-item';
+      sp.textContent = nextText;
+      statusEl.appendChild(sp);
+      return;
+    }
+    for (const old of Array.from(statusEl.children)) {
+      if (!old.classList.contains('is-leave')) {
+        old.classList.remove('is-enter');
+        old.classList.add('is-leave');
+        const removeOld = () => old.remove();
+        old.addEventListener('transitionend', removeOld, { once: true });
+        setTimeout(removeOld, 560);
+      }
+    }
+    const incoming = document.createElement('span');
+    incoming.className = 'vorb-st-item is-enter';
+    incoming.textContent = nextText;
+    statusEl.appendChild(incoming);
+    void incoming.offsetWidth;
+    incoming.classList.remove('is-enter');
+  }
+
+  function syncFocusability() {
+    btnTalk.tabIndex = active ? -1 : 0;
+    btnTalk.setAttribute('aria-hidden', String(active));
+    for (const b of [btnMute, btnPause, btnEnd]) {
+      b.tabIndex = active ? 0 : -1;
+      b.setAttribute('aria-hidden', String(!active));
+    }
+  }
+
+  function syncMuteUI() {
+    btnMute.setAttribute('aria-pressed', String(muted));
+    const lbl = muted ? 'Unmute' : 'Mute';
+    btnMute.setAttribute('aria-label', lbl);
+    btnMute.title = lbl;
+    icMicOn.toggleAttribute('hidden', muted);
+    icMicOff.toggleAttribute('hidden', !muted);
+  }
+
+  function syncPauseUI() {
+    btnPause.setAttribute('aria-pressed', String(paused));
+    const lbl = paused ? 'Resume' : 'Pause';
+    btnPause.setAttribute('aria-label', lbl);
+    btnPause.title = lbl;
+    icPause.toggleAttribute('hidden', paused);
+    icPlay.toggleAttribute('hidden', !paused);
+  }
+
+  function clearSessionTimers() {
+    clearInterval(tickTimer);
+    clearTimeout(stageTimer);
+    tickTimer = 0;
+    stageTimer = 0;
+  }
+
+  function scheduleStage(ms) {
+    clearTimeout(stageTimer);
+    stageRemaining = ms;
+    stageStartedAt = performance.now();
+    stageTimer = setTimeout(() => {
+      stageIdx = (stageIdx + 1) % STAGES.length;
+      setStatus(STAGES[stageIdx].label);
+      scheduleStage(STAGES[stageIdx].ms);
+    }, ms);
+  }
+
+  function startLiveTimers() {
+    clearSessionTimers();
+    tickTimer = setInterval(() => {
+      seconds += 1;
+      timerEl.textContent = fmtTime(seconds);
+    }, 1000);
+    scheduleStage(STAGES[stageIdx].ms);
+  }
+
+  function startCall() {
+    if (active) return;
+    active = true;
+    muted = false;
+    paused = false;
+    stageIdx = 0;
+    seconds = 0;
+    timerEl.textContent = fmtTime(seconds);
+    card.dataset.active = 'true';
+    syncMuteUI();
+    syncPauseUI();
+    syncFocusability();
+    setStatus(STAGES[0].label);
+    startLiveTimers();
+  }
+
+  function endCall(moveFocus = false) {
+    if (!active) return;
+    clearSessionTimers();
+    active = false;
+    muted = false;
+    paused = false;
+    card.dataset.active = 'false';
+    syncMuteUI();
+    syncPauseUI();
+    syncFocusability();
+    setStatus('Tap to talk');
+    if (moveFocus) btnTalk.focus();
+  }
+
+  function toggleMute() {
+    if (!active) return;
+    muted = !muted;
+    syncMuteUI();
+  }
+
+  function togglePause() {
+    if (!active) return;
+    paused = !paused;
+    syncPauseUI();
+    if (paused) {
+      clearInterval(tickTimer);
+      clearTimeout(stageTimer);
+      const elapsed = performance.now() - stageStartedAt;
+      stageRemaining = Math.max(250, (stageRemaining || STAGES[stageIdx].ms) - elapsed);
+      setStatus('Paused');
+    } else {
+      setStatus(STAGES[stageIdx].label);
+      tickTimer = setInterval(() => {
+        seconds += 1;
+        timerEl.textContent = fmtTime(seconds);
+      }, 1000);
+      scheduleStage(stageRemaining || STAGES[stageIdx].ms);
+    }
+  }
+
+  btnTalk.addEventListener('click', startCall);
+  btnMute.addEventListener('click', toggleMute);
+  btnPause.addEventListener('click', togglePause);
+  btnEnd.addEventListener('click', () => endCall(true));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!active) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      endCall(true);
+    } else if (e.key === 'm' || e.key === 'M') {
+      e.preventDefault();
+      toggleMute();
+    } else if (e.key === 'p' || e.key === 'P') {
+      e.preventDefault();
+      togglePause();
+    }
+  });
+
+  // ---------- Cloud Voice Orb Renderer (WebGL + Canvas 2D Fallback) ----------
+  function visualKey() {
+    if (!active) return 'idle';
+    if (paused) return 'paused';
+    const stageKey = STAGES[stageIdx].key;
+    if (muted && stageKey === 'listening') return 'muted';
+    return stageKey;
+  }
+
+  const orbState = { ...TARGETS.idle };
+  let phase = 1.35;
+  let clockTime = 1.8;
+
+  function snapOrbToCurrentState() {
+    const t = TARGETS[visualKey()];
+    orbState.radius = t.radius;
+    orbState.amp = t.amp;
+    orbState.speed = t.speed;
+    orbState.tint = t.tint;
+    orbState.bright = t.bright;
+  }
+
+  let gl = null;
+  let glProg = null;
+  let uLocs = null;
+  let ctx2d = null;
+
+  function initWebGL() {
+    try {
+      gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
+    } catch (_) {
+      gl = null;
+    }
+    if (!gl) return false;
+
+    const vsSrc = `
+      attribute vec2 a_pos;
+      void main() {
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+      }
+    `;
+
+    const fsSrc = `
+      precision highp float;
+      uniform vec2 u_res;
+      uniform float u_time;
+      uniform float u_phase;
+      uniform float u_radius;
+      uniform float u_amp;
+      uniform float u_tint;
+      uniform float u_bright;
+
+      vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec4 permute(vec4 x) { return mod289(((x * 34.0) + 1.0) * x); }
+      vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+
+      float snoise(vec3 v) {
+        const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+        const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+        vec3 i  = floor(v + dot(v, C.yyy));
+        vec3 x0 = v - i + dot(i, C.xxx);
+        vec3 g = step(x0.yzx, x0.xyz);
+        vec3 l = 1.0 - g;
+        vec3 i1 = min(g.xyz, l.zxy);
+        vec3 i2 = max(g.xyz, l.zxy);
+        vec3 x1 = x0 - i1 + C.xxx;
+        vec3 x2 = x0 - i2 + C.yyy;
+        vec3 x3 = x0 - D.yyy;
+        i = mod289(i);
+        vec4 p = permute(permute(permute(
+                  i.z + vec4(0.0, i1.z, i2.z, 1.0))
+                + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+                + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+        float n_ = 0.142857142857;
+        vec3 ns = n_ * D.wyz - D.xzx;
+        vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+        vec4 x_ = floor(j * ns.z);
+        vec4 y_ = floor(j - 7.0 * x_);
+        vec4 x = x_ * ns.x + ns.yyyy;
+        vec4 y = y_ * ns.x + ns.yyyy;
+        vec4 h = 1.0 - abs(x) - abs(y);
+        vec4 b0 = vec4(x.xy, y.xy);
+        vec4 b1 = vec4(x.zw, y.zw);
+        vec4 s0 = floor(b0) * 2.0 + 1.0;
+        vec4 s1 = floor(b1) * 2.0 + 1.0;
+        vec4 sh = -step(h, vec4(0.0));
+        vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+        vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+        vec3 p0 = vec3(a0.xy, h.x);
+        vec3 p1 = vec3(a0.zw, h.y);
+        vec3 p2 = vec3(a1.xy, h.z);
+        vec3 p3 = vec3(a1.zw, h.w);
+        vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+        p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+        vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+        m = m * m;
+        return 42.0 * dot(m * m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+      }
+
+      float fbm(vec3 p) {
+        float v = 0.0;
+        float a = 0.56;
+        for (int i = 0; i < 3; i++) {
+          v += a * snoise(p);
+          p = p * 1.72 + vec3(3.1, 1.7, 2.4);
+          a *= 0.42;
+        }
+        return v;
+      }
+
+      void main() {
+        vec2 p = (gl_FragCoord.xy / u_res - 0.5) * 2.0;
+        float dist = length(p);
+        vec2 dir = dist > 0.0001 ? p / dist : vec2(1.0, 0.0);
+
+        // 模拟语音包络与丝滑有机边缘微澜（低频柔弧，无角度接缝）
+        float syllable = 0.5 + 0.5 * sin(u_time * 4.1) * cos(u_time * 2.5 + 0.8);
+        float contour = snoise(vec3(dir * 1.05, u_phase * 0.45)) * 0.32
+                      + snoise(vec3(dir * 1.8 + 4.2, -u_phase * 0.30)) * 0.12;
+        float R = u_radius + u_amp * ((syllable - 0.45) * 0.55 + contour * 0.48);
+        float rn = dist / R;
+
+        float aa = 3.4 / u_res.x;
+        float alpha = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rn);
+        if (alpha <= 0.001) {
+          gl_FragColor = vec4(0.0);
+          return;
+        }
+
+        // 3D 球面法线投影
+        float cr = min(rn, 1.0);
+        float z = sqrt(max(0.0, 1.0 - cr * cr));
+        vec3 N = vec3(p / R, z);
+
+        // 柔和球面旋转
+        float ca = cos(u_phase * 0.26);
+        float sa = sin(u_phase * 0.26);
+        vec3 Nr = vec3(N.x * ca + N.z * sa, N.y, -N.x * sa + N.z * ca);
+
+        // 低频丝绒感 domain-warped fBM 大团云雾场
+        vec3 q = Nr * 0.82 + vec3(u_phase * 0.16, -u_phase * 0.12, u_phase * 0.14);
+        vec3 w = vec3(
+          fbm(q),
+          fbm(q + vec3(5.2, 1.3, 2.8)),
+          fbm(q + vec3(1.7, 9.2, 4.1))
+        );
+        float n1 = fbm(q + 0.72 * w + vec3(0.0, u_phase * 0.09, -u_phase * 0.08));
+        float cloud = smoothstep(-0.62, 0.66, n1);
+
+        // 实测云雾天蓝色盘
+        vec3 cDeep  = vec3(106.0, 148.0, 243.0) / 255.0; // #6a94f3
+        vec3 cEdge  = vec3(112.0, 150.0, 233.0) / 255.0; // #7096e9
+        vec3 cMid   = vec3(144.0, 176.0, 246.0) / 255.0; // #90b0f6
+        vec3 cLight = vec3(176.0, 202.0, 255.0) / 255.0; // #b0caff
+        vec3 cPeak  = vec3(218.0, 232.0, 255.0) / 255.0; // #dae8ff
+
+        // Speaking 蓝紫偏色 & Thinking 深天蓝偏色
+        vec3 cVioletMid  = vec3(140.0, 152.0, 248.0) / 255.0; // #8c98f8
+        vec3 cVioletPeak = vec3(196.0, 207.0, 255.0) / 255.0; // #c4cfff
+        float posTint = max(u_tint, 0.0);
+        float negTint = max(-u_tint, 0.0);
+        cMid = mix(cMid, cVioletMid, posTint);
+        cLight = mix(cLight, cVioletPeak, posTint * 0.85);
+        cDeep = mix(cDeep, vec3(98.0, 138.0, 242.0) / 255.0, negTint);
+
+        // 上中漫射采光 + 云团层次混合
+        float light = clamp(dot(N, normalize(vec3(-0.08, 0.24, 0.96))), 0.0, 1.0);
+        float billow = clamp(cloud * 0.72 + light * 0.34 + u_bright * 0.45 - 0.08, 0.0, 1.0);
+
+        vec3 col = mix(cDeep, cMid, smoothstep(0.08, 0.52, billow));
+        col = mix(col, cLight, smoothstep(0.42, 0.80, billow));
+        col = mix(col, cPeak, smoothstep(0.74, 1.0, billow) * (0.58 + max(u_bright, 0.0)));
+
+        // 菲涅尔边缘深天蓝收束 + 最外圈柔和雾光边
+        float fresnel = pow(1.0 - z, 1.85);
+        col = mix(col, mix(cDeep, cEdge, cloud * 0.5), fresnel * 0.62);
+        float rimMist = smoothstep(0.88, 0.995, cr);
+        col = mix(col, vec3(156.0, 185.0, 247.0) / 255.0, rimMist * 0.32);
+
+        gl_FragColor = vec4(col * alpha, alpha);
+      }
+    `;
+
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    };
+
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return false;
+
+    glProg = gl.createProgram();
+    gl.attachShader(glProg, vs);
+    gl.attachShader(glProg, fs);
+    gl.linkProgram(glProg);
+    if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) return false;
+
+    gl.useProgram(glProg);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(glProg, 'a_pos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    uLocs = {
+      res: gl.getUniformLocation(glProg, 'u_res'),
+      time: gl.getUniformLocation(glProg, 'u_time'),
+      phase: gl.getUniformLocation(glProg, 'u_phase'),
+      radius: gl.getUniformLocation(glProg, 'u_radius'),
+      amp: gl.getUniformLocation(glProg, 'u_amp'),
+      tint: gl.getUniformLocation(glProg, 'u_tint'),
+      bright: gl.getUniformLocation(glProg, 'u_bright'),
+    };
+    return true;
+  }
+
+  const hasWebGL = initWebGL();
+  if (!hasWebGL) {
+    ctx2d = canvas.getContext('2d');
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      if (hasWebGL) gl.viewport(0, 0, w, h);
+    }
+  }
+
+  function drawFallback2D() {
+    const w = canvas.width;
+    const h = canvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const r = (w / 2) * (orbState.radius + orbState.amp * 0.35 * Math.sin(clockTime * 2.2));
+    ctx2d.clearRect(0, 0, w, h);
+
+    ctx2d.save();
+    ctx2d.beginPath();
+    ctx2d.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx2d.clip();
+
+    const base = ctx2d.createRadialGradient(cx - r * 0.1, cy - r * 0.18, r * 0.08, cx, cy, r);
+    base.addColorStop(0, '#c8ddff');
+    base.addColorStop(0.52, '#94b3f7');
+    base.addColorStop(0.86, '#6d95f2');
+    base.addColorStop(1, '#85aaf6');
+    ctx2d.fillStyle = base;
+    ctx2d.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    const puffs = [
+      [0.24, -0.20, 0.62, 'rgba(218, 232, 255, 0.62)', 1.0],
+      [-0.28, 0.14, 0.56, 'rgba(106, 148, 243, 0.52)', -0.8],
+      [0.12, 0.25, 0.54, 'rgba(176, 202, 255, 0.55)', 0.7],
+      [-0.14, -0.26, 0.48, 'rgba(210, 226, 255, 0.50)', -1.1],
+    ];
+    for (const [ox, oy, pr, col, spd] of puffs) {
+      const px = cx + Math.cos(phase * spd + ox * 5) * r * ox;
+      const py = cy + Math.sin(phase * spd + oy * 5) * r * oy;
+      const g = ctx2d.createRadialGradient(px, py, 0, px, py, r * pr);
+      g.addColorStop(0, col);
+      g.addColorStop(1, 'rgba(144, 176, 246, 0)');
+      ctx2d.fillStyle = g;
+      ctx2d.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    ctx2d.restore();
+  }
+
+  function renderOrbFrame() {
+    resizeCanvas();
+    if (hasWebGL) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(glProg);
+      gl.uniform2f(uLocs.res, canvas.width, canvas.height);
+      gl.uniform1f(uLocs.time, clockTime);
+      gl.uniform1f(uLocs.phase, phase);
+      gl.uniform1f(uLocs.radius, orbState.radius);
+      gl.uniform1f(uLocs.amp, orbState.amp);
+      gl.uniform1f(uLocs.tint, orbState.tint);
+      gl.uniform1f(uLocs.bright, orbState.bright);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    } else if (ctx2d) {
+      drawFallback2D();
+    }
+  }
+
+  // ---------- URL Preset State Initialization ----------
+  function applyPresetFromUrl() {
+    const preset = params.get('state');
+    if (!preset || preset === 'idle') {
+      syncFocusability();
+      snapOrbToCurrentState();
+      return;
+    }
+
+    card.classList.add('vorb-no-anim');
+    active = true;
+    muted = false;
+    paused = false;
+
+    if (preset === 'listening') {
+      stageIdx = 0;
+      seconds = 4;
+      setStatus('Listening', true);
+    } else if (preset === 'thinking') {
+      stageIdx = 1;
+      seconds = 6;
+      setStatus('Thinking', true);
+    } else if (preset === 'speaking') {
+      stageIdx = 2;
+      seconds = 8;
+      setStatus('Speaking', true);
+    } else if (preset === 'muted') {
+      stageIdx = 0;
+      seconds = 4;
+      muted = true;
+      setStatus('Listening', true);
+    } else if (preset === 'paused') {
+      stageIdx = 0;
+      seconds = 5;
+      paused = true;
+      stageRemaining = STAGES[0].ms;
+      setStatus('Paused', true);
+    } else {
+      active = false;
+      card.classList.remove('vorb-no-anim');
+      syncFocusability();
+      snapOrbToCurrentState();
+      return;
+    }
+
+    timerEl.textContent = fmtTime(seconds);
+    card.dataset.active = 'true';
+    syncMuteUI();
+    syncPauseUI();
+    syncFocusability();
+    snapOrbToCurrentState();
+
+    void card.offsetHeight;
+    requestAnimationFrame(() => {
+      card.classList.remove('vorb-no-anim');
+    });
+  }
+
+  applyPresetFromUrl();
+
+  // ---------- Animation Loop ----------
+  let lastTs = performance.now();
+  let rafId = 0;
+
+  function tick(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+    lastTs = now;
+
+    const tgt = TARGETS[visualKey()];
+    const k = 1 - Math.exp(-dt * 5.2);
+    orbState.radius += (tgt.radius - orbState.radius) * k;
+    orbState.amp += (tgt.amp - orbState.amp) * k;
+    orbState.speed += (tgt.speed - orbState.speed) * k;
+    orbState.tint += (tgt.tint - orbState.tint) * k;
+    orbState.bright += (tgt.bright - orbState.bright) * k;
+
+    if (!freezeOrb && !reduceMotion.matches) {
+      clockTime += dt;
+      phase += dt * orbState.speed;
+    }
+
+    renderOrbFrame();
+
+    if (!freezeOrb && !reduceMotion.matches && document.visibilityState !== 'hidden') {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = 0;
+    }
+  }
+
+  function ensureLoop() {
+    snapOrbToCurrentState();
+    renderOrbFrame();
+    if (!freezeOrb && !reduceMotion.matches && document.visibilityState !== 'hidden' && !rafId) {
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  window.addEventListener('resize', renderOrbFrame);
+  reduceMotion.addEventListener('change', ensureLoop);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    } else {
+      ensureLoop();
+    }
+  });
+
+  ensureLoop();
+})();
+</script>
+</body>
+</html>
