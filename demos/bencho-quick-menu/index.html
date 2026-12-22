@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quick Menu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+  <style>
+    :root {
+      --qm-font: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --qm-bg: #FFFFFF;
+      --qm-trigger-bg: #F4F4F5;
+      --qm-trigger-hover: #ECECEE;
+      --qm-trigger-open: #E5E5E7;
+      --qm-trigger-fg: #3F3F46;
+      --qm-trigger-icon: #A1A1AA;
+      --qm-chevron: #A1A1AA;
+      --qm-shell-bg: #EFEFF1;
+      --qm-drop-shadow: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.055)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.03));
+      --qm-item-bg: #FFFFFF;
+      --qm-item-hover-bg: #FAFAFB;
+      --qm-item-active-fg: #0D0D10;
+      --qm-item-inactive-fg: #71717A;
+      --qm-item-inactive-icon: #9CA3AF;
+      --qm-item-hover-fg: #3F3F46;
+      --qm-focus: #2563EB;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --qm-bg: #111113;
+        --qm-trigger-bg: #1F1F23;
+        --qm-trigger-hover: #28282E;
+        --qm-trigger-open: #2E2E35;
+        --qm-trigger-fg: #E4E4E7;
+        --qm-trigger-icon: #8A8A96;
+        --qm-chevron: #8A8A96;
+        --qm-shell-bg: #24242A;
+        --qm-drop-shadow: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.52)) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.32));
+        --qm-item-bg: #161619;
+        --qm-item-hover-bg: #1C1C20;
+        --qm-item-active-fg: #FFFFFF;
+        --qm-item-inactive-fg: #8E8E99;
+        --qm-item-inactive-icon: #747480;
+        --qm-item-hover-fg: #D4D4DC;
+        --qm-focus: #60A5FA;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --qm-bg: #111113;
+      --qm-trigger-bg: #1F1F23;
+      --qm-trigger-hover: #28282E;
+      --qm-trigger-open: #2E2E35;
+      --qm-trigger-fg: #E4E4E7;
+      --qm-trigger-icon: #8A8A96;
+      --qm-chevron: #8A8A96;
+      --qm-shell-bg: #24242A;
+      --qm-drop-shadow: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.52)) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.32));
+      --qm-item-bg: #161619;
+      --qm-item-hover-bg: #1C1C20;
+      --qm-item-active-fg: #FFFFFF;
+      --qm-item-inactive-fg: #8E8E99;
+      --qm-item-inactive-icon: #747480;
+      --qm-item-hover-fg: #D4D4DC;
+      --qm-focus: #60A5FA;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--qm-bg);
+      color: var(--qm-trigger-fg);
+      font-family: var(--qm-font);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .qm-font-prewarm {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      opacity: 0.001;
+      pointer-events: none;
+      z-index: -1;
+      font-family: var(--qm-font);
+    }
+
+    .qm-w400 { font-weight: 400; }
+    .qm-w500 { font-weight: 500; }
+    .qm-w600 { font-weight: 600; }
+
+    .qm-stage {
+      min-height: 100svh;
+      width: 100%;
+      display: grid;
+      place-items: center;
+      padding: 24px 16px;
+      background: var(--qm-bg);
+      overflow-x: clip;
+    }
+
+    .qm-anchor {
+      position: relative;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 44px;
+    }
+
+    .qm-popover {
+      position: absolute;
+      bottom: calc(100% + 14px);
+      left: 50%;
+      transform-origin: 50% 100%;
+      transform: translateX(-50%) translateY(14px) scale(0.84);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      will-change: transform, opacity, filter;
+      z-index: 10;
+    }
+
+    .qm-shell-shadow {
+      filter: var(--qm-drop-shadow);
+    }
+
+    .qm-shell {
+      padding: 6px;
+      border-radius: 999px;
+      background: var(--qm-shell-bg);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+    }
+
+    .qm-caret {
+      position: absolute;
+      bottom: -9.5px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 28px;
+      height: 11px;
+      display: block;
+      color: var(--qm-shell-bg);
+      pointer-events: none;
+    }
+
+    .qm-option {
+      appearance: none;
+      border: 0;
+      margin: 0;
+      height: 60px;
+      background: var(--qm-item-bg);
+      color: var(--qm-item-inactive-fg);
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--qm-font);
+      font-size: 20px;
+      font-weight: 500;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 150ms ease, color 150ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .qm-option-left {
+      padding: 0 26px 0 28px;
+      border-radius: 30px 8px 8px 30px;
+    }
+
+    .qm-option-right {
+      padding: 0 28px 0 26px;
+      border-radius: 8px 30px 30px 8px;
+    }
+
+    .qm-option-icon {
+      width: 21px;
+      height: 21px;
+      flex: none;
+      color: var(--qm-item-inactive-icon);
+      transition: color 150ms ease;
+    }
+
+    .qm-option[aria-checked="true"] {
+      color: var(--qm-item-active-fg);
+    }
+
+    .qm-option[aria-checked="true"] .qm-option-icon {
+      color: var(--qm-item-active-fg);
+    }
+
+    @media (hover: hover) {
+      .qm-option[aria-checked="false"]:hover {
+        background: var(--qm-item-hover-bg);
+        color: var(--qm-item-hover-fg);
+      }
+      .qm-option[aria-checked="false"]:hover .qm-option-icon {
+        color: var(--qm-item-hover-fg);
+      }
+    }
+
+    .qm-option.qm-is-pressed {
+      transform: scale(0.97);
+    }
+
+    .qm-option:focus-visible {
+      outline: 2px solid var(--qm-focus);
+      outline-offset: -2px;
+    }
+
+    .qm-trigger {
+      appearance: none;
+      border: 0;
+      margin: 0;
+      height: 58px;
+      padding: 0 22px 0 24px;
+      border-radius: 999px;
+      background: var(--qm-trigger-bg);
+      color: var(--qm-trigger-fg);
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--qm-font);
+      font-size: 20px;
+      font-weight: 500;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 160ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media (hover: hover) {
+      .qm-trigger:hover {
+        background: var(--qm-trigger-hover);
+      }
+    }
+
+    .qm-trigger[aria-expanded="true"] {
+      background: var(--qm-trigger-open);
+    }
+
+    .qm-trigger.qm-is-pressed {
+      transform: scale(0.95);
+    }
+
+    .qm-trigger:focus-visible {
+      outline: 2px solid var(--qm-focus);
+      outline-offset: 3px;
+    }
+
+    .qm-trigger-icon {
+      position: relative;
+      width: 20px;
+      height: 20px;
+      flex: none;
+      color: var(--qm-trigger-icon);
+    }
+
+    .qm-icon-slot {
+      position: absolute;
+      inset: 0;
+      width: 20px;
+      height: 20px;
+      opacity: 0;
+      transform: scale(0.9);
+      filter: blur(5px);
+      transition: opacity 170ms ease, transform 190ms cubic-bezier(0.22, 1, 0.36, 1), filter 170ms ease;
+    }
+
+    .qm-icon-slot.qm-is-current {
+      opacity: 1;
+      transform: scale(1);
+      filter: none;
+    }
+
+    .qm-trigger-label {
+      position: relative;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      transition: width 210ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .qm-label-slot {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%) scale(0.92);
+      transform-origin: 0% 50%;
+      opacity: 0;
+      filter: blur(5px);
+      white-space: nowrap;
+      pointer-events: none;
+      transition: opacity 165ms ease, transform 195ms cubic-bezier(0.22, 1, 0.36, 1), filter 165ms ease;
+    }
+
+    .qm-label-slot.qm-is-current {
+      opacity: 1;
+      transform: translateY(-50%) scale(1);
+      filter: none;
+    }
+
+    .qm-chevron {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      color: var(--qm-chevron);
+      margin-left: 1px;
+      will-change: transform;
+    }
+
+    @media (max-width: 440px) {
+      .qm-option {
+        height: 52px;
+        font-size: 17px;
+        gap: 8px;
+      }
+      .qm-option-left {
+        padding: 0 20px 0 22px;
+        border-radius: 26px 7px 7px 26px;
+      }
+      .qm-option-right {
+        padding: 0 22px 0 20px;
+        border-radius: 7px 26px 26px 7px;
+      }
+      .qm-option-icon {
+        width: 19px;
+        height: 19px;
+      }
+      .qm-trigger {
+        height: 52px;
+        padding: 0 19px 0 21px;
+        font-size: 18px;
+        gap: 8px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .qm-trigger,
+      .qm-option,
+      .qm-icon-slot,
+      .qm-label-slot,
+      .qm-trigger-label {
+        transition: none;
+      }
+      .qm-icon-slot,
+      .qm-label-slot {
+        filter: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="qm-font-prewarm" aria-hidden="true">
+    <span class="qm-w400">Aa01</span>
+    <span class="qm-w500">Aa01</span>
+    <span class="qm-w600">Aa01</span>
+  </div>
+
+  <main class="qm-stage">
+    <div class="qm-anchor" id="qm-anchor">
+      <div class="qm-popover" id="qm-popover" role="menu" aria-label="Visibility quick menu">
+        <div class="qm-shell-shadow">
+          <div class="qm-shell">
+            <button type="button" class="qm-option qm-option-left" role="menuitemradio" aria-checked="true" data-value="private">
+              <svg class="qm-option-icon" viewBox="0 0 21 21" fill="none" aria-hidden="true">
+                <path d="M6.8 9.2V6.7a3.7 3.7 0 0 1 7.4 0v2.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <rect x="4.3" y="8.8" width="12.4" height="9.4" rx="2.7" fill="currentColor"/>
+              </svg>
+              <span>Private</span>
+            </button>
+
+            <button type="button" class="qm-option qm-option-right" role="menuitemradio" aria-checked="false" data-value="public">
+              <svg class="qm-option-icon" viewBox="0 0 21 21" fill="none" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="7.6" stroke="currentColor" stroke-width="1.8"/>
+                <ellipse cx="10.5" cy="10.5" rx="3.45" ry="7.6" stroke="currentColor" stroke-width="1.75"/>
+                <path d="M3.4 8.05h14.2M3.4 12.95h14.2" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+              </svg>
+              <span>Public</span>
+            </button>
+
+            <svg class="qm-caret" viewBox="0 0 28 11" fill="none" aria-hidden="true">
+              <path d="M0 0h28v1.6C21.6 1.6 19 2.4 16.2 8.2c-1.15 2.4-3.25 2.4-4.4 0C9 2.4 6.4 1.6 0 1.6V0Z" fill="currentColor"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="qm-trigger" id="qm-trigger" aria-haspopup="menu" aria-expanded="false">
+        <span class="qm-trigger-icon" aria-hidden="true">
+          <svg class="qm-icon-slot qm-is-current" data-icon="private" viewBox="0 0 20 20" fill="none">
+            <path d="M6.5 8.8V6.4a3.5 3.5 0 0 1 7 0v2.4" stroke="currentColor" stroke-width="2.15" stroke-linecap="round"/>
+            <rect x="4.1" y="8.4" width="11.8" height="9" rx="2.6" fill="currentColor"/>
+          </svg>
+          <svg class="qm-icon-slot" data-icon="public" viewBox="0 0 20 20" fill="none">
+            <circle cx="10" cy="10" r="7.25" stroke="currentColor" stroke-width="1.8"/>
+            <ellipse cx="10" cy="10" rx="3.3" ry="7.25" stroke="currentColor" stroke-width="1.75"/>
+            <path d="M3.25 7.65h13.5M3.25 12.35h13.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </span>
+
+        <span class="qm-trigger-label" id="qm-trigger-label">
+          <span class="qm-label-slot qm-is-current" data-label="private">Private</span>
+          <span class="qm-label-slot" data-label="public">Public</span>
+        </span>
+
+        <svg class="qm-chevron" id="qm-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3.75 6L8 10.25L12.25 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const params = new URLSearchParams(window.location.search);
+      const themeParam = params.get('theme') || params.get('scheme');
+      if (themeParam === 'light' || themeParam === 'dark') {
+        document.documentElement.dataset.theme = themeParam;
+      }
+
+      const initialVal = (params.get('value') || 'private').toLowerCase() === 'public' ? 'public' : 'private';
+      const initialOpen = params.get('open') === '1' || params.get('open') === 'true';
+
+      const anchorEl = document.getElementById('qm-anchor');
+      const popoverEl = document.getElementById('qm-popover');
+      const triggerEl = document.getElementById('qm-trigger');
+      const triggerLabelWrap = document.getElementById('qm-trigger-label');
+      const chevronEl = document.getElementById('qm-chevron');
+      const optionBtns = Array.from(popoverEl.querySelectorAll('.qm-option'));
+      const iconSlots = Array.from(triggerEl.querySelectorAll('.qm-icon-slot'));
+      const labelSlots = Array.from(triggerEl.querySelectorAll('.qm-label-slot'));
+      const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+      let currentValue = initialVal;
+      let isOpen = initialOpen;
+
+      let openP = initialOpen ? 1 : 0;
+      let openV = 0;
+      let rotP = initialOpen ? 180 : 0;
+      let rotV = 0;
+      let rafId = 0;
+      let lastTime = 0;
+
+      function clamp(val, min, max) {
+        return val < min ? min : val > max ? max : val;
+      }
+
+      function measureLabelWidth(val) {
+        const slot = labelSlots.find((el) => el.dataset.label === val);
+        if (!slot) return 64;
+        return Math.ceil(slot.scrollWidth);
+      }
+
+      function syncValueDom(immediate) {
+        optionBtns.forEach((btn) => {
+          const active = btn.dataset.value === currentValue;
+          btn.setAttribute('aria-checked', active ? 'true' : 'false');
+        });
+
+        iconSlots.forEach((el) => {
+          el.classList.toggle('qm-is-current', el.dataset.icon === currentValue);
+        });
+
+        labelSlots.forEach((el) => {
+          el.classList.toggle('qm-is-current', el.dataset.label === currentValue);
+        });
+
+        const w = measureLabelWidth(currentValue);
+        if (immediate) {
+          const prevTransition = triggerLabelWrap.style.transition;
+          triggerLabelWrap.style.transition = 'none';
+          triggerLabelWrap.style.width = `${w}px`;
+          void triggerLabelWrap.offsetWidth;
+          triggerLabelWrap.style.transition = prevTransition;
+        } else {
+          triggerLabelWrap.style.width = `${w}px`;
+        }
+      }
+
+      function renderMotionFrame() {
+        const u = clamp(openP, 0, 1);
+
+        if (!isOpen && openP <= 0.002) {
+          popoverEl.style.visibility = 'hidden';
+          popoverEl.style.pointerEvents = 'none';
+          popoverEl.style.opacity = '0';
+        } else {
+          popoverEl.style.visibility = 'visible';
+          popoverEl.style.pointerEvents = isOpen ? 'auto' : 'none';
+        }
+
+        if (reducedMotionQuery.matches) {
+          popoverEl.style.transform = 'translateX(-50%) translateY(0px) scale(1)';
+          popoverEl.style.opacity = isOpen ? '1' : '0';
+          popoverEl.style.filter = 'none';
+          chevronEl.style.transform = `rotate(${isOpen ? 180 : 0}deg)`;
+          return;
+        }
+
+        const ty = (1 - openP) * 14;
+        const sc = 0.84 + 0.16 * openP;
+        const op = clamp(openP * 1.15, 0, 1);
+        const blurPx = Math.max(0, (1 - u) * 10);
+
+        popoverEl.style.transform = `translateX(-50%) translateY(${ty.toFixed(2)}px) scale(${sc.toFixed(4)})`;
+        popoverEl.style.opacity = op.toFixed(4);
+        popoverEl.style.filter = blurPx < 0.04 ? 'none' : `blur(${blurPx.toFixed(2)}px)`;
+        chevronEl.style.transform = `rotate(${rotP.toFixed(2)}deg)`;
+      }
+
+      const FIXED_DT = 1 / 240;
+
+      function tick(now) {
+        if (!lastTime) lastTime = now;
+        const elapsed = Math.min(0.064, (now - lastTime) / 1000);
+        lastTime = now;
+
+        const targetP = isOpen ? 1 : 0;
+        const targetRot = isOpen ? 180 : 0;
+        const k = isOpen ? 360 : 440;
+        const c = isOpen ? 26 : 34;
+
+        let acc = elapsed;
+        while (acc > 0) {
+          const dt = Math.min(FIXED_DT, acc);
+
+          const fOpen = k * (targetP - openP) - c * openV;
+          openV += fOpen * dt;
+          openP += openV * dt;
+
+          const fRot = k * (targetRot - rotP) - c * rotV;
+          rotV += fRot * dt;
+          rotP += rotV * dt;
+
+          acc -= dt;
+        }
+
+        const settled =
+          Math.abs(targetP - openP) < 0.0008 &&
+          Math.abs(openV) < 0.004 &&
+          Math.abs(targetRot - rotP) < 0.12 &&
+          Math.abs(rotV) < 0.4;
+
+        if (settled) {
+          openP = targetP;
+          openV = 0;
+          rotP = targetRot;
+          rotV = 0;
+          renderMotionFrame();
+          rafId = 0;
+          lastTime = 0;
+          return;
+        }
+
+        renderMotionFrame();
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function setOpen(nextOpen, { restoreFocus = false } = {}) {
+        if (isOpen === nextOpen) return;
+        isOpen = nextOpen;
+        triggerEl.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+
+        if (reducedMotionQuery.matches) {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+          openP = isOpen ? 1 : 0;
+          openV = 0;
+          rotP = isOpen ? 180 : 0;
+          rotV = 0;
+          renderMotionFrame();
+        } else if (!rafId) {
+          lastTime = 0;
+          rafId = requestAnimationFrame(tick);
+        }
+
+        if (!isOpen && restoreFocus) {
+          triggerEl.focus();
+        }
+      }
+
+      function chooseValue(nextVal, viaKeyboard) {
+        if (nextVal !== currentValue) {
+          currentValue = nextVal;
+          syncValueDom(false);
+        }
+        setOpen(false, { restoreFocus: viaKeyboard });
+      }
+
+      function bindPressFeedback(el) {
+        const clear = () => el.classList.remove('qm-is-pressed');
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          el.classList.add('qm-is-pressed');
+        });
+        el.addEventListener('pointerup', clear);
+        el.addEventListener('pointercancel', clear);
+        el.addEventListener('pointerleave', clear);
+      }
+
+      bindPressFeedback(triggerEl);
+      optionBtns.forEach(bindPressFeedback);
+
+      triggerEl.addEventListener('click', () => {
+        setOpen(!isOpen);
+      });
+
+      triggerEl.addEventListener('keydown', (e) => {
+        if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !isOpen) {
+          e.preventDefault();
+          setOpen(true);
+          const activeOption = optionBtns.find((b) => b.dataset.value === currentValue) || optionBtns[0];
+          requestAnimationFrame(() => activeOption.focus());
+        }
+      });
+
+      optionBtns.forEach((btn, idx) => {
+        btn.addEventListener('click', (e) => {
+          const viaKeyboard = e.detail === 0;
+          chooseValue(btn.dataset.value, viaKeyboard);
+        });
+
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            optionBtns[(idx + 1) % optionBtns.length].focus();
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            optionBtns[(idx - 1 + optionBtns.length) % optionBtns.length].focus();
+          }
+        });
+      });
+
+      document.addEventListener('pointerdown', (e) => {
+        if (!isOpen) return;
+        if (anchorEl.contains(e.target)) return;
+        setOpen(false);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isOpen) {
+          e.preventDefault();
+          setOpen(false, { restoreFocus: true });
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        syncValueDom(true);
+      });
+
+      triggerEl.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      syncValueDom(true);
+      renderMotionFrame();
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => {
+          syncValueDom(true);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
