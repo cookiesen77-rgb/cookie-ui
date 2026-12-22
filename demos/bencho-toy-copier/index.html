@@ -1,0 +1,1682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop Flatbed Copier · 桌面透纸扫描复印机</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #e0ddd6;
+  --bg-vignette: rgba(28, 26, 22, 0.055);
+  --surface: rgba(245, 243, 238, 0.86);
+  --surface-solid: #f5f3ee;
+  --fg: #1d1c1a;
+  --fg-rgb: 29, 28, 26;
+  --muted: #5f5c55;
+  --border: rgba(29, 28, 26, 0.11);
+  --accent: #ef4424;
+  --focus: #d94826;
+  --body-ring: rgba(255, 255, 255, 0.09);
+  --machine-shadow: 0 26px 50px rgba(15, 14, 12, 0.24), 0 7px 15px rgba(15, 14, 12, 0.16);
+  --tray-shadow: 0 16px 30px rgba(15, 14, 12, 0.22), 0 3px 8px rgba(15, 14, 12, 0.14);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151517;
+    --bg-vignette: rgba(0, 0, 0, 0.36);
+    --surface: rgba(33, 33, 37, 0.88);
+    --surface-solid: #212125;
+    --fg: #f0eee9;
+    --fg-rgb: 240, 238, 233;
+    --muted: #9d9a92;
+    --border: rgba(255, 255, 255, 0.12);
+    --accent: #f25533;
+    --focus: #ff7a52;
+    --body-ring: rgba(255, 255, 255, 0.12);
+    --machine-shadow: 0 30px 64px rgba(0, 0, 0, 0.62), 0 8px 20px rgba(0, 0, 0, 0.45);
+    --tray-shadow: 0 20px 38px rgba(0, 0, 0, 0.56);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #151517;
+  --bg-vignette: rgba(0, 0, 0, 0.36);
+  --surface: rgba(33, 33, 37, 0.88);
+  --surface-solid: #212125;
+  --fg: #f0eee9;
+  --fg-rgb: 240, 238, 233;
+  --muted: #9d9a92;
+  --border: rgba(255, 255, 255, 0.12);
+  --accent: #f25533;
+  --focus: #ff7a52;
+  --body-ring: rgba(255, 255, 255, 0.12);
+  --machine-shadow: 0 30px 64px rgba(0, 0, 0, 0.62), 0 8px 20px rgba(0, 0, 0, 0.45);
+  --tray-shadow: 0 20px 38px rgba(0, 0, 0, 0.56);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 16px 54px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 95% at 50% 44%, transparent 52%, var(--bg-vignette) 100%),
+    var(--bg);
+}
+
+.copier-wrap {
+  position: relative;
+  width: 520px;
+  height: 504px;
+  flex: 0 0 auto;
+  --scene-scale: min(1, calc((100vw - 24px) / 520px), calc((100svh - 68px) / 504px));
+  transform: scale(var(--scene-scale));
+  transform-origin: center center;
+}
+
+/* Output paper tray under front lip */
+.tray {
+  position: absolute;
+  top: 392px;
+  left: 82px;
+  width: 356px;
+  height: 104px;
+  border-radius: 0 0 18px 18px;
+  background: linear-gradient(180deg, #151517 0%, #1b1b1e 20%, #19191c 86%, #232327 100%);
+  box-shadow:
+    var(--tray-shadow),
+    inset 0 8px 14px rgba(0, 0, 0, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-top: 0;
+  z-index: 2;
+}
+
+.tray::before {
+  content: "";
+  position: absolute;
+  inset: 6px 10px 12px;
+  border-radius: 0 0 11px 11px;
+  background: #17171a;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.tray::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 4px;
+  height: 6px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #2a2a2f 0%, #18181b 100%);
+  box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* Main matte charcoal copier chassis */
+.copier-body {
+  position: absolute;
+  left: 42px;
+  top: 122px;
+  width: 436px;
+  height: 284px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, #29292c 0%, #222225 58%, #1c1c1f 92%, #151518 100%);
+  box-shadow:
+    var(--machine-shadow),
+    inset 0 1px 0 var(--body-ring),
+    inset 0 -4px 6px rgba(0, 0, 0, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  z-index: 3;
+}
+
+/* Recessed top hinge notches */
+.hinge-slot {
+  position: absolute;
+  top: 7px;
+  width: 44px;
+  height: 5px;
+  border-radius: 2px;
+  background: #0e0e10;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.05);
+  z-index: 7;
+}
+
+.hinge-slot.left {
+  left: 76px;
+}
+
+.hinge-slot.right {
+  right: 76px;
+}
+
+/* Obsidian scanner glass platen */
+.platen {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  width: 400px;
+  height: 174px;
+  border-radius: 13px;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0.01) 34%, rgba(255, 255, 255, 0.05) 48%, transparent 62%),
+    radial-gradient(90% 100% at 50% 50%, #0d1013 0%, #07080a 100%);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 1.5px #121316,
+    0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  z-index: 3;
+}
+
+.platen-rulers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.drop-guide {
+  position: absolute;
+  left: 16px;
+  top: 22px;
+  width: 244px;
+  height: 92px;
+  border-radius: 3px;
+  border: 1px dashed rgba(242, 100, 52, 0);
+  background: rgba(242, 100, 52, 0);
+  transition: border-color 180ms ease, background-color 180ms ease;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.copier-wrap[data-drop-hot="true"] .drop-guide {
+  border-color: rgba(242, 100, 52, 0.48);
+  background: rgba(242, 100, 52, 0.06);
+}
+
+/* White-hot + fiery orange scanner carriage beam */
+.scan-beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 140px;
+  margin-left: -70px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+  will-change: transform, opacity;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 70, 24, 0) 0%,
+    rgba(255, 76, 30, 0.14) 26%,
+    rgba(255, 112, 54, 0.56) 44%,
+    rgba(255, 182, 128, 0.92) 48.2%,
+    #fffaf2 50%,
+    rgba(255, 182, 128, 0.92) 51.8%,
+    rgba(255, 112, 54, 0.56) 56%,
+    rgba(255, 76, 30, 0.14) 74%,
+    rgba(255, 70, 24, 0) 100%
+  );
+}
+
+.scan-beam::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 4px;
+  transform: translateX(-50%);
+  background: #fff9f0;
+  box-shadow:
+    0 0 10px 2px rgba(255, 170, 110, 0.95),
+    0 0 26px 6px rgba(255, 98, 42, 0.78);
+}
+
+/* Control deck below platen */
+.control-deck {
+  position: absolute;
+  top: 202px;
+  left: 20px;
+  right: 20px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 6;
+}
+
+.led-window {
+  position: relative;
+  width: 176px;
+  height: 38px;
+  border-radius: 7px;
+  background: radial-gradient(120% 140% at 50% 50%, #170e0b 0%, #0d0807 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.92),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.8),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.led-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, transparent 42%);
+  pointer-events: none;
+}
+
+.led-canvas {
+  display: block;
+  width: 164px;
+  height: 26px;
+}
+
+.start-cluster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.start-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.30);
+}
+
+.start-well {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  padding: 3px;
+  background: #121215;
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.9),
+    0 1px 0 rgba(255, 255, 255, 0.07);
+  display: grid;
+  place-items: center;
+}
+
+.start-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 195, 165, 0.25);
+  padding: 0;
+  cursor: pointer;
+  color: #2c0f08;
+  background:
+    radial-gradient(65% 65% at 38% 30%, #ff8a5c 0%, #ef4826 52%, #b62811 100%);
+  box-shadow:
+    0 2px 5px rgba(0, 0, 0, 0.65),
+    inset 0 1px 2px rgba(255, 224, 206, 0.45),
+    inset 0 -2px 4px rgba(72, 12, 4, 0.6);
+  display: grid;
+  place-items: center;
+  transition: transform 100ms ease, box-shadow 180ms ease, filter 180ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.start-btn:hover {
+  filter: brightness(1.06);
+}
+
+.start-btn:active,
+.start-btn[data-pressed="true"] {
+  transform: scale(0.93);
+}
+
+.start-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.copier-wrap[data-state="ready"] .start-btn {
+  box-shadow:
+    0 0 14px rgba(242, 85, 51, 0.45),
+    0 2px 5px rgba(0, 0, 0, 0.65),
+    inset 0 1px 2px rgba(255, 224, 206, 0.45);
+}
+
+.copier-wrap[data-state="scanning"] .start-btn {
+  box-shadow:
+    0 0 18px rgba(255, 104, 54, 0.72),
+    0 2px 5px rgba(0, 0, 0, 0.65),
+    inset 0 1px 2px rgba(255, 234, 218, 0.6);
+}
+
+/* Front output paper slot */
+.exit-slot {
+  position: absolute;
+  top: 266px;
+  left: 56px;
+  width: 324px;
+  height: 6px;
+  border-radius: 3px;
+  background: #09090b;
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.95),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+  z-index: 6;
+}
+
+/* 3D Perspective Lid Assembly (direct child of .copier-wrap so closed lid physically covers card on platen) */
+.lid-stage {
+  position: absolute;
+  top: 138px;
+  left: 60px;
+  width: 400px;
+  height: 174px;
+  perspective: 920px;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.lid-pivot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 0%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.lid-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 13px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.lid-top {
+  background: linear-gradient(180deg, #28282b 0%, #232326 100%);
+  border: 1px solid #161619;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.lid-model {
+  position: absolute;
+  left: 16px;
+  bottom: 13px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.22);
+}
+
+.lid-notch {
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 56px;
+  height: 5px;
+  border-radius: 3px 3px 0 0;
+  background: #141417;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.lid-under {
+  transform: rotateX(-180deg) translateZ(1px);
+  background: #1e1e21;
+  border: 2px solid #26262a;
+  padding: 7px;
+  box-shadow: 0 -10px 26px rgba(0, 0, 0, 0.22);
+}
+
+.lid-pad {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background:
+    radial-gradient(110% 100% at 50% 18%, #ebe9e2 0%, #dedcd5 62%, #cbc8c0 100%);
+  box-shadow:
+    inset 0 2px 6px rgba(255, 255, 255, 0.7),
+    inset 0 -5px 12px rgba(35, 33, 28, 0.18),
+    0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+/* Original Cotton Business Card (draggable + 3D Y-flip on platen) */
+.orig-card-actor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 244px;
+  height: 92px;
+  perspective: 900px;
+  cursor: grab;
+  touch-action: none;
+  z-index: 9;
+  will-change: transform;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.orig-card-actor:active {
+  cursor: grabbing;
+}
+
+.orig-card-actor:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 5px;
+  border-radius: 4px;
+}
+
+.copier-wrap[data-card-in-bed="true"] .orig-card-actor {
+  z-index: 5;
+}
+
+.orig-card-flipper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+  border-radius: 2px;
+  box-shadow:
+    0 10px 22px rgba(20, 18, 15, 0.13),
+    0 2px 5px rgba(20, 18, 15, 0.08);
+}
+
+.copier-wrap[data-card-in-bed="true"] .orig-card-flipper {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.copier-wrap[data-card-flipped="true"] .orig-card-flipper {
+  transform: rotateY(180deg);
+}
+
+.card-side {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.card-front {
+  padding: 16px 20px;
+  background:
+    radial-gradient(120% 100% at 15% 15%, #f2efe9 0%, #ebe7df 58%, #e3dfd6 100%);
+  border: 1px solid rgba(40, 36, 30, 0.08);
+}
+
+/* Subtle paper fiber grain via inline SVG background */
+.paper-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.32;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.32 0 0 0 0 0.29 0 0 0 0 0.25 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.card-kicker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.10em;
+  color: #6a675f;
+}
+
+.card-email {
+  display: block;
+  margin-top: 9px;
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 24px;
+  letter-spacing: -0.015em;
+  color: #232220;
+}
+
+.card-back {
+  transform: rotateY(180deg);
+  background: linear-gradient(135deg, #eae6dd 0%, #e1ddd3 100%);
+  border: 1px solid rgba(25, 22, 18, 0.14);
+}
+
+/* Warm subsurface vertical CIS lamp glow through paper back */
+.xray-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(255, 130, 68, 0) calc(var(--bx, -140px) - 96px),
+      rgba(255, 152, 92, 0.24) calc(var(--bx, -140px) - 52px),
+      rgba(255, 214, 172, 0.72) calc(var(--bx, -140px) - 18px),
+      rgba(255, 249, 238, 0.96) var(--bx, -140px),
+      rgba(255, 214, 172, 0.72) calc(var(--bx, -140px) + 18px),
+      rgba(255, 152, 92, 0.24) calc(var(--bx, -140px) + 52px),
+      rgba(255, 130, 68, 0) calc(var(--bx, -140px) + 96px)
+    );
+}
+
+/* Mask wrapper stays in unflipped screen-X space; inner .xray-mirror applies scaleX(-1) */
+.xray-mask {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent calc(var(--bx, -140px) - 104px),
+    rgba(0, 0, 0, 0.42) calc(var(--bx, -140px) - 54px),
+    rgba(0, 0, 0, 0.96) var(--bx, -140px),
+    rgba(0, 0, 0, 0.42) calc(var(--bx, -140px) + 54px),
+    transparent calc(var(--bx, -140px) + 104px)
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent calc(var(--bx, -140px) - 104px),
+    rgba(0, 0, 0, 0.42) calc(var(--bx, -140px) - 54px),
+    rgba(0, 0, 0, 0.96) var(--bx, -140px),
+    rgba(0, 0, 0, 0.42) calc(var(--bx, -140px) + 54px),
+    transparent calc(var(--bx, -140px) + 104px)
+  );
+}
+
+.xray-mirror {
+  position: absolute;
+  inset: 0;
+  padding: 16px 20px;
+  transform: scaleX(-1);
+}
+
+.xray-mirror .card-kicker {
+  color: rgba(64, 46, 34, 0.76);
+}
+
+.xray-mirror .card-email {
+  color: rgba(30, 21, 15, 0.90);
+  filter: blur(0.2px);
+}
+
+.copier-wrap[data-beam-on="true"] .xray-glow,
+.copier-wrap[data-beam-on="true"] .xray-mask {
+  opacity: 1;
+}
+
+/* Ejected Xerox Copy Card with dark toner platen border */
+.copy-slot-clip {
+  position: absolute;
+  left: 0;
+  top: 388px;
+  width: 520px;
+  height: 150px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.copier-wrap[data-copy-free="true"] .copy-slot-clip {
+  inset: 0;
+  width: 520px;
+  height: 504px;
+  overflow: visible;
+  z-index: 10;
+}
+
+.copy-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 264px;
+  height: 104px;
+  padding: 9px;
+  border-radius: 2px;
+  background:
+    radial-gradient(120% 120% at 80% 20%, #2e2e32 0%, #222225 60%, #1b1b1e 100%);
+  box-shadow:
+    0 12px 26px rgba(10, 10, 12, 0.34),
+    0 2px 6px rgba(10, 10, 12, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  cursor: grab;
+  touch-action: none;
+  will-change: transform, opacity;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.copy-card[data-visible="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.copy-card:active {
+  cursor: grabbing;
+}
+
+.copy-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 5px;
+}
+
+.copy-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 13px 18px;
+  background: #efede8;
+  box-shadow: inset 0 0 6px rgba(24, 24, 26, 0.18);
+  overflow: hidden;
+}
+
+.copy-inner .card-kicker {
+  color: #353432;
+  font-weight: 600;
+}
+
+.copy-inner .card-email {
+  margin-top: 7px;
+  color: #171716;
+  font-weight: 600;
+}
+
+/* Bottom Minimal Controls Capsule */
+.controls-bar {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+  z-index: 20;
+  max-width: calc(100vw - 20px);
+}
+
+.ctrl-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.ctrl-btn:hover:not(:disabled) {
+  background: rgba(var(--fg-rgb), 0.07);
+}
+
+.ctrl-btn[data-primary="true"] {
+  font-weight: 600;
+  background: rgba(var(--fg-rgb), 0.09);
+}
+
+.ctrl-btn[data-primary="true"]:hover:not(:disabled) {
+  background: rgba(var(--fg-rgb), 0.15);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.ctrl-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ctrl-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border);
+}
+
+.status-hint {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+  padding: 0 8px 0 4px;
+  white-space: nowrap;
+}
+
+.toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translate(-50%, -8px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #1d1c1a;
+  color: #f5f3ee;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2);
+  z-index: 30;
+}
+
+.toast[data-show="true"] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 460px) {
+  .status-hint, .ctrl-sep {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orig-card-flipper,
+  .start-btn,
+  .ctrl-btn,
+  .toast {
+    transition-duration: 120ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stage">
+  <div class="toast" id="toast" role="status" aria-live="polite">Copied hello@northpress.io</div>
+
+  <div class="copier-wrap" id="copierWrap" data-state="idle" data-card-in-bed="false" data-card-flipped="false" data-beam-on="false" data-copy-free="false">
+    <!-- Original draggable card -->
+    <div
+      class="orig-card-actor"
+      id="origCard"
+      role="button"
+      tabindex="0"
+      aria-label="Original studio card: hello@northpress.io. Drag onto scanner glass or press Enter to place."
+    >
+      <div class="orig-card-flipper">
+        <div class="card-side card-front">
+          <div class="paper-grain"></div>
+          <span class="card-kicker">STUDIO</span>
+          <span class="card-email">hello@northpress.io</span>
+        </div>
+        <div class="card-side card-back" id="cardBack">
+          <div class="xray-glow"></div>
+          <div class="xray-mask">
+            <div class="xray-mirror">
+              <span class="card-kicker">STUDIO</span>
+              <span class="card-email">hello@northpress.io</span>
+            </div>
+          </div>
+          <div class="paper-grain"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Copier Chassis -->
+    <div class="copier-body" id="copierBody">
+      <div class="hinge-slot left"></div>
+      <div class="hinge-slot right"></div>
+
+      <!-- Obsidian Scanner Glass Platen -->
+      <div class="platen" id="platen">
+        <svg class="platen-rulers" viewBox="0 0 400 174" fill="none" aria-hidden="true">
+          <g stroke="rgba(255,255,255,0.16)" stroke-width="1">
+            <!-- Top ruler ticks -->
+            <path d="M16 0v7 M26 0v4 M36 0v4 M46 0v4 M56 0v4 M66 0v7 M76 0v4 M86 0v4 M96 0v4 M106 0v4 M116 0v7 M126 0v4 M136 0v4 M146 0v4 M156 0v4 M166 0v7 M176 0v4 M186 0v4 M196 0v4 M206 0v4 M216 0v7 M226 0v4 M236 0v4 M246 0v4 M256 0v4 M266 0v8 M276 0v4 M286 0v4 M296 0v4 M306 0v4 M316 0v7 M326 0v4 M336 0v4 M346 0v8 M356 0v4 M366 0v4 M376 0v4 M386 0v4"/>
+            <!-- Left ruler ticks -->
+            <path d="M0 22h7 M0 32h4 M0 42h4 M0 52h4 M0 62h4 M0 72h7 M0 82h4 M0 92h4 M0 102h4 M0 112h7 M0 122h4 M0 132h4 M0 142h4 M0 152h7"/>
+          </g>
+          <!-- Corner alignment arrow -->
+          <path d="M7 11l5-5v5H7z" fill="rgba(242,100,52,0.55)"/>
+          <text x="270" y="13" fill="rgba(255,255,255,0.22)" font-family="JetBrains Mono, monospace" font-size="7" letter-spacing="0.06em">A6</text>
+          <text x="350" y="13" fill="rgba(255,255,255,0.22)" font-family="JetBrains Mono, monospace" font-size="7" letter-spacing="0.06em">A5</text>
+        </svg>
+
+        <div class="drop-guide"></div>
+        <div class="scan-beam" id="scanBeam"></div>
+      </div>
+
+      <!-- Control Panel: Dot-Matrix LED + Orange Start Button -->
+      <div class="control-deck">
+        <div class="led-window" aria-hidden="true">
+          <canvas class="led-canvas" id="ledCanvas" width="328" height="52"></canvas>
+        </div>
+
+        <div class="start-cluster">
+          <span class="start-label">START</span>
+          <div class="start-well">
+            <button class="start-btn" id="startBtn" type="button" aria-label="Start scan copy">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M8 2.2L13.8 8 8 13.8 2.2 8 8 2.2Z" stroke="#2c0f08" stroke-width="1.35" stroke-linejoin="round"/>
+                <circle cx="8" cy="8" r="1.2" fill="#2c0f08"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="exit-slot"></div>
+    </div>
+
+    <!-- 3D Hinged Lid (covers original card on platen when closed) -->
+    <div class="lid-stage" aria-hidden="true">
+      <div class="lid-pivot" id="lidPivot">
+        <div class="lid-face lid-top">
+          <span class="lid-model">NP-01 COPIER</span>
+          <span class="lid-notch"></span>
+        </div>
+        <div class="lid-face lid-under">
+          <div class="lid-pad">
+            <div class="paper-grain"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lower Output Paper Tray -->
+    <div class="tray"></div>
+
+    <!-- Ejected Photocopy Card -->
+    <div class="copy-slot-clip">
+      <div
+        class="copy-card"
+        id="copyCard"
+        data-visible="false"
+        role="button"
+        tabindex="-1"
+        aria-label="Photocopied card: drag to desk or press Enter to copy email address"
+      >
+        <div class="copy-inner">
+          <div class="paper-grain"></div>
+          <span class="card-kicker">STUDIO</span>
+          <span class="card-email">hello@northpress.io</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Accessible Control Capsule -->
+  <div class="controls-bar" role="toolbar" aria-label="Copier actions">
+    <button class="ctrl-btn" id="placeBtn" type="button">Place card</button>
+    <button class="ctrl-btn" id="scanActionBtn" type="button" data-primary="true">Start copy</button>
+    <button class="ctrl-btn" id="resetBtn" type="button">Reset</button>
+    <span class="ctrl-sep" aria-hidden="true"></span>
+    <span class="status-hint" id="statusHint">Drag card onto copier</span>
+  </div>
+
+  <div class="sr-only" id="liveAnnounce" aria-live="polite"></div>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.dataset.theme = themeParam;
+  }
+
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let isReducedMotion = reducedMotionQuery.matches;
+  reducedMotionQuery.addEventListener?.('change', (e) => {
+    isReducedMotion = e.matches;
+  });
+
+  // 5x7 crisp dot-matrix glyph bitmaps
+  const GLYPHS = {
+    ' ': [0, 0, 0, 0, 0, 0, 0],
+    '-': [0, 0, 0, 31, 0, 0, 0],
+    'A': [14, 17, 17, 31, 17, 17, 17],
+    'C': [14, 17, 16, 16, 16, 17, 14],
+    'D': [30, 17, 17, 17, 17, 17, 30],
+    'E': [31, 16, 16, 30, 16, 16, 31],
+    'G': [14, 17, 16, 23, 17, 17, 15],
+    'I': [14, 4, 4, 4, 4, 4, 14],
+    'K': [17, 18, 20, 24, 20, 18, 17],
+    'L': [16, 16, 16, 16, 16, 16, 31],
+    'N': [17, 25, 21, 19, 17, 17, 17],
+    'O': [14, 17, 17, 17, 17, 17, 14],
+    'P': [30, 17, 17, 30, 16, 16, 16],
+    'R': [30, 17, 17, 30, 20, 18, 17],
+    'S': [15, 16, 16, 14, 1, 1, 30],
+    'T': [31, 4, 4, 4, 4, 4, 4],
+    'U': [17, 17, 17, 17, 17, 17, 14],
+    'Y': [17, 17, 10, 4, 4, 4, 4],
+  };
+
+  const wrap = document.getElementById('copierWrap');
+  const origCard = document.getElementById('origCard');
+  const cardBack = document.getElementById('cardBack');
+  const lidPivot = document.getElementById('lidPivot');
+  const scanBeam = document.getElementById('scanBeam');
+  const startBtn = document.getElementById('startBtn');
+  const copyCard = document.getElementById('copyCard');
+  const ledCanvas = document.getElementById('ledCanvas');
+  const ledCtx = ledCanvas.getContext('2d');
+  const placeBtn = document.getElementById('placeBtn');
+  const scanActionBtn = document.getElementById('scanActionBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const statusHint = document.getElementById('statusHint');
+  const liveAnnounce = document.getElementById('liveAnnounce');
+  const toast = document.getElementById('toast');
+
+  // Key coordinates inside 520x504 .copier-wrap
+  const IDLE_POS = { x: 138, y: 12, rot: -1.4 };
+  // Platen is at copier-body (42, 122) + (18, 16) = (60, 138), size 400x174
+  // Card on glass platen top-left reference corner: platen + (16, 22) = (76, 160)
+  const BED_POS = { x: 76, y: 160, rot: 0 };
+  const COPY_SLOT_START = { x: 128, y: -102, rot: 0 };
+  const COPY_TRAY_REST = { x: 128, y: 3, rot: 0.7 };
+  const COPY_FREE_BASE_Y = 388;
+
+  const LID_OPEN_DEG = 132;
+
+  let state = 'idle'; // idle | dragging | ready | scanning | ejecting | done
+  let lockedStaticScan = false;
+  let flipTimer = 0;
+
+  // Physics springs (fixed dt = 1/240)
+  const lidSpring = { pos: 0, vel: 0, target: 0, k: 260, c: 24 };
+  const cardSpring = {
+    x: IDLE_POS.x, y: IDLE_POS.y,
+    vx: 0, vy: 0,
+    tx: IDLE_POS.x, ty: IDLE_POS.y,
+    rot: IDLE_POS.rot,
+    k: 420, c: 32,
+  };
+  const copySpring = {
+    x: COPY_TRAY_REST.x,
+    y: COPY_SLOT_START.y,
+    vx: 0, vy: 0,
+    tx: COPY_TRAY_REST.x,
+    ty: COPY_SLOT_START.y,
+    rot: 0,
+    free: false,
+    visible: false,
+  };
+
+  let scanProgress = 0; // 0..1
+  let scanElapsed = 0;
+  const SCAN_DURATION = 1.4;
+  let ejectElapsed = 0;
+  const EJECT_DURATION = 0.68;
+
+  let ledText = 'PLACE CARD';
+  let ledBrightness = 1;
+  let toastTimer = 0;
+
+  function announce(msg) {
+    liveAnnounce.textContent = msg;
+  }
+
+  function showToast(text) {
+    toast.textContent = text;
+    toast.dataset.show = 'true';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.dataset.show = 'false';
+    }, 1900);
+  }
+
+  function copyEmailToClipboard() {
+    const email = 'hello@northpress.io';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(email).catch(() => {});
+    }
+    showToast('Copied hello@northpress.io');
+    announce('Copied hello@northpress.io to clipboard');
+  }
+
+  // Maps scan progress [0..1] to platen X [0..400] so scan=0.52 illuminates mirrored STUDIO + email simultaneously
+  function scanProgressToPlatenX(p) {
+    const clamped = Math.max(0, Math.min(1, p));
+    if (clamped <= 0.66) {
+      return 12 + (clamped / 0.66) * 204;
+    }
+    return 216 + ((clamped - 0.66) / 0.34) * 174;
+  }
+
+  function applyBeamPosition(p, active) {
+    wrap.dataset.beamOn = active ? 'true' : 'false';
+    if (!active) {
+      scanBeam.style.opacity = '0';
+      cardBack.style.setProperty('--bx', '-160px');
+      return;
+    }
+    const platenX = scanProgressToPlatenX(p);
+    const edgeFade = Math.min(1, p / 0.04, (1 - p) / 0.05);
+    scanBeam.style.opacity = String(Math.max(0.15, edgeFade));
+    scanBeam.style.transform = `translate3d(${platenX.toFixed(2)}px, 0, 0)`;
+
+    // Card sits at x = 16..260 inside platen. Flipper rotateY(180deg) * card-back rotateY(180deg) = screen +X right.
+    const fromCardLeft = platenX - 16;
+    cardBack.style.setProperty('--bx', `${fromCardLeft.toFixed(2)}px`);
+  }
+
+  function renderLed(text, brightness = 1) {
+    const cols = 64;
+    const rows = 9;
+    const pitch = 5.0;
+    const dotR = 1.72;
+    const ox = 6.5;
+    const oy = 6;
+
+    ledCtx.clearRect(0, 0, ledCanvas.width, ledCanvas.height);
+
+    // Unlit matrix bed
+    ledCtx.fillStyle = 'rgba(232, 90, 48, 0.085)';
+    for (let r = 0; r < rows; r++) {
+      const cy = oy + r * pitch;
+      for (let c = 0; c < cols; c++) {
+        const cx = ox + c * pitch;
+        ledCtx.beginPath();
+        ledCtx.arc(cx, cy, dotR * 0.86, 0, Math.PI * 2);
+        ledCtx.fill();
+      }
+    }
+
+    const clean = text.toUpperCase();
+    const charStride = 6; // 5 cols + 1 gap
+    const totalCharCols = Math.max(0, clean.length * charStride - 1);
+    const startCol = Math.max(1, Math.floor((cols - totalCharCols) / 2));
+    const startRow = 1;
+
+    ledCtx.save();
+    ledCtx.shadowColor = `rgba(245, 102, 52, ${(0.62 * brightness).toFixed(3)})`;
+    ledCtx.shadowBlur = 7;
+    ledCtx.fillStyle = `rgba(246, 106, 56, ${brightness.toFixed(3)})`;
+
+    for (let i = 0; i < clean.length; i++) {
+      const rowsMap = GLYPHS[clean[i]] || GLYPHS[' '];
+      const baseC = startCol + i * charStride;
+      for (let gr = 0; gr < 7; gr++) {
+        const bits = rowsMap[gr];
+        if (!bits) continue;
+        const cy = oy + (startRow + gr) * pitch;
+        for (let gc = 0; gc < 5; gc++) {
+          if (bits & (1 << (4 - gc))) {
+            const cx = ox + (baseC + gc) * pitch;
+            ledCtx.beginPath();
+            ledCtx.arc(cx, cy, dotR, 0, Math.PI * 2);
+            ledCtx.fill();
+          }
+        }
+      }
+    }
+    ledCtx.restore();
+  }
+
+  function syncControls() {
+    wrap.dataset.state = state;
+    if (state === 'idle' || state === 'dragging') {
+      placeBtn.textContent = 'Place card';
+      placeBtn.disabled = false;
+      scanActionBtn.disabled = false;
+      statusHint.textContent = 'Drag card onto copier';
+    } else if (state === 'ready') {
+      placeBtn.textContent = 'Remove card';
+      placeBtn.disabled = false;
+      scanActionBtn.disabled = false;
+      statusHint.textContent = 'Press orange START button';
+    } else if (state === 'scanning' || state === 'ejecting') {
+      placeBtn.textContent = 'Remove card';
+      placeBtn.disabled = true;
+      scanActionBtn.disabled = true;
+      statusHint.textContent = 'Scanning X-ray pass…';
+    } else if (state === 'done') {
+      placeBtn.textContent = 'Open lid';
+      placeBtn.disabled = false;
+      scanActionBtn.disabled = false;
+      statusHint.textContent = 'Drag copy from tray';
+    }
+    copyCard.tabIndex = copySpring.visible ? 0 : -1;
+  }
+
+  function placeCardOnBed(instant = false) {
+    clearTimeout(flipTimer);
+    lockedStaticScan = false;
+    state = 'ready';
+    wrap.dataset.cardInBed = 'true';
+    wrap.dataset.dropHot = 'false';
+    lidSpring.target = LID_OPEN_DEG;
+    cardSpring.tx = BED_POS.x;
+    cardSpring.ty = BED_POS.y;
+    cardSpring.rot = 0;
+    ledText = 'READY';
+    ledBrightness = 1;
+    applyBeamPosition(0, false);
+
+    if (instant || isReducedMotion) {
+      lidSpring.pos = LID_OPEN_DEG;
+      lidSpring.vel = 0;
+      cardSpring.x = BED_POS.x;
+      cardSpring.y = BED_POS.y;
+      cardSpring.vx = 0;
+      cardSpring.vy = 0;
+      wrap.dataset.cardFlipped = 'true';
+    } else {
+      wrap.dataset.cardFlipped = 'false';
+      flipTimer = setTimeout(() => {
+        if (state === 'ready' || state === 'scanning') {
+          wrap.dataset.cardFlipped = 'true';
+        }
+      }, 210);
+    }
+    syncControls();
+    announce('Card placed face down on scanner glass. Ready to copy.');
+  }
+
+  function startScan() {
+    if (state === 'scanning' || state === 'ejecting') return;
+    if (state === 'idle') {
+      placeCardOnBed(false);
+      clearTimeout(flipTimer);
+      flipTimer = setTimeout(() => {
+        wrap.dataset.cardFlipped = 'true';
+        beginScanPass();
+      }, isReducedMotion ? 80 : 420);
+      return;
+    }
+    if (state === 'done') {
+      // Re-open lid and run another scan pass
+      copySpring.visible = false;
+      copySpring.free = false;
+      copyCard.dataset.visible = 'false';
+      wrap.dataset.copyFree = 'false';
+      lidSpring.target = LID_OPEN_DEG;
+      state = 'ready';
+      setTimeout(() => beginScanPass(), isReducedMotion ? 60 : 280);
+      return;
+    }
+    beginScanPass();
+  }
+
+  function beginScanPass() {
+    clearTimeout(flipTimer);
+    lockedStaticScan = false;
+    wrap.dataset.cardInBed = 'true';
+    wrap.dataset.cardFlipped = 'true';
+    lidSpring.target = LID_OPEN_DEG;
+    cardSpring.tx = BED_POS.x;
+    cardSpring.ty = BED_POS.y;
+    cardSpring.rot = 0;
+
+    copySpring.visible = false;
+    copySpring.free = false;
+    copyCard.dataset.visible = 'false';
+    wrap.dataset.copyFree = 'false';
+
+    state = 'scanning';
+    scanProgress = 0;
+    scanElapsed = 0;
+    ledText = 'COPYING';
+    ledBrightness = 1;
+    applyBeamPosition(0, true);
+    syncControls();
+    announce('Scanning original card.');
+  }
+
+  function beginEject() {
+    state = 'ejecting';
+    ejectElapsed = 0;
+    applyBeamPosition(1, false);
+    copySpring.free = false;
+    copySpring.visible = true;
+    copySpring.x = COPY_SLOT_START.x;
+    copySpring.y = COPY_SLOT_START.y;
+    copySpring.tx = COPY_TRAY_REST.x;
+    copySpring.ty = COPY_TRAY_REST.y;
+    copySpring.rot = 0;
+    wrap.dataset.copyFree = 'false';
+    copyCard.dataset.visible = 'true';
+    ledText = 'COPYING';
+    syncControls();
+  }
+
+  function finishCopy(instant = false) {
+    state = 'done';
+    applyBeamPosition(1, false);
+    lidSpring.target = 0;
+    wrap.dataset.cardInBed = 'true';
+    wrap.dataset.cardFlipped = 'true';
+    cardSpring.tx = BED_POS.x;
+    cardSpring.ty = BED_POS.y;
+    cardSpring.rot = 0;
+
+    copySpring.visible = true;
+    copyCard.dataset.visible = 'true';
+    if (!copySpring.free) {
+      copySpring.free = true;
+      wrap.dataset.copyFree = 'true';
+      copySpring.x = COPY_TRAY_REST.x + 124;
+      copySpring.y = COPY_FREE_BASE_Y + 8;
+      copySpring.tx = COPY_TRAY_REST.x + 124;
+      copySpring.ty = COPY_FREE_BASE_Y + 8;
+      copySpring.rot = 0.8;
+    }
+    if (instant || isReducedMotion) {
+      lidSpring.pos = 0;
+      lidSpring.vel = 0;
+      cardSpring.x = BED_POS.x;
+      cardSpring.y = BED_POS.y;
+    }
+    ledText = 'TAKE COPY';
+    ledBrightness = 1;
+    syncControls();
+    announce('Copy complete. Drag photocopy from output tray.');
+  }
+
+  function resetAll(instant = false) {
+    clearTimeout(flipTimer);
+    lockedStaticScan = false;
+    state = 'idle';
+    wrap.dataset.cardInBed = 'false';
+    wrap.dataset.cardFlipped = 'false';
+    wrap.dataset.dropHot = 'false';
+    wrap.dataset.copyFree = 'false';
+    applyBeamPosition(0, false);
+
+    lidSpring.target = 0;
+    cardSpring.tx = IDLE_POS.x;
+    cardSpring.ty = IDLE_POS.y;
+    cardSpring.rot = IDLE_POS.rot;
+
+    copySpring.visible = false;
+    copySpring.free = false;
+    copyCard.dataset.visible = 'false';
+
+    if (instant || isReducedMotion) {
+      lidSpring.pos = 0;
+      lidSpring.vel = 0;
+      cardSpring.x = IDLE_POS.x;
+      cardSpring.y = IDLE_POS.y;
+      cardSpring.vx = 0;
+      cardSpring.vy = 0;
+    }
+
+    ledText = 'PLACE CARD';
+    ledBrightness = 1;
+    syncControls();
+    announce('Copier reset.');
+  }
+
+  // Convert client pointer to .copier-wrap 520x504 local coords
+  function clientToLocal(clientX, clientY) {
+    const rect = wrap.getBoundingClientRect();
+    const scaleX = rect.width / 520;
+    const scaleY = rect.height / 504;
+    return {
+      x: (clientX - rect.left) / (scaleX || 1),
+      y: (clientY - rect.top) / (scaleY || 1),
+    };
+  }
+
+  // Dragging original card
+  let dragOrig = null;
+  origCard.addEventListener('pointerdown', (e) => {
+    if (state === 'scanning' || state === 'ejecting') return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    clearTimeout(flipTimer);
+    lockedStaticScan = false;
+    origCard.setPointerCapture(e.pointerId);
+    const p = clientToLocal(e.clientX, e.clientY);
+    dragOrig = {
+      id: e.pointerId,
+      ox: p.x - cardSpring.x,
+      oy: p.y - cardSpring.y,
+      startX: p.x,
+      startY: p.y,
+      moved: false,
+    };
+    if (state === 'done') {
+      // Lift lid so user can retrieve original card
+      lidSpring.target = LID_OPEN_DEG;
+    }
+    wrap.dataset.cardFlipped = 'false';
+    wrap.dataset.cardInBed = 'false';
+  });
+
+  origCard.addEventListener('pointermove', (e) => {
+    if (!dragOrig || e.pointerId !== dragOrig.id) return;
+    const p = clientToLocal(e.clientX, e.clientY);
+    const dist = Math.hypot(p.x - dragOrig.startX, p.y - dragOrig.startY);
+    if (dist > 5) dragOrig.moved = true;
+    if (!dragOrig.moved) return;
+
+    state = 'dragging';
+    cardSpring.tx = Math.max(-40, Math.min(320, p.x - dragOrig.ox));
+    cardSpring.ty = Math.max(-20, Math.min(400, p.y - dragOrig.oy));
+
+    const cx = cardSpring.tx + 122;
+    const cy = cardSpring.ty + 46;
+    const nearCopier = cx > 44 && cx < 466 && cy > 86 && cy < 340;
+    const overGlass = cx > 62 && cx < 450 && cy > 130 && cy < 316;
+
+    lidSpring.target = nearCopier ? LID_OPEN_DEG : 0;
+    wrap.dataset.dropHot = overGlass ? 'true' : 'false';
+    ledText = nearCopier ? 'DROP' : 'PLACE CARD';
+    syncControls();
+  });
+
+  function endOrigDrag(e) {
+    if (!dragOrig || e.pointerId !== dragOrig.id) return;
+    const wasMoved = dragOrig.moved;
+    dragOrig = null;
+    wrap.dataset.dropHot = 'false';
+
+    if (!wasMoved) {
+      // Simple click toggles card onto platen or back to desk
+      if (state === 'idle') {
+        placeCardOnBed(false);
+      } else if (state === 'ready' || state === 'done') {
+        resetAll(false);
+      }
+      return;
+    }
+
+    const cx = cardSpring.tx + 122;
+    const cy = cardSpring.ty + 46;
+    const overGlass = cx > 62 && cx < 450 && cy > 124 && cy < 322;
+    if (overGlass) {
+      placeCardOnBed(false);
+    } else {
+      resetAll(false);
+    }
+  }
+
+  origCard.addEventListener('pointerup', endOrigDrag);
+  origCard.addEventListener('pointercancel', endOrigDrag);
+
+  origCard.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (state === 'idle') placeCardOnBed(false);
+      else if (state === 'ready') startScan();
+      else if (state === 'done') resetAll(false);
+    }
+  });
+
+  // Dragging ejected photocopy card
+  let dragCopy = null;
+  copyCard.addEventListener('pointerdown', (e) => {
+    if (!copySpring.visible) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    copyCard.setPointerCapture(e.pointerId);
+
+    if (!copySpring.free) {
+      copySpring.free = true;
+      wrap.dataset.copyFree = 'true';
+      copySpring.y += COPY_FREE_BASE_Y;
+      copySpring.ty = copySpring.y;
+    }
+    const p = clientToLocal(e.clientX, e.clientY);
+    dragCopy = {
+      id: e.pointerId,
+      ox: p.x - copySpring.x,
+      oy: p.y - copySpring.y,
+      moved: false,
+      sx: p.x,
+      sy: p.y,
+    };
+  });
+
+  copyCard.addEventListener('pointermove', (e) => {
+    if (!dragCopy || e.pointerId !== dragCopy.id) return;
+    const p = clientToLocal(e.clientX, e.clientY);
+    if (Math.hypot(p.x - dragCopy.sx, p.y - dragCopy.sy) > 4) dragCopy.moved = true;
+    copySpring.tx = Math.max(-60, Math.min(340, p.x - dragCopy.ox));
+    copySpring.ty = Math.max(0, Math.min(430, p.y - dragCopy.oy));
+  });
+
+  function endCopyDrag(e) {
+    if (!dragCopy || e.pointerId !== dragCopy.id) return;
+    dragCopy = null;
+    copyEmailToClipboard();
+  }
+
+  copyCard.addEventListener('pointerup', endCopyDrag);
+  copyCard.addEventListener('pointercancel', endCopyDrag);
+  copyCard.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      copyEmailToClipboard();
+    }
+  });
+
+  // Buttons & Keyboard shortcuts
+  startBtn.addEventListener('click', () => startScan());
+  scanActionBtn.addEventListener('click', () => startScan());
+  placeBtn.addEventListener('click', () => {
+    if (state === 'idle') placeCardOnBed(false);
+    else if (state === 'ready') resetAll(false);
+    else if (state === 'done') {
+      lidSpring.target = LID_OPEN_DEG;
+      state = 'ready';
+      ledText = 'READY';
+      syncControls();
+    }
+  });
+  resetBtn.addEventListener('click', () => resetAll(false));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === 'p' || e.key === 'P') {
+      e.preventDefault();
+      if (state === 'idle') placeCardOnBed(false);
+      else if (state === 'ready') resetAll(false);
+    } else if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      resetAll(false);
+    } else if ((e.key === ' ' || e.key === 'Enter') && document.activeElement === document.body) {
+      e.preventDefault();
+      startScan();
+    }
+  });
+
+  // Deterministic URL query state setup
+  const initState = params.get('state');
+  const initScan = parseFloat(params.get('scan') ?? '0.52');
+  if (initState === 'ready') {
+    placeCardOnBed(true);
+  } else if (initState === 'scanning') {
+    placeCardOnBed(true);
+    state = 'scanning';
+    lockedStaticScan = true;
+    scanProgress = Number.isFinite(initScan) ? Math.max(0, Math.min(1, initScan)) : 0.52;
+    ledText = 'COPYING';
+    ledBrightness = 1;
+    applyBeamPosition(scanProgress, true);
+    syncControls();
+  } else if (initState === 'done') {
+    placeCardOnBed(true);
+    finishCopy(true);
+  } else {
+    resetAll(true);
+  }
+
+  // Fixed-timestep physics & animation loop (dt = 1 / 240)
+  const STEP = 1 / 240;
+  let lastNow = performance.now();
+  let acc = 0;
+  let prevLedSig = '';
+
+  function stepPhysics(dt) {
+    // Lid 3D hinge spring
+    if (isReducedMotion) {
+      lidSpring.pos += (lidSpring.target - lidSpring.pos) * Math.min(1, dt * 18);
+      lidSpring.vel = 0;
+    } else {
+      const fLid = -lidSpring.k * (lidSpring.pos - lidSpring.target) - lidSpring.c * lidSpring.vel;
+      lidSpring.vel += fLid * dt;
+      lidSpring.pos += lidSpring.vel * dt;
+    }
+
+    // Original card spring
+    if (isReducedMotion) {
+      cardSpring.x += (cardSpring.tx - cardSpring.x) * Math.min(1, dt * 22);
+      cardSpring.y += (cardSpring.ty - cardSpring.y) * Math.min(1, dt * 22);
+      cardSpring.vx = 0;
+      cardSpring.vy = 0;
+    } else {
+      const fx = -cardSpring.k * (cardSpring.x - cardSpring.tx) - cardSpring.c * cardSpring.vx;
+      const fy = -cardSpring.k * (cardSpring.y - cardSpring.ty) - cardSpring.c * cardSpring.vy;
+      cardSpring.vx += fx * dt;
+      cardSpring.vy += fy * dt;
+      cardSpring.x += cardSpring.vx * dt;
+      cardSpring.y += cardSpring.vy * dt;
+    }
+
+    // Copy card spring
+    if (copySpring.visible && copySpring.free) {
+      const cfx = -380 * (copySpring.x - copySpring.tx) - 30 * copySpring.vx;
+      const cfy = -380 * (copySpring.y - copySpring.ty) - 30 * copySpring.vy;
+      copySpring.vx += cfx * dt;
+      copySpring.vy += cfy * dt;
+      copySpring.x += copySpring.vx * dt;
+      copySpring.y += copySpring.vy * dt;
+    }
+  }
+
+  function frame(now) {
+    const elapsed = Math.min(0.06, Math.max(0, (now - lastNow) / 1000));
+    lastNow = now;
+    acc += elapsed;
+
+    while (acc >= STEP) {
+      stepPhysics(STEP);
+      acc -= STEP;
+    }
+
+    // Advance active scan pass unless frozen by URL ?state=scanning
+    if (state === 'scanning' && !lockedStaticScan) {
+      scanElapsed += elapsed;
+      scanProgress = Math.min(1, scanElapsed / SCAN_DURATION);
+      applyBeamPosition(scanProgress, true);
+      ledBrightness = isReducedMotion ? 1 : 0.86 + 0.14 * Math.sin(scanElapsed * 14);
+      if (scanProgress >= 1) {
+        ledBrightness = 1;
+        beginEject();
+      }
+    } else if (state === 'ejecting') {
+      ejectElapsed += elapsed;
+      const p = Math.min(1, ejectElapsed / EJECT_DURATION);
+      const eased = 1 - Math.pow(1 - p, 3);
+      copySpring.x = COPY_SLOT_START.x;
+      copySpring.y = COPY_SLOT_START.y + (COPY_TRAY_REST.y - COPY_SLOT_START.y) * eased;
+      copySpring.rot = COPY_TRAY_REST.rot * eased;
+      if (p >= 1) {
+        copySpring.free = true;
+        wrap.dataset.copyFree = 'true';
+        copySpring.x = COPY_TRAY_REST.x;
+        copySpring.y = COPY_FREE_BASE_Y + COPY_TRAY_REST.y;
+        copySpring.tx = COPY_TRAY_REST.x;
+        copySpring.ty = COPY_FREE_BASE_Y + COPY_TRAY_REST.y;
+        finishCopy(false);
+      }
+    }
+
+    // Apply DOM transforms
+    lidPivot.style.transform = `rotateX(${lidSpring.pos.toFixed(2)}deg)`;
+
+    const velTilt = (isReducedMotion || state !== 'dragging')
+      ? cardSpring.rot
+      : Math.max(-8, Math.min(8, cardSpring.vx * 0.015));
+    origCard.style.transform = `translate3d(${cardSpring.x.toFixed(2)}px, ${cardSpring.y.toFixed(2)}px, 0) rotate(${velTilt.toFixed(2)}deg)`;
+
+    if (copySpring.visible) {
+      const copyTilt = (isReducedMotion || !dragCopy)
+        ? copySpring.rot
+        : Math.max(-7, Math.min(7, copySpring.vx * 0.014));
+      copyCard.style.transform = `translate3d(${copySpring.x.toFixed(2)}px, ${copySpring.y.toFixed(2)}px, 0) rotate(${copyTilt.toFixed(2)}deg)`;
+    }
+
+    const ledSig = `${ledText}|${ledBrightness.toFixed(2)}`;
+    if (ledSig !== prevLedSig) {
+      prevLedSig = ledSig;
+      renderLed(ledText, ledBrightness);
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  renderLed(ledText, ledBrightness);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
