@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配色条 · Palette</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Palette」（https://bencho.dev/blocks/palette）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.pal { display: flex; gap: 6px; height: 78px; }
+.slab { border-radius: 24px; background: var(--slab); }
+.bar { position: relative; width: 244px; }
+/* 色块永远是「高 58 的矩形」插值到「38 见方的圆」：尺寸与圆角由脚本写，中心不动 */
+.seg { position: absolute; left: 0; top: 0; will-change: transform; }
+.tool { width: 50px; padding: 10px; transition: scale 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+.tool:active { scale: 0.96; }
+.go {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 58px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--on);
+  cursor: pointer;
+  transition: color 0.16s;
+}
+.go:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.go svg { transition: rotate 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+@media (hover: hover) { .go:hover { color: color-mix(in srgb, var(--on) 60%, var(--slab)); } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .tool, .go, .go svg { transition: none; } }
+</style>
+</head>
+<body>
+<div class="pal">
+  <div class="slab bar" id="bar" role="img" aria-label="配色"></div>
+  <div class="slab tool">
+    <button class="go" id="go" type="button" aria-label="换一组配色">
+      <svg id="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.6"/><path d="M20 4v4.6h-4.6"/><path d="M20 12a8 8 0 0 1-13.7 5.7L4 15.4"/><path d="M4 20v-4.6h4.6"/></svg>
+    </button>
+  </div>
+  <span class="sr" id="said" aria-live="polite"></span>
+</div>
+<script>
+const COUNT = 4
+const PAD = 10
+const W = 53
+const H = 58
+const GAP = 4
+const DOT = 38.3 // 捏拢后的圆直径（未乘整条的缩放）
+const REST_R = 17 // 静止圆角
+const SQUEEZE = 0.035 // 整条最多缩小的比例
+const IN = 310 // 捏拢：easeOutCubic，走完才换颜色
+const OUT = { k: 217, c: 17.3 } // 弹开：约 10% 过冲，只体现在整条的缩放上
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const bar = document.getElementById('bar')
+const icon = document.getElementById('icon')
+const said = document.getElementById('said')
+
+const segs = Array.from({ length: COUNT }, () => {
+  const s = document.createElement('span')
+  s.className = 'seg'
+  bar.append(s)
+  return s
+})
+
+// —— 配色：OKLCH 里取一个主色相，按随机挑中的关系铺开，明度交错，彩度够高；超出 sRGB 的由浏览器收回 ——
+const rand = (a, b) => a + Math.random() * (b - a)
+const SCHEMES = [[0, 28, 56, 84], [0, 90, 180, 270], [0, 24, 180, 204], [0, 120, 150, 240], [0, 0, 0, 0]]
+function generate() {
+  const base = rand(0, 360)
+  const steps = SCHEMES[Math.floor(Math.random() * SCHEMES.length)]
+  const mono = steps[1] === 0
+  return steps.map((d, i) => {
+    const l = mono ? 0.9 - i * 0.17 : rand(0.58, 0.82)
+    const c = mono ? [0.05, 0.13, 0.15, 0.08][i] : rand(0.14, 0.2)
+    return `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${((base + d + rand(-8, 8) + 360) % 360).toFixed(1)})`
+  })
+}
+const paint = (colors) => segs.forEach((s, i) => { s.style.background = colors[i] })
+
+// —— 捏合量 p：0 展开、1 收成圆点 ——
+function pose(p) {
+  const q = Math.max(0, p)
+  const w = W + (DOT - W) * q
+  const h = H + (DOT - H) * q
+  segs.forEach((s, i) => {
+    s.style.width = `${w}px`
+    s.style.height = `${h}px`
+    s.style.borderRadius = `${REST_R + (DOT / 2 - REST_R) * q}px`
+    s.style.transform = `translate(${PAD + i * (W + GAP) + (W - w) / 2}px, ${PAD + (H - h) / 2}px)`
+  })
+  bar.style.scale = String(1 - SQUEEZE * p)
+}
+
+let p = 0
+let v = 0
+let phase = 'rest' // rest → in → out
+let t0 = 0
+let from = 0
+let next = null
+let turns = 0
+let last = 0
+function step(ms) {
+  if (phase === 'in') {
+    t0 += ms
+    const x = Math.min(1, t0 / IN)
+    p = from + (1 - from) * (1 - (1 - x) ** 3)
+    if (x === 1) { paint(next); phase = 'out'; v = 0 }
+    return
+  }
+  for (let t = 0; t < ms; t += 2) {
+    v += (-OUT.k * p - OUT.c * v) * 0.002
+    p += v * 0.002
+  }
+  if (Math.abs(p) < 5e-4 && Math.abs(v) < 5e-3) { p = 0; v = 0; phase = 'rest' }
+}
+function tick(now) {
+  step(Math.min(50, now - last))
+  last = now
+  pose(p)
+  if (phase !== 'rest') requestAnimationFrame(tick)
+}
+function go() {
+  const idle = phase === 'rest'
+  next = generate()
+  turns += 1
+  icon.style.rotate = `${turns * 180}deg`
+  said.textContent = '已换一组配色'
+  if (reduce.matches) { paint(next); return }
+  // 连点：从当前捏合量接着捏，颜色以最后一次为准
+  phase = 'in'
+  from = Math.max(0, p)
+  t0 = 0
+  if (idle) { last = performance.now(); requestAnimationFrame(tick) }
+}
+document.getElementById('go').addEventListener('click', go)
+
+paint(['oklch(0.83 0.13 318)', 'oklch(0.82 0.19 152)', 'oklch(0.68 0.2 34)', 'oklch(0.62 0.19 275)'])
+pose(0)
+
+// 截图参数：?at=150 停在点击后第 150ms（同一套推进函数，只是同步走完）
+const at = new URLSearchParams(location.search).get('at')
+if (at !== null) {
+  next = ['oklch(0.8 0.14 78)', 'oklch(0.72 0.17 18)', 'oklch(0.73 0.17 345)', 'oklch(0.74 0.14 295)']
+  phase = 'in'
+  for (let t = 0; t < +at; t += 5) step(5)
+  pose(p)
+  phase = 'rest'
+}
+</script>
+</body>
+</html>

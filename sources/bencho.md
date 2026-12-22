@@ -51,3 +51,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-stacked-bars` | [Stacked bars](https://bencho.dev/blocks/stacked-bars) | 20 列 7.7px 堆叠柱（段间 2px、最高列占 100px）加基线下最高 18px 的负向柱；悬停时其余柱混 38% 变淡，1.5px 描环外扩 3px 包住当前列，提示框贴边 8px、放不下翻到另一侧，二者共用 k360 / c32.5 弹簧滑动、从隐藏出现时直接落位；Day / Week 切换柱子 0.6s、每列晚 14ms 重长，总数逐字从下方 5.4px 带模糊回弹落入、每格晚 70ms，配 380Hz 三角波短音 |
 | `bencho-budget-donut` | [Budget donut](https://bencho.dev/blocks/budget-donut) | 立着（R130、俯仰 0.6、厚 24）与躺平（R92）互变：厚度每块晚 28ms 塌陷（k360 / c38），半径、俯仰、逆时针整圈旋转共用 k36 / c12；选中外推 16px 加抬起 12px（k324 / c22.7），总数新字从下方 9px 弹入、每格晚 26ms |
 | `bencho-todo-tower` | [Todo tower](https://bencho.dev/blocks/todo-tower) | 206×46 卡片刚体堆叠，重力约 2570px/s²；勾掉一张后上面的自由落体并带 ±48px/s 横速，拖动时被拿的卡保持水平、带走压在上面的卡；求解器自写 |
+| `bencho-palette` | [Palette](https://bencho.dev/blocks/palette) | 四块 53×58 用 310ms easeOutCubic 捏成 38px 圆点、到底换色，再用 k217 / c17.3 弹簧弹开；整条缩到 0.965 并过冲 0.35%，图标 0.6s 累加转 180° |
