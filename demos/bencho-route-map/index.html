@@ -1,0 +1,2098 @@
+<!doctype html>
+<!--
+  MIT License · Copyright (c) 2026
+  Bencho Finds · Route map (Original design by Adi · https://bencho.dev/finds/adi-route-map)
+  Independent zero-dependency technique recreation with original code, copy, 3D city grid, and street routing.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route Map · 3D Architectural City &amp; Street Chase</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --rmap-font: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --rmap-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --rmap-bg: #F3F1EC;
+  --rmap-fg: #1C1B19;
+  --rmap-fg-muted: #65625C;
+  --rmap-accent: #C94A14;
+  --rmap-pill-bg: rgba(243, 241, 236, 0.84);
+  --rmap-pill-border: rgba(28, 27, 25, 0.12);
+  --rmap-pill-hover: rgba(28, 27, 25, 0.06);
+  --rmap-hud-scrim: rgba(243, 241, 236, 0.86);
+  --rmap-focus: #2563EB;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --rmap-bg: #111111;
+    --rmap-fg: #EFECE8;
+    --rmap-fg-muted: #9E9B97;
+    --rmap-accent: #E86A30;
+    --rmap-pill-bg: rgba(20, 20, 22, 0.76);
+    --rmap-pill-border: rgba(255, 255, 255, 0.12);
+    --rmap-pill-hover: rgba(255, 255, 255, 0.08);
+    --rmap-hud-scrim: rgba(17, 17, 17, 0.82);
+    --rmap-focus: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  --rmap-bg: #111111;
+  --rmap-fg: #EFECE8;
+  --rmap-fg-muted: #9E9B97;
+  --rmap-accent: #E86A30;
+  --rmap-pill-bg: rgba(20, 20, 22, 0.76);
+  --rmap-pill-border: rgba(255, 255, 255, 0.12);
+  --rmap-pill-hover: rgba(255, 255, 255, 0.08);
+  --rmap-hud-scrim: rgba(17, 17, 17, 0.82);
+  --rmap-focus: #60A5FA;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--rmap-bg);
+  color: var(--rmap-fg);
+  font-family: var(--rmap-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.rmap-font-prewarm {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0.001;
+  pointer-events: none;
+  z-index: -1;
+}
+.rmap-pw-400 { font: 400 12px/1 var(--rmap-font); }
+.rmap-pw-500 { font: 500 12px/1 var(--rmap-font); }
+.rmap-pw-600 { font: 600 12px/1 var(--rmap-font); }
+.rmap-pw-mono { font: 500 12px/1 var(--rmap-mono); }
+
+.rmap-stage {
+  position: relative;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--rmap-bg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rmap-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.rmap-canvas.rmap-is-hovering {
+  cursor: pointer;
+}
+
+.rmap-canvas.rmap-is-dragging {
+  cursor: grabbing;
+}
+
+.rmap-canvas:focus-visible {
+  outline: 2px solid var(--rmap-focus);
+  outline-offset: -4px;
+}
+
+.rmap-controls {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--rmap-pill-bg);
+  border: 1px solid var(--rmap-pill-border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0.72;
+  transition: opacity 160ms ease;
+}
+
+.rmap-controls:hover,
+.rmap-controls:focus-within {
+  opacity: 1;
+}
+
+.rmap-ctrl-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--rmap-fg-muted);
+  font: 500 11px/1 var(--rmap-font);
+  letter-spacing: 0.01em;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rmap-ctrl-btn:hover {
+    color: var(--rmap-fg);
+    background: var(--rmap-pill-hover);
+  }
+}
+
+.rmap-ctrl-btn[aria-pressed="true"] {
+  color: var(--rmap-fg);
+  background: var(--rmap-pill-hover);
+}
+
+.rmap-ctrl-btn:focus-visible {
+  outline: 2px solid var(--rmap-focus);
+  outline-offset: 2px;
+}
+
+.rmap-hud {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 9px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, var(--rmap-hud-scrim) 35%, transparent 100%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.rmap-hud-tag {
+  font: 600 10.5px/1 var(--rmap-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rmap-accent);
+  flex-shrink: 0;
+}
+
+.rmap-hud-detail {
+  font: 400 12.5px/1.2 var(--rmap-font);
+  letter-spacing: -0.006em;
+  color: var(--rmap-fg);
+  font-variant-numeric: tabular-nums; /* tnum-checked: 距离与剩余米数动态更新防抖 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 520px) {
+  .rmap-controls {
+    top: 10px;
+    right: 10px;
+  }
+  .rmap-ctrl-btn {
+    height: 28px;
+    padding: 0 11px;
+    font-size: 11.5px;
+  }
+  .rmap-hud {
+    bottom: 12px;
+    gap: 7px;
+    padding: 5px 10px;
+  }
+  .rmap-hud-tag {
+    font-size: 10px;
+  }
+  .rmap-hud-detail {
+    font-size: 11.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rmap-controls,
+  .rmap-ctrl-btn {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="rmap-font-prewarm" aria-hidden="true">
+  <span class="rmap-pw-400">Pick a building to deliver to</span>
+  <span class="rmap-pw-500">Overview Street</span>
+  <span class="rmap-pw-600">DELIVER TO ON THE WAY</span>
+  <span class="rmap-pw-mono">145m</span>
+</div>
+
+<main class="rmap-stage">
+  <canvas
+    class="rmap-canvas"
+    id="rmapCanvas"
+    tabindex="0"
+    role="application"
+    aria-label="Interactive 3D city delivery route map. Use arrow keys to choose a destination building, Enter or Space to start street delivery flight, scroll wheel to scrub camera altitude along the route, and R to return to city overview."
+  ></canvas>
+
+  <div class="rmap-controls" role="group" aria-label="Camera perspective">
+    <button type="button" class="rmap-ctrl-btn" id="rmapBtnOverview" aria-pressed="true">Overview</button>
+    <button type="button" class="rmap-ctrl-btn" id="rmapBtnChase" aria-pressed="false">Street view</button>
+  </div>
+
+  <div class="rmap-hud" id="rmapHud" aria-live="polite">
+    <span class="rmap-hud-tag" id="rmapHudTag">DELIVER TO</span>
+    <span class="rmap-hud-detail" id="rmapHudDetail">W 23rd St &middot; 6th &amp; Chelsea</span>
+  </div>
+</main>
+
+<script>
+(() => {
+  // Theme initialization: reads ?theme=light|dark + system matchMedia listener
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'light' || urlTheme === 'dark') {
+    document.documentElement.setAttribute('data-theme', urlTheme);
+  }
+
+  const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function isDarkActive() {
+    const attr = document.documentElement.getAttribute('data-theme');
+    if (attr === 'dark') return true;
+    if (attr === 'light') return false;
+    return darkMedia.matches;
+  }
+
+  // Deterministic PRNG (Mulberry32)
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function next() {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function smoothstep(e0, e1, x) {
+    const t = clamp((x - e0) / (e1 - e0 || 1), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  // Palettes for dark blueprint night & light architectural model
+  const PALETTES = {
+    dark: {
+      bg: [17, 17, 17],
+      bgHex: '#111111',
+      streetLine: 'rgba(255, 255, 255, 0.045)',
+      faceTop: [40, 40, 44, 0.86],
+      faceLeft: [31, 31, 35, 0.82],
+      faceRight: [24, 24, 27, 0.78],
+      edgeRGB: [255, 255, 255],
+      edgeAlpha: 0.165,
+      hoverTop: [232, 104, 42, 0.34],
+      hoverSide: [214, 88, 32, 0.24],
+      hoverEdge: 'rgba(248, 132, 68, 0.68)',
+      hoverInnerEdge: 'rgba(248, 132, 68, 0.22)',
+      selTop: [246, 116, 52, 0.62],
+      selLeft: [228, 96, 36, 0.50],
+      selRight: [204, 82, 28, 0.44],
+      selEdge: 'rgba(255, 148, 84, 0.90)',
+      selInnerEdge: 'rgba(255, 136, 72, 0.32)',
+      ribbonFill: 'rgba(232, 98, 36, 0.34)',
+      ribbonEdge: 'rgba(248, 120, 54, 0.86)',
+      ribbonFutureFill: 'rgba(255, 255, 255, 0.045)',
+      ribbonFutureEdge: 'rgba(248, 124, 62, 0.32)',
+      ribbonXray: 'rgba(244, 114, 52, 0.28)',
+      beadActive: '#FFF3E8',
+      beadFuture: 'rgba(255, 214, 186, 0.42)',
+      discCore: '#F46B2E',
+      discMidFill: 'rgba(232, 96, 36, 0.30)',
+      discMidStroke: 'rgba(248, 124, 62, 0.88)',
+      discOuterStroke: 'rgba(242, 110, 48, 0.42)',
+      pinStem: 'rgba(244, 114, 52, 0.78)',
+      pinOrange: '#F26B2E',
+      pinHole: '#141414',
+      pinTag: '#F07138',
+      pinText: '#F2EFEA',
+      pinScrim: 'rgba(17, 17, 17, 0.62)'
+    },
+    light: {
+      bg: [243, 241, 236],
+      bgHex: '#F3F1EC',
+      streetLine: 'rgba(42, 40, 38, 0.07)',
+      faceTop: [246, 244, 239, 0.94],
+      faceLeft: [233, 229, 222, 0.90],
+      faceRight: [222, 218, 209, 0.88],
+      edgeRGB: [46, 43, 39],
+      edgeAlpha: 0.20,
+      hoverTop: [226, 94, 34, 0.24],
+      hoverSide: [217, 82, 24, 0.17],
+      hoverEdge: 'rgba(212, 76, 18, 0.68)',
+      hoverInnerEdge: 'rgba(212, 76, 18, 0.20)',
+      selTop: [236, 102, 40, 0.50],
+      selLeft: [220, 86, 26, 0.40],
+      selRight: [202, 72, 18, 0.35],
+      selEdge: 'rgba(196, 62, 12, 0.90)',
+      selInnerEdge: 'rgba(196, 62, 12, 0.28)',
+      ribbonFill: 'rgba(217, 82, 24, 0.25)',
+      ribbonEdge: 'rgba(208, 72, 16, 0.86)',
+      ribbonFutureFill: 'rgba(42, 40, 38, 0.05)',
+      ribbonFutureEdge: 'rgba(208, 72, 16, 0.34)',
+      ribbonXray: 'rgba(208, 72, 16, 0.24)',
+      beadActive: '#FFFFFF',
+      beadFuture: 'rgba(202, 68, 16, 0.40)',
+      discCore: '#DF561A',
+      discMidFill: 'rgba(217, 82, 24, 0.24)',
+      discMidStroke: 'rgba(204, 68, 14, 0.86)',
+      discOuterStroke: 'rgba(204, 68, 14, 0.38)',
+      pinStem: 'rgba(206, 72, 16, 0.78)',
+      pinOrange: '#D95218',
+      pinHole: '#F6F4EF',
+      pinTag: '#C44510',
+      pinText: '#1C1B19',
+      pinScrim: 'rgba(243, 241, 236, 0.74)'
+    }
+  };
+
+  // 6x6 Manhattan city grid: 5 North-South avenues & 5 East-West cross streets
+  const AVENUES = [-36, -18, 0, 18, 36];
+  const STREETS = [-36, -18, 0, 18, 36];
+  const HALF_STREET = 2.6; // street width = 5.2
+
+  const BLOCK_RANGES = [
+    [-49.5, -38.8],
+    [-33.2, -20.8],
+    [-15.2, -2.8],
+    [2.8, 15.2],
+    [20.8, 33.2],
+    [38.8, 49.5]
+  ];
+
+  // Curated 8 featured destinations (indices 0..7)
+  const FEATURED_SPECS = [
+    {
+      destIdx: 0,
+      label: 'E 16th St \u00B7 Mercer & Greene',
+      meters: 185,
+      bx: 4, bz: 3, // [20.8..33.2], [2.8..15.2]
+      curb: { axis: 'z', streetVal: 18, pos: 24.5 },
+      boxes: [
+        { x0: 21.0, x1: 28.4, y0: 0, y1: 15.5, z0: 8.6, z1: 15.0 },
+        { x0: 22.4, x1: 27.6, y0: 15.5, y1: 19.2, z0: 9.6, z1: 14.4 }
+      ]
+    },
+    {
+      destIdx: 1,
+      label: 'W 19th St \u00B7 5th & Union',
+      meters: 260,
+      bx: 2, bz: 2, // [-15.2..-2.8], [-15.2..-2.8]
+      curb: { axis: 'x', streetVal: -18, pos: -7.5 },
+      boxes: [
+        { x0: -15.0, x1: -8.2, y0: 0, y1: 17.5, z0: -11.4, z1: -3.2 },
+        { x0: -14.2, x1: -9.4, y0: 17.5, y1: 21.4, z0: -10.4, z1: -4.4 }
+      ]
+    },
+    {
+      destIdx: 2,
+      label: 'E 21st St \u00B7 Irving & Park',
+      meters: 340,
+      bx: 4, bz: 2, // [20.8..33.2], [-15.2..-2.8]
+      curb: { axis: 'x', streetVal: 18, pos: -9.5 },
+      boxes: [
+        { x0: 21.0, x1: 28.0, y0: 0, y1: 18.8, z0: -14.6, z1: -5.2 },
+        { x0: 22.2, x1: 27.0, y0: 18.8, y1: 22.8, z0: -13.4, z1: -6.8 }
+      ]
+    },
+    {
+      destIdx: 3,
+      label: 'W 12th St \u00B7 Hudson & Grove',
+      meters: 210,
+      bx: 1, bz: 4, // [-33.2..-20.8], [20.8..33.2]
+      curb: { axis: 'z', streetVal: 18, pos: -25.5 },
+      boxes: [
+        { x0: -29.8, x1: -21.2, y0: 0, y1: 13.6, z0: 21.0, z1: 27.8 },
+        { x0: -28.4, x1: -22.4, y0: 13.6, y1: 16.8, z0: 22.0, z1: 26.6 }
+      ]
+    },
+    {
+      destIdx: 4,
+      label: 'W 23rd St \u00B7 6th & Chelsea',
+      meters: 382, // at progress=0.62 -> round(382*(1-0.62)) = 145 m to go
+      bx: 3, bz: 2, // [2.8..15.2], [-15.2..-2.8] -> central iconic setback skyscraper
+      curb: { axis: 'x', streetVal: 0, pos: -10.2 },
+      boxes: [
+        { x0: 3.0, x1: 11.4, y0: 0, y1: 11.5, z0: -14.8, z1: -5.4 },
+        { x0: 3.0, x1: 9.8, y0: 11.5, y1: 25.8, z0: -14.8, z1: -6.4 },
+        { x0: 9.8, x1: 11.4, y0: 11.5, y1: 20.6, z0: -13.2, z1: -6.4 }
+      ]
+    },
+    {
+      destIdx: 5,
+      label: 'E 18th St \u00B7 Lex & Gramercy',
+      meters: 295,
+      bx: 3, bz: 3, // [2.8..15.2], [2.8..15.2]
+      curb: { axis: 'x', streetVal: 18, pos: 8.5 },
+      boxes: [
+        { x0: 9.2, x1: 15.0, y0: 0, y1: 16.4, z0: 3.2, z1: 11.2 },
+        { x0: 10.2, x1: 14.4, y0: 16.4, y1: 20.2, z0: 4.4, z1: 9.8 }
+      ]
+    },
+    {
+      destIdx: 6,
+      label: 'W 15th St \u00B7 7th & Bleecker',
+      meters: 195,
+      bx: 1, bz: 3, // [-33.2..-20.8], [2.8..15.2]
+      curb: { axis: 'x', streetVal: -18, pos: 9.2 },
+      boxes: [
+        { x0: -28.0, x1: -21.0, y0: 0, y1: 15.0, z0: 4.2, z1: 13.8 },
+        { x0: -26.8, x1: -21.6, y0: 15.0, y1: 18.6, z0: 5.6, z1: 12.2 }
+      ]
+    },
+    {
+      destIdx: 7,
+      label: 'E 22nd St \u00B7 Madison & 4th',
+      meters: 310,
+      bx: 4, bz: 4, // [20.8..33.2], [20.8..33.2] -> lower-right stepped tower for hover=7
+      curb: { axis: 'z', streetVal: 18, pos: 25.2 },
+      boxes: [
+        { x0: 21.0, x1: 30.8, y0: 0, y1: 9.6, z0: 21.0, z1: 29.4 },
+        { x0: 21.0, x1: 26.8, y0: 9.6, y1: 14.6, z0: 21.0, z1: 27.6 }
+      ]
+    }
+  ];
+
+  // Fixed pickup point (Roastery · W 14th St) on block (2, 3) south edge along z=18 street
+  const PICKUP = {
+    tag: 'PICKUP',
+    label: 'Roastery \u00B7 W 14th St',
+    pinWorld: { x: -7.6, y: 0, z: 15.6 },
+    pinHeight: 15.0,
+    curb: { axis: 'z', streetVal: 18, pos: -9.5 }
+  };
+
+  const AUTO_STREET_NAMES = ['Mercer', 'Greene', 'Crosby', 'Wooster', 'Sullivan', 'Bedford', 'Barrow', 'Irving', 'Gramercy', 'Chelsea'];
+  const AUTO_AVE_NAMES = ['5th Ave', '6th Ave', '7th Ave', 'Madison', 'Park Ave', 'Lexington', 'Broadway', 'Hudson'];
+
+  // Build deterministic 86-building 3D city
+  const buildings = [];
+  const featuredToBuildingId = new Array(FEATURED_SPECS.length).fill(-1);
+
+  function boxesOverlap2D(a, b, pad) {
+    return !(a.x1 + pad <= b.x0 || a.x0 - pad >= b.x1 || a.z1 + pad <= b.z0 || a.z0 - pad >= b.z1);
+  }
+
+  function nearestCurbForBox(box) {
+    let best = null;
+    let bestDist = Infinity;
+    const cx = (box.x0 + box.x1) * 0.5;
+    const cz = (box.z0 + box.z1) * 0.5;
+    for (const ax of AVENUES) {
+      const d = Math.min(Math.abs(box.x0 - ax), Math.abs(box.x1 - ax));
+      if (d < bestDist) {
+        bestDist = d;
+        best = { axis: 'x', streetVal: ax, pos: clamp(cz, -34, 34) };
+      }
+    }
+    for (const sz of STREETS) {
+      const d = Math.min(Math.abs(box.z0 - sz), Math.abs(box.z1 - sz));
+      if (d < bestDist) {
+        bestDist = d;
+        best = { axis: 'z', streetVal: sz, pos: clamp(cx, -34, 34) };
+      }
+    }
+    return best;
+  }
+
+  function finalizeBuilding(b) {
+    let minX = Infinity, maxX = -Infinity, maxY = 0, minZ = Infinity, maxZ = -Infinity;
+    for (const bx of b.boxes) {
+      if (bx.x0 < minX) minX = bx.x0;
+      if (bx.x1 > maxX) maxX = bx.x1;
+      if (bx.y1 > maxY) maxY = bx.y1;
+      if (bx.z0 < minZ) minZ = bx.z0;
+      if (bx.z1 > maxZ) maxZ = bx.z1;
+    }
+    b.cx = (minX + maxX) * 0.5;
+    b.cz = (minZ + maxZ) * 0.5;
+    b.topY = maxY;
+    const topBox = b.boxes[b.boxes.length - 1];
+    b.pinX = (topBox.x0 + topBox.x1) * 0.5;
+    b.pinZ = (topBox.z0 + topBox.z1) * 0.5;
+    return b;
+  }
+
+  (function buildCity() {
+    const rand = mulberry32(42107);
+    const blockOccupied = Array.from({ length: 6 }, () => Array.from({ length: 6 }, () => []));
+
+    // 1. Insert curated featured buildings first so their architectural silhouettes are exact
+    for (const spec of FEATURED_SPECS) {
+      const id = buildings.length;
+      const b = finalizeBuilding({
+        id,
+        destIdx: spec.destIdx,
+        label: spec.label,
+        meters: spec.meters,
+        curb: spec.curb,
+        boxes: spec.boxes
+      });
+      buildings.push(b);
+      featuredToBuildingId[spec.destIdx] = id;
+      for (const box of spec.boxes) {
+        blockOccupied[spec.bx][spec.bz].push(box);
+      }
+    }
+
+    // Reserve pickup roastery low-rise building on block (2, 3) near (-7.6, 15.0)
+    const roasteryBoxes = [
+      { x0: -11.4, x1: -4.2, y0: 0, y1: 7.4, z0: 10.2, z1: 15.0 },
+      { x0: -10.2, x1: -5.4, y0: 7.4, y1: 9.6, z0: 11.2, z1: 14.4 }
+    ];
+    buildings.push(finalizeBuilding({
+      id: buildings.length,
+      destIdx: -1,
+      isPickupBuilding: true,
+      label: 'W 14th St \u00B7 Roastery Block',
+      meters: 40,
+      curb: PICKUP.curb,
+      boxes: roasteryBoxes
+    }));
+    for (const box of roasteryBoxes) blockOccupied[2][3].push(box);
+
+    // 2. Populate all 6x6 blocks with varied multi-volume setback skyscrapers (~86 total)
+    for (let bx = 0; bx < 6; bx++) {
+      for (let bz = 0; bz < 6; bz++) {
+        const [rx0, rx1] = BLOCK_RANGES[bx];
+        const [rz0, rz1] = BLOCK_RANGES[bz];
+        const isOuter = bx === 0 || bx === 5 || bz === 0 || bz === 5;
+        const isCore = bx >= 2 && bx <= 3 && bz >= 2 && bz <= 3;
+
+        // Subdivide block into 2x2 quadrants and place 2-3 non-overlapping buildings
+        const quads = [
+          [rx0, (rx0 + rx1) * 0.5 - 0.35, rz0, (rz0 + rz1) * 0.5 - 0.35],
+          [(rx0 + rx1) * 0.5 + 0.35, rx1, rz0, (rz0 + rz1) * 0.5 - 0.35],
+          [rx0, (rx0 + rx1) * 0.5 - 0.35, (rz0 + rz1) * 0.5 + 0.35, rz1],
+          [(rx0 + rx1) * 0.5 + 0.35, rx1, (rz0 + rz1) * 0.5 + 0.35, rz1]
+        ];
+
+        for (let qi = 0; qi < quads.length; qi++) {
+          if (isOuter && rand() < 0.38) continue;
+          if (!isOuter && rand() < 0.16) continue;
+
+          const [qx0, qx1, qz0, qz1] = quads[qi];
+          const qw = qx1 - qx0;
+          const qd = qz1 - qz0;
+          const insetX = rand() * 0.7;
+          const insetZ = rand() * 0.7;
+          const baseBox = {
+            x0: qx0 + insetX * 0.5,
+            x1: qx1 - (0.7 - insetX) * 0.5,
+            y0: 0,
+            y1: 0,
+            z0: qz0 + insetZ * 0.5,
+            z1: qz1 - (0.7 - insetZ) * 0.5
+          };
+
+          if (baseBox.x1 - baseBox.x0 < 3.4 || baseBox.z1 - baseBox.z0 < 3.4) continue;
+          if (blockOccupied[bx][bz].some((occ) => boxesOverlap2D(baseBox, occ, 0.55))) continue;
+
+          // Keep central pickup & dest=4 sightline airy without blocking pickup pin
+          if (bx === 2 && bz === 3 && baseBox.z1 > 11.5 && baseBox.x0 > -9.5) continue;
+
+          const minH = isCore ? 10.5 : isOuter ? 5.2 : 7.0;
+          const maxH = isCore ? 23.5 : isOuter ? 13.5 : 18.8;
+          const totalH = minH + Math.pow(rand(), 0.85) * (maxH - minH);
+
+          const boxes = [];
+          if (totalH > 13.2 && rand() < 0.68) {
+            const podiumH = totalH * (0.44 + rand() * 0.18);
+            baseBox.y1 = Number(podiumH.toFixed(2));
+            boxes.push(baseBox);
+            const sbX = 0.65 + rand() * 0.75;
+            const sbZ = 0.65 + rand() * 0.75;
+            boxes.push({
+              x0: baseBox.x0 + sbX,
+              x1: baseBox.x1 - sbX * (0.5 + rand() * 0.6),
+              y0: baseBox.y1,
+              y1: Number(totalH.toFixed(2)),
+              z0: baseBox.z0 + sbZ,
+              z1: baseBox.z1 - sbZ * (0.5 + rand() * 0.6)
+            });
+          } else {
+            baseBox.y1 = Number(totalH.toFixed(2));
+            boxes.push(baseBox);
+          }
+
+          blockOccupied[bx][bz].push(baseBox);
+          const id = buildings.length;
+          const curb = nearestCurbForBox(baseBox);
+          const dirPrefix = baseBox.x0 + baseBox.x1 < 0 ? 'W' : 'E';
+          const stNum = Math.round(18 - ((baseBox.z0 + baseBox.z1) * 0.5) * 0.25);
+          const stName = AUTO_STREET_NAMES[(id * 3 + bx) % AUTO_STREET_NAMES.length];
+          const aveName = AUTO_AVE_NAMES[(id * 5 + bz) % AUTO_AVE_NAMES.length];
+          const distWorld = Math.abs(baseBox.x0 - PICKUP.pinWorld.x) + Math.abs(baseBox.z0 - PICKUP.pinWorld.z);
+          const meters = Math.max(95, Math.round((distWorld * 7.4) / 5) * 5);
+
+          buildings.push(finalizeBuilding({
+            id,
+            destIdx: -1,
+            label: `${dirPrefix} ${stNum}th St \u00B7 ${aveName} & ${stName}`,
+            meters,
+            curb,
+            boxes
+          }));
+        }
+      }
+    }
+  })();
+
+  // Shortest Orthogonal Manhattan Street Routing + Quadratic Bezier Corner Filleting
+  function buildFilletedRoute(startCurb, endCurb) {
+    const startPt = startCurb.axis === 'x'
+      ? { x: startCurb.streetVal, z: startCurb.pos }
+      : { x: startCurb.pos, z: startCurb.streetVal };
+    const endPt = endCurb.axis === 'x'
+      ? { x: endCurb.streetVal, z: endCurb.pos }
+      : { x: endCurb.pos, z: endCurb.streetVal };
+
+    // Build graph over 25 street intersections + startPt + endPt
+    const nodes = [];
+    const nodeGrid = Array.from({ length: 5 }, () => new Array(5));
+    for (let ix = 0; ix < 5; ix++) {
+      for (let iz = 0; iz < 5; iz++) {
+        const idx = nodes.length;
+        nodeGrid[ix][iz] = idx;
+        nodes.push({ x: AVENUES[ix], z: STREETS[iz], adj: [] });
+      }
+    }
+    const addEdge = (a, b) => {
+      const w = Math.hypot(nodes[a].x - nodes[b].x, nodes[a].z - nodes[b].z);
+      nodes[a].adj.push({ to: b, w });
+      nodes[b].adj.push({ to: a, w });
+    };
+    for (let ix = 0; ix < 5; ix++) {
+      for (let iz = 0; iz < 5; iz++) {
+        if (ix + 1 < 5) addEdge(nodeGrid[ix][iz], nodeGrid[ix + 1][iz]);
+        if (iz + 1 < 5) addEdge(nodeGrid[ix][iz], nodeGrid[ix][iz + 1]);
+      }
+    }
+
+    function attachCurbNode(curb, pt) {
+      const idx = nodes.length;
+      nodes.push({ x: pt.x, z: pt.z, adj: [] });
+      if (curb.axis === 'x') {
+        const ix = AVENUES.indexOf(curb.streetVal);
+        for (let iz = 0; iz < 5; iz++) {
+          // Connect to adjacent intersections bracketing pt.z
+          if (iz < 4 && pt.z >= STREETS[iz] - 0.01 && pt.z <= STREETS[iz + 1] + 0.01) {
+            addEdge(idx, nodeGrid[ix][iz]);
+            addEdge(idx, nodeGrid[ix][iz + 1]);
+          }
+        }
+        if (pt.z < STREETS[0]) addEdge(idx, nodeGrid[ix][0]);
+        if (pt.z > STREETS[4]) addEdge(idx, nodeGrid[ix][4]);
+      } else {
+        const iz = STREETS.indexOf(curb.streetVal);
+        for (let ix = 0; ix < 5; ix++) {
+          if (ix < 4 && pt.x >= AVENUES[ix] - 0.01 && pt.x <= AVENUES[ix + 1] + 0.01) {
+            addEdge(idx, nodeGrid[ix][iz]);
+            addEdge(idx, nodeGrid[ix + 1][iz]);
+          }
+        }
+        if (pt.x < AVENUES[0]) addEdge(idx, nodeGrid[0][iz]);
+        if (pt.x > AVENUES[4]) addEdge(idx, nodeGrid[4][iz]);
+      }
+      return idx;
+    }
+
+    const sIdx = attachCurbNode(startCurb, startPt);
+    const eIdx = attachCurbNode(endCurb, endPt);
+    if (startCurb.axis === endCurb.axis && startCurb.streetVal === endCurb.streetVal) {
+      addEdge(sIdx, eIdx);
+    }
+
+    // Dijkstra shortest path with slight turn penalty for cleaner L-routes
+    const dist = new Float64Array(nodes.length).fill(Infinity);
+    const prev = new Int32Array(nodes.length).fill(-1);
+    const used = new Uint8Array(nodes.length);
+    dist[sIdx] = 0;
+
+    for (let step = 0; step < nodes.length; step++) {
+      let u = -1;
+      let best = Infinity;
+      for (let i = 0; i < nodes.length; i++) {
+        if (!used[i] && dist[i] < best) {
+          best = dist[i];
+          u = i;
+        }
+      }
+      if (u === -1 || u === eIdx) break;
+      used[u] = 1;
+      const pu = prev[u];
+      for (const edge of nodes[u].adj) {
+        let turnCost = 0;
+        if (pu !== -1) {
+          const dx1 = Math.sign(Math.round((nodes[u].x - nodes[pu].x) * 10));
+          const dz1 = Math.sign(Math.round((nodes[u].z - nodes[pu].z) * 10));
+          const dx2 = Math.sign(Math.round((nodes[edge.to].x - nodes[u].x) * 10));
+          const dz2 = Math.sign(Math.round((nodes[edge.to].z - nodes[u].z) * 10));
+          if (dx1 !== dx2 || dz1 !== dz2) turnCost = 0.35;
+        }
+        const nd = dist[u] + edge.w + turnCost;
+        if (nd < dist[edge.to]) {
+          dist[edge.to] = nd;
+          prev[edge.to] = u;
+        }
+      }
+    }
+
+    const rawWaypoints = [];
+    for (let cur = eIdx; cur !== -1; cur = prev[cur]) {
+      rawWaypoints.push({ x: nodes[cur].x, z: nodes[cur].z });
+    }
+    rawWaypoints.reverse();
+
+    // Collapse collinear intermediate waypoints so only true corners remain
+    const corners = [];
+    for (const pt of rawWaypoints) {
+      if (corners.length > 0) {
+        const last = corners[corners.length - 1];
+        if (Math.hypot(pt.x - last.x, pt.z - last.z) < 0.05) continue;
+      }
+      if (corners.length >= 2) {
+        const a = corners[corners.length - 2];
+        const b = corners[corners.length - 1];
+        const cross = Math.abs((b.x - a.x) * (pt.z - b.z) - (b.z - a.z) * (pt.x - b.x));
+        if (cross < 0.01) {
+          corners[corners.length - 1] = pt;
+          continue;
+        }
+      }
+      corners.push(pt);
+    }
+
+    if (corners.length < 2) {
+      corners.push({ x: endPt.x + 0.1, z: endPt.z + 0.1 });
+    }
+
+    // Fillet 90-degree corners with radius r = 2.6 using dense polyline sampling
+    const FILLET_R = 2.6;
+    const dense = [];
+    dense.push({ x: corners[0].x, z: corners[0].z });
+
+    for (let i = 1; i < corners.length - 1; i++) {
+      const pPrev = corners[i - 1];
+      const pCur = corners[i];
+      const pNext = corners[i + 1];
+
+      const v1x = pPrev.x - pCur.x;
+      const v1z = pPrev.z - pCur.z;
+      const len1 = Math.hypot(v1x, v1z) || 1;
+
+      const v2x = pNext.x - pCur.x;
+      const v2z = pNext.z - pCur.z;
+      const len2 = Math.hypot(v2x, v2z) || 1;
+
+      const r = Math.min(FILLET_R, len1 * 0.42, len2 * 0.42);
+      const enter = { x: pCur.x + (v1x / len1) * r, z: pCur.z + (v1z / len1) * r };
+      const exit = { x: pCur.x + (v2x / len2) * r, z: pCur.z + (v2z / len2) * r };
+
+      // Subdivide straight segment before enter
+      const last = dense[dense.length - 1];
+      const segLen = Math.hypot(enter.x - last.x, enter.z - last.z);
+      const segSteps = Math.max(1, Math.ceil(segLen / 0.6));
+      for (let s = 1; s <= segSteps; s++) {
+        const t = s / segSteps;
+        dense.push({ x: lerp(last.x, enter.x, t), z: lerp(last.z, enter.z, t) });
+      }
+
+      // Quadratic Bezier corner arc
+      const arcSteps = 14;
+      for (let s = 1; s <= arcSteps; s++) {
+        const t = s / arcSteps;
+        const omt = 1 - t;
+        dense.push({
+          x: omt * omt * enter.x + 2 * omt * t * pCur.x + t * t * exit.x,
+          z: omt * omt * enter.z + 2 * omt * t * pCur.z + t * t * exit.z
+        });
+      }
+    }
+
+    // Final straight leg
+    const lastCorner = corners[corners.length - 1];
+    const tail = dense[dense.length - 1];
+    const tailLen = Math.hypot(lastCorner.x - tail.x, lastCorner.z - tail.z);
+    const tailSteps = Math.max(1, Math.ceil(tailLen / 0.6));
+    for (let s = 1; s <= tailSteps; s++) {
+      const t = s / tailSteps;
+      dense.push({ x: lerp(tail.x, lastCorner.x, t), z: lerp(tail.z, lastCorner.z, t) });
+    }
+
+    // Compute cumulative arc length & unit tangents
+    const cumLen = new Float64Array(dense.length);
+    let totalLen = 0;
+    for (let i = 1; i < dense.length; i++) {
+      totalLen += Math.hypot(dense[i].x - dense[i - 1].x, dense[i].z - dense[i - 1].z);
+      cumLen[i] = totalLen;
+    }
+
+    function sampleAt(u) {
+      const targetS = clamp(u, 0, 1) * totalLen;
+      let lo = 0;
+      let hi = dense.length - 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cumLen[mid] <= targetS) lo = mid;
+        else hi = mid;
+      }
+      const span = (cumLen[hi] - cumLen[lo]) || 1e-6;
+      const f = clamp((targetS - cumLen[lo]) / span, 0, 1);
+      const x = lerp(dense[lo].x, dense[hi].x, f);
+      const z = lerp(dense[lo].z, dense[hi].z, f);
+
+      // Smooth tangent via +/- 1.4 world unit window
+      const sBack = Math.max(0, targetS - 1.4);
+      const sFwd = Math.min(totalLen, targetS + 1.4);
+      const pBack = rawPosAtS(sBack);
+      const pFwd = rawPosAtS(sFwd);
+      let tx = pFwd.x - pBack.x;
+      let tz = pFwd.z - pBack.z;
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl;
+      tz /= tl;
+      return { x, z, tx, tz, s: targetS };
+    }
+
+    function rawPosAtS(s) {
+      const ts = clamp(s, 0, totalLen);
+      let lo = 0;
+      let hi = dense.length - 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cumLen[mid] <= ts) lo = mid;
+        else hi = mid;
+      }
+      const span = (cumLen[hi] - cumLen[lo]) || 1e-6;
+      const f = clamp((ts - cumLen[lo]) / span, 0, 1);
+      return {
+        x: lerp(dense[lo].x, dense[hi].x, f),
+        z: lerp(dense[lo].z, dense[hi].z, f)
+      };
+    }
+
+    return { dense, cumLen, totalLen, sampleAt, endPt };
+  }
+
+  // DOM Elements
+  const canvas = document.getElementById('rmapCanvas');
+  const ctx = canvas.getContext('2d');
+  const btnOverview = document.getElementById('rmapBtnOverview');
+  const btnChase = document.getElementById('rmapBtnChase');
+  const hudTag = document.getElementById('rmapHudTag');
+  const hudDetail = document.getElementById('rmapHudDetail');
+
+  // Parse deterministic URL state parameters
+  const hasDestParam = params.has('dest');
+  const parsedDest = Number.parseInt(params.get('dest') ?? '4', 10);
+  let selectedBuildingId = hasDestParam && Number.isFinite(parsedDest)
+    ? (featuredToBuildingId[clamp(parsedDest, 0, FEATURED_SPECS.length - 1)] ?? featuredToBuildingId[4])
+    : featuredToBuildingId[4];
+
+  const hasHoverParam = params.has('hover');
+  const parsedHover = Number.parseInt(params.get('hover') ?? '-1', 10);
+  let hoveredBuildingId = hasHoverParam && Number.isFinite(parsedHover)
+    ? (featuredToBuildingId[clamp(parsedHover, 0, FEATURED_SPECS.length - 1)] ?? -1)
+    : -1;
+
+  const viewParam = params.get('view'); // overview | chase | arrived
+  const hasProgressParam = params.has('progress');
+  const parsedProgress = Number.parseFloat(params.get('progress') ?? '0');
+
+  let activeRoute = buildFilletedRoute(PICKUP.curb, buildings[selectedBuildingId].curb);
+
+  // State & Spring simulation variables
+  let routeDraw = hasProgressParam || viewParam ? 1 : 1; // ribbon growth 0..1
+  let progress = hasProgressParam && Number.isFinite(parsedProgress)
+    ? clamp(parsedProgress, 0, 1)
+    : (viewParam === 'arrived' ? 1 : viewParam === 'chase' ? 0.48 : 0);
+  let targetProgress = progress;
+  let progressVel = 0;
+
+  let viewMode = viewParam === 'chase' || viewParam === 'arrived' ? 'chase' : 'overview';
+  let dive = viewMode === 'chase' ? 1 : 0; // 0 = overview, 1 = street chase
+  let targetDive = dive;
+  let diveVel = 0;
+
+  let arrivedFocus = viewParam === 'arrived' ? 1 : 0;
+  let targetArrivedFocus = arrivedFocus;
+  let arrivedVel = 0;
+
+  // Overview camera orbit yaw & pitch
+  let orbitYaw = -0.355; // matches f_007 diagonal Manhattan vista
+  let targetOrbitYaw = orbitYaw;
+  let orbitYawVel = 0;
+
+  // Auto-flight choreography state (triggered when user clicks a building or presses Enter/Space)
+  let flightActive = false;
+  let flightElapsed = 0;
+  const FLIGHT_DURATION = 6.4; // seconds
+
+  let viewW = window.innerWidth || 1280;
+  let viewH = window.innerHeight || 800;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  // Projected building polygons cache for accurate pointer hit-testing
+  let hitPolys = [];
+
+  function resizeCanvas() {
+    viewW = window.innerWidth || 1280;
+    viewH = window.innerHeight || 800;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(viewW * dpr);
+    canvas.height = Math.round(viewH * dpr);
+  }
+
+  // Camera Basis & Perspective Projection
+  function computeCameraPose() {
+    // 1. Overview pose — framed so full tall tower + vertical pin + outer fog fit cleanly even at 640x400
+    const ovDist = viewW < 520 ? 128 : 118;
+    const ovPitch = 0.77; // ~44.1 deg
+    const cosP = Math.cos(ovPitch);
+    const ovTarget = { x: 3.4, y: 7.4, z: 0.5 };
+    const ovPos = {
+      x: ovTarget.x + Math.sin(orbitYaw) * cosP * ovDist,
+      y: ovTarget.y + Math.sin(ovPitch) * ovDist,
+      z: ovTarget.z + Math.cos(orbitYaw) * cosP * ovDist
+    };
+
+    if (dive <= 0.0005 && arrivedFocus <= 0.0005) {
+      return { pos: ovPos, target: ovTarget, roll: 0, fovDeg: 43 };
+    }
+
+    // 2. Street chase pose along activeRoute
+    const sampleP = clamp(progress, 0, 1);
+    const cur = activeRoute.sampleAt(sampleP);
+    const aheadDist = 9.5 / Math.max(activeRoute.totalLen, 1);
+    const behindDist = 9.2 / Math.max(activeRoute.totalLen, 1);
+    const lookSample = activeRoute.sampleAt(clamp(sampleP + aheadDist, 0, 1));
+    const chaseBack = activeRoute.sampleAt(clamp(sampleP - behindDist * 0.45, 0, 1));
+
+    const chasePos = {
+      x: chaseBack.x - cur.tx * 7.8,
+      y: 4.5,
+      z: chaseBack.z - cur.tz * 7.8
+    };
+    const chaseTarget = {
+      x: lookSample.x + cur.tx * 3.5,
+      y: 2.2,
+      z: lookSample.z + cur.tz * 3.5
+    };
+
+    // Subtle banking roll around 90-deg turns
+    const turnCross = cur.tx * lookSample.tz - cur.tz * lookSample.tx;
+    const chaseRoll = clamp(turnCross * 0.16, -0.09, 0.09) * dive * (1 - arrivedFocus);
+
+    // 3. Arrived close-up pose on ground target disc (matches f_011)
+    const endSample = activeRoute.sampleAt(1);
+    const arrPos = {
+      x: endSample.x - endSample.tx * 11.2,
+      y: 6.4,
+      z: endSample.z - endSample.tz * 11.2
+    };
+    const arrTarget = {
+      x: endSample.x + endSample.tx * 2.4,
+      y: 0.9,
+      z: endSample.z + endSample.tz * 2.4
+    };
+
+    const streetPos = {
+      x: lerp(chasePos.x, arrPos.x, arrivedFocus),
+      y: lerp(chasePos.y, arrPos.y, arrivedFocus),
+      z: lerp(chasePos.z, arrPos.z, arrivedFocus)
+    };
+    const streetTarget = {
+      x: lerp(chaseTarget.x, arrTarget.x, arrivedFocus),
+      y: lerp(chaseTarget.y, arrTarget.y, arrivedFocus),
+      z: lerp(chaseTarget.z, arrTarget.z, arrivedFocus)
+    };
+
+    const blend = smoothstep(0, 1, dive);
+    return {
+      pos: {
+        x: lerp(ovPos.x, streetPos.x, blend),
+        y: lerp(ovPos.y, streetPos.y, blend),
+        z: lerp(ovPos.z, streetPos.z, blend)
+      },
+      target: {
+        x: lerp(ovTarget.x, streetTarget.x, blend),
+        y: lerp(ovTarget.y, streetTarget.y, blend),
+        z: lerp(ovTarget.z, streetTarget.z, blend)
+      },
+      roll: chaseRoll,
+      fovDeg: lerp(43, 54, blend)
+    };
+  }
+
+  function makeProjector(pose) {
+    const fx = pose.target.x - pose.pos.x;
+    const fy = pose.target.y - pose.pos.y;
+    const fz = pose.target.z - pose.pos.z;
+    const fl = Math.hypot(fx, fy, fz) || 1;
+    const fwdX = fx / fl, fwdY = fy / fl, fwdZ = fz / fl;
+
+    // Right = normalize(fwd x worldUp)
+    let rx = -fwdZ;
+    let ry = 0;
+    let rz = fwdX;
+    const rl = Math.hypot(rx, ry, rz) || 1;
+    rx /= rl; rz /= rl;
+
+    // Up = right x fwd
+    let ux = ry * fwdZ - rz * fwdY;
+    let uy = rz * fwdX - rx * fwdZ;
+    let uz = rx * fwdY - ry * fwdX;
+
+    if (Math.abs(pose.roll) > 1e-4) {
+      const cr = Math.cos(pose.roll);
+      const sr = Math.sin(pose.roll);
+      const nrx = rx * cr + ux * sr;
+      const nry = ry * cr + uy * sr;
+      const nrz = rz * cr + uz * sr;
+      ux = ux * cr - rx * sr;
+      uy = uy * cr - ry * sr;
+      uz = uz * cr - rz * sr;
+      rx = nrx; ry = nry; rz = nrz;
+    }
+
+    const focal = (Math.min(viewW, viewH * 1.35) * 0.5) / Math.tan((pose.fovDeg * Math.PI) / 360);
+    const cx = viewW * 0.5;
+    const cy = viewH * 0.5;
+
+    return {
+      pos: pose.pos,
+      focal,
+      project(wx, wy, wz) {
+        const dx = wx - pose.pos.x;
+        const dy = wy - pose.pos.y;
+        const dz = wz - pose.pos.z;
+        const zCam = dx * fwdX + dy * fwdY + dz * fwdZ;
+        if (zCam <= 0.35) return null;
+        const xCam = dx * rx + dy * ry + dz * rz;
+        const yCam = dx * ux + dy * uy + dz * uz;
+        const inv = focal / zCam;
+        return {
+          x: cx + xCam * inv,
+          y: cy - yCam * inv,
+          z: zCam,
+          scale: inv
+        };
+      },
+      // Clip 3D line segment against near plane zCam = 0.45 for street-level canyon crispness
+      projectSegment(ax, ay, az, bx, by, bz) {
+        const NEAR = 0.45;
+        const dax = ax - pose.pos.x, day = ay - pose.pos.y, daz = az - pose.pos.z;
+        const dbx = bx - pose.pos.x, dby = by - pose.pos.y, dbz = bz - pose.pos.z;
+        let za = dax * fwdX + day * fwdY + daz * fwdZ;
+        let zb = dbx * fwdX + dby * fwdY + dbz * fwdZ;
+        if (za < NEAR && zb < NEAR) return null;
+
+        let xa = dax * rx + day * ry + daz * rz;
+        let ya = dax * ux + day * uy + daz * uz;
+        let xb = dbx * rx + dby * ry + dbz * rz;
+        let yb = dbx * ux + dby * uy + dbz * uz;
+
+        if (za < NEAR) {
+          const t = (NEAR - za) / (zb - za);
+          xa = lerp(xa, xb, t);
+          ya = lerp(ya, yb, t);
+          za = NEAR;
+        } else if (zb < NEAR) {
+          const t = (NEAR - zb) / (za - zb);
+          xb = lerp(xb, xa, t);
+          yb = lerp(yb, ya, t);
+          zb = NEAR;
+        }
+
+        const invA = focal / za;
+        const invB = focal / zb;
+        return {
+          ax: cx + xa * invA,
+          ay: cy - ya * invA,
+          bx: cx + xb * invB,
+          by: cy - yb * invB
+        };
+      }
+    };
+  }
+
+  function rgbaStr(rgb, a) {
+    return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`;
+  }
+
+  function blendBgColor(rgb, bg, fog) {
+    const r = Math.round(lerp(bg[0], rgb[0], fog));
+    const g = Math.round(lerp(bg[1], rgb[1], fog));
+    const b = Math.round(lerp(bg[2], rgb[2], fog));
+    return `rgba(${r}, ${g}, ${b}, ${(rgb[3] * (0.45 + 0.55 * fog)).toFixed(3)})`;
+  }
+
+  // Update HUD text & button aria-pressed
+  function syncHud() {
+    const destB = buildings[selectedBuildingId];
+    btnOverview.setAttribute('aria-pressed', viewMode === 'overview' ? 'true' : 'false');
+    btnChase.setAttribute('aria-pressed', viewMode === 'chase' ? 'true' : 'false');
+
+    if (!destB) {
+      hudTag.textContent = 'ROUTE MAP';
+      hudDetail.textContent = 'Pick a building to deliver to';
+      return;
+    }
+
+    if (progress >= 0.995 || arrivedFocus > 0.65) {
+      hudTag.textContent = 'DELIVERED';
+      hudDetail.textContent = 'Pick another building';
+    } else if (progress > 0.005 || flightActive || viewMode === 'chase') {
+      const remRaw = destB.meters * (1 - clamp(progress, 0, 1));
+      const remMeters = Math.max(5, Math.round(remRaw / 5) * 5);
+      hudTag.textContent = 'ON THE WAY';
+      hudDetail.textContent = `${remMeters} m to go`;
+    } else {
+      hudTag.textContent = 'DELIVER TO';
+      hudDetail.textContent = destB.label;
+    }
+  }
+
+  // Draw ground concentric disc at destination or rider orb
+  function drawGroundCircle(proj, wx, wy, wz, radius, fillStyle, strokeStyle, lineWidth) {
+    const SEG = 36;
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= SEG; i++) {
+      const ang = (i / SEG) * Math.PI * 2;
+      const p = proj.project(wx + Math.cos(ang) * radius, wy, wz + Math.sin(ang) * radius);
+      if (!p) continue;
+      if (!started) {
+        ctx.moveTo(p.x, p.y);
+        started = true;
+      } else {
+        ctx.lineTo(p.x, p.y);
+      }
+    }
+    if (!started) return;
+    ctx.closePath();
+    if (fillStyle) {
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+    }
+    if (strokeStyle) {
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+    }
+  }
+
+  // Draw route ribbon on street plane y = 0.06
+  function drawStreetRoute(proj, pal, xrayPass) {
+    if (!activeRoute) return;
+    const pts = activeRoute.dense;
+    const cum = activeRoute.cumLen;
+    const total = activeRoute.totalLen || 1;
+    const visibleLen = clamp(routeDraw, 0, 1) * total;
+    const activeLen = clamp(progress, 0, 1) * total;
+    const HALF_W = 1.28; // total width ~2.56 world units
+
+    if (xrayPass) {
+      // Subtle X-ray center hairline + glow so route continuity stays legible behind foreground towers
+      ctx.save();
+      ctx.strokeStyle = pal.ribbonXray;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      let open = false;
+      for (let i = 0; i < pts.length; i++) {
+        if (cum[i] > visibleLen) break;
+        const p = proj.project(pts[i].x, 0.08, pts[i].z);
+        if (!p) { open = false; continue; }
+        if (!open) { ctx.moveTo(p.x, p.y); open = true; }
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      //Rider glowing dot X-ray hint if active
+      if (progress > 0.002 && progress < 0.998) {
+        const cur = activeRoute.sampleAt(progress);
+        const rp = proj.project(cur.x, 0.22, cur.z);
+        if (rp) {
+          ctx.beginPath();
+          ctx.arc(rp.x, rp.y, clamp(rp.scale * 0.45, 2.5, 6), 0, Math.PI * 2);
+          ctx.fillStyle = pal.pinOrange;
+          ctx.globalAlpha = 0.55;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+      return;
+    }
+
+    // Build left/right rail offsets
+    const leftPts = [];
+    const rightPts = [];
+    const splitIdx = (() => {
+      if (progress <= 0.001) return pts.length - 1; // when unstarted in overview, preview full glowing ribbon
+      for (let i = 0; i < pts.length; i++) {
+        if (cum[i] >= activeLen) return i;
+      }
+      return pts.length - 1;
+    })();
+
+    for (let i = 0; i < pts.length; i++) {
+      if (cum[i] > visibleLen + 0.4) break;
+      const prev = pts[Math.max(0, i - 1)];
+      const next = pts[Math.min(pts.length - 1, i + 1)];
+      let tx = next.x - prev.x;
+      let tz = next.z - prev.z;
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      const nx = -tz * HALF_W;
+      const nz = tx * HALF_W;
+      leftPts.push({ x: pts[i].x + nx, z: pts[i].z + nz });
+      rightPts.push({ x: pts[i].x - nx, z: pts[i].z - nz });
+    }
+
+    function renderRibbonSpan(iStart, iEnd, fillCol, edgeCol, edgeWidth) {
+      if (iEnd <= iStart || iStart >= leftPts.length) return;
+      const end = Math.min(iEnd, leftPts.length - 1);
+
+      // Quad strip fill
+      ctx.fillStyle = fillCol;
+      for (let i = iStart; i < end; i++) {
+        const l0 = proj.project(leftPts[i].x, 0.05, leftPts[i].z);
+        const l1 = proj.project(leftPts[i + 1].x, 0.05, leftPts[i + 1].z);
+        const r1 = proj.project(rightPts[i + 1].x, 0.05, rightPts[i + 1].z);
+        const r0 = proj.project(rightPts[i].x, 0.05, rightPts[i].z);
+        if (!l0 || !l1 || !r1 || !r0) continue;
+        ctx.beginPath();
+        ctx.moveTo(l0.x, l0.y);
+        ctx.lineTo(l1.x, l1.y);
+        ctx.lineTo(r1.x, r1.y);
+        ctx.lineTo(r0.x, r0.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Crisp left & right edge strokes
+      ctx.strokeStyle = edgeCol;
+      ctx.lineWidth = edgeWidth;
+      for (const side of [leftPts, rightPts]) {
+        ctx.beginPath();
+        for (let i = iStart; i <= end - 1; i++) {
+          const seg = proj.projectSegment(side[i].x, 0.06, side[i].z, side[i + 1].x, 0.06, side[i + 1].z);
+          if (!seg) continue;
+          ctx.moveTo(seg.ax, seg.ay);
+          ctx.lineTo(seg.bx, seg.by);
+        }
+        ctx.stroke();
+      }
+    }
+
+    if (progress <= 0.001) {
+      // Unstarted preview: full glowing orange route ribbon
+      renderRibbonSpan(0, leftPts.length - 1, pal.ribbonFill, pal.ribbonEdge, 1.35);
+    } else {
+      renderRibbonSpan(0, splitIdx, pal.ribbonFill, pal.ribbonEdge, 1.4);
+      renderRibbonSpan(splitIdx, leftPts.length - 1, pal.ribbonFutureFill, pal.ribbonFutureEdge, 1.05);
+    }
+
+    // Center warm-white glowing path beads every 3.6 world units
+    const BEAD_STEP = 3.6;
+    for (let s = 1.6; s <= visibleLen - 0.5; s += BEAD_STEP) {
+      const u = s / total;
+      const pt = activeRoute.sampleAt(u);
+      const pp = proj.project(pt.x, 0.09, pt.z);
+      if (!pp) continue;
+      const passed = progress <= 0.001 || s <= activeLen + 0.3;
+      const rad = clamp(pp.scale * 0.16, 1.4, 3.2);
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, rad, 0, Math.PI * 2);
+      ctx.fillStyle = passed ? pal.beadActive : pal.beadFuture;
+      ctx.fill();
+    }
+
+    // Concentric orange arrival target disc at destination street point (matches f_011)
+    const destPt = activeRoute.endPt;
+    const arriveScale = progress > 0.72 || arrivedFocus > 0.1 ? 1.0 : 0.72;
+    drawGroundCircle(
+      proj, destPt.x, 0.05, destPt.z,
+      3.5 * arriveScale,
+      pal.discMidFill, pal.discMidStroke, 1.4
+    );
+    drawGroundCircle(
+      proj, destPt.x, 0.07, destPt.z,
+      1.15 * arriveScale,
+      pal.discCore, null, 0
+    );
+    if (progress > 0.65 || arrivedFocus > 0.15) {
+      drawGroundCircle(
+        proj, destPt.x, 0.04, destPt.z,
+        6.8 * arriveScale,
+        null, pal.discOuterStroke, 1.0
+      );
+      drawGroundCircle(
+        proj, destPt.x, 0.04, destPt.z,
+        9.4 * arriveScale,
+        null, pal.discOuterStroke, 0.75
+      );
+    }
+    const endCenter = proj.project(destPt.x, 0.10, destPt.z);
+    if (endCenter) {
+      ctx.beginPath();
+      ctx.arc(endCenter.x, endCenter.y, clamp(endCenter.scale * 0.17, 1.6, 3.4), 0, Math.PI * 2);
+      ctx.fillStyle = pal.beadActive;
+      ctx.fill();
+    }
+
+    // Active rider glowing orb along the route
+    if (progress > 0.001 && progress < 0.999) {
+      const cur = activeRoute.sampleAt(progress);
+      drawGroundCircle(proj, cur.x, 0.08, cur.z, 1.65, pal.discMidFill, pal.discMidStroke, 1.2);
+      const rp = proj.project(cur.x, 0.24, cur.z);
+      if (rp) {
+        const r = clamp(rp.scale * 0.34, 3.2, 7.5);
+        const grad = ctx.createRadialGradient(rp.x, rp.y, 0, rp.x, rp.y, r * 2.4);
+        grad.addColorStop(0, pal.pinOrange);
+        grad.addColorStop(1, 'rgba(242, 107, 46, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, r * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = pal.pinOrange;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#FFF7F0';
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, r * 0.44, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Draw 3D box with back-face culling, radial night fog, and crisp wireframe edges
+  const BOX_FACES = [
+    { idx: [4, 5, 6, 7], nx: 0, ny: 1, nz: 0, shade: 'top' },    // +Y top
+    { idx: [0, 4, 7, 3], nx: -1, ny: 0, nz: 0, shade: 'left' },  // -X west
+    { idx: [1, 2, 6, 5], nx: 1, ny: 0, nz: 0, shade: 'right' },  // +X east
+    { idx: [3, 7, 6, 2], nx: 0, ny: 0, nz: 1, shade: 'left' },   // +Z south
+    { idx: [0, 1, 5, 4], nx: 0, ny: 0, nz: -1, shade: 'right' }  // -Z north
+  ];
+
+  const BOX_EDGES = [
+    [0, 1], [1, 2], [2, 3], [3, 0],
+    [4, 5], [5, 6], [6, 7], [7, 4],
+    [0, 4], [1, 5], [2, 6], [3, 7]
+  ];
+
+  function drawVerticalPin(proj, pal, wx, baseY, topY, tagText, addressText, alpha) {
+    if (alpha <= 0.03) return;
+    const pBase = proj.project(wx.x, baseY, wx.z);
+    const pTop = proj.project(wx.x, topY, wx.z);
+    if (!pBase || !pTop) return;
+    if (pTop.x < -80 || pTop.x > viewW + 80 || pTop.y < -40 || pTop.y > viewH + 40) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // Vertical stem
+    ctx.strokeStyle = pal.pinStem;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(pBase.x, pBase.y);
+    ctx.lineTo(pTop.x, pTop.y);
+    ctx.stroke();
+
+    // Base orange dot
+    ctx.fillStyle = pal.pinOrange;
+    ctx.beginPath();
+    ctx.arc(pBase.x, pBase.y, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Top 13px orange circle with center cutout dot
+    const headR = 6.2;
+    ctx.fillStyle = pal.pinOrange;
+    ctx.beginPath();
+    ctx.arc(pTop.x, pTop.y, headR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = pal.pinHole;
+    ctx.beginPath();
+    ctx.arc(pTop.x, pTop.y, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Two-line crisp label beside pin head (auto-flips left near right viewport edge)
+    ctx.font = '600 9.5px "Inter", system-ui, sans-serif';
+    const w1 = ctx.measureText(tagText).width + 3;
+    ctx.font = '500 12px "Inter", system-ui, sans-serif';
+    const w2 = ctx.measureText(addressText).width;
+    const blockW = Math.max(w1, w2);
+    const flipLeft = pTop.x + 12 + blockW > viewW - 14;
+    const tx = flipLeft ? pTop.x - 11 : pTop.x + 11;
+
+    // Subtle soft text scrim for guaranteed contrast over wireframes
+    const scrimX = flipLeft ? tx - blockW - 5 : tx - 4;
+    ctx.fillStyle = pal.pinScrim;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(scrimX, pTop.y - 12, blockW + 9, 25, 5);
+    } else {
+      ctx.rect(scrimX, pTop.y - 12, blockW + 9, 25);
+    }
+    ctx.fill();
+
+    ctx.textAlign = flipLeft ? 'right' : 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '600 9.5px "Inter", system-ui, sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0.08em';
+    ctx.fillStyle = pal.pinTag;
+    ctx.fillText(tagText, tx, pTop.y - 2.5);
+
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '-0.005em';
+    ctx.font = '500 12px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = pal.pinText;
+    ctx.fillText(addressText, tx, pTop.y + 10.5);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+
+    ctx.restore();
+  }
+
+  // Master 3D Frame Render
+  function renderScene() {
+    const dark = isDarkActive();
+    const pal = dark ? PALETTES.dark : PALETTES.light;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 1. Background fill
+    ctx.fillStyle = pal.bgHex;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    const pose = computeCameraPose();
+    const proj = makeProjector(pose);
+
+    // 2. Subtle orthogonal street curb grid lines
+    ctx.strokeStyle = pal.streetLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const ax of AVENUES) {
+      for (const side of [-HALF_STREET, HALF_STREET]) {
+        const s1 = proj.projectSegment(ax + side, 0, -52, ax + side, 0, 52);
+        if (s1) { ctx.moveTo(s1.ax, s1.ay); ctx.lineTo(s1.bx, s1.by); }
+      }
+    }
+    for (const sz of STREETS) {
+      for (const side of [-HALF_STREET, HALF_STREET]) {
+        const s1 = proj.projectSegment(-52, 0, sz + side, 52, 0, sz + side);
+        if (s1) { ctx.moveTo(s1.ax, s1.ay); ctx.lineTo(s1.bx, s1.by); }
+      }
+    }
+    ctx.stroke();
+
+    // 3. Ground street route ribbon + target disc + rider orb
+    drawStreetRoute(proj, pal, false);
+
+    // 4. Sort all building volumes back-to-front (Painter's Algorithm)
+    const drawItems = [];
+    for (let bi = 0; bi < buildings.length; bi++) {
+      const b = buildings[bi];
+      const isSel = b.id === selectedBuildingId;
+      const isHov = !isSel && b.id === hoveredBuildingId;
+      for (let vi = 0; vi < b.boxes.length; vi++) {
+        const box = b.boxes[vi];
+        const mx = (box.x0 + box.x1) * 0.5;
+        const my = (box.y0 + box.y1) * 0.5;
+        const mz = (box.z0 + box.z1) * 0.5;
+        const distSq =
+          (mx - pose.pos.x) * (mx - pose.pos.x) +
+          (my - pose.pos.y) * (my - pose.pos.y) +
+          (mz - pose.pos.z) * (mz - pose.pos.z);
+        const radSq = mx * mx + mz * mz;
+        drawItems.push({ b, box, distSq, radSq, isSel, isHov });
+      }
+    }
+    drawItems.sort((a, b) => b.distSq - a.distSq);
+
+    const nextHitPolys = [];
+
+    for (let di = 0; di < drawItems.length; di++) {
+      const { b, box, radSq, isSel, isHov } = drawItems[di];
+      // Radial fog falloff toward outer city blocks (exact atmospheric depth of f_007)
+      const fog = isSel || isHov ? 1 : clamp(Math.exp(-radSq / (45 * 45)) * 1.08, 0.08, 1);
+
+      const verts3D = [
+        [box.x0, box.y0, box.z0],
+        [box.x1, box.y0, box.z0],
+        [box.x1, box.y0, box.z1],
+        [box.x0, box.y0, box.z1],
+        [box.x0, box.y1, box.z0],
+        [box.x1, box.y1, box.z0],
+        [box.x1, box.y1, box.z1],
+        [box.x0, box.y1, box.z1]
+      ];
+      const pv = new Array(8);
+      let anyNearClip = false;
+      for (let k = 0; k < 8; k++) {
+        pv[k] = proj.project(verts3D[k][0], verts3D[k][1], verts3D[k][2]);
+        if (!pv[k]) anyNearClip = true;
+      }
+
+      // Draw visible faces with back-face culling
+      if (!anyNearClip) {
+        for (let fi = 0; fi < BOX_FACES.length; fi++) {
+          const face = BOX_FACES[fi];
+          const c0 = verts3D[face.idx[0]];
+          const vx = pose.pos.x - c0[0];
+          const vy = pose.pos.y - c0[1];
+          const vz = pose.pos.z - c0[2];
+          if (vx * face.nx + vy * face.ny + vz * face.nz <= 0) continue;
+
+          const p0 = pv[face.idx[0]];
+          const p1 = pv[face.idx[1]];
+          const p2 = pv[face.idx[2]];
+          const p3 = pv[face.idx[3]];
+
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.lineTo(p3.x, p3.y);
+          ctx.closePath();
+
+          if (isSel) {
+            const col = face.shade === 'top' ? pal.selTop : face.shade === 'left' ? pal.selLeft : pal.selRight;
+            ctx.fillStyle = rgbaStr(col, col[3]);
+          } else if (isHov) {
+            const col = face.shade === 'top' ? pal.hoverTop : pal.hoverSide;
+            ctx.fillStyle = rgbaStr(col, col[3]);
+          } else {
+            const col = face.shade === 'top' ? pal.faceTop : face.shade === 'left' ? pal.faceLeft : pal.faceRight;
+            ctx.fillStyle = blendBgColor(col, pal.bg, fog);
+          }
+          ctx.fill();
+
+          if (!b.isPickupBuilding) {
+            nextHitPolys.push({
+              buildingId: b.id,
+              pts: [p0, p1, p2, p3]
+            });
+          }
+        }
+      }
+
+      // Draw structural wireframe edges (with near-plane segment clipping so street canyon towers stay razor-crisp)
+      if (isSel || isHov) {
+        ctx.strokeStyle = isSel ? pal.selInnerEdge : pal.hoverInnerEdge;
+        ctx.lineWidth = 0.85;
+      } else {
+        ctx.strokeStyle = rgbaStr(pal.edgeRGB, pal.edgeAlpha * fog);
+        ctx.lineWidth = 0.85;
+      }
+
+      ctx.beginPath();
+      for (let ei = 0; ei < BOX_EDGES.length; ei++) {
+        const [ia, ib] = BOX_EDGES[ei];
+        const a = verts3D[ia];
+        const bPt = verts3D[ib];
+        const seg = proj.projectSegment(a[0], a[1], a[2], bPt[0], bPt[1], bPt[2]);
+        if (!seg) continue;
+        ctx.moveTo(seg.ax, seg.ay);
+        ctx.lineTo(seg.bx, seg.by);
+      }
+      ctx.stroke();
+
+      // Highlighted outer edges for selected & hovered buildings
+      if ((isSel || isHov) && !anyNearClip) {
+        ctx.strokeStyle = isSel ? pal.selEdge : pal.hoverEdge;
+        ctx.lineWidth = isSel ? 1.3 : 1.1;
+        for (let fi = 0; fi < BOX_FACES.length; fi++) {
+          const face = BOX_FACES[fi];
+          const c0 = verts3D[face.idx[0]];
+          if ((pose.pos.x - c0[0]) * face.nx + (pose.pos.y - c0[1]) * face.ny + (pose.pos.z - c0[2]) * face.nz <= 0) continue;
+          ctx.beginPath();
+          ctx.moveTo(pv[face.idx[0]].x, pv[face.idx[0]].y);
+          ctx.lineTo(pv[face.idx[1]].x, pv[face.idx[1]].y);
+          ctx.lineTo(pv[face.idx[2]].x, pv[face.idx[2]].y);
+          ctx.lineTo(pv[face.idx[3]].x, pv[face.idx[3]].y);
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
+    }
+
+    hitPolys = nextHitPolys;
+
+    // 5. Subtle X-ray route & selected tower outline guide when occluded in overview
+    if (dive < 0.75) {
+      drawStreetRoute(proj, pal, true);
+
+      const selB = buildings[selectedBuildingId];
+      if (selB) {
+        ctx.strokeStyle = pal.selInnerEdge;
+        ctx.lineWidth = 0.9;
+        for (const box of selB.boxes) {
+          const v = [
+            [box.x0, box.y0, box.z0], [box.x1, box.y0, box.z0],
+            [box.x1, box.y0, box.z1], [box.x0, box.y0, box.z1],
+            [box.x0, box.y1, box.z0], [box.x1, box.y1, box.z0],
+            [box.x1, box.y1, box.z1], [box.x0, box.y1, box.z1]
+          ];
+          ctx.beginPath();
+          for (const [ia, ib] of BOX_EDGES) {
+            const seg = proj.projectSegment(v[ia][0], v[ia][1], v[ia][2], v[ib][0], v[ib][1], v[ib][2]);
+            if (!seg) continue;
+            ctx.moveTo(seg.ax, seg.ay);
+            ctx.lineTo(seg.bx, seg.by);
+          }
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 6. Floating vertical architectural pins (fade cleanly during deep street chase)
+    const pinAlpha = clamp(1 - dive * 1.35, 0, 1);
+    if (pinAlpha > 0.03) {
+      drawVerticalPin(
+        proj,
+        pal,
+        PICKUP.pinWorld,
+        0.2,
+        PICKUP.pinHeight,
+        PICKUP.tag,
+        PICKUP.label,
+        pinAlpha
+      );
+
+      const selB = buildings[selectedBuildingId];
+      if (selB) {
+        const destTag = progress >= 0.995 ? 'DELIVERED' : 'DELIVER TO';
+        drawVerticalPin(
+          proj,
+          pal,
+          { x: selB.pinX, z: selB.pinZ },
+          selB.topY,
+          selB.topY + 4.4,
+          destTag,
+          selB.label,
+          pinAlpha
+        );
+      }
+    }
+
+    // Radial vignette framing on outer edges
+    const vigR = Math.max(viewW, viewH) * 0.68;
+    const vig = ctx.createRadialGradient(viewW * 0.5, viewH * 0.5, vigR * 0.48, viewW * 0.5, viewH * 0.5, vigR);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, dark ? 'rgba(17, 17, 17, 0.48)' : 'rgba(243, 241, 236, 0.36)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    ctx.restore();
+    syncHud();
+  }
+
+  // Spring Simulation & Zero-Idle rAF Scheduler
+  let rafId = 0;
+  let lastTs = 0;
+
+  function stepSpring(val, vel, target, k, c, dt) {
+    const force = (target - val) * k - vel * c;
+    const nextVel = vel + force * dt;
+    const nextVal = val + nextVel * dt;
+    return [nextVal, nextVel];
+  }
+
+  function isSettled() {
+    if (flightActive) return false;
+    return (
+      Math.abs(targetDive - dive) < 0.0008 && Math.abs(diveVel) < 0.003 &&
+      Math.abs(targetProgress - progress) < 0.0008 && Math.abs(progressVel) < 0.003 &&
+      Math.abs(targetArrivedFocus - arrivedFocus) < 0.0008 && Math.abs(arrivedVel) < 0.003 &&
+      Math.abs(targetOrbitYaw - orbitYaw) < 0.0008 && Math.abs(orbitYawVel) < 0.003 &&
+      routeDraw >= 0.999
+    );
+  }
+
+  function snapToTargets() {
+    dive = targetDive;
+    diveVel = 0;
+    progress = targetProgress;
+    progressVel = 0;
+    arrivedFocus = targetArrivedFocus;
+    arrivedVel = 0;
+    orbitYaw = targetOrbitYaw;
+    orbitYawVel = 0;
+    routeDraw = 1;
+  }
+
+  function tick(ts) {
+    if (!lastTs) lastTs = ts;
+    const rawDt = Math.min((ts - lastTs) / 1000, 0.05);
+    lastTs = ts;
+
+    if (flightActive) {
+      flightElapsed += rawDt;
+      const u = clamp(flightElapsed / FLIGHT_DURATION, 0, 1);
+
+      // 0.00-0.14: route grows; 0.14-0.80: street chase dive; 0.80-0.90: arrival disc; 0.90-1.00: lift back to overview
+      routeDraw = clamp(u / 0.14, 0, 1);
+      if (u < 0.14) {
+        targetDive = 0;
+        targetProgress = 0;
+        targetArrivedFocus = 0;
+        viewMode = 'overview';
+      } else if (u < 0.80) {
+        targetDive = 1;
+        viewMode = 'chase';
+        const travelU = clamp((u - 0.16) / 0.62, 0, 1);
+        targetProgress = smoothstep(0, 1, travelU);
+        targetArrivedFocus = travelU > 0.88 ? smoothstep(0.88, 1.0, travelU) : 0;
+      } else if (u < 0.90) {
+        targetDive = 1;
+        viewMode = 'chase';
+        targetProgress = 1;
+        targetArrivedFocus = 1;
+      } else {
+        targetDive = 0;
+        viewMode = 'overview';
+        targetProgress = 1;
+        targetArrivedFocus = 0;
+      }
+
+      if (u >= 1) {
+        flightActive = false;
+      }
+    } else if (routeDraw < 1) {
+      routeDraw = Math.min(1, routeDraw + rawDt * 4.5);
+    }
+
+    // Sub-step damped springs for unconditional numerical stability
+    const SUB = 3;
+    const subDt = rawDt / SUB;
+    for (let s = 0; s < SUB; s++) {
+      [dive, diveVel] = stepSpring(dive, diveVel, targetDive, 56, 15.2, subDt);
+      [progress, progressVel] = stepSpring(progress, progressVel, targetProgress, 72, 17.5, subDt);
+      [arrivedFocus, arrivedVel] = stepSpring(arrivedFocus, arrivedVel, targetArrivedFocus, 54, 15.0, subDt);
+      [orbitYaw, orbitYawVel] = stepSpring(orbitYaw, orbitYawVel, targetOrbitYaw, 95, 19.5, subDt);
+    }
+
+    if (isSettled()) {
+      snapToTargets();
+      renderScene();
+      rafId = 0;
+      lastTs = 0;
+      return;
+    }
+
+    renderScene();
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function scheduleAnimation() {
+    if (reducedMedia.matches) {
+      flightActive = false;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      snapToTargets();
+      renderScene();
+      return;
+    }
+    if (isSettled()) {
+      snapToTargets();
+      renderScene();
+      return;
+    }
+    if (!rafId) {
+      lastTs = 0;
+      rafId = window.requestAnimationFrame(tick);
+    }
+  }
+
+  // Interactive Building Selection & Dispatch
+  function selectAndDispatch(buildingId, startFlight) {
+    if (buildingId < 0 || buildingId >= buildings.length) return;
+    const b = buildings[buildingId];
+    if (b.isPickupBuilding) return;
+
+    selectedBuildingId = buildingId;
+    activeRoute = buildFilletedRoute(PICKUP.curb, b.curb);
+
+    if (reducedMedia.matches) {
+      flightActive = false;
+      routeDraw = 1;
+      viewMode = startFlight ? 'chase' : 'overview';
+      targetDive = startFlight ? 1 : 0;
+      targetProgress = startFlight ? 0.62 : 0;
+      targetArrivedFocus = 0;
+      snapToTargets();
+      renderScene();
+      return;
+    }
+
+    if (startFlight) {
+      flightActive = true;
+      flightElapsed = 0;
+      routeDraw = 0.04;
+      progress = 0;
+      targetProgress = 0;
+      progressVel = 0;
+      targetArrivedFocus = 0;
+      scheduleAnimation();
+    } else {
+      flightActive = false;
+      routeDraw = 1;
+      targetProgress = 0;
+      targetArrivedFocus = 0;
+      scheduleAnimation();
+    }
+  }
+
+  // Point-in-quad hit test (checked front-to-back since hitPolys was pushed back-to-front)
+  function hitTestBuilding(mx, my) {
+    for (let i = hitPolys.length - 1; i >= 0; i--) {
+      const poly = hitPolys[i].pts;
+      let inside = false;
+      for (let j = 0, k = poly.length - 1; j < poly.length; k = j++) {
+        const xj = poly[j].x, yj = poly[j].y;
+        const xk = poly[k].x, yk = poly[k].y;
+        const intersect = ((yj > my) !== (yk > my)) &&
+          (mx < ((xk - xj) * (my - yj)) / ((yk - yj) || 1e-6) + xj);
+        if (intersect) inside = !inside;
+      }
+      if (inside) return hitPolys[i].buildingId;
+    }
+    return -1;
+  }
+
+  // Pointer orbit drag & click selection
+  let pointerDown = false;
+  let pointerMoved = false;
+  let downX = 0;
+  let downY = 0;
+  let downYaw = orbitYaw;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    pointerDown = true;
+    pointerMoved = false;
+    downX = e.clientX;
+    downY = e.clientY;
+    downYaw = targetOrbitYaw;
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    if (pointerDown) {
+      const dx = e.clientX - downX;
+      const dy = e.clientY - downY;
+      if (Math.hypot(dx, dy) > 5) {
+        pointerMoved = true;
+        canvas.classList.add('rmap-is-dragging');
+        if (viewMode === 'overview' && !flightActive) {
+          targetOrbitYaw = downYaw - dx * 0.0055;
+          scheduleAnimation();
+        }
+      }
+      return;
+    }
+
+    if (e.pointerType === 'touch') return;
+    const hit = hitTestBuilding(mx, my);
+    if (hit !== hoveredBuildingId) {
+      hoveredBuildingId = hit;
+      canvas.classList.toggle('rmap-is-hovering', hit !== -1);
+      if (!rafId) renderScene();
+    }
+  });
+
+  function handlePointerEnd(e) {
+    if (!pointerDown) return;
+    pointerDown = false;
+    canvas.classList.remove('rmap-is-dragging');
+    if (!pointerMoved) {
+      const rect = canvas.getBoundingClientRect();
+      const hit = hitTestBuilding(e.clientX - rect.left, e.clientY - rect.top);
+      if (hit !== -1) {
+        selectAndDispatch(hit, true);
+      } else if (flightActive || viewMode === 'chase') {
+        // Clicking empty night sky returns smoothly to overview
+        flightActive = false;
+        viewMode = 'overview';
+        targetDive = 0;
+        targetArrivedFocus = 0;
+        scheduleAnimation();
+      }
+    }
+  }
+
+  canvas.addEventListener('pointerup', handlePointerEnd);
+  canvas.addEventListener('pointercancel', () => {
+    pointerDown = false;
+    canvas.classList.remove('rmap-is-dragging');
+  });
+  canvas.addEventListener('pointerleave', () => {
+    if (!pointerDown && hoveredBuildingId !== -1 && !hasHoverParam) {
+      hoveredBuildingId = -1;
+      canvas.classList.remove('rmap-is-hovering');
+      if (!rafId) renderScene();
+    }
+  });
+
+  // Scroll-to-Dive continuous scrubbing along the route
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    flightActive = false;
+    routeDraw = 1;
+    const delta = clamp(e.deltaY, -140, 140) * 0.0016;
+    targetProgress = clamp(targetProgress + delta, 0, 1);
+
+    if (targetProgress <= 0.03) {
+      viewMode = 'overview';
+      targetDive = 0;
+      targetArrivedFocus = 0;
+    } else if (targetProgress >= 0.94) {
+      viewMode = 'chase';
+      targetDive = 1;
+      targetArrivedFocus = smoothstep(0.94, 1.0, targetProgress);
+    } else {
+      viewMode = 'chase';
+      targetDive = smoothstep(0.03, 0.18, targetProgress);
+      targetArrivedFocus = 0;
+    }
+    scheduleAnimation();
+  }, { passive: false });
+
+  // Top-right view toggle buttons (converge cleanly in < 800ms)
+  btnOverview.addEventListener('click', () => {
+    flightActive = false;
+    viewMode = 'overview';
+    targetDive = 0;
+    targetArrivedFocus = 0;
+    scheduleAnimation();
+  });
+
+  btnChase.addEventListener('click', () => {
+    flightActive = false;
+    routeDraw = 1;
+    viewMode = 'chase';
+    targetDive = 1;
+    if (targetProgress < 0.15 || targetProgress >= 0.99) {
+      targetProgress = 0.56;
+    }
+    targetArrivedFocus = 0;
+    scheduleAnimation();
+  });
+
+  // Full Keyboard Navigation
+  function currentFeaturedSlot() {
+    const idx = featuredToBuildingId.indexOf(selectedBuildingId);
+    return idx >= 0 ? idx : 0;
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const nextSlot = (currentFeaturedSlot() + 1) % FEATURED_SPECS.length;
+      hoveredBuildingId = -1;
+      selectAndDispatch(featuredToBuildingId[nextSlot], false);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prevSlot = (currentFeaturedSlot() - 1 + FEATURED_SPECS.length) % FEATURED_SPECS.length;
+      hoveredBuildingId = -1;
+      selectAndDispatch(featuredToBuildingId[prevSlot], false);
+    } else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement === canvas) {
+      e.preventDefault();
+      selectAndDispatch(selectedBuildingId, true);
+    } else if (e.key === 'r' || e.key === 'R' || e.key === 'Escape') {
+      flightActive = false;
+      viewMode = 'overview';
+      targetDive = 0;
+      targetArrivedFocus = 0;
+      scheduleAnimation();
+    } else if (e.key === 'v' || e.key === 'V') {
+      if (viewMode === 'overview') btnChase.click();
+      else btnOverview.click();
+    }
+  });
+
+  darkMedia.addEventListener('change', () => {
+    if (!rafId) renderScene();
+  });
+
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    if (!rafId) renderScene();
+  });
+
+  // Initial deterministic render with 0 idle rAF
+  resizeCanvas();
+  snapToTargets();
+  renderScene();
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 12px "Inter"'),
+      document.fonts.load('500 12px "Inter"'),
+      document.fonts.load('600 12px "Inter"'),
+      document.fonts.load('500 12px "JetBrains Mono"')
+    ]).then(() => {
+      if (!rafId) renderScene();
+    }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
