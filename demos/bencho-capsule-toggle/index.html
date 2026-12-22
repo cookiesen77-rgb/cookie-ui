@@ -1,0 +1,1013 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Glass Capsule Toggle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg-top: #267ef6;
+  --bg-mid: #4e96fa;
+  --bg-bot: #7fb5fc;
+  --focus-ring: rgba(255, 255, 255, 0.92);
+  --focus-glow: rgba(15, 45, 98, 0.36);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-top: #0b1933;
+    --bg-mid: #132a52;
+    --bg-bot: #1e3f73;
+    --focus-ring: rgba(145, 198, 255, 0.95);
+    --focus-glow: rgba(0, 0, 0, 0.55);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg-top: #0b1933;
+  --bg-mid: #132a52;
+  --bg-bot: #1e3f73;
+  --focus-ring: rgba(145, 198, 255, 0.95);
+  --focus-glow: rgba(0, 0, 0, 0.55);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 54%, var(--bg-bot) 100%);
+  -webkit-font-smoothing: antialiased;
+}
+
+.stage {
+  position: relative;
+  width: 100vw;
+  height: 100svh;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: grab;
+}
+
+.stage[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.stage[data-hover-capsule="true"]:not([data-dragging="true"]) {
+  cursor: pointer;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.capsule-focus-proxy {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(340px, 68vw);
+  height: min(156px, 34vw);
+  transform: translate(-50%, -50%);
+  appearance: none;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  padding: 0;
+  margin: 0;
+  pointer-events: none;
+  color: transparent;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.capsule-focus-proxy:focus-visible {
+  outline: 2.5px solid var(--focus-ring);
+  outline-offset: 6px;
+  box-shadow: 0 0 0 5px var(--focus-glow);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+</style>
+</head>
+<body>
+<main class="stage" id="stage">
+  <canvas id="glCanvas" aria-hidden="true"></canvas>
+  <button
+    class="capsule-focus-proxy"
+    id="capsuleSwitch"
+    type="button"
+    role="switch"
+    aria-checked="true"
+    aria-label="3D glass capsule liquid switch"
+  >Toggle</button>
+  <div class="sr-only" id="liveAnnounce" aria-live="polite"></div>
+  <span class="sr-only" style="font-weight:400">On</span>
+  <span class="sr-only" style="font-weight:500">Off</span>
+  <span class="sr-only" style="font-weight:600">Switch</span>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'dark' || themeParam === 'light') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+
+  if (document.fonts && document.fonts.load) {
+    ['400 14px Inter', '500 14px Inter', '600 14px Inter'].forEach((f) => document.fonts.load(f));
+  }
+
+  const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isDarkTheme = () => {
+    const forced = document.documentElement.getAttribute('data-theme');
+    if (forced === 'dark') return true;
+    if (forced === 'light') return false;
+    return darkMedia.matches;
+  };
+  const isReduced = () => reducedMedia.matches;
+
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('glCanvas');
+  const switchBtn = document.getElementById('capsuleSwitch');
+  const liveAnnounce = document.getElementById('liveAnnounce');
+
+  // Quaternion helpers [x, y, z, w] for gimbal-lock-free 360° orbit
+  function quatNormalize(q) {
+    const len = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+    return [q[0] / len, q[1] / len, q[2] / len, q[3] / len];
+  }
+
+  function quatMul(a, b) {
+    return [
+      a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+      a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+      a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+      a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+    ];
+  }
+
+  function quatFromAxisAngle(ax, ay, az, angle) {
+    const half = angle * 0.5;
+    const s = Math.sin(half);
+    return [ax * s, ay * s, az * s, Math.cos(half)];
+  }
+
+  function quatFromEulerYXZ(yaw, pitch, roll) {
+    const qy = quatFromAxisAngle(0, 1, 0, yaw);
+    const qx = quatFromAxisAngle(1, 0, 0, pitch);
+    const qz = quatFromAxisAngle(0, 0, 1, roll);
+    return quatNormalize(quatMul(quatMul(qy, qx), qz));
+  }
+
+  // Column-major 3x3 rotation matrix from unit quaternion (local -> world)
+  function quatToMat3(q) {
+    const [x, y, z, w] = q;
+    const x2 = x + x, y2 = y + y, z2 = z + z;
+    const xx = x * x2, xy = x * y2, xz = x * z2;
+    const yy = y * y2, yz = y * z2, zz = z * z2;
+    const wx = w * x2, wy = w * y2, wz = w * z2;
+    return new Float32Array([
+      1 - (yy + zz), xy + wz, xz - wy,
+      xy - wz, 1 - (xx + zz), yz + wx,
+      xz + wy, yz - wx, 1 - (xx + yy),
+    ]);
+  }
+
+  // Default orientation & physics state
+  const DEFAULT_POSE = { yaw: -0.32, pitch: 0.14, roll: -0.21, dist: 4.80 };
+  let orientQuat = quatFromEulerYXZ(DEFAULT_POSE.yaw, DEFAULT_POSE.pitch, DEFAULT_POSE.roll);
+  let angVelX = 0;
+  let angVelY = 0;
+  let camDist = DEFAULT_POSE.dist;
+  let camDistTarget = DEFAULT_POSE.dist;
+
+  // Viscous dual-sphere Metaball physics along capsule local X axis [-0.72, +0.72]
+  const REST_POS = 0.72;
+  let isOn = true; // true => left (-0.72, green), false => right (+0.72, cherry red)
+  const headSpring = { x: -REST_POS, v: 0, to: -REST_POS, k: 215, c: 20.5 };
+  const tailSpring = { x: -REST_POS, v: 0, to: -REST_POS, k: 92, c: 16.0 };
+  const pulseSpring = { x: 1, v: 0, to: 1, k: 380, c: 22 };
+  let colorMixOverride = null;
+  let frozenSnapshot = false;
+
+  const stateParam = params.get('state');
+  if (stateParam === 'stretch') {
+    frozenSnapshot = true;
+    isOn = false;
+    orientQuat = quatFromEulerYXZ(-0.32, 0.15, -0.21);
+    camDist = camDistTarget = 4.68;
+    // Asymmetric dynamic stretch: plump left tail bulb hugging endcap + sleeker right leading droplet
+    headSpring.x = 0.36;
+    headSpring.to = REST_POS;
+    tailSpring.x = -0.64;
+    tailSpring.to = REST_POS;
+    colorMixOverride = 0.04;
+  } else if (stateParam === 'off') {
+    frozenSnapshot = true;
+    isOn = false;
+    headSpring.x = headSpring.to = REST_POS;
+    tailSpring.x = tailSpring.to = REST_POS;
+  } else if (stateParam === 'on') {
+    frozenSnapshot = true;
+    isOn = true;
+    headSpring.x = headSpring.to = -REST_POS;
+    tailSpring.x = tailSpring.to = -REST_POS;
+  } else if (stateParam === 'vertical') {
+    frozenSnapshot = true;
+    isOn = false;
+    orientQuat = quatFromEulerYXZ(-0.22, 0.12, -1.50);
+    camDist = camDistTarget = 4.85;
+    headSpring.x = 0.42;
+    headSpring.to = REST_POS;
+    tailSpring.x = -0.58;
+    tailSpring.to = REST_POS;
+    colorMixOverride = 0.34;
+  }
+
+  switchBtn.setAttribute('aria-checked', String(isOn));
+
+  function toggleSwitch() {
+    frozenSnapshot = false;
+    colorMixOverride = null;
+    isOn = !isOn;
+    const target = isOn ? -REST_POS : REST_POS;
+
+    // Ensure leading sphere always takes the fast spring and trailing sphere lags behind
+    const curMid = 0.5 * (headSpring.x + tailSpring.x);
+    headSpring.x = isOn ? Math.min(headSpring.x, curMid) : Math.max(headSpring.x, curMid);
+    tailSpring.x = isOn ? Math.max(tailSpring.x, curMid) : Math.min(tailSpring.x, curMid);
+
+    headSpring.to = target;
+    tailSpring.to = target;
+    pulseSpring.v = -1.65;
+
+    if (isReduced()) {
+      headSpring.x = target;
+      headSpring.v = 0;
+      tailSpring.x = target;
+      tailSpring.v = 0;
+      pulseSpring.x = 1;
+      pulseSpring.v = 0;
+    }
+
+    switchBtn.setAttribute('aria-checked', String(isOn));
+    liveAnnounce.textContent = isOn ? 'Capsule switched on' : 'Capsule switched off';
+    requestLoop();
+  }
+
+  // WebGL2 / WebGL1 shader pipeline (preserveDrawingBuffer ensures demand-driven static frames stay intact)
+  const glOpts = { antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' };
+  const gl = canvas.getContext('webgl2', glOpts) || canvas.getContext('webgl', glOpts);
+
+  const SHADER_BODY = `
+precision highp float;
+
+uniform vec2 uRes;
+uniform mat3 uRot;
+uniform float uCamDist;
+uniform float uScale;
+uniform float uX1;
+uniform float uX2;
+uniform float uR1;
+uniform float uR2;
+uniform float uBlendK;
+uniform float uSquash;
+uniform float uColorMix;
+uniform float uDark;
+
+const float L_OUT = 0.74;
+const float R_OUT = 0.50;
+const float L_IN  = 0.715;
+const float R_IN  = 0.463;
+
+vec3 sampleSkyScreen(vec2 uv) {
+  vec3 topL = vec3(0.145, 0.490, 0.965);
+  vec3 midL = vec3(0.306, 0.588, 0.980);
+  vec3 botL = vec3(0.498, 0.710, 0.988);
+
+  vec3 topD = vec3(0.043, 0.098, 0.200);
+  vec3 midD = vec3(0.075, 0.165, 0.322);
+  vec3 botD = vec3(0.118, 0.247, 0.451);
+
+  vec3 topC = mix(topL, topD, uDark);
+  vec3 midC = mix(midL, midD, uDark);
+  vec3 botC = mix(botL, botD, uDark);
+
+  float y = clamp(uv.y, 0.0, 1.0);
+  vec3 c1 = mix(botC, midC, smoothstep(0.0, 0.56, y));
+  vec3 c2 = mix(c1, topC, smoothstep(0.46, 1.0, y));
+  return c2;
+}
+
+vec3 sampleEnvDir(vec3 rdW) {
+  float y = clamp(rdW.y * 0.65 + 0.5, 0.0, 1.0);
+  return sampleSkyScreen(vec2(0.5, y));
+}
+
+// Crisp studio softbox highlights aligned for glass capsule & glossy droplet
+float sampleOuterCylinderBar(vec3 pLocal, vec3 nLocal, vec3 nW) {
+  // Broad soft-edged rectangular softbox bar running parallel to cylinder body + curved left cap bar
+  float cylMask = 1.0 - smoothstep(0.64, 0.90, abs(pLocal.x));
+  float frontFace = smoothstep(0.32, 0.74, nW.z);
+  float bandY = 1.0 - smoothstep(0.092, 0.168, abs(nLocal.y + 0.11));
+  float mainStrip = cylMask * bandY * frontFace;
+
+  // Curved vertical '[' window reflection on left hemisphere endcap
+  vec2 pLeft = vec2(nW.x + 0.48, nW.y - 0.02) / vec2(0.085, 0.25);
+  vec2 dLeft = abs(pLeft) - vec2(1.0);
+  float boxL = length(max(dLeft, 0.0)) + min(max(dLeft.x, dLeft.y), 0.0);
+  float capMask = smoothstep(-0.50, -0.78, pLocal.x);
+  float leftArc = (1.0 - smoothstep(-0.10, 0.13, boxL)) * smoothstep(0.18, 0.55, nW.z) * capMask;
+
+  // Top studio rim highlight along upper glass crown
+  float topCrown = smoothstep(0.80, 0.96, nW.y) * smoothstep(-0.05, 0.45, nW.z) * 0.62;
+
+  return clamp(max(mainStrip, leftArc * 0.92) + topCrown, 0.0, 1.0);
+}
+
+float sampleDropletWindow(vec3 pLiq, vec3 nLiqW) {
+  vec2 pWin = vec2(nLiqW.x + 0.34, nLiqW.y - 0.08) / vec2(0.10, 0.22);
+  vec2 dWin = abs(pWin) - vec2(1.0);
+  float boxW = length(max(dWin, 0.0)) + min(max(dWin.x, dWin.y), 0.0);
+  float win = (1.0 - smoothstep(-0.10, 0.13, boxW)) * smoothstep(0.25, 0.65, nLiqW.z);
+
+  // Self-occlusion in concave hourglass neck suppresses stray reflection spot at narrow waist
+  float span = abs(uX1 - uX2);
+  float stretchAmt = clamp(span / 0.85, 0.0, 1.0);
+  float rPerp = length(pLiq.yz);
+  float neckOcc = mix(1.0, smoothstep(0.22, 0.33, rPerp), stretchAmt);
+  return win * neckOcc;
+}
+
+// Exact analytical ray-capsule intersection along local X axis [-L, +L] with radius R
+vec2 intersectCapsuleX(vec3 ro, vec3 rd, float L, float R) {
+  float tMin = 1e9;
+  float tMax = -1e9;
+
+  // 1. Cylinder y^2 + z^2 = R^2 for |x| <= L
+  float a = rd.y * rd.y + rd.z * rd.z;
+  float b = ro.y * rd.y + ro.z * rd.z;
+  float c = ro.y * ro.y + ro.z * ro.z - R * R;
+  if (a > 1e-7) {
+    float disc = b * b - a * c;
+    if (disc >= 0.0) {
+      float sq = sqrt(disc);
+      float t1 = (-b - sq) / a;
+      float x1 = ro.x + t1 * rd.x;
+      if (abs(x1) <= L) { tMin = min(tMin, t1); tMax = max(tMax, t1); }
+      float t2 = (-b + sq) / a;
+      float x2 = ro.x + t2 * rd.x;
+      if (abs(x2) <= L) { tMin = min(tMin, t2); tMax = max(tMax, t2); }
+    }
+  }
+
+  // 2. Left hemisphere at (-L, 0, 0), x <= -L
+  vec3 ocL = ro - vec3(-L, 0.0, 0.0);
+  float bL = dot(ocL, rd);
+  float cL = dot(ocL, ocL) - R * R;
+  float dL = bL * bL - cL;
+  if (dL >= 0.0) {
+    float sq = sqrt(dL);
+    float t1 = -bL - sq;
+    if (ro.x + t1 * rd.x <= -L + 1e-4) { tMin = min(tMin, t1); tMax = max(tMax, t1); }
+    float t2 = -bL + sq;
+    if (ro.x + t2 * rd.x <= -L + 1e-4) { tMin = min(tMin, t2); tMax = max(tMax, t2); }
+  }
+
+  // 3. Right hemisphere at (+L, 0, 0), x >= +L
+  vec3 ocR = ro - vec3(L, 0.0, 0.0);
+  float bR = dot(ocR, rd);
+  float cR = dot(ocR, ocR) - R * R;
+  float dR = bR * bR - cR;
+  if (dR >= 0.0) {
+    float sq = sqrt(dR);
+    float t1 = -bR - sq;
+    if (ro.x + t1 * rd.x >= L - 1e-4) { tMin = min(tMin, t1); tMax = max(tMax, t1); }
+    float t2 = -bR + sq;
+    if (ro.x + t2 * rd.x >= L - 1e-4) { tMin = min(tMin, t2); tMax = max(tMax, t2); }
+  }
+
+  return vec2(tMin, tMax);
+}
+
+vec3 capsuleNormalX(vec3 p, float L) {
+  return normalize(p - vec3(clamp(p.x, -L, L), 0.0, 0.0));
+}
+
+float sdCapsuleX(vec3 p, float L, float R) {
+  vec3 q = p;
+  q.x -= clamp(q.x, -L, L);
+  return length(q) - R;
+}
+
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float smax(float a, float b, float k) {
+  return -smin(-a, -b, k);
+}
+
+float sdLiquid(vec3 p) {
+  vec3 q = p;
+  q.x /= uSquash;
+  q.yz *= sqrt(uSquash);
+  float d1 = length(q - vec3(uX1, 0.0, 0.0)) - uR1;
+  float d2 = length(q - vec3(uX2, 0.0, 0.0)) - uR2;
+  float dBlob = smin(d1, d2, uBlendK);
+  float dCav = sdCapsuleX(p, L_IN, R_IN - 0.004);
+  return smax(dBlob, dCav, 0.024);
+}
+
+vec3 calcLiquidNormal(vec3 p) {
+  const float h = 0.0022;
+  const vec2 k = vec2(1.0, -1.0);
+  return normalize(
+    k.xyy * sdLiquid(p + k.xyy * h) +
+    k.yyx * sdLiquid(p + k.yyx * h) +
+    k.yxy * sdLiquid(p + k.yxy * h) +
+    k.xxx * sdLiquid(p + k.xxx * h)
+  );
+}
+
+vec3 renderRay(vec2 fragCoord) {
+  vec2 uv = fragCoord / uRes;
+  vec3 skyBg = sampleSkyScreen(uv);
+
+  vec2 ndc = (fragCoord - 0.5 * uRes) / min(uRes.x, uRes.y);
+  vec3 roW = vec3(0.0, 0.0, uCamDist);
+  vec3 rdW = normalize(vec3(ndc, -1.92));
+
+  // Transform camera ray into capsule local coordinates (transpose of uRot)
+  vec3 ro = (roW * uRot) / uScale;
+  vec3 rd = normalize(rdW * uRot);
+
+  vec2 outerHit = intersectCapsuleX(ro, rd, L_OUT, R_OUT);
+  if (outerHit.x > outerHit.y || outerHit.y < 0.0) {
+    return skyBg;
+  }
+
+  float tEnter = max(outerHit.x, 0.0);
+  vec3 pOut = ro + rd * tEnter;
+  vec3 nOut = capsuleNormalX(pOut, L_OUT);
+  vec3 nOutW = normalize(uRot * nOut);
+
+  float ndv = clamp(dot(nOutW, -rdW), 0.0, 1.0);
+  float fresnel = pow(1.0 - ndv, 3.3);
+
+  // Refracted ray entering the glass shell toward inner cavity
+  vec3 rdGlass = refract(rd, nOut, 1.0 / 1.15);
+  if (length(rdGlass) < 0.01) rdGlass = reflect(rd, nOut);
+  rdGlass = normalize(rdGlass);
+  vec3 rdGlassW = normalize(uRot * rdGlass);
+
+  // Sample refracted sky background with subtle shell lens shift
+  vec2 refrUv = clamp(uv + nOutW.xy * (-0.045 * (1.0 - ndv)), 0.0, 1.0);
+  vec3 interiorCol = sampleSkyScreen(refrUv);
+
+  // Subtle cool-tinted glass shell depth near grazing rim
+  float shellRimDark = smoothstep(0.38, 0.14, ndv) * (1.0 - smoothstep(0.14, 0.03, ndv));
+  interiorCol = mix(interiorCol, interiorCol * vec3(0.74, 0.80, 0.88), shellRimDark * 0.42);
+
+  // Intersect inner glass cavity
+  vec2 innerHit = intersectCapsuleX(pOut, rdGlass, L_IN, R_IN);
+  float innerCrescent = 0.0;
+
+  if (innerHit.x < innerHit.y && innerHit.y > 0.0) {
+    float t0 = max(innerHit.x, 0.001);
+    float t1 = innerHit.y;
+
+    // Delicate inner hemisphere-to-cylinder meniscus arc ')' on left endcap
+    vec3 pInFront = pOut + rdGlass * t0;
+    vec3 pInBack = pOut + rdGlass * t1;
+    float leftSeam = exp(-pow((pInBack.x + L_IN) * 18.0, 2.0)) *
+                     smoothstep(0.05, 0.55, pInBack.y + 0.25) *
+                     smoothstep(-0.15, 0.35, -pInBack.z) * 0.38;
+    vec3 nInFront = capsuleNormalX(pInFront, L_IN);
+    vec3 nInFrontW = normalize(uRot * nInFront);
+    float inGrazing = pow(1.0 - clamp(dot(nInFrontW, -rdGlassW), 0.0, 1.0), 4.2) * 0.18;
+    innerCrescent = clamp(leftSeam + inGrazing, 0.0, 0.42);
+
+    // Bounded sphere-trace against viscous Metaball liquid inside cavity
+    float t = t0;
+    bool hitLiquid = false;
+    for (int i = 0; i < 34; i++) {
+      vec3 pos = pOut + rdGlass * t;
+      float d = sdLiquid(pos);
+      if (d < 0.0018) {
+        float ta = max(t0, t - 0.03);
+        float tb = t;
+        for (int j = 0; j < 4; j++) {
+          float tm = 0.5 * (ta + tb);
+          if (sdLiquid(pOut + rdGlass * tm) < 0.0) tb = tm;
+          else ta = tm;
+        }
+        t = 0.5 * (ta + tb);
+        hitLiquid = true;
+        break;
+      }
+      t += max(d * 0.85, 0.011);
+      if (t > t1) break;
+    }
+
+    if (hitLiquid) {
+      vec3 pLiq = pOut + rdGlass * t;
+      vec3 nLiq = calcLiquidNormal(pLiq);
+      vec3 nLiqW = normalize(uRot * nLiq);
+
+      // Rich crisp apple-green (ON) <-> warm olive/amber <-> cherry-berry red (OFF)
+      float localTint = clamp(uColorMix + (pLiq.x * 0.045) * (1.0 - abs(2.0 * uColorMix - 1.0)), 0.0, 1.0);
+
+      vec3 greenBase = vec3(0.510, 0.760, 0.140);
+      vec3 greenWarm = vec3(0.680, 0.890, 0.220);
+      vec3 greenDark = vec3(0.225, 0.395, 0.062);
+
+      vec3 redBase   = vec3(0.765, 0.205, 0.320);
+      vec3 redWarm   = vec3(0.885, 0.355, 0.455);
+      vec3 redDark   = vec3(0.365, 0.078, 0.145);
+
+      vec3 baseCol = mix(greenBase, redBase, localTint);
+      vec3 warmCol = mix(greenWarm, redWarm, localTint);
+      vec3 darkCol = mix(greenDark, redDark, localTint);
+
+      vec3 keyDir = normalize(vec3(-0.42, 0.58, 0.69));
+      float ndl = dot(nLiqW, keyDir);
+      float wrap = clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
+      float liqNdv = clamp(dot(nLiqW, -rdGlassW), 0.0, 1.0);
+
+      vec3 liqCol = mix(darkCol, baseCol, smoothstep(0.06, 0.74, wrap));
+      liqCol = mix(liqCol, warmCol, pow(wrap, 2.2) * 0.50);
+
+      // Subsurface jelly volume darkening near silhouette + faint internal meniscus arc
+      liqCol *= mix(0.65, 1.03, pow(liqNdv, 0.38));
+      float innerRing = exp(-pow((pLiq.x + 0.30) * 14.0, 2.0)) * (1.0 - uColorMix) * 0.09;
+      liqCol *= (1.0 - innerRing);
+
+      // Glossy pure-white clearcoat window highlight on the droplet (mix avoids yellow clipping)
+      vec3 reflLiqW = reflect(rdGlassW, nLiqW);
+      float liqWin = sampleDropletWindow(pLiq, nLiqW);
+      float specKey = pow(max(dot(reflLiqW, keyDir), 0.0), 52.0) * smoothstep(0.20, 0.32, length(pLiq.yz));
+      float liqFres = pow(1.0 - liqNdv, 3.2);
+
+      float specAmt = clamp(liqWin * 0.48 + specKey * 0.24 + liqFres * 0.10, 0.0, 0.84);
+      liqCol = mix(liqCol, vec3(0.98, 0.995, 1.0), specAmt);
+      interiorCol = liqCol;
+      innerCrescent *= 0.25;
+    }
+  }
+
+  // Composite inner cavity reflections
+  interiorCol = mix(interiorCol, vec3(0.96, 0.99, 1.0), innerCrescent);
+
+  // Composite outer glass shell studio softbox strip + crisp double rim Fresnel
+  float outerSoftbox = sampleOuterCylinderBar(pOut, nOut, nOutW);
+  float crispRim = smoothstep(0.23, 0.02, ndv);
+
+  vec3 col = interiorCol;
+  col = mix(col, vec3(0.97, 0.99, 1.0), outerSoftbox * 0.40);
+  col = mix(col, vec3(0.95, 0.98, 1.0), fresnel * 0.50 + crispRim * 0.26);
+
+  // Anti-alias outer capsule silhouette edge smoothly against sky
+  float edgeThick = outerHit.y - tEnter;
+  float aa = smoothstep(0.0, 0.085, edgeThick);
+  return mix(skyBg, col, aa);
+}
+`;
+
+  let glReady = false;
+  let prog = null;
+  let uniforms = {};
+
+  if (gl) {
+    const isGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+    const vsSrc = isGL2
+      ? `#version 300 es
+         in vec2 aPos;
+         void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`
+      : `attribute vec2 aPos;
+         void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+    const mainEntry = `
+void main() {
+  // Fast early-out for pure sky pixels outside expanded capsule bound (huge speedup for software WebGL)
+  vec2 ndc = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+  vec3 ro = (vec3(0.0, 0.0, uCamDist) * uRot) / uScale;
+  vec3 rd = normalize(normalize(vec3(ndc, -1.92)) * uRot);
+  vec2 boundHit = intersectCapsuleX(ro, rd, L_OUT, R_OUT + 0.035);
+  if (boundHit.x > boundHit.y || boundHit.y < 0.0) {
+    OUT_COLOR = vec4(sampleSkyScreen(gl_FragCoord.xy / uRes), 1.0);
+    return;
+  }
+
+  // 2x2 rotated-grid supersampling on capsule pixels for razor-sharp glass rims
+  vec2 o1 = vec2( 0.125,  0.375);
+  vec2 o2 = vec2(-0.375,  0.125);
+  vec2 o3 = vec2( 0.375, -0.125);
+  vec2 o4 = vec2(-0.125, -0.375);
+  vec3 c = 0.25 * (
+    renderRay(gl_FragCoord.xy + o1) +
+    renderRay(gl_FragCoord.xy + o2) +
+    renderRay(gl_FragCoord.xy + o3) +
+    renderRay(gl_FragCoord.xy + o4)
+  );
+  OUT_COLOR = vec4(c, 1.0);
+}
+`;
+
+    const fsSrc = isGL2
+      ? `#version 300 es\n${SHADER_BODY}\nout vec4 fragColor;\n${mainEntry.replace(/OUT_COLOR/g, 'fragColor')}`
+      : `${SHADER_BODY}\n${mainEntry.replace(/OUT_COLOR/g, 'gl_FragColor')}`;
+
+    function compile(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error('Shader compile error:', gl.getShaderInfoLog(sh));
+        gl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    }
+
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (vs && fs) {
+      prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        gl.useProgram(prog);
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(
+          gl.ARRAY_BUFFER,
+          new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+          gl.STATIC_DRAW
+        );
+        const loc = gl.getAttribLocation(prog, 'aPos');
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+        [
+          'uRes', 'uRot', 'uCamDist', 'uScale',
+          'uX1', 'uX2', 'uR1', 'uR2', 'uBlendK',
+          'uSquash', 'uColorMix', 'uDark',
+        ].forEach((name) => {
+          uniforms[name] = gl.getUniformLocation(prog, name);
+        });
+        glReady = true;
+      }
+    }
+  }
+
+  let viewW = 0;
+  let viewH = 0;
+  let pixelW = 0;
+  let pixelH = 0;
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    viewW = stage.clientWidth || window.innerWidth;
+    viewH = stage.clientHeight || window.innerHeight;
+    const nextW = Math.max(1, Math.round(viewW * dpr));
+    const nextH = Math.max(1, Math.round(viewH * dpr));
+    if (nextW !== pixelW || nextH !== pixelH) {
+      pixelW = nextW;
+      pixelH = nextH;
+      canvas.width = pixelW;
+      canvas.height = pixelH;
+      if (glReady) gl.viewport(0, 0, pixelW, pixelH);
+    }
+  }
+
+  window.addEventListener('resize', () => {
+    resize();
+    drawScene();
+  });
+  darkMedia.addEventListener('change', () => drawScene());
+  resize();
+
+  // Screen-space hit test against projected 3D capsule segment for cursor & click
+  function hitTestCapsule(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const minDim = Math.min(rect.width, rect.height) || 1;
+    const nx = (clientX - rect.left - 0.5 * rect.width) / minDim;
+    const ny = -(clientY - rect.top - 0.5 * rect.height) / minDim;
+
+    const rot = quatToMat3(orientQuat);
+    // Local capsule endpoints (-L_OUT, 0, 0) and (+L_OUT, 0, 0) in world space
+    const axX = rot[0] * 0.74 * pulseSpring.x;
+    const axY = rot[1] * 0.74 * pulseSpring.x;
+    const axZ = rot[2] * 0.74 * pulseSpring.x;
+
+    const project = (wx, wy, wz) => {
+      const dz = Math.max(0.4, camDist - wz);
+      const s = 1.92 / dz;
+      return [wx * s, wy * s, (0.52 * pulseSpring.x) * s];
+    };
+
+    const pA = project(-axX, -axY, -axZ);
+    const pB = project(axX, axY, axZ);
+    const vx = pB[0] - pA[0];
+    const vy = pB[1] - pA[1];
+    const wx = nx - pA[0];
+    const wy = ny - pA[1];
+    const lenSq = vx * vx + vy * vy;
+    const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / lenSq)) : 0.5;
+    const cx = pA[0] + t * vx;
+    const cy = pA[1] + t * vy;
+    const r = pA[2] + t * (pB[2] - pA[2]);
+    return Math.hypot(nx - cx, ny - cy) <= r * 1.08;
+  }
+
+  // Pointer drag orbit + click toggle
+  let pointerActive = false;
+  let activePointerId = -1;
+  let startX = 0;
+  let startY = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let totalDrag = 0;
+  let startedOnCapsule = false;
+
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    pointerActive = true;
+    activePointerId = e.pointerId;
+    startX = lastX = e.clientX;
+    startY = lastY = e.clientY;
+    totalDrag = 0;
+    startedOnCapsule = hitTestCapsule(e.clientX, e.clientY);
+    angVelX = 0;
+    angVelY = 0;
+    stage.setPointerCapture(e.pointerId);
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    if (!pointerActive) {
+      stage.dataset.hoverCapsule = String(hitTestCapsule(e.clientX, e.clientY));
+      return;
+    }
+    if (e.pointerId !== activePointerId) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    totalDrag += Math.hypot(dx, dy);
+
+    if (totalDrag > 4) {
+      frozenSnapshot = false;
+      stage.dataset.dragging = 'true';
+      const sensitivity = 0.0072;
+      const qYaw = quatFromAxisAngle(0, 1, 0, dx * sensitivity);
+      const qPitch = quatFromAxisAngle(1, 0, 0, dy * sensitivity);
+      orientQuat = quatNormalize(quatMul(quatMul(qYaw, qPitch), orientQuat));
+      angVelY = dx * sensitivity;
+      angVelX = dy * sensitivity;
+      requestLoop();
+    }
+  });
+
+  function finishPointer(e) {
+    if (!pointerActive || e.pointerId !== activePointerId) return;
+    pointerActive = false;
+    activePointerId = -1;
+    stage.dataset.dragging = 'false';
+    if (totalDrag < 6 && (startedOnCapsule || hitTestCapsule(e.clientX, e.clientY))) {
+      toggleSwitch();
+    }
+    if (isReduced()) {
+      angVelX = 0;
+      angVelY = 0;
+    } else {
+      requestLoop();
+    }
+  }
+
+  stage.addEventListener('pointerup', finishPointer);
+  stage.addEventListener('pointercancel', finishPointer);
+
+  stage.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      frozenSnapshot = false;
+      camDistTarget = Math.max(2.6, Math.min(7.4, camDistTarget + e.deltaY * 0.0028));
+      requestLoop();
+    },
+    { passive: false }
+  );
+
+  // Keyboard accessibility
+  switchBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleSwitch();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      if (document.activeElement !== switchBtn) {
+        e.preventDefault();
+        toggleSwitch();
+      }
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      frozenSnapshot = false;
+      orientQuat = quatNormalize(quatMul(quatFromAxisAngle(0, 1, 0, -0.10), orientQuat));
+      drawScene();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      frozenSnapshot = false;
+      orientQuat = quatNormalize(quatMul(quatFromAxisAngle(0, 1, 0, 0.10), orientQuat));
+      drawScene();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      frozenSnapshot = false;
+      orientQuat = quatNormalize(quatMul(quatFromAxisAngle(1, 0, 0, -0.10), orientQuat));
+      drawScene();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      frozenSnapshot = false;
+      orientQuat = quatNormalize(quatMul(quatFromAxisAngle(1, 0, 0, 0.10), orientQuat));
+      drawScene();
+    } else if (e.key === '+' || e.key === '=') {
+      frozenSnapshot = false;
+      camDistTarget = Math.max(2.6, camDistTarget - 0.30);
+      requestLoop();
+    } else if (e.key === '-' || e.key === '_') {
+      frozenSnapshot = false;
+      camDistTarget = Math.min(7.4, camDistTarget + 0.30);
+      requestLoop();
+    } else if (e.key === 'r' || e.key === 'R') {
+      frozenSnapshot = false;
+      orientQuat = quatFromEulerYXZ(DEFAULT_POSE.yaw, DEFAULT_POSE.pitch, DEFAULT_POSE.roll);
+      camDistTarget = DEFAULT_POSE.dist;
+      angVelX = 0;
+      angVelY = 0;
+      requestLoop();
+    }
+  });
+
+  function stepSpring(s, dt) {
+    const a = s.k * (s.to - s.x) - s.c * s.v;
+    s.v += a * dt;
+    s.x += s.v * dt;
+  }
+
+  function isSpringSettled(s, eps = 0.0015) {
+    return Math.abs(s.to - s.x) < eps && Math.abs(s.v) < eps;
+  }
+
+  let rafId = 0;
+  let lastFrame = 0;
+  let accum = 0;
+
+  function drawScene() {
+    resize();
+    const x1 = Math.max(-0.80, Math.min(0.80, headSpring.x));
+    const x2 = Math.max(-0.80, Math.min(0.80, tailSpring.x));
+    const span = Math.abs(x1 - x2);
+    const stretch = Math.min(1, span / 1.02);
+
+    // Volume-conserving asymmetric dual-bulb radii & blend factor (plump tail base > sleek leading head)
+    const r1 = 0.39 - 0.065 * stretch;
+    const r2 = 0.39 + 0.055 * stretch;
+    const blendK = 0.36 + 0.26 * stretch;
+
+    const avgVel = 0.5 * (headSpring.v + tailSpring.v);
+    const squash = frozenSnapshot
+      ? 1.0
+      : Math.max(0.93, Math.min(1.07, 1.0 + Math.abs(avgVel) * 0.012 - (1 - stretch) * Math.abs(headSpring.to - x1) * 0.04));
+
+    const midX = 0.5 * (x1 + x2);
+    const rawU = Math.max(0, Math.min(1, (midX + REST_POS) / (2 * REST_POS)));
+    // Hold vivid endcap hue slightly longer on initial stretch before warming across mid-bridge
+    const smoothU = Math.max(0, Math.min(1, (rawU - 0.12) / 0.76));
+    const computedColorMix = smoothU * smoothU * (3 - 2 * smoothU);
+    const colorMix = colorMixOverride !== null ? colorMixOverride : computedColorMix;
+
+    if (glReady) {
+      gl.useProgram(prog);
+      gl.uniform2f(uniforms.uRes, pixelW, pixelH);
+      gl.uniformMatrix3fv(uniforms.uRot, false, quatToMat3(orientQuat));
+      gl.uniform1f(uniforms.uCamDist, camDist);
+      gl.uniform1f(uniforms.uScale, pulseSpring.x);
+      gl.uniform1f(uniforms.uX1, x1);
+      gl.uniform1f(uniforms.uX2, x2);
+      gl.uniform1f(uniforms.uR1, r1);
+      gl.uniform1f(uniforms.uR2, r2);
+      gl.uniform1f(uniforms.uBlendK, blendK);
+      gl.uniform1f(uniforms.uSquash, squash);
+      gl.uniform1f(uniforms.uColorMix, colorMix);
+      gl.uniform1f(uniforms.uDark, isDarkTheme() ? 1.0 : 0.0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+  }
+
+  function tickLoop(now) {
+    const elapsed = Math.min((now - lastFrame) / 1000, 0.05);
+    lastFrame = now;
+
+    if (!frozenSnapshot) {
+      accum += elapsed;
+      const dt = 1 / 240;
+      while (accum >= dt) {
+        stepSpring(headSpring, dt);
+        stepSpring(tailSpring, dt);
+        stepSpring(pulseSpring, dt);
+        accum -= dt;
+      }
+
+      if (!pointerActive && !isReduced()) {
+        if (Math.abs(angVelX) > 1e-4 || Math.abs(angVelY) > 1e-4) {
+          const qYaw = quatFromAxisAngle(0, 1, 0, angVelY);
+          const qPitch = quatFromAxisAngle(1, 0, 0, angVelX);
+          orientQuat = quatNormalize(quatMul(quatMul(qYaw, qPitch), orientQuat));
+          angVelX *= 0.92;
+          angVelY *= 0.92;
+        }
+      }
+      camDist += (camDistTarget - camDist) * Math.min(1, elapsed * 12);
+    }
+
+    drawScene();
+
+    const settled =
+      frozenSnapshot ||
+      (!pointerActive &&
+        Math.abs(angVelX) <= 1e-4 &&
+        Math.abs(angVelY) <= 1e-4 &&
+        Math.abs(camDistTarget - camDist) < 1e-3 &&
+        isSpringSettled(headSpring) &&
+        isSpringSettled(tailSpring) &&
+        isSpringSettled(pulseSpring));
+
+    if (settled) {
+      if (!frozenSnapshot) {
+        headSpring.x = headSpring.to;
+        headSpring.v = 0;
+        tailSpring.x = tailSpring.to;
+        tailSpring.v = 0;
+        pulseSpring.x = pulseSpring.to;
+        pulseSpring.v = 0;
+        camDist = camDistTarget;
+        angVelX = 0;
+        angVelY = 0;
+        drawScene();
+      }
+      rafId = 0;
+      return;
+    }
+
+    rafId = requestAnimationFrame(tickLoop);
+  }
+
+  function requestLoop() {
+    if (frozenSnapshot) {
+      drawScene();
+      return;
+    }
+    if (!rafId) {
+      lastFrame = performance.now();
+      accum = 0;
+      rafId = requestAnimationFrame(tickLoop);
+    }
+  }
+
+  // Render initial crisp frame immediately without hogging software WebGL CPU while idle
+  drawScene();
+})();
+</script>
+</body>
+</html>
