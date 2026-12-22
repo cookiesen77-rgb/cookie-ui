@@ -53,3 +53,4 @@ The `bencho-*` demos in this repository are **technique studies**. They are base
 | `bencho-todo-tower` | [Todo tower](https://bencho.dev/blocks/todo-tower) | 206×46 卡片刚体堆叠，重力约 2570px/s²；勾掉一张后上面的自由落体并带 ±48px/s 横速，拖动时被拿的卡保持水平、带走压在上面的卡；求解器自写 |
 | `bencho-palette` | [Palette](https://bencho.dev/blocks/palette) | 四块 53×58 用 310ms easeOutCubic 捏成 38px 圆点、到底换色，再用 k217 / c17.3 弹簧弹开；整条缩到 0.965 并过冲 0.35%，图标 0.6s 累加转 180° |
 | `bencho-particles` | [Particles](https://bencho.dev/blocks/particles) | 约 720 个半径 2px 的蜂窝点；指针 77px 内的点压进 39–77px 的圆环，按下径向炸开约 150ms 后弹簧归到下一个图形，点按速度沿运动方向拉长 |
+| `bencho-liq-create` | [Create menu](https://bencho.dev/blocks/liq-create) | 胶囊 102×38 用临界阻尼弹簧（k800 / c56.6）长成 212×166 菜单，按钮 0.16s 淡出，菜单项每个晚 26ms 上浮 6px；收起不错峰 |
