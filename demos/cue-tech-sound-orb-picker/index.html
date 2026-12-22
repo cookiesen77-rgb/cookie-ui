@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tactile sound orb &amp; arc dial picker</title>
+<!--
+  技法复刻：参考 Cue 组件 Sound Orb Picker（https://www.cuedesign.space/?c=cue395），代码自写，文案替换，MIT。
+  技法：12 档 Web Audio 合成短音效选择器——左侧 330px 2D Canvas 过程流云大理石球体随选项平滑插值三色调色板并在播放时弹性脉冲扩环，右侧 R=640 弧形滚轮按圆弧位移、微倾与透明度渐变排列，卡片四周叠三层渐进柔雾与内晕边。支持滚轮、点击、键盘导航与 ?index=0..11&static=1。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f3f3f1;
+  --card-bg: #ffffff;
+  --card-border: #efefed;
+  --ink: #141414;
+  --muted: #9b9b97;
+  --play-bg: #3a3a3a;
+  --play-fg: #ffffff;
+  --ring-color: rgba(124, 82, 224, 0.35);
+  --font-sans: Inter, system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0e0e0f;
+    --card-bg: #161618;
+    --card-border: #26262a;
+    --ink: #f2f2f0;
+    --muted: #88888d;
+    --play-bg: #e8e8e6;
+    --play-fg: #141414;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--page);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 40px;
+  background: var(--page);
+}
+
+@media (min-width: 640px) and (max-height: 680px) {
+  .stage {
+    padding: 20px 40px;
+  }
+}
+
+@media (max-width: 639px) {
+  .stage {
+    align-items: flex-start;
+    padding: 60px 26px;
+  }
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: min(1040px, 100%);
+  height: 600px;
+  border-radius: 44px;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  overflow: hidden;
+}
+
+.orb-stage {
+  position: relative;
+  flex: 0 0 52%;
+  height: 100%;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.orb-canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(330px, 100%);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) scale(1);
+  transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.25, 1);
+  display: block;
+  border-radius: 50%;
+  overflow: clip;
+}
+
+.orb-canvas.pulsing {
+  transform: translate(-50%, -50%) scale(1.05);
+}
+
+.pulse-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(330px, 100%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.5px solid var(--ring-color);
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pulse-ring.active {
+  animation: waveRing 500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes waveRing {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.18);
+    opacity: 0;
+  }
+}
+
+.orb-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.wheel {
+  position: relative;
+  flex: 0 0 48%;
+  height: 100%;
+  margin: 0;
+  padding: 0 0 0 40px;
+  list-style: none;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  touch-action: pan-x;
+}
+
+.wheel-item {
+  position: absolute;
+  top: 50%;
+  left: 40px;
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 14px;
+  white-space: nowrap;
+  transform-origin: 0 50%;
+  cursor: pointer;
+  will-change: transform, opacity;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.num {
+  min-width: 18px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.name {
+  font-size: 28px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.56px;
+  color: var(--muted);
+  transition: color 0.3s ease;
+}
+
+.wheel-item[aria-selected="true"] .name {
+  color: var(--ink);
+}
+
+.wheel:focus-visible .wheel-item[aria-selected="true"] .name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+
+.play-btn {
+  width: 40px;
+  height: 40px;
+  margin: 0 2px 0 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--play-bg);
+  color: var(--play-fg);
+  display: none;
+  place-items: center;
+  align-self: center;
+  flex: none;
+  cursor: pointer;
+  transition: opacity 0.3s ease, transform 0.2s ease;
+}
+
+.wheel-item[aria-selected="true"] .play-btn {
+  display: grid;
+}
+
+.play-btn:active {
+  transform: scale(0.92);
+}
+
+.play-btn svg {
+  width: 10px;
+  height: 11px;
+  margin-left: 1px;
+  display: block;
+}
+
+.kind {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--muted);
+}
+
+.mist {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 44px;
+  z-index: 5;
+}
+
+.mist-soft {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  -webkit-mask-image: radial-gradient(62% 50% at 50% 50%, transparent 68%, black 98%);
+  mask-image: radial-gradient(62% 50% at 50% 50%, transparent 68%, black 98%);
+}
+
+.mist-deep {
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  -webkit-mask-image: radial-gradient(62% 50% at 50% 50%, transparent 80%, black 100%);
+  mask-image: radial-gradient(62% 50% at 50% 50%, transparent 80%, black 100%);
+}
+
+.mist-vignette {
+  box-shadow: inset 0 0 40px 18px var(--card-bg);
+}
+
+.audio-hint {
+  position: absolute;
+  left: 26%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 6;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+
+.audio-hint.hidden {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-canvas,
+  .name,
+  .play-btn,
+  .audio-hint {
+    transition: none;
+  }
+  .orb-canvas.pulsing {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.88;
+  }
+  .pulse-ring.active {
+    animation: none;
+    opacity: 0;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stage">
+  <section class="card" id="pickerCard" aria-label="Sound effect picker">
+    <div
+      class="orb-stage"
+      id="orbStage"
+      role="button"
+      tabindex="-1"
+      aria-label="Play sound: Warm pop"
+    >
+      <div class="pulse-ring" id="pulseRing" aria-hidden="true"></div>
+      <canvas class="orb-canvas" id="orbCanvas" aria-hidden="true"></canvas>
+      <p class="orb-tag" id="orbTag">Tap</p>
+    </div>
+
+    <ul
+      class="wheel"
+      id="soundWheel"
+      role="listbox"
+      tabindex="0"
+      aria-label="Sound effects"
+      aria-activedescendant="sound-opt-0"
+    ></ul>
+
+    <div class="mist mist-soft" aria-hidden="true"></div>
+    <div class="mist mist-deep" aria-hidden="true"></div>
+    <div class="mist mist-vignette" aria-hidden="true"></div>
+
+    <div class="audio-hint" id="audioHint">Click anywhere for audio</div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const SOUNDS = [
+    { num: '01', name: 'Warm pop', kind: 'Tap', dark: [77, 32, 10], mid: [217, 91, 30], high: [255, 208, 102], patch: 'warmPop' },
+    { num: '02', name: 'Silk glide', kind: 'Move', dark: [92, 28, 30], mid: [224, 90, 71], high: [255, 191, 163], patch: 'silkGlide' },
+    { num: '03', name: 'Crisp tick', kind: 'Tick', dark: [61, 20, 64], mid: [176, 62, 140], high: [245, 168, 212], patch: 'crispTick' },
+    { num: '04', name: 'Detent click', kind: 'Tick', dark: [47, 28, 89], mid: [124, 82, 224], high: [247, 166, 216], patch: 'detentClick' },
+    { num: '05', name: 'Clipped', kind: 'Success', dark: [15, 61, 46], mid: [40, 168, 122], high: [163, 240, 204], patch: 'clipped' },
+    { num: '06', name: 'Chime burst', kind: 'Success', dark: [23, 59, 54], mid: [57, 184, 156], high: [212, 247, 181], patch: 'chimeBurst' },
+    { num: '07', name: 'Dew drop', kind: 'Drop', dark: [18, 46, 79], mid: [42, 130, 201], high: [156, 224, 255], patch: 'dewDrop' },
+    { num: '08', name: 'Ripple touch', kind: 'Drop', dark: [28, 35, 102], mid: [71, 117, 255], high: [182, 156, 255], patch: 'rippleTouch' },
+    { num: '09', name: 'Dial snap', kind: 'Select', dark: [21, 40, 77], mid: [47, 107, 214], high: [143, 196, 255], patch: 'dialSnap' },
+    { num: '10', name: 'Crystal bell', kind: 'Note', dark: [40, 54, 82], mid: [108, 142, 196], high: [220, 234, 255], patch: 'crystalBell' },
+    { num: '11', name: 'Wood tone', kind: 'Note', dark: [71, 39, 18], mid: [189, 111, 47], high: [245, 207, 147], patch: 'woodTone' },
+    { num: '12', name: 'Soft settle', kind: 'Welcome', dark: [69, 30, 51], mid: [201, 98, 123], high: [255, 217, 184], patch: 'softSettle' },
+  ];
+
+  const params = new URLSearchParams(window.location.search);
+  const rawIdx = Number(params.get('index'));
+  let activeIndex = Number.isInteger(rawIdx) && params.has('index')
+    ? Math.max(0, Math.min(SOUNDS.length - 1, rawIdx))
+    : 0;
+  let pos = activeIndex;
+  let posVel = 0;
+
+  const isStaticParam = params.get('static') === '1' || params.get('static') === 'true';
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedMotion = motionQuery.matches;
+
+  const cardEl = document.getElementById('pickerCard');
+  const orbStage = document.getElementById('orbStage');
+  const orbCanvas = document.getElementById('orbCanvas');
+  const pulseRing = document.getElementById('pulseRing');
+  const orbTag = document.getElementById('orbTag');
+  const wheelEl = document.getElementById('soundWheel');
+  const audioHint = document.getElementById('audioHint');
+  const orbCtx = orbCanvas.getContext('2d');
+
+  // Build option rows
+  const itemEls = SOUNDS.map((s, idx) => {
+    const li = document.createElement('li');
+    li.className = 'wheel-item';
+    li.id = `sound-opt-${idx}`;
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
+
+    const numSpan = document.createElement('span');
+    numSpan.className = 'num';
+    numSpan.textContent = s.num;
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'name';
+    nameSpan.textContent = s.name;
+
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'play-btn';
+    playBtn.tabIndex = -1;
+    playBtn.setAttribute('aria-label', `Play sound: ${s.name}`);
+    playBtn.innerHTML = '<svg viewBox="0 0 10 11" aria-hidden="true"><path d="M1.2 1.1c0-.62.68-1 1.21-.68l6.8 4.15c.51.31.51 1.05 0 1.36l-6.8 4.15c-.53.32-1.21-.06-1.21-.68V1.1Z" fill="currentColor"/></svg>';
+
+    const kindSpan = document.createElement('span');
+    kindSpan.className = 'kind';
+    kindSpan.textContent = s.kind;
+
+    li.append(numSpan, nameSpan, playBtn, kindSpan);
+
+    li.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectIndex(idx, true);
+    });
+
+    playBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectIndex(idx, true);
+    });
+
+    wheelEl.appendChild(li);
+    return li;
+  });
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  // Palette interpolation state (smooth 450ms transition)
+  let curDark = [...SOUNDS[activeIndex].dark];
+  let curMid = [...SOUNDS[activeIndex].mid];
+  let curHigh = [...SOUNDS[activeIndex].high];
+  let fromDark = [...curDark];
+  let fromMid = [...curMid];
+  let fromHigh = [...curHigh];
+  let paletteProgress = 1;
+
+  // Precompute spherical geometry lookup table for crisp 176x176 procedural orb
+  const GRID = 176;
+  const orbBuf = document.createElement('canvas');
+  orbBuf.width = GRID;
+  orbBuf.height = GRID;
+  const orbBufCtx = orbBuf.getContext('2d');
+  const orbImg = orbBufCtx.createImageData(GRID, GRID);
+
+  const sphereLut = new Float32Array(GRID * GRID * 5); // along, across, light, limb, mask
+  (() => {
+    const half = GRID / 2;
+    const cosA = Math.cos(Math.PI / 6); // 30 deg
+    const sinA = Math.sin(Math.PI / 6);
+    for (let y = 0; y < GRID; y++) {
+      const ny = (y + 0.5 - half) / (half - 1);
+      for (let x = 0; x < GRID; x++) {
+        const nx = (x + 0.5 - half) / (half - 1);
+        const r2 = nx * nx + ny * ny;
+        const base = (y * GRID + x) * 5;
+        if (r2 > 1.03) {
+          sphereLut[base + 4] = 0;
+          continue;
+        }
+        const clampedR2 = Math.min(1, r2);
+        const nz = Math.sqrt(Math.max(0.0001, 1 - clampedR2));
+        // Gentle spherical foreshortening toward rim
+        const proj = 1 / (0.62 + 0.38 * nz);
+        const sx = nx * proj;
+        const sy = ny * proj;
+        // Diagonal -30 deg bands (bottom-left to top-right)
+        const along = sx * cosA - sy * sinA;
+        const across = sx * sinA + sy * cosA;
+        // Upper-left-center key light + soft rim falloff
+        const ndotl = clamp(-0.28 * nx - 0.34 * ny + 0.88 * nz, 0, 1);
+        const limb = Math.pow(nz, 0.44);
+        sphereLut[base] = along;
+        sphereLut[base + 1] = across;
+        sphereLut[base + 2] = ndotl;
+        sphereLut[base + 3] = limb;
+        sphereLut[base + 4] = 1;
+      }
+    }
+  })();
+
+  // Deterministic 2D value noise + FBM
+  const PERM = new Uint8Array(512);
+  (() => {
+    let s = 0x51ed270b;
+    const p = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) p[i] = i;
+    for (let i = 255; i > 0; i--) {
+      s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x9e3779b9) >>> 0;
+      const j = s % (i + 1);
+      const t = p[i];
+      p[i] = p[j];
+      p[j] = t;
+    }
+    for (let i = 0; i < 512; i++) PERM[i] = p[i & 255];
+  })();
+
+  function noise2(x, y) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const i0 = ix & 255;
+    const i1 = (ix + 1) & 255;
+    const j0 = iy & 255;
+    const j1 = (iy + 1) & 255;
+    const a = PERM[i0 + PERM[j0]];
+    const b = PERM[i1 + PERM[j0]];
+    const c = PERM[i0 + PERM[j1]];
+    const d = PERM[i1 + PERM[j1]];
+    return (a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy) * (1 / 255);
+  }
+
+  function fbm(x, y) {
+    let v = 0.54 * noise2(x, y);
+    v += 0.30 * noise2(x * 2.03 + 11.3, y * 2.03 + 5.7);
+    v += 0.16 * noise2(x * 4.07 + 23.9, y * 4.07 + 17.1);
+    return v;
+  }
+
+  let canvasLogical = 0;
+  let canvasDpr = 0;
+
+  function syncCanvasSize() {
+    const nextDpr = Math.max(1, Math.min(2.5, window.devicePixelRatio || 1));
+    const rect = orbCanvas.getBoundingClientRect();
+    const size = Math.max(120, Math.round(rect.width || 330));
+    if (size !== canvasLogical || nextDpr !== canvasDpr) {
+      canvasLogical = size;
+      canvasDpr = nextDpr;
+      orbCanvas.width = Math.round(size * nextDpr);
+      orbCanvas.height = Math.round(size * nextDpr);
+    }
+  }
+
+  function renderOrb(phase) {
+    syncCanvasSize();
+    const data = orbImg.data;
+    const flow = phase * 0.22;
+
+    const dR = curDark[0], dG = curDark[1], dB = curDark[2];
+    const mR = curMid[0], mG = curMid[1], mB = curMid[2];
+    const hR = curHigh[0], hG = curHigh[1], hB = curHigh[2];
+
+    for (let i = 0, px = 0; i < sphereLut.length; i += 5, px += 4) {
+      if (sphereLut[i + 4] === 0) {
+        data[px + 3] = 0;
+        continue;
+      }
+      const along = sphereLut[i];
+      const across = sphereLut[i + 1];
+      const ndotl = sphereLut[i + 2];
+      const limb = sphereLut[i + 3];
+
+      const warp = fbm(along * 0.95 - flow * 0.8 + 2.4, across * 2.15 + 3.1);
+      const streak = fbm(along * 1.35 - flow * 1.25 + warp * 1.05, across * 4.35 + warp * 1.3);
+      const silk = fbm(along * 2.35 + flow * 0.65 + 14.2, across * 7.6 + streak * 1.15);
+
+      const wave = 0.5 + 0.5 * Math.sin(across * 5.4 + (warp - 0.5) * 3.6 + along * 0.85 - flow * 1.1);
+      const rawBand = clamp(streak * 0.50 + wave * 0.36 + silk * 0.24 - 0.08, 0, 1);
+      const band = rawBand * rawBand * (3 - 2 * rawBand);
+
+      // Modulate band intensity by 3D spherical lighting & limb darkening
+      const lit = clamp((band * 0.78 + ndotl * 0.42 - 0.14) * (0.36 + 0.70 * limb), 0, 1);
+      const sheen = Math.pow(clamp(silk * 0.56 + wave * 0.50 - 0.38, 0, 1), 2.1) * Math.pow(ndotl, 1.15) * limb;
+
+      let r, g, b;
+      if (lit < 0.48) {
+        const k = lit / 0.48;
+        r = dR + (mR - dR) * k;
+        g = dG + (mG - dG) * k;
+        b = dB + (mB - dB) * k;
+      } else {
+        const k = (lit - 0.48) / 0.52;
+        r = mR + (hR - mR) * k;
+        g = mG + (hG - mG) * k;
+        b = mB + (hB - mB) * k;
+      }
+
+      // Soft pearlescent silk highlights along ribbon crests
+      r += sheen * (252 - r) * 0.58;
+      g += sheen * (246 - g) * 0.58;
+      b += sheen * (250 - b) * 0.58;
+
+      data[px] = clamp(Math.round(r), 0, 255);
+      data[px + 1] = clamp(Math.round(g), 0, 255);
+      data[px + 2] = clamp(Math.round(b), 0, 255);
+      data[px + 3] = 255;
+    }
+
+    orbBufCtx.putImageData(orbImg, 0, 0);
+
+    const S = canvasLogical;
+    orbCtx.save();
+    orbCtx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
+    orbCtx.clearRect(0, 0, S, S);
+
+    orbCtx.beginPath();
+    orbCtx.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2);
+    orbCtx.clip();
+
+    orbCtx.imageSmoothingEnabled = true;
+    orbCtx.imageSmoothingQuality = 'high';
+    orbCtx.drawImage(orbBuf, 0, 0, GRID, GRID, 0, 0, S, S);
+
+    // Subtle spherical rim vignette for tactile depth
+    const rim = orbCtx.createRadialGradient(
+      S * 0.44,
+      S * 0.42,
+      S * 0.24,
+      S * 0.5,
+      S * 0.5,
+      S * 0.5
+    );
+    rim.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
+    rim.addColorStop(0.72, 'rgba(0, 0, 0, 0)');
+    rim.addColorStop(1, 'rgba(0, 0, 0, 0.26)');
+    orbCtx.fillStyle = rim;
+    orbCtx.fillRect(0, 0, S, S);
+
+    orbCtx.restore();
+  }
+
+  // Arc wheel layout formula (R = 640px)
+  const ARC_R = 640;
+  function updateWheelPositions() {
+    for (let i = 0; i < itemEls.length; i++) {
+      const el = itemEls[i];
+      const d = i - pos;
+      const absD = Math.abs(d);
+      const op = Math.max(0, 1 - 0.26 * absD);
+      if (op <= 0.002) {
+        el.style.opacity = '0';
+        el.style.pointerEvents = 'none';
+        continue;
+      }
+      const a = clamp(d * 0.20, -1.30, 1.30);
+      const tx = ARC_R * (1 - Math.cos(a));
+      const ty = ARC_R * Math.sin(a);
+      const rotDeg = -d * 6.3;
+      const sc = Math.max(0.76, 1 - 0.08 * absD);
+
+      el.style.opacity = op.toFixed(4);
+      el.style.pointerEvents = 'auto';
+      el.style.transform = `translate3d(${tx.toFixed(2)}px, calc(-50% + ${ty.toFixed(2)}px), 0) rotate(${rotDeg.toFixed(2)}deg) scale(${sc.toFixed(4)})`;
+    }
+  }
+
+  function syncSelectionAria() {
+    const s = SOUNDS[activeIndex];
+    wheelEl.setAttribute('aria-activedescendant', `sound-opt-${activeIndex}`);
+    orbStage.setAttribute('aria-label', `Play sound: ${s.name}`);
+    orbTag.textContent = s.kind;
+    document.documentElement.style.setProperty(
+      '--ring-color',
+      `rgba(${s.mid[0]}, ${s.mid[1]}, ${s.mid[2]}, 0.38)`
+    );
+    for (let i = 0; i < itemEls.length; i++) {
+      itemEls[i].setAttribute('aria-selected', i === activeIndex ? 'true' : 'false');
+    }
+  }
+
+  // Web Audio synthesizer patches (zero external audio files)
+  let audioCtx = null;
+  let noiseBuffer = null;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    if (!noiseBuffer && audioCtx) {
+      const len = Math.floor(audioCtx.sampleRate * 0.35);
+      noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const ch = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+    }
+    return audioCtx;
+  }
+
+  function playPatch(patchName) {
+    try {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+
+      const tone = (type, fStart, fEnd, dur, peak, delay = 0) => {
+        const t0 = now + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(fStart, t0);
+        if (fEnd !== fStart) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, fEnd), t0 + dur);
+        }
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(peak, t0 + Math.min(0.008, dur * 0.2));
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.01);
+      };
+
+      switch (patchName) {
+        case 'warmPop':
+          tone('sine', 340, 118, 0.085, 0.24);
+          tone('triangle', 520, 190, 0.055, 0.08);
+          break;
+        case 'silkGlide': {
+          const src = ctx.createBufferSource();
+          src.buffer = noiseBuffer;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.Q.setValueAtTime(2.6, now);
+          filter.frequency.setValueAtTime(420, now);
+          filter.frequency.exponentialRampToValueAtTime(1950, now + 0.16);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.14, now + 0.045);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+          src.connect(filter).connect(g).connect(ctx.destination);
+          src.start(now);
+          src.stop(now + 0.21);
+          break;
+        }
+        case 'crispTick':
+          tone('triangle', 1650, 620, 0.028, 0.16);
+          break;
+        case 'detentClick':
+          tone('sine', 1240, 460, 0.032, 0.20);
+          tone('square', 2480, 920, 0.016, 0.045);
+          break;
+        case 'clipped':
+          tone('sine', 587.33, 587.33, 0.11, 0.15, 0);
+          tone('sine', 880.0, 880.0, 0.18, 0.17, 0.055);
+          break;
+        case 'chimeBurst':
+          tone('sine', 659.25, 659.25, 0.16, 0.12, 0);
+          tone('sine', 830.61, 830.61, 0.18, 0.13, 0.045);
+          tone('sine', 1174.66, 1174.66, 0.26, 0.15, 0.09);
+          break;
+        case 'dewDrop':
+          tone('sine', 420, 980, 0.11, 0.20);
+          break;
+        case 'rippleTouch':
+          tone('sine', 480, 880, 0.09, 0.16, 0);
+          tone('sine', 640, 1160, 0.13, 0.11, 0.065);
+          break;
+        case 'dialSnap':
+          tone('triangle', 980, 310, 0.042, 0.20);
+          tone('sine', 1520, 740, 0.024, 0.09);
+          break;
+        case 'crystalBell':
+          tone('sine', 1046.5, 1046.5, 0.34, 0.14, 0);
+          tone('sine', 2093.0, 2093.0, 0.22, 0.05, 0);
+          tone('sine', 2793.8, 2793.8, 0.14, 0.03, 0);
+          break;
+        case 'woodTone':
+          tone('sine', 392.0, 384.0, 0.18, 0.22, 0);
+          tone('triangle', 1176.0, 1140.0, 0.048, 0.07, 0);
+          break;
+        case 'softSettle':
+          tone('sine', 293.66, 293.66, 0.42, 0.11, 0);
+          tone('sine', 440.0, 440.0, 0.40, 0.10, 0.03);
+          tone('sine', 554.37, 554.37, 0.38, 0.09, 0.06);
+          tone('sine', 659.25, 659.25, 0.44, 0.10, 0.09);
+          break;
+      }
+    } catch {}
+  }
+
+  let pulseTimer = 0;
+  function triggerVisualPulse() {
+    audioHint.classList.add('hidden');
+    orbCanvas.classList.add('pulsing');
+    clearTimeout(pulseTimer);
+    pulseTimer = window.setTimeout(() => {
+      orbCanvas.classList.remove('pulsing');
+    }, 180);
+
+    if (!reducedMotion && !isStaticParam) {
+      pulseRing.classList.remove('active');
+      void pulseRing.offsetWidth;
+      pulseRing.classList.add('active');
+    }
+  }
+
+  function selectIndex(nextIdx, shouldPlay) {
+    const clamped = clamp(nextIdx, 0, SOUNDS.length - 1);
+    const changed = clamped !== activeIndex;
+    if (changed) {
+      activeIndex = clamped;
+      fromDark = [...curDark];
+      fromMid = [...curMid];
+      fromHigh = [...curHigh];
+      paletteProgress = 0;
+      syncSelectionAria();
+    }
+
+    if (reducedMotion || isStaticParam) {
+      pos = activeIndex;
+      posVel = 0;
+      curDark = [...SOUNDS[activeIndex].dark];
+      curMid = [...SOUNDS[activeIndex].mid];
+      curHigh = [...SOUNDS[activeIndex].high];
+      paletteProgress = 1;
+      updateWheelPositions();
+      renderOrb(0);
+    } else {
+      ensureLoop();
+    }
+
+    if (shouldPlay) {
+      triggerVisualPulse();
+      playPatch(SOUNDS[activeIndex].patch);
+    }
+  }
+
+  // Click on orb stage or unoccupied card area plays current sound
+  orbStage.addEventListener('click', (e) => {
+    e.stopPropagation();
+    selectIndex(activeIndex, true);
+  });
+
+  cardEl.addEventListener('click', () => {
+    selectIndex(activeIndex, true);
+  });
+
+  // Mouse wheel navigation across the card
+  let wheelAccum = 0;
+  let lastWheelStepAt = 0;
+  cardEl.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const now = performance.now();
+      wheelAccum += e.deltaY;
+      if (Math.abs(wheelAccum) >= 34 && now - lastWheelStepAt > 75) {
+        const dir = wheelAccum > 0 ? 1 : -1;
+        wheelAccum = 0;
+        lastWheelStepAt = now;
+        const next = clamp(activeIndex + dir, 0, SOUNDS.length - 1);
+        if (next !== activeIndex) {
+          selectIndex(next, true);
+        }
+      }
+    },
+    { passive: false }
+  );
+
+  // Touch / pointer vertical drag on listbox
+  let dragStartY = null;
+  let dragStartIdx = 0;
+  wheelEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    dragStartY = e.clientY;
+    dragStartIdx = activeIndex;
+  });
+
+  wheelEl.addEventListener('pointermove', (e) => {
+    if (dragStartY === null) return;
+    const dy = dragStartY - e.clientY;
+    const steps = Math.round(dy / 56);
+    const next = clamp(dragStartIdx + steps, 0, SOUNDS.length - 1);
+    if (next !== activeIndex) {
+      selectIndex(next, true);
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    dragStartY = null;
+  });
+
+  // Keyboard navigation on listbox
+  wheelEl.addEventListener('keydown', (e) => {
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault();
+        if (activeIndex < SOUNDS.length - 1) selectIndex(activeIndex + 1, true);
+        break;
+      case 'ArrowUp':
+        e.preventDefault();
+        if (activeIndex > 0) selectIndex(activeIndex - 1, true);
+        break;
+      case 'Home':
+        e.preventDefault();
+        selectIndex(0, true);
+        break;
+      case 'End':
+        e.preventDefault();
+        selectIndex(SOUNDS.length - 1, true);
+        break;
+      case 'Enter':
+      case ' ':
+        e.preventDefault();
+        selectIndex(activeIndex, true);
+        break;
+    }
+  });
+
+  // Animation loop
+  let rafId = 0;
+  let startTs = null;
+  let prevTs = null;
+
+  function tick(now) {
+    rafId = 0;
+    if (reducedMotion || isStaticParam) {
+      pos = activeIndex;
+      updateWheelPositions();
+      renderOrb(0);
+      return;
+    }
+    if (startTs === null) {
+      startTs = now;
+      prevTs = now;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, (now - prevTs) / 1000));
+    prevTs = now;
+    const phase = (now - startTs) / 1000;
+
+    // Critically damped spring toward activeIndex (~420ms settle)
+    const omega = 15.5;
+    const accel = omega * omega * (activeIndex - pos) - 2 * omega * posVel;
+    posVel += accel * dt;
+    pos += posVel * dt;
+    if (Math.abs(activeIndex - pos) < 0.0008 && Math.abs(posVel) < 0.002) {
+      pos = activeIndex;
+      posVel = 0;
+    }
+
+    // Smooth 450ms palette interpolation
+    if (paletteProgress < 1) {
+      paletteProgress = Math.min(1, paletteProgress + dt / 0.45);
+      const ease = 1 - Math.pow(1 - paletteProgress, 3);
+      const target = SOUNDS[activeIndex];
+      for (let c = 0; c < 3; c++) {
+        curDark[c] = lerp(fromDark[c], target.dark[c], ease);
+        curMid[c] = lerp(fromMid[c], target.mid[c], ease);
+        curHigh[c] = lerp(fromHigh[c], target.high[c], ease);
+      }
+    }
+
+    updateWheelPositions();
+    renderOrb(phase);
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function ensureLoop() {
+    if (reducedMotion || isStaticParam) {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      pos = activeIndex;
+      posVel = 0;
+      updateWheelPositions();
+      renderOrb(0);
+      return;
+    }
+    if (!rafId) {
+      rafId = window.requestAnimationFrame(tick);
+    }
+  }
+
+  motionQuery.addEventListener('change', (e) => {
+    reducedMotion = e.matches;
+    ensureLoop();
+  });
+
+  window.addEventListener('resize', () => {
+    syncCanvasSize();
+    if (reducedMotion || isStaticParam) {
+      renderOrb(0);
+    }
+  });
+
+  // Initial synchronous render
+  syncSelectionAria();
+  updateWheelPositions();
+  renderOrb(0);
+  ensureLoop();
+})();
+</script>
+</body>
+</html>
