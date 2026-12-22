@@ -1,0 +1,1507 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage Matrix Scan · 点阵存储扫描与粒子清理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Storage Scan」（原设计 keshav，https://bencho.dev/finds/kshvbgde-storage-scan），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --slab: #ffffff;
+  --on: #17181a;
+  --muted: #595d66;
+  --bar-bg: #f5f6f8;
+  --divider: rgba(23, 24, 26, 0.08);
+  --border: rgba(23, 24, 26, 0.08);
+  --hover-pill: rgba(23, 24, 26, 0.055);
+  --btn-bg: rgba(23, 24, 26, 0.07);
+  --btn-bg-hover: rgba(23, 24, 26, 0.12);
+  --focus: #2231dd;
+  --ok: #16a34a;
+  --shadow: 0 1px 2px rgba(23, 24, 26, 0.04), 0 12px 32px rgba(23, 24, 26, 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --slab: #181a1b;
+    --on: #f4f4f6;
+    --muted: #9499a4;
+    --bar-bg: #121415;
+    --divider: rgba(255, 255, 255, 0.08);
+    --border: rgba(255, 255, 255, 0.07);
+    --hover-pill: rgba(255, 255, 255, 0.065);
+    --btn-bg: rgba(255, 255, 255, 0.10);
+    --btn-bg-hover: rgba(255, 255, 255, 0.16);
+    --focus: #8f98ff;
+    --ok: #4ade80;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.45);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.card {
+  width: min(588px, calc(100vw - 24px));
+  border-radius: 16px;
+  background: var(--slab);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  user-select: none;
+}
+
+.card-body {
+  padding: 20px 22px 16px;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.head-left {
+  min-width: 0;
+  flex: 1;
+}
+
+.usage-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.used-gb {
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 字体下容量数字与小数点间距已目视确认无撑开 */
+  color: var(--on);
+}
+
+.total-cap {
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.sub-row {
+  margin-top: 2px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sub-lead {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--on);
+}
+
+.sub-lead svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.sub-size {
+  flex-shrink: 0;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 字体下容量数字已目视确认无撑开 */
+  color: var(--muted);
+}
+
+.sub-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.sub-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.check-mark {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.rescan-btn {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+}
+
+.rescan-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.rescan-btn[data-spinning="true"] svg {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (hover: hover) {
+  .rescan-btn:not(:disabled):hover {
+    color: var(--on);
+    background: var(--hover-pill);
+  }
+}
+
+.rescan-btn:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+.rescan-btn:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.rescan-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.bar-wrap {
+  position: relative;
+  margin-top: -10px;
+  width: 100%;
+  height: 108px;
+}
+
+.bar-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.legend-grid {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 14px;
+}
+
+.legend-item {
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--on);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.16s ease, transform 0.12s ease;
+}
+
+.legend-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.legend-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.legend-icon svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.legend-name {
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--on);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legend-size {
+  flex-shrink: 0;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 字体下容量数字已目视确认无撑开 */
+  color: var(--muted);
+}
+
+.legend-grid[data-dimming="true"] .legend-item:not([data-active="true"]) {
+  opacity: 0.42;
+}
+
+.legend-item[data-active="true"] {
+  background: var(--hover-pill);
+}
+
+.legend-item:active {
+  transform: scale(0.985);
+}
+
+.legend-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.card-footer {
+  border-top: 1px solid var(--divider);
+  padding: 13px 22px;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.footer-info {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.footer-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.footer-icon svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.footer-icon[data-spinning="true"] svg {
+  animation: spin 1s linear infinite;
+}
+
+.footer-text {
+  margin: 0;
+  font-weight: 400;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.action-btn {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--divider);
+  border-radius: 7px;
+  background: var(--btn-bg);
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+}
+
+@media (hover: hover) {
+  .action-btn:not(:disabled):hover {
+    background: var(--btn-bg-hover);
+  }
+}
+
+.action-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.action-btn:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+
+.action-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.action-btn[hidden] {
+  display: none;
+}
+
+@media (max-width: 500px) {
+  .card-body {
+    padding: 16px 16px 14px;
+  }
+  .legend-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 10px;
+  }
+  .card-footer {
+    padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rescan-btn,
+  .legend-item,
+  .action-btn {
+    transition: none;
+  }
+  .rescan-btn[data-spinning="true"] svg,
+  .footer-icon[data-spinning="true"] svg {
+    animation: none;
+  }
+}
+</style>
+</head>
+<body>
+<main class="card" aria-labelledby="usageHeading">
+  <div class="card-body">
+    <header class="header">
+      <div class="head-left">
+        <div class="usage-row" id="usageHeading">
+          <span class="used-gb" id="usedGbText">353.6 GB</span>
+          <span class="total-cap">of 512 GB used</span>
+        </div>
+        <div class="sub-row" id="subRow"></div>
+      </div>
+      <button type="button" class="rescan-btn" id="rescanBtn" aria-label="Rescan storage">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/>
+          <path d="M13.5 2.75v2.5h-2.5"/>
+        </svg>
+        <span>Rescan</span>
+      </button>
+    </header>
+
+    <div class="bar-wrap" id="barWrap">
+      <canvas class="bar-canvas" id="barCanvas" width="0" height="0" aria-hidden="true"></canvas>
+    </div>
+
+    <div class="legend-grid" id="legendGrid" role="group" aria-label="Storage categories"></div>
+  </div>
+
+  <footer class="card-footer">
+    <div class="footer-info">
+      <span class="footer-icon" id="footerIcon" aria-hidden="true"></span>
+      <p class="footer-text" id="footerText">Caches are using 46.2 GB. Apps rebuild them automatically.</p>
+    </div>
+    <button type="button" class="action-btn" id="actionBtn">Clear caches</button>
+  </footer>
+  <div class="sr-only" id="liveStatus" aria-live="polite"></div>
+</main>
+
+<script>
+(() => {
+  const TOTAL_DISK_GB = 512;
+  const HEADROOM_H = 26;
+  const BAR_H = 82;
+  const BAR_R = 10;
+  const PITCH = 4.5;
+  const SCAN_DURATION = 2.6;
+  const CLEAR_DURATION = 2.0;
+
+  const CATEGORIES = [
+    {
+      id: 'apps',
+      name: 'Apps',
+      initGb: 51.4,
+      afterGb: null,
+      lightColor: '#257be0',
+      darkColor: '#429ef0',
+      insight: '138 apps. VectorLab accounts for 11.8 GB.',
+      svg: '<svg viewBox="0 0 14 14" fill="none"><rect x="1.5" y="2" width="11" height="10" rx="2.2" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.2"/><path d="M1.8 4.6h10.4" stroke="currentColor" stroke-width="1.1"/><circle cx="3.6" cy="3.3" r="0.6" fill="currentColor"/><circle cx="5.4" cy="3.3" r="0.6" fill="currentColor"/></svg>'
+    },
+    {
+      id: 'developer',
+      name: 'Developer',
+      initGb: 37.8,
+      afterGb: null,
+      lightColor: '#16a34a',
+      darkColor: '#55e86f',
+      insight: 'SDKs, simulators, and 14.2 GB of build caches.',
+      svg: '<svg viewBox="0 0 14 14" fill="none"><rect x="1.8" y="2" width="10.4" height="10" rx="2.2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.2"/><path d="M4.5 5.4L6.3 7l-1.8 1.6M7.6 8.6h2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    },
+    {
+      id: 'photos',
+      name: 'Photos',
+      initGb: 56.2,
+      afterGb: null,
+      lightColor: '#db2777',
+      darkColor: '#f3459b',
+      insight: '13,420 photos and 380 clips kept locally.',
+      svg: '<svg viewBox="0 0 14 14" fill="none"><rect x="1.8" y="2" width="10.4" height="10" rx="2.2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.2"/><circle cx="5.1" cy="5.1" r="1.1" fill="currentColor"/><path d="M2.4 10.6l3.1-3.1 2.1 2.1 1.7-1.6 2.3 2.6" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    },
+    {
+      id: 'videos',
+      name: 'Videos',
+      initGb: 43.6,
+      afterGb: null,
+      lightColor: '#7c3aed',
+      darkColor: '#9768ed',
+      insight: 'Screen captures use 22.4 GB, mostly this quarter.',
+      svg: '<svg viewBox="0 0 14 14" fill="none"><rect x="1.8" y="2.3" width="10.4" height="9.4" rx="2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.2"/><path d="M5.7 5.1L9.2 7l-3.5 1.9V5.1Z" fill="currentColor"/></svg>'
+    },
+    {
+      id: 'documents',
+      name: 'Documents',
+      initGb: 40.9,
+      afterGb: null,
+      lightColor: '#0891b2',
+      darkColor: '#37e0f0',
+      insight: 'Largest file is BrandBook-Final.psd at 3.6 GB.',
+      svg: '<svg viewBox="0 0 14 14" fill="none"><path d="M3.2 1.8h5.2l2.6 2.6v7.8H3.2a1 1 0 0 1-1-1V2.8a1 1 0 0 1 1-1Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M4.6 6.2h4.8M4.6 8.4h4.8M4.6 10.4h3" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'audio',
+      name: 'Audio',
+      initGb: 12.8,
+      afterGb: null,
+      lightColor: '#ca8a04',
+      darkColor: '#e9da42',
+      insight: 'Lossless stems and voice memos across 4 folders.',
+      svg: '<svg viewBox="0 0 14 14" fill="none"><path d="M5.4 10.4V3.5l5.4-1.2v6.9" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/><circle cx="3.9" cy="10.5" r="1.5" fill="currentColor"/><circle cx="9.3" cy="9.3" r="1.5" fill="currentColor"/></svg>'
+    },
+    {
+      id: 'system',
+      name: 'System',
+      initGb: 33.5,
+      afterGb: null,
+      lightColor: '#64748b',
+      darkColor: '#a8b0cf',
+      insight: 'OS snapshots, logs, and swap managed by the system.',
+      svg: '<svg viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="2.2" stroke="currentColor" stroke-width="1.25"/><path d="M7 1.6v1.5M7 10.9v1.5M1.6 7h1.5M10.9 7h1.5M3.2 3.2l1.1 1.1M9.7 9.7l1.1 1.1M10.8 3.2L9.7 4.3M4.3 9.7l-1.1 1.1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'caches',
+      name: 'Caches',
+      initGb: 46.2,
+      afterGb: 1.2,
+      lightColor: '#ea580c',
+      darkColor: '#ef8230',
+      insight: 'Temporary app caches. Rebuilt automatically as needed.',
+      svg: '<svg viewBox="0 0 14 14" fill="none"><path d="M7 2L12 4.7 7 7.4 2 4.7 7 2Z" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><path d="M2 7.3L7 10l5-2.7M2 9.8l5 2.5 5-2.5" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    },
+    {
+      id: 'trash',
+      name: 'Trash',
+      initGb: 31.2,
+      afterGb: 0.0,
+      lightColor: '#dc2626',
+      darkColor: '#ed5052',
+      insight: 'Deleted files waiting to be permanently removed.',
+      svg: '<svg viewBox="0 0 14 14" fill="none"><path d="M2.6 3.8h8.8M5.2 3.8V2.5h3.6v1.3M3.6 3.8l.6 7.8a1 1 0 0 0 1 .9h3.6a1 1 0 0 0 1-.9l.6-7.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.9 6.1v3.8M8.1 6.1v3.8" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>'
+    }
+  ];
+
+  // 纯虚构路径（不使用家目录波浪号前缀）
+  const SCAN_PATHS = [
+    '/Applications/VectorLab.app',
+    '/Workspace/aurora/.next/cache',
+    '/Media/Studio.lib/Renders',
+    '/Library/Caches/com.vectorlab',
+    '/Trash/Old-exports'
+  ];
+  const CACHE_PATHS = [
+    '/Library/Caches/VectorLab/thumbs',
+    '/Library/Caches/pnpm-store',
+    '/Library/Caches/PrismMail'
+  ];
+  const TRASH_PATHS = [
+    '/Trash/Capture-2026-04-18.mov',
+    '/Trash/studio-backup.zip',
+    '/Trash/Old-exports'
+  ];
+
+  const ICON_SPINNER = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2.2a5.8 5.8 0 1 1-4.1 1.7"/></svg>';
+  const ICON_CHECK = '<svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.3"/><path d="M5.3 8.2l1.8 1.8 3.7-3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  const usedGbEl = document.getElementById('usedGbText');
+  const subRowEl = document.getElementById('subRow');
+  const rescanBtn = document.getElementById('rescanBtn');
+  const barWrapEl = document.getElementById('barWrap');
+  const canvas = document.getElementById('barCanvas');
+  const ctx = canvas.getContext('2d');
+  const legendGridEl = document.getElementById('legendGrid');
+  const footerIconEl = document.getElementById('footerIcon');
+  const footerTextEl = document.getElementById('footerText');
+  const actionBtn = document.getElementById('actionBtn');
+  const liveStatusEl = document.getElementById('liveStatus');
+
+  const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function fmtGb(val) {
+    const rounded = Math.round((Math.max(0, val) + 1e-7) * 10) / 10;
+    return `${rounded.toFixed(1)} GB`;
+  }
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  // 确定性伪随机生成器（供 ?clear=caches&at=0.45 像素级可复现粒子云使用）
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // 点阵内部 2D 确定性聚簇肌理哈希
+  function hash2D(ix, iy, seed) {
+    let h = Math.imul(ix + 37, 374761393) + Math.imul(iy + 91, 668265263) + Math.imul(seed + 13, 1442695041);
+    h = (h ^ (h >>> 13)) >>> 0;
+    h = Math.imul(h, 1274126177) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  function smoothNoise2D(x, y, seed) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash2D(ix, iy, seed);
+    const b = hash2D(ix + 1, iy, seed);
+    const c = hash2D(ix, iy + 1, seed);
+    const d = hash2D(ix + 1, iy + 1, seed);
+    return lerp(lerp(a, b, ux), lerp(c, d, ux), uy);
+  }
+
+  // 状态机：'idle' | 'scanning' | 'clearing'
+  let mode = 'idle';
+  let scanProgress = 1; // 0..1
+  let clearTargetId = null; // 'caches' | 'trash'
+  let clearProgress = 0; // 0..1
+  let clearFromGb = 0;
+  let clearToGb = 0;
+  let lastFreedGb = 0;
+  let hoveredId = null;
+  let frozenSnapshot = false;
+
+  let catValues = CATEGORIES.map((c) => c.initGb);
+  let particles = [];
+  let rng = mulberry32(20261222);
+
+  // 构建 3x3 图例按钮
+  const legendEntries = CATEGORIES.map((cat, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'legend-item';
+    btn.dataset.id = cat.id;
+
+    const left = document.createElement('span');
+    left.className = 'legend-left';
+
+    const icon = document.createElement('span');
+    icon.className = 'legend-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = cat.svg;
+
+    const name = document.createElement('span');
+    name.className = 'legend-name';
+    name.textContent = cat.name;
+
+    left.appendChild(icon);
+    left.appendChild(name);
+
+    const size = document.createElement('span');
+    size.className = 'legend-size';
+    size.textContent = fmtGb(cat.initGb);
+
+    btn.appendChild(left);
+    btn.appendChild(size);
+
+    const onActivate = () => {
+      if (mode !== 'idle') return;
+      hoveredId = cat.id;
+      syncUi();
+      drawCanvas();
+    };
+    const onDeactivate = () => {
+      if (hoveredId === cat.id) {
+        hoveredId = null;
+        syncUi();
+        drawCanvas();
+      }
+    };
+
+    btn.addEventListener('pointerenter', onActivate);
+    btn.addEventListener('pointerleave', onDeactivate);
+    btn.addEventListener('focus', () => {
+      onActivate();
+      liveStatusEl.textContent = `${cat.name}: ${fmtGb(catValues[idx])}. ${cat.insight}`;
+    });
+    btn.addEventListener('blur', onDeactivate);
+
+    legendGridEl.appendChild(btn);
+    return { cat, idx, btn, icon, size };
+  });
+
+  function isDarkScheme() {
+    const inline = document.documentElement.style.colorScheme;
+    if (inline === 'dark') return true;
+    if (inline === 'light') return false;
+    return darkMedia.matches;
+  }
+
+  function catColor(cat) {
+    return isDarkScheme() ? cat.darkColor : cat.lightColor;
+  }
+
+  function refreshIconColors() {
+    for (let i = 0; i < legendEntries.length; i++) {
+      legendEntries[i].icon.style.color = catColor(legendEntries[i].cat);
+    }
+  }
+
+  let curW = 0;
+  let curH = 0;
+  let curDpr = 0;
+  let barX = 2;
+  let barW = 540;
+
+  function totalUsedGb() {
+    let total = 0;
+    for (let i = 0; i < catValues.length; i++) {
+      total += catValues[i];
+    }
+    return total * scanProgress;
+  }
+
+  function segmentFrontX(targetId) {
+    let accGb = 0;
+    for (let i = 0; i < CATEGORIES.length; i++) {
+      accGb += catValues[i] * scanProgress;
+      if (CATEGORIES[i].id === targetId) break;
+    }
+    return barX + (accGb / TOTAL_DISK_GB) * barW;
+  }
+
+  function emitSparksAt(frontX, colorHex, count) {
+    const [r, g, b] = hexToRgb(colorHex);
+    for (let i = 0; i < count; i++) {
+      const ySpawn = HEADROOM_H + 3 + rng() * (BAR_H - 6);
+      const xJitter = (rng() - 0.35) * 8;
+      const mixWhite = 0.15 + rng() * 0.4;
+      const pr = Math.round(lerp(r, 255, mixWhite));
+      const pg = Math.round(lerp(g, 250, mixWhite));
+      const pb = Math.round(lerp(b, 235, mixWhite));
+      particles.push({
+        x: frontX + xJitter,
+        y: ySpawn,
+        vx: (rng() - 0.42) * 28,
+        vy: -(36 + rng() * 48),
+        size: 1.5 + rng() * 1.5,
+        age: 0,
+        life: 0.48 + rng() * 0.52,
+        rgb: [pr, pg, pb],
+        round: rng() > 0.45
+      });
+    }
+  }
+
+  function stepParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.age += dt;
+      if (p.age >= p.life) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy -= 14 * dt; // 轻微热浮力上扬
+    }
+  }
+
+  // 解析 URL 定格参数
+  const params = new URLSearchParams(window.location.search);
+  const hasAnyParam =
+    params.has('settled') ||
+    params.has('hover') ||
+    params.has('clear') ||
+    params.has('done');
+
+  function applyInitialUrlState() {
+    if (params.has('done')) {
+      catValues = CATEGORIES.map((c) => (c.afterGb !== null ? c.afterGb : c.initGb));
+      lastFreedGb = 31.2;
+      mode = 'idle';
+      scanProgress = 1;
+      frozenSnapshot = true;
+      return;
+    }
+
+    if (params.has('clear')) {
+      const cid = params.get('clear');
+      const targetIdx = CATEGORIES.findIndex((c) => c.id === cid && c.afterGb !== null);
+      const at = clamp(Number(params.get('at') ?? '0.45'), 0, 1);
+      if (targetIdx >= 0) {
+        // 若直接定格清空 trash，默认 caches 已先清完以贴合阶段 B
+        if (cid === 'trash') {
+          const cIdx = CATEGORIES.findIndex((c) => c.id === 'caches');
+          catValues[cIdx] = CATEGORIES[cIdx].afterGb;
+        }
+        mode = 'clearing';
+        clearTargetId = cid;
+        clearFromGb = CATEGORIES[targetIdx].initGb;
+        clearToGb = CATEGORIES[targetIdx].afterGb;
+        clearProgress = at;
+        frozenSnapshot = true;
+
+        // 用确定性种子预演从 0 到 at 的粒子蒸发云，使首帧即有真实的上升火花羽流
+        rng = mulberry32(20261222);
+        particles = [];
+        const simDuration = at * CLEAR_DURATION;
+        const simStep = 1 / 60;
+        const steps = Math.max(1, Math.round(simDuration / simStep));
+        for (let s = 1; s <= steps; s++) {
+          const p = (s / steps) * at;
+          catValues[targetIdx] = lerp(clearFromGb, clearToGb, p);
+          stepParticles(simStep);
+          const fx = segmentFrontX(cid);
+          emitSparksAt(fx, catColor(CATEGORIES[targetIdx]), 4);
+        }
+        catValues[targetIdx] = lerp(clearFromGb, clearToGb, at);
+        return;
+      }
+    }
+
+    if (params.has('hover')) {
+      const hid = params.get('hover');
+      if (CATEGORIES.some((c) => c.id === hid)) {
+        hoveredId = hid;
+      }
+      mode = 'idle';
+      scanProgress = 1;
+      frozenSnapshot = true;
+      return;
+    }
+
+    if (params.has('settled') || reducedMedia.matches) {
+      mode = 'idle';
+      scanProgress = 1;
+      return;
+    }
+
+    // 默认无参数：平滑执行一次 0.56s 快速入场扫描，700ms 前稳落于可交互终态
+    startScan(0.56);
+  }
+
+  function syncUi() {
+    refreshIconColors();
+
+    const used = totalUsedGb();
+    const avail = Math.max(0, TOTAL_DISK_GB - used);
+    usedGbEl.textContent = fmtGb(used);
+    rescanBtn.disabled = mode === 'scanning' || (mode === 'clearing' && !frozenSnapshot);
+    rescanBtn.dataset.spinning = mode === 'scanning' ? 'true' : 'false';
+
+    // 更新 9 个分类右侧容量与高亮淡化
+    const activeHover = mode === 'idle' ? hoveredId : null;
+    legendGridEl.dataset.dimming = activeHover ? 'true' : 'false';
+    for (let i = 0; i < legendEntries.length; i++) {
+      const entry = legendEntries[i];
+      entry.size.textContent = fmtGb(catValues[i] * scanProgress);
+      entry.btn.dataset.active = activeHover === entry.cat.id ? 'true' : 'false';
+      entry.btn.setAttribute(
+        'aria-label',
+        `${entry.cat.name}, ${fmtGb(catValues[i] * scanProgress)}`
+      );
+    }
+
+    // 更新头部第 2 行状态微文案
+    if (mode === 'scanning') {
+      const pIdx = Math.min(SCAN_PATHS.length - 1, Math.floor(scanProgress * SCAN_PATHS.length));
+      subRowEl.innerHTML = `<span class="sub-lead">Calculating</span><span class="sub-path">${SCAN_PATHS[pIdx]}</span>`;
+    } else if (mode === 'clearing') {
+      const paths = clearTargetId === 'caches' ? CACHE_PATHS : TRASH_PATHS;
+      const pIdx = Math.min(paths.length - 1, Math.floor(clearProgress * paths.length));
+      const lead = clearTargetId === 'caches' ? 'Clearing caches' : 'Emptying Trash';
+      subRowEl.innerHTML = `<span class="sub-lead">${lead}</span><span class="sub-path">${paths[pIdx]}</span>`;
+    } else if (activeHover) {
+      const hIdx = CATEGORIES.findIndex((c) => c.id === activeHover);
+      const hCat = CATEGORIES[hIdx];
+      const col = catColor(hCat);
+      subRowEl.innerHTML =
+        `<span class="sub-lead"><span style="color:${col};display:inline-grid;place-items:center">${hCat.svg}</span>${hCat.name}</span>` +
+        `<span class="sub-size">${fmtGb(catValues[hIdx])}</span>` +
+        `<span class="sub-detail">· ${hCat.insight}</span>`;
+    } else if (lastFreedGb > 0) {
+      subRowEl.innerHTML =
+        `<span class="sub-lead"><span class="check-mark" aria-hidden="true">✓</span>Freed ${fmtGb(lastFreedGb)}</span>` +
+        `<span class="sub-detail">· ${fmtGb(avail)} available</span>`;
+    } else {
+      subRowEl.innerHTML = `<span class="sub-detail">${fmtGb(avail)} available</span>`;
+    }
+
+    // 更新底部建议与操作按钮
+    const cachesIdx = CATEGORIES.findIndex((c) => c.id === 'caches');
+    const trashIdx = CATEGORIES.findIndex((c) => c.id === 'trash');
+    const cachesReclaimable = catValues[cachesIdx] > CATEGORIES[cachesIdx].afterGb + 0.05;
+    const trashReclaimable = catValues[trashIdx] > CATEGORIES[trashIdx].afterGb + 0.05;
+
+    footerIconEl.dataset.spinning = mode === 'scanning' ? 'true' : 'false';
+
+    if (mode === 'scanning') {
+      footerIconEl.style.color = 'var(--muted)';
+      footerIconEl.innerHTML = ICON_SPINNER;
+      footerTextEl.textContent = 'Looking for space you can reclaim…';
+      actionBtn.hidden = true;
+    } else if (
+      (mode === 'clearing' && clearTargetId === 'caches') ||
+      (mode === 'idle' && cachesReclaimable)
+    ) {
+      const cCat = CATEGORIES[cachesIdx];
+      footerIconEl.style.color = catColor(cCat);
+      footerIconEl.innerHTML = cCat.svg;
+      footerTextEl.textContent = `Caches are using ${fmtGb(cCat.initGb)}. Apps rebuild them automatically.`;
+      actionBtn.hidden = false;
+      actionBtn.textContent = 'Clear caches';
+      actionBtn.disabled = mode === 'clearing' && !frozenSnapshot;
+    } else if (
+      (mode === 'clearing' && clearTargetId === 'trash') ||
+      (mode === 'idle' && trashReclaimable)
+    ) {
+      const tCat = CATEGORIES[trashIdx];
+      footerIconEl.style.color = catColor(tCat);
+      footerIconEl.innerHTML = tCat.svg;
+      footerTextEl.textContent = `Trash holds ${fmtGb(tCat.initGb)} of previously deleted files.`;
+      actionBtn.hidden = false;
+      actionBtn.textContent = 'Empty Trash';
+      actionBtn.disabled = mode === 'clearing' && !frozenSnapshot;
+    } else {
+      footerIconEl.style.color = 'var(--ok)';
+      footerIconEl.innerHTML = ICON_CHECK;
+      footerTextEl.textContent = 'Nothing else needs clearing right now.';
+      actionBtn.hidden = true;
+    }
+  }
+
+  function drawCanvas() {
+    if (!curW || !curH) return;
+    const dark = isDarkScheme();
+    const barY = HEADROOM_H;
+
+    ctx.save();
+    ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0);
+    ctx.clearRect(0, 0, curW, curH);
+
+    // 1. 存储条空槽底色与细边框
+    ctx.fillStyle = dark ? '#121415' : '#f5f6f8';
+    ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(23, 24, 26, 0.09)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(barX + 0.5, barY + 0.5, barW - 1, BAR_H - 1, BAR_R);
+    ctx.fill();
+    ctx.stroke();
+
+    // 点阵网格行列几何（17 行居中排布于 82px 高槽内）
+    const numRows = 17;
+    const gridSpanY = (numRows - 1) * PITCH;
+    const firstDotY = barY + (BAR_H - gridSpanY) / 2;
+    const firstDotX = barX + 5;
+    const numCols = Math.max(1, Math.floor((barW - 10) / PITCH) + 1);
+
+    // 裁剪在存储条圆角槽内部绘制背景点与各分类块
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(barX + 0.5, barY + 0.5, barW - 1, BAR_H - 1, BAR_R);
+    ctx.clip();
+
+    // 空槽底暗网格点
+    ctx.fillStyle = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(23, 24, 26, 0.10)';
+    for (let c = 0; c < numCols; c++) {
+      const dx = firstDotX + c * PITCH;
+      for (let r = 0; r < numRows; r++) {
+        const dy = firstDotY + r * PITCH;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 0.82, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 计算各分类当前水平区段（扫描中按累计前沿截断）
+    let totalRaw = 0;
+    for (let i = 0; i < catValues.length; i++) totalRaw += catValues[i];
+    const revealedGb = totalRaw * scanProgress;
+
+    const segments = [];
+    let cursorGb = 0;
+    for (let i = 0; i < CATEGORIES.length; i++) {
+      const val = catValues[i];
+      if (val <= 0.05) continue;
+      const segStartGb = cursorGb;
+      const segEndGb = Math.min(revealedGb, cursorGb + val);
+      cursorGb += val;
+      if (segEndGb <= segStartGb + 0.02) continue;
+
+      const sx0 = barX + (segStartGb / TOTAL_DISK_GB) * barW;
+      const sx1 = barX + (segEndGb / TOTAL_DISK_GB) * barW;
+      segments.push({
+        idx: i,
+        cat: CATEGORIES[i],
+        x0: sx0,
+        x1: sx1,
+        color: catColor(CATEGORIES[i])
+      });
+    }
+
+    const activeHover = mode === 'idle' ? hoveredId : null;
+
+    // 2. 绘制每个分类块的着色衬底、点阵簇与发光边框
+    for (let s = 0; s < segments.length; s++) {
+      const seg = segments[s];
+      const sw = seg.x1 - seg.x0;
+      if (sw < 1.2) continue;
+
+      const [cr, cg, cb] = hexToRgb(seg.color);
+      const isFocused = activeHover === seg.cat.id;
+      const dimMul = activeHover && !isFocused ? 0.24 : 1.0;
+
+      // 区块柔和底色
+      const tintAlpha = (dark ? 0.13 : 0.10) * dimMul * (isFocused ? 1.25 : 1.0);
+      ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${tintAlpha.toFixed(3)})`;
+      ctx.fillRect(seg.x0, barY, sw, BAR_H);
+
+      // 区块内部点阵（顶/底边缘加亮 + 确定性细胞聚簇肌理）
+      const cStart = Math.max(0, Math.ceil((seg.x0 + 1.4 - firstDotX) / PITCH));
+      const cEnd = Math.min(numCols - 1, Math.floor((seg.x1 - 1.4 - firstDotX) / PITCH));
+
+      for (let c = cStart; c <= cEnd; c++) {
+        const dx = firstDotX + c * PITCH;
+        const nearSegEdge = dx - seg.x0 < 5.2 || seg.x1 - dx < 5.2;
+
+        for (let r = 0; r < numRows; r++) {
+          const dy = firstDotY + r * PITCH;
+          const isTopBottom = r === 0 || r === numRows - 1;
+
+          const n1 = smoothNoise2D(c * 0.30 + seg.idx * 11.7, r * 0.30 + seg.idx * 5.3, seg.idx);
+          const n2 = hash2D(c, r, seg.idx * 17 + 3);
+          const cluster = n1 * 0.72 + n2 * 0.28;
+
+          let dotR = 0.88;
+          let dotA = dark ? 0.20 : 0.22;
+          let whiteMix = 0;
+
+          if (isTopBottom) {
+            dotR = 1.36;
+            dotA = 0.78 + 0.20 * n2;
+            whiteMix = dark ? 0.18 : 0.06;
+          } else if (cluster > 0.56 || (nearSegEdge && n2 > 0.62)) {
+            const k = clamp((cluster - 0.52) / 0.44, 0, 1);
+            dotR = lerp(1.12, 1.54, k);
+            dotA = lerp(0.56, 0.96, k);
+            if (k > 0.72 && n2 > 0.68) {
+              whiteMix = dark ? 0.42 : 0.22;
+            }
+          }
+
+          // 扫描前沿 24px 亮白波加成
+          if (mode === 'scanning') {
+            const waveX = barX + (revealedGb / TOTAL_DISK_GB) * barW;
+            const distToFront = waveX - dx;
+            if (distToFront >= 0 && distToFront < 26) {
+              const wBoost = 1 - distToFront / 26;
+              dotR = Math.max(dotR, lerp(dotR, 1.62, wBoost));
+              dotA = lerp(dotA, 1.0, wBoost * 0.85);
+              whiteMix = Math.max(whiteMix, wBoost * (dark ? 0.68 : 0.45));
+            }
+          }
+
+          dotA *= dimMul;
+          if (isFocused) dotA = Math.min(1, dotA * 1.12);
+
+          const dr = Math.round(lerp(cr, 255, whiteMix));
+          const dg = Math.round(lerp(cg, 255, whiteMix));
+          const db = Math.round(lerp(cb, 255, whiteMix));
+
+          ctx.fillStyle = `rgba(${dr}, ${dg}, ${db}, ${dotA.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(dx, dy, dotR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 区块 1.2px 锐利/微霓虹色框
+      const isFirst = s === 0;
+      const isLast = s === segments.length - 1;
+      const rLeft = isFirst ? BAR_R - 0.8 : 1.5;
+      const rRight = isLast ? 4 : 1.5;
+
+      ctx.save();
+      if (dark && dimMul > 0.5) {
+        ctx.shadowColor = seg.color;
+        ctx.shadowBlur = isFocused ? 9 : 6;
+      }
+      const borderAlpha = (isFocused ? 1.0 : 0.90) * dimMul;
+      ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${borderAlpha.toFixed(3)})`;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.roundRect(
+        seg.x0 + 0.65,
+        barY + 0.65,
+        Math.max(0.8, sw - 1.3),
+        BAR_H - 1.3,
+        [rLeft, rRight, rRight, rLeft]
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 扫描波柔光竖带
+    if (mode === 'scanning' && segments.length > 0) {
+      const waveX = segments[segments.length - 1].x1;
+      const grad = ctx.createLinearGradient(waveX - 24, 0, waveX + 3, 0);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      grad.addColorStop(0.85, dark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.36)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(waveX - 24, barY, 27, BAR_H);
+    }
+
+    ctx.restore(); // 结束存储条圆角裁剪，使粒子可自由飘入上方 26px 留白区
+
+    // 3. 收缩前沿蒸发辉光与上升火花粒子云（Sparks）
+    if (mode === 'clearing' && clearTargetId) {
+      const tCat = CATEGORIES.find((c) => c.id === clearTargetId);
+      if (tCat) {
+        const fx = segmentFrontX(clearTargetId);
+        const [er, eg, eb] = hexToRgb(catColor(tCat));
+        const edgeGrad = ctx.createLinearGradient(fx - 8, 0, fx + 8, 0);
+        edgeGrad.addColorStop(0, `rgba(${er}, ${eg}, ${eb}, 0)`);
+        edgeGrad.addColorStop(0.5, `rgba(${er}, ${eg}, ${eb}, ${dark ? 0.36 : 0.26})`);
+        edgeGrad.addColorStop(1, `rgba(${er}, ${eg}, ${eb}, 0)`);
+        ctx.fillStyle = edgeGrad;
+        ctx.fillRect(fx - 8, barY - 2, 16, BAR_H + 4);
+      }
+    }
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const u = clamp(p.age / p.life, 0, 1);
+      const fadeIn = clamp(u / 0.12, 0, 1);
+      const fadeOut = Math.pow(1 - u, 1.35);
+      const alpha = fadeIn * fadeOut * 0.96;
+      if (alpha < 0.02) continue;
+
+      const [pr, pg, pb] = p.rgb;
+      ctx.save();
+      if (dark) {
+        ctx.shadowColor = `rgba(${pr}, ${pg}, ${pb}, ${(alpha * 0.85).toFixed(3)})`;
+        ctx.shadowBlur = 5;
+      }
+      ctx.fillStyle = `rgba(${pr}, ${pg}, ${pb}, ${alpha.toFixed(3)})`;
+      if (p.round) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * 0.56, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function resizeCanvas() {
+    const rect = barWrapEl.getBoundingClientRect();
+    const w = Math.max(200, Math.round(rect.width));
+    const h = Math.max(96, Math.round(rect.height));
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    if (w === curW && h === curH && dpr === curDpr) return;
+
+    const prevBarW = barW;
+    curW = w;
+    curH = h;
+    curDpr = dpr;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    barX = 2;
+    barW = Math.max(160, w - 4);
+
+    // 若从初始假定宽度调整为真实 DOM 宽度，同步缩放已预演粒子的水平坐标
+    if (particles.length > 0 && prevBarW > 0 && prevBarW !== barW) {
+      const ratio = barW / prevBarW;
+      for (let i = 0; i < particles.length; i++) {
+        particles[i].x = barX + (particles[i].x - barX) * ratio;
+      }
+    }
+
+    drawCanvas();
+  }
+
+  // ---------------- 动画循环（扫描 & 粒子清理） ----------------
+  let rafId = 0;
+  let animStartAt = 0;
+  let lastTickAt = 0;
+  let activeScanDur = SCAN_DURATION;
+
+  function stopAnim() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function startScan(durationSec = SCAN_DURATION) {
+    stopAnim();
+    frozenSnapshot = false;
+    hoveredId = null;
+    lastFreedGb = 0;
+    particles = [];
+    catValues = CATEGORIES.map((c) => c.initGb);
+
+    if (reducedMedia.matches) {
+      mode = 'idle';
+      scanProgress = 1;
+      syncUi();
+      drawCanvas();
+      liveStatusEl.textContent = `Storage scan complete. ${fmtGb(totalUsedGb())} of 512 GB used.`;
+      return;
+    }
+
+    mode = 'scanning';
+    scanProgress = 0.02;
+    activeScanDur = durationSec;
+    animStartAt = performance.now();
+    lastTickAt = animStartAt;
+    syncUi();
+    drawCanvas();
+
+    const tick = (now) => {
+      const elapsed = (now - animStartAt) / 1000;
+      const raw = clamp(elapsed / activeScanDur, 0, 1);
+      // easeOutCubic
+      scanProgress = 1 - Math.pow(1 - raw, 3);
+
+      if (raw >= 1) {
+        scanProgress = 1;
+        mode = 'idle';
+        rafId = 0;
+        syncUi();
+        drawCanvas();
+        liveStatusEl.textContent = `Storage scan complete. ${fmtGb(totalUsedGb())} of 512 GB used.`;
+        return;
+      }
+
+      syncUi();
+      drawCanvas();
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function startClear(targetId, resumeFromProgress = 0) {
+    const idx = CATEGORIES.findIndex((c) => c.id === targetId);
+    if (idx < 0 || CATEGORIES[idx].afterGb === null) return;
+
+    stopAnim();
+    const startProg = frozenSnapshot && clearTargetId === targetId ? resumeFromProgress : 0;
+    frozenSnapshot = false;
+    hoveredId = null;
+    clearTargetId = targetId;
+    clearFromGb = CATEGORIES[idx].initGb;
+    clearToGb = CATEGORIES[idx].afterGb;
+    const freedAmount = clearFromGb - clearToGb;
+
+    if (reducedMedia.matches) {
+      catValues[idx] = clearToGb;
+      particles = [];
+      mode = 'idle';
+      lastFreedGb = freedAmount;
+      syncUi();
+      drawCanvas();
+      liveStatusEl.textContent = `Freed ${fmtGb(freedAmount)}. ${fmtGb(TOTAL_DISK_GB - totalUsedGb())} available.`;
+      return;
+    }
+
+    mode = 'clearing';
+    clearProgress = startProg;
+    const now0 = performance.now();
+    animStartAt = now0 - startProg * CLEAR_DURATION * 1000;
+    lastTickAt = now0;
+    syncUi();
+
+    const tick = (now) => {
+      const dt = clamp((now - lastTickAt) / 1000, 0.001, 0.04);
+      lastTickAt = now;
+      const elapsed = (now - animStartAt) / 1000;
+      const raw = clamp(elapsed / CLEAR_DURATION, 0, 1);
+      // 平滑缓出使数字与粒子收尾自然
+      const eased = 1 - Math.pow(1 - raw, 1.65);
+
+      if (raw < 1) {
+        clearProgress = raw;
+        catValues[idx] = lerp(clearFromGb, clearToGb, eased);
+        stepParticles(dt);
+        const fx = segmentFrontX(targetId);
+        emitSparksAt(fx, catColor(CATEGORIES[idx]), 4);
+        syncUi();
+        drawCanvas();
+        rafId = requestAnimationFrame(tick);
+      } else {
+        catValues[idx] = clearToGb;
+        mode = 'idle';
+        clearTargetId = null;
+        lastFreedGb = freedAmount;
+        stepParticles(dt);
+        syncUi();
+        drawCanvas();
+
+        if (particles.length > 0) {
+          // 让剩余火花自然飘完消散
+          const tailTick = (tNow) => {
+            const tDt = clamp((tNow - lastTickAt) / 1000, 0.001, 0.04);
+            lastTickAt = tNow;
+            stepParticles(tDt);
+            drawCanvas();
+            if (particles.length > 0) {
+              rafId = requestAnimationFrame(tailTick);
+            } else {
+              rafId = 0;
+            }
+          };
+          rafId = requestAnimationFrame(tailTick);
+        } else {
+          rafId = 0;
+        }
+        liveStatusEl.textContent = `Freed ${fmtGb(freedAmount)}. ${fmtGb(TOTAL_DISK_GB - totalUsedGb())} available.`;
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  // 存储条本身支持悬停命中对应分类
+  canvas.addEventListener('pointermove', (e) => {
+    if (mode !== 'idle') return;
+    const rect = barWrapEl.getBoundingClientRect();
+    const lx = e.clientX - rect.left;
+    const ly = e.clientY - rect.top;
+    if (ly < HEADROOM_H || ly > HEADROOM_H + BAR_H || lx < barX || lx > barX + barW) {
+      if (hoveredId !== null) {
+        hoveredId = null;
+        syncUi();
+        drawCanvas();
+      }
+      return;
+    }
+
+    let acc = 0;
+    let hit = null;
+    for (let i = 0; i < CATEGORIES.length; i++) {
+      if (catValues[i] <= 0.05) continue;
+      const x0 = barX + (acc / TOTAL_DISK_GB) * barW;
+      acc += catValues[i];
+      const x1 = barX + (acc / TOTAL_DISK_GB) * barW;
+      if (lx >= x0 && lx <= x1) {
+        hit = CATEGORIES[i].id;
+        break;
+      }
+    }
+
+    if (hit !== hoveredId) {
+      hoveredId = hit;
+      syncUi();
+      drawCanvas();
+    }
+  });
+
+  barWrapEl.addEventListener('pointerleave', () => {
+    if (mode === 'idle' && hoveredId !== null) {
+      hoveredId = null;
+      syncUi();
+      drawCanvas();
+    }
+  });
+
+  rescanBtn.addEventListener('click', () => {
+    startScan(SCAN_DURATION);
+  });
+
+  actionBtn.addEventListener('click', () => {
+    if (frozenSnapshot && mode === 'clearing' && clearTargetId) {
+      startClear(clearTargetId, clearProgress);
+      return;
+    }
+    if (mode !== 'idle') return;
+
+    const cachesIdx = CATEGORIES.findIndex((c) => c.id === 'caches');
+    const trashIdx = CATEGORIES.findIndex((c) => c.id === 'trash');
+    if (catValues[cachesIdx] > CATEGORIES[cachesIdx].afterGb + 0.05) {
+      startClear('caches', 0);
+    } else if (catValues[trashIdx] > CATEGORIES[trashIdx].afterGb + 0.05) {
+      startClear('trash', 0);
+    }
+  });
+
+  // 先量真实画布尺寸再初始化 URL 定格态，确保预演粒子精确落在目标分类右缘
+  const initRect = barWrapEl.getBoundingClientRect();
+  curW = Math.max(200, Math.round(initRect.width));
+  curH = Math.max(96, Math.round(initRect.height));
+  curDpr = Math.max(1, window.devicePixelRatio || 1);
+  canvas.width = Math.round(curW * curDpr);
+  canvas.height = Math.round(curH * curDpr);
+  barX = 2;
+  barW = Math.max(160, curW - 4);
+
+  applyInitialUrlState();
+  syncUi();
+  drawCanvas();
+
+  const ro = new ResizeObserver(() => resizeCanvas());
+  ro.observe(barWrapEl);
+
+  const onSchemeChange = () => {
+    if (frozenSnapshot && mode === 'clearing' && clearTargetId) {
+      // 切换主题时更新定格粒子的深浅主题色
+      const idx = CATEGORIES.findIndex((c) => c.id === clearTargetId);
+      if (idx >= 0) {
+        rng = mulberry32(20261222);
+        particles = [];
+        const simSteps = Math.max(1, Math.round((clearProgress * CLEAR_DURATION) * 60));
+        for (let s = 1; s <= simSteps; s++) {
+          const p = (s / simSteps) * clearProgress;
+          catValues[idx] = lerp(clearFromGb, clearToGb, p);
+          stepParticles(1 / 60);
+          emitSparksAt(segmentFrontX(clearTargetId), catColor(CATEGORIES[idx]), 4);
+        }
+        catValues[idx] = lerp(clearFromGb, clearToGb, clearProgress);
+      }
+    }
+    syncUi();
+    drawCanvas();
+  };
+
+  darkMedia.addEventListener('change', onSchemeChange);
+  window.addEventListener('message', () => requestAnimationFrame(onSchemeChange));
+
+  if (document.fonts && document.fonts.ready) {
+    Promise.all([
+      document.fonts.load('400 12px Inter'),
+      document.fonts.load('500 12px Inter'),
+      document.fonts.load('600 22px Inter'),
+      document.fonts.load('400 12px "JetBrains Mono"'),
+      document.fonts.load('500 12px "JetBrains Mono"')
+    ]).catch(() => {}).finally(() => {
+      if (hasAnyParam) {
+        document.fonts.ready.then(() => drawCanvas());
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>
