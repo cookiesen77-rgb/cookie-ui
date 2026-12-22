@@ -29,3 +29,4 @@
 | [Cue Kit](cue-kit.md) | MIT | `demos/cue-kit-*`（全部组件改写为 demo） |
 | [Cue](cue.md) | 付费商业库，保留所有权利（只做技法复刻，代码自写） | `demos/cue-tech-*` |
 | [Bencho](bencho.md) | 付费商业库，保留所有权利（只做技法复刻，代码自写） | `demos/bencho-*` |
+| [beUI](beui.md) | MIT | `demos/beui-*`（精选组件改写为原生单文件 demo） |
