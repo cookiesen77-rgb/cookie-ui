@@ -1,0 +1,1708 @@
+<!doctype html>
+<!--
+  MIT License · Copyright (c) 2026
+  Bencho Finds · Dithered upload (Original design by Aadi · https://bencho.dev/finds/aadichowdhury7-dithered-upload)
+  Independent zero-dependency technique recreation with original code, copy, procedural still life, and Bayer dither engine.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dithered Upload · Multi-Pass Bayer Progressive Reveal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --dupl-font: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --dupl-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --dupl-bg: #F1EFED;
+  --dupl-bg-glow: #F7F5F3;
+  --dupl-card: #FFFFFF;
+  --dupl-card-border: rgba(24, 22, 20, 0.065);
+  --dupl-card-shadow: 0 2px 6px rgba(24, 22, 20, 0.04), 0 18px 42px -12px rgba(24, 22, 20, 0.11);
+  --dupl-inner-bg: #F7F5F1;
+  --dupl-dash: #CECBC5;
+  --dupl-dash-active: #1A1A18;
+  --dupl-dot-idle: rgba(40, 37, 33, 0.16);
+  --dupl-dot-active: #171614;
+  --dupl-fg: #161614;
+  --dupl-fg-muted: #726F68;
+  --dupl-success: #466B4B;
+  --dupl-btn-bg: #F2F0EC;
+  --dupl-btn-hover: #E6E3DD;
+  --dupl-bar-fill: #242320;
+  --dupl-bar-track: rgba(40, 37, 33, 0.14);
+  --dupl-dither-paper: #F5F2EB;
+  --dupl-dither-dark: #181715;
+  --dupl-icon-shadow: 0 1px 3px rgba(24, 22, 20, 0.05), 0 6px 14px -4px rgba(24, 22, 20, 0.08);
+  --dupl-chip-shadow: 0 2px 6px rgba(24, 22, 20, 0.06), 0 10px 24px -8px rgba(24, 22, 20, 0.14);
+  --dupl-focus: #2563EB;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --dupl-bg: #131312;
+    --dupl-bg-glow: #191917;
+    --dupl-card: #1C1C1A;
+    --dupl-card-border: rgba(255, 255, 255, 0.09);
+    --dupl-card-shadow: 0 4px 12px rgba(0, 0, 0, 0.38), 0 22px 48px -12px rgba(0, 0, 0, 0.64);
+    --dupl-inner-bg: #171715;
+    --dupl-dash: #3E3D39;
+    --dupl-dash-active: #F2EFEA;
+    --dupl-dot-idle: rgba(245, 242, 236, 0.15);
+    --dupl-dot-active: #F2EFEA;
+    --dupl-fg: #F3F1EC;
+    --dupl-fg-muted: #9E9B94;
+    --dupl-success: #7BC286;
+    --dupl-btn-bg: #2A2926;
+    --dupl-btn-hover: #353430;
+    --dupl-bar-fill: #EBE8E2;
+    --dupl-bar-track: rgba(245, 242, 236, 0.16);
+    --dupl-dither-paper: #23221F;
+    --dupl-dither-dark: #ECE9E2;
+    --dupl-icon-shadow: 0 2px 6px rgba(0, 0, 0, 0.32), 0 8px 18px -4px rgba(0, 0, 0, 0.45);
+    --dupl-chip-shadow: 0 4px 10px rgba(0, 0, 0, 0.36), 0 14px 28px -8px rgba(0, 0, 0, 0.56);
+    --dupl-focus: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  --dupl-bg: #131312;
+  --dupl-bg-glow: #191917;
+  --dupl-card: #1C1C1A;
+  --dupl-card-border: rgba(255, 255, 255, 0.09);
+  --dupl-card-shadow: 0 4px 12px rgba(0, 0, 0, 0.38), 0 22px 48px -12px rgba(0, 0, 0, 0.64);
+  --dupl-inner-bg: #171715;
+  --dupl-dash: #3E3D39;
+  --dupl-dash-active: #F2EFEA;
+  --dupl-dot-idle: rgba(245, 242, 236, 0.15);
+  --dupl-dot-active: #F2EFEA;
+  --dupl-fg: #F3F1EC;
+  --dupl-fg-muted: #9E9B94;
+  --dupl-success: #7BC286;
+  --dupl-btn-bg: #2A2926;
+  --dupl-btn-hover: #353430;
+  --dupl-bar-fill: #EBE8E2;
+  --dupl-bar-track: rgba(245, 242, 236, 0.16);
+  --dupl-dither-paper: #23221F;
+  --dupl-dither-dark: #ECE9E2;
+  --dupl-icon-shadow: 0 2px 6px rgba(0, 0, 0, 0.32), 0 8px 18px -4px rgba(0, 0, 0, 0.45);
+  --dupl-chip-shadow: 0 4px 10px rgba(0, 0, 0, 0.36), 0 14px 28px -8px rgba(0, 0, 0, 0.56);
+  --dupl-focus: #60A5FA;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100svh;
+  background: var(--dupl-bg);
+  color: var(--dupl-fg);
+  font-family: var(--dupl-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.dupl-font-prewarm {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0.001;
+  pointer-events: none;
+  z-index: -1;
+}
+.dupl-pw-400 { font: 400 13px/1 var(--dupl-font); }
+.dupl-pw-500 { font: 500 15px/1 var(--dupl-font); }
+.dupl-pw-600 { font: 600 13px/1 var(--dupl-font); }
+.dupl-pw-m400 { font: 400 13px/1 var(--dupl-mono); }
+.dupl-pw-m500 { font: 500 14px/1 var(--dupl-mono); }
+
+.dupl-stage {
+  min-height: 100svh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 18px 16px;
+  background: radial-gradient(circle at 50% 44%, var(--dupl-bg-glow) 0%, var(--dupl-bg) 72%);
+  overflow-x: clip;
+  position: relative;
+}
+
+.dupl-card {
+  width: min(444px, 100%);
+  padding: 12px;
+  border-radius: 24px;
+  background: var(--dupl-card);
+  border: 1px solid var(--dupl-card-border);
+  box-shadow: var(--dupl-card-shadow);
+  position: relative;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Idle & Drag Dropzone */
+.dupl-dropzone {
+  position: relative;
+  width: 100%;
+  height: 248px;
+  border-radius: 14px;
+  background: var(--dupl-inner-bg);
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dupl-dropzone:focus-visible {
+  outline: 2px solid var(--dupl-focus);
+  outline-offset: 2px;
+}
+
+.dupl-dropzone[hidden] {
+  display: none;
+}
+
+.dupl-dot-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.dupl-dash-svg {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  pointer-events: none;
+  overflow: visible;
+}
+
+.dupl-dash-rect {
+  fill: none;
+  stroke: var(--dupl-dash);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 6;
+  stroke-linecap: round;
+  transition: stroke 160ms ease;
+}
+
+.dupl-dropzone.dupl-is-dragover .dupl-dash-rect {
+  stroke: var(--dupl-dash-active);
+}
+
+.dupl-drop-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 10px 18px;
+  border-radius: 16px;
+}
+
+.dupl-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--dupl-card);
+  border: 1px solid var(--dupl-card-border);
+  box-shadow: var(--dupl-icon-shadow);
+  display: grid;
+  place-items: center;
+  color: var(--dupl-fg);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dupl-dropzone.dupl-is-dragover .dupl-icon-box {
+  transform: translateY(-2px) scale(1.04);
+}
+
+.dupl-drop-title {
+  margin: 15px 0 0;
+  font: 500 15px/20px var(--dupl-font);
+  letter-spacing: -0.015em;
+  color: var(--dupl-fg);
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--dupl-inner-bg) 78%, transparent);
+}
+
+.dupl-drop-sub {
+  margin: 5px 0 0;
+  font: 400 12.5px/18px var(--dupl-font);
+  color: var(--dupl-fg-muted);
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--dupl-inner-bg) 78%, transparent);
+}
+
+.dupl-browse-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--dupl-fg);
+  font: 400 12.5px/18px var(--dupl-font);
+  text-decoration: underline;
+  text-underline-offset: 2.5px;
+  cursor: pointer;
+}
+
+.dupl-browse-btn:focus-visible {
+  outline: 2px solid var(--dupl-focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.dupl-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Uploading & Done View */
+.dupl-active-view[hidden] {
+  display: none;
+}
+
+.dupl-media-wrap {
+  width: 100%;
+  height: 248px;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  background: var(--dupl-dither-paper);
+}
+
+.dupl-dither-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.dupl-meta {
+  padding: 14px 4px 4px;
+}
+
+.dupl-meta-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.dupl-filename {
+  font: 500 13.5px/18px var(--dupl-mono);
+  letter-spacing: -0.02em;
+  color: var(--dupl-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dupl-rate {
+  font: 400 12.5px/18px var(--dupl-font);
+  color: var(--dupl-fg-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums; /* tnum-checked: 上传速率与体积读数防横晃 */
+}
+
+.dupl-rate[hidden] {
+  display: none;
+}
+
+.dupl-close-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--dupl-btn-bg);
+  color: var(--dupl-fg-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.dupl-close-btn[hidden] {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dupl-close-btn:hover {
+    background: var(--dupl-btn-hover);
+    color: var(--dupl-fg);
+  }
+}
+
+.dupl-close-btn:active {
+  transform: scale(0.95);
+}
+
+.dupl-close-btn:focus-visible {
+  outline: 2px solid var(--dupl-focus);
+  outline-offset: 2px;
+}
+
+.dupl-meta-sub {
+  margin-top: 3px;
+  min-height: 18px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 12.5px/18px var(--dupl-font);
+  color: var(--dupl-fg-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: 上传速率与体积读数防横晃 */
+}
+
+.dupl-meta-sub.dupl-is-done {
+  color: var(--dupl-success);
+}
+
+.dupl-check-icon {
+  flex-shrink: 0;
+  color: var(--dupl-success);
+}
+
+.dupl-check-icon[hidden] {
+  display: none;
+}
+
+.dupl-bar-canvas {
+  margin-top: 12px;
+  width: 100%;
+  height: 8px;
+  display: block;
+}
+
+/* Draggable / Clickable Sample File Chip */
+.dupl-sample-chip {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 6px 14px 6px 7px;
+  border-radius: 11px;
+  border: 1px solid var(--dupl-card-border);
+  background: var(--dupl-card);
+  color: var(--dupl-fg);
+  box-shadow: var(--dupl-chip-shadow);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease;
+}
+
+.dupl-sample-chip[hidden] {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dupl-sample-chip:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.dupl-sample-chip:focus-visible {
+  outline: 2px solid var(--dupl-focus);
+  outline-offset: 2px;
+}
+
+.dupl-sample-chip.dupl-is-floating {
+  position: fixed;
+  z-index: 30;
+  cursor: grabbing;
+  pointer-events: none;
+  transform: rotate(-2.5deg) scale(1.03);
+}
+
+.dupl-thumb-canvas {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.dupl-chip-name {
+  font: 500 12.5px/1 var(--dupl-mono);
+  letter-spacing: -0.02em;
+  color: var(--dupl-fg);
+}
+
+.dupl-chip-hint {
+  font: 400 11.5px/1 var(--dupl-font);
+  color: var(--dupl-fg-muted);
+}
+
+@media (max-width: 480px) {
+  .dupl-card {
+    padding: 10px;
+    border-radius: 20px;
+  }
+  .dupl-dropzone,
+  .dupl-media-wrap {
+    height: 216px;
+    border-radius: 12px;
+  }
+  .dupl-chip-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dupl-card,
+  .dupl-icon-box,
+  .dupl-close-btn,
+  .dupl-sample-chip,
+  .dupl-dash-rect {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="dupl-font-prewarm" aria-hidden="true">
+  <span class="dupl-pw-400">2.8 MB/s 5.3 of 8.4 MB</span>
+  <span class="dupl-pw-500">Drop an image to upload</span>
+  <span class="dupl-pw-600">Uploaded</span>
+  <span class="dupl-pw-m400">atelier</span>
+  <span class="dupl-pw-m500">atelier-vessel-02.jpg</span>
+</div>
+
+<main class="dupl-stage" id="duplStage">
+  <section class="dupl-card" id="duplCard" aria-label="Image uploader">
+    <!-- Idle & Drag-Over Dropzone -->
+    <div
+      class="dupl-dropzone"
+      id="duplDropzone"
+      tabindex="0"
+      role="button"
+      aria-label="Drop an image to upload, or press Enter to preview dithered upload"
+    >
+      <canvas class="dupl-dot-canvas" id="duplDotCanvas" aria-hidden="true"></canvas>
+      <svg class="dupl-dash-svg" aria-hidden="true">
+        <rect class="dupl-dash-rect" x="0.75" y="0.75" width="99.5%" height="99.2%" rx="11" ry="11"></rect>
+      </svg>
+
+      <div class="dupl-drop-content">
+        <div class="dupl-icon-box" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <path d="M9 11.75V3.5M9 3.5L5.75 6.75M9 3.5L12.25 6.75" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3.25 11.5V13.25C3.25 14.0784 3.92157 14.75 4.75 14.75H13.25C14.0784 14.75 14.75 14.0784 14.75 13.25V11.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <p class="dupl-drop-title" id="duplDropTitle">Drop an image to upload</p>
+        <p class="dupl-drop-sub">
+          or <button type="button" class="dupl-browse-btn" id="duplBrowseBtn">browse</button> &middot; JPG, PNG or WEBP, up to 25 MB
+        </p>
+      </div>
+      <input type="file" class="dupl-file-input" id="duplFileInput" accept="image/*" tabindex="-1">
+    </div>
+
+    <!-- Uploading & Completed Dither View -->
+    <div class="dupl-active-view" id="duplActiveView" hidden>
+      <div class="dupl-media-wrap">
+        <canvas class="dupl-dither-canvas" id="duplDitherCanvas" role="img" aria-label="Progressive Bayer dithered preview of uploaded studio still life"></canvas>
+      </div>
+      <div class="dupl-meta">
+        <div class="dupl-meta-top">
+          <span class="dupl-filename" id="duplFilename">atelier-vessel-02.jpg</span>
+          <span class="dupl-rate" id="duplRate">2.8 MB/s &middot; 2 s left</span>
+          <button type="button" class="dupl-close-btn" id="duplCloseBtn" aria-label="Remove uploaded image and reset" hidden>
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="dupl-meta-sub" id="duplMetaSub" aria-live="polite">
+          <svg class="dupl-check-icon" id="duplCheckIcon" width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true" hidden>
+            <path d="M2.75 7.25L5.6 10.1L11.25 4.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="duplSubText">5.3 of 8.4 MB</span>
+        </div>
+        <canvas class="dupl-bar-canvas" id="duplBarCanvas" aria-hidden="true"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- Draggable & One-Click Sample Image Chip -->
+  <button
+    type="button"
+    class="dupl-sample-chip"
+    id="duplSampleChip"
+    aria-label="Drag atelier-vessel-02.jpg into the dropzone or click to test dithered upload"
+  >
+    <canvas class="dupl-thumb-canvas" id="duplThumbCanvas" width="52" height="52" aria-hidden="true"></canvas>
+    <span class="dupl-chip-name">atelier-vessel-02.jpg</span>
+    <span class="dupl-chip-hint">&middot; drag or click</span>
+  </button>
+</main>
+
+<script>
+(() => {
+  // Theme initialization: reads ?theme=light|dark + system matchMedia listener
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'light' || urlTheme === 'dark') {
+    document.documentElement.setAttribute('data-theme', urlTheme);
+  }
+
+  const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function isDarkActive() {
+    const attr = document.documentElement.getAttribute('data-theme');
+    if (attr === 'dark') return true;
+    if (attr === 'light') return false;
+    return darkMedia.matches;
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  // Standard 4x4 Bayer Ordered Dither Matrix normalized [0, 1)
+  const BAYER4 = [
+    [0, 8, 2, 10],
+    [12, 4, 14, 6],
+    [3, 11, 1, 9],
+    [15, 7, 13, 5]
+  ];
+
+  // Offscreen Retina Procedural Studio Still-Life Canvas (840x496 = 2x of 420x248)
+  const LOGICAL_W = 420;
+  const LOGICAL_H = 248;
+  const HI_W = LOGICAL_W * 2;
+  const HI_H = LOGICAL_H * 2;
+
+  const hiSourceCanvas = document.createElement('canvas');
+  hiSourceCanvas.width = HI_W;
+  hiSourceCanvas.height = HI_H;
+  const hiCtx = hiSourceCanvas.getContext('2d');
+
+  const loSourceCanvas = document.createElement('canvas');
+  loSourceCanvas.width = LOGICAL_W;
+  loSourceCanvas.height = LOGICAL_H;
+  const loCtx = loSourceCanvas.getContext('2d', { willReadFrequently: true });
+
+  const ditherWorkCanvas = document.createElement('canvas');
+  ditherWorkCanvas.width = LOGICAL_W;
+  ditherWorkCanvas.height = LOGICAL_H;
+  const ditherWorkCtx = ditherWorkCanvas.getContext('2d');
+
+  let sourcePixels = null; // Uint8ClampedArray (420 * 248 * 4)
+
+  // Paint 100% original sculptural studio still life (Travertine plinth, Terracotta amphora + twigs, Glazed dark sphere)
+  function paintProceduralStillLife() {
+    const W = HI_W;
+    const H = HI_H;
+    const c = hiCtx;
+    c.save();
+    c.clearRect(0, 0, W, H);
+
+    const horizonY = Math.round(H * 0.69);
+
+    // 1. Warm plaster wall gradient (sunlit cream left -> warm clay-sienna shadow upper-right)
+    const wallGrad = c.createLinearGradient(0, 0, W, horizonY);
+    wallGrad.addColorStop(0, '#E7DACB');
+    wallGrad.addColorStop(0.54, '#D3C0AC');
+    wallGrad.addColorStop(1, '#B49B85');
+    c.fillStyle = wallGrad;
+    c.fillRect(0, 0, W, horizonY + 8);
+
+    // Subtle warm terracotta atmospheric bounce in upper-right corner
+    const cornerWash = c.createRadialGradient(W * 0.92, H * 0.08, 10, W * 0.88, H * 0.14, W * 0.56);
+    cornerWash.addColorStop(0, 'rgba(164, 112, 86, 0.34)');
+    cornerWash.addColorStop(1, 'rgba(164, 112, 86, 0)');
+    c.fillStyle = cornerWash;
+    c.fillRect(0, 0, W, horizonY + 8);
+
+    // 2. Tabletop surface gradient
+    const tableGrad = c.createLinearGradient(0, horizonY, W, H);
+    tableGrad.addColorStop(0, '#D7C7B7');
+    tableGrad.addColorStop(0.55, '#C4B09C');
+    tableGrad.addColorStop(1, '#AA927C');
+    c.fillStyle = tableGrad;
+    c.fillRect(0, horizonY, W, H - horizonY);
+
+    // Soft horizon transition blend
+    const seamGrad = c.createLinearGradient(0, horizonY - 14, 0, horizonY + 18);
+    seamGrad.addColorStop(0, 'rgba(182, 159, 138, 0)');
+    seamGrad.addColorStop(0.5, 'rgba(154, 132, 112, 0.18)');
+    seamGrad.addColorStop(1, 'rgba(182, 159, 138, 0)');
+    c.fillStyle = seamGrad;
+    c.fillRect(0, horizonY - 14, W, 32);
+
+    // 3. Diagonal soft cast shadow behind & right of travertine plinth
+    const px0 = Math.round(W * 0.225);
+    const px1 = Math.round(W * 0.485);
+    const py0 = Math.round(H * 0.448);
+    const py1 = Math.round(H * 0.838);
+    const dxSide = 28;
+    const dyTop = -16;
+
+    const plinthWallShadow = c.createRadialGradient(
+      px1 + 36, (py0 + py1) * 0.56, 12,
+      px1 + 58, (py0 + py1) * 0.60, 195
+    );
+    plinthWallShadow.addColorStop(0, 'rgba(84, 66, 50, 0.34)');
+    plinthWallShadow.addColorStop(0.5, 'rgba(92, 74, 58, 0.14)');
+    plinthWallShadow.addColorStop(1, 'rgba(92, 74, 58, 0)');
+    c.fillStyle = plinthWallShadow;
+    c.fillRect(0, 0, W, H);
+
+    // Table cast shadow extending right from plinth base
+    const tableShadow = c.createLinearGradient(px1, py1, px1 + 190, py1);
+    tableShadow.addColorStop(0, 'rgba(62, 48, 36, 0.36)');
+    tableShadow.addColorStop(1, 'rgba(62, 48, 36, 0)');
+    c.fillStyle = tableShadow;
+    c.beginPath();
+    c.moveTo(px0 + 8, py1);
+    c.lineTo(px1 + dxSide, py1 + dyTop);
+    c.lineTo(px1 + 185, py1 - 6);
+    c.lineTo(px1 + 145, py1 + 12);
+    c.closePath();
+    c.fill();
+
+    // 4. Travertine Stone Cube Plinth (Top face, Right side face, Front face)
+    // Top perspective face
+    const topGrad = c.createLinearGradient(px0, py0 + dyTop, px1 + dxSide, py0);
+    topGrad.addColorStop(0, '#F7F4EE');
+    topGrad.addColorStop(1, '#E5DFD5');
+    c.fillStyle = topGrad;
+    c.beginPath();
+    c.moveTo(px0, py0);
+    c.lineTo(px0 + dxSide, py0 + dyTop);
+    c.lineTo(px1 + dxSide, py0 + dyTop);
+    c.lineTo(px1, py0);
+    c.closePath();
+    c.fill();
+
+    // Right shaded perspective face
+    const sideGrad = c.createLinearGradient(px1, py0, px1 + dxSide, py1);
+    sideGrad.addColorStop(0, '#CCC3B6');
+    sideGrad.addColorStop(1, '#B3A89A');
+    c.fillStyle = sideGrad;
+    c.beginPath();
+    c.moveTo(px1, py0);
+    c.lineTo(px1 + dxSide, py0 + dyTop);
+    c.lineTo(px1 + dxSide, py1 + dyTop);
+    c.lineTo(px1, py1);
+    c.closePath();
+    c.fill();
+
+    // Front bright limestone face
+    const frontGrad = c.createLinearGradient(px0, py0, px1, py1);
+    frontGrad.addColorStop(0, '#F4F0E8');
+    frontGrad.addColorStop(0.65, '#EAE4DA');
+    frontGrad.addColorStop(1, '#DDD6CA');
+    c.fillStyle = frontGrad;
+    c.fillRect(px0, py0, px1 - px0, py1 - py0);
+
+    // Subtle stone bevel highlight & ground contact occlusion
+    c.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(px0, py0 + 1);
+    c.lineTo(px1, py0 + 1);
+    c.stroke();
+
+    const aoGrad = c.createLinearGradient(0, py1 - 4, 0, py1 + 7);
+    aoGrad.addColorStop(0, 'rgba(54, 42, 32, 0.34)');
+    aoGrad.addColorStop(1, 'rgba(54, 42, 32, 0)');
+    c.fillStyle = aoGrad;
+    c.fillRect(px0 - 2, py1 - 2, (px1 - px0) + dxSide + 6, 9);
+
+    // 5. Arching Dry Botanical Twigs emerging from Amphora Neck
+    const vcx = Math.round((px0 + px1) * 0.5 + 8);
+    const rimY = Math.round(H * 0.145);
+    const baseY = py0 - 4;
+
+    c.save();
+    c.lineCap = 'round';
+    // Left arching branch
+    c.strokeStyle = '#533C2E';
+    c.lineWidth = 3.2;
+    c.beginPath();
+    c.moveTo(vcx - 4, rimY + 8);
+    c.bezierCurveTo(vcx - 16, rimY - 26, vcx - 42, H * 0.045, vcx - 72, -6);
+    c.stroke();
+
+    // Fine offshoot twig on left branch
+    c.lineWidth = 2.0;
+    c.beginPath();
+    c.moveTo(vcx - 24, H * 0.072);
+    c.quadraticCurveTo(vcx - 30, H * 0.03, vcx - 26, -4);
+    c.stroke();
+
+    // Right arching branch
+    c.strokeStyle = '#473225';
+    c.lineWidth = 3.0;
+    c.beginPath();
+    c.moveTo(vcx + 6, rimY + 8);
+    c.bezierCurveTo(vcx + 18, rimY - 24, vcx + 36, H * 0.048, vcx + 56, -6);
+    c.stroke();
+    c.restore();
+
+    // 6. Sculptural Terracotta Amphora sitting on Plinth Top
+    // Soft contact shadow on plinth top
+    const vaseContact = c.createRadialGradient(vcx + 10, baseY + 1, 4, vcx + 14, baseY + 1, 64);
+    vaseContact.addColorStop(0, 'rgba(68, 42, 28, 0.42)');
+    vaseContact.addColorStop(1, 'rgba(68, 42, 28, 0)');
+    c.fillStyle = vaseContact;
+    c.beginPath();
+    c.ellipse(vcx + 14, baseY + 1, 62, 10, 0, 0, Math.PI * 2);
+    c.fill();
+
+    const footHW = 35;
+    const bellyHW = 62;
+    const neckHW = 19;
+    const lipHW = 24;
+    const neckY = rimY + 22;
+
+    c.save();
+    c.beginPath();
+    c.moveTo(vcx - lipHW, rimY);
+    c.quadraticCurveTo(vcx - neckHW, rimY + 10, vcx - neckHW, neckY);
+    c.bezierCurveTo(vcx - neckHW - 6, neckY + 24, vcx - bellyHW, rimY + 62, vcx - bellyHW, baseY - 56);
+    c.bezierCurveTo(vcx - bellyHW, baseY - 20, vcx - footHW - 6, baseY - 4, vcx - footHW, baseY);
+    c.quadraticCurveTo(vcx, baseY + 4, vcx + footHW, baseY);
+    c.bezierCurveTo(vcx + footHW + 6, baseY - 4, vcx + bellyHW, baseY - 20, vcx + bellyHW, baseY - 56);
+    c.bezierCurveTo(vcx + bellyHW, rimY + 62, vcx + neckHW + 6, neckY + 24, vcx + neckHW, neckY);
+    c.quadraticCurveTo(vcx + neckHW, rimY + 10, vcx + lipHW, rimY);
+    c.closePath();
+    c.clip();
+
+    // Cylindrical terracotta light-to-core-shadow gradient
+    const terraGrad = c.createLinearGradient(vcx - bellyHW, 0, vcx + bellyHW, 0);
+    terraGrad.addColorStop(0.0, '#C56E49');
+    terraGrad.addColorStop(0.24, '#DF8961');
+    terraGrad.addColorStop(0.50, '#C46842');
+    terraGrad.addColorStop(0.78, '#7A3820');
+    terraGrad.addColorStop(0.93, '#642C18');
+    terraGrad.addColorStop(1.0, '#854229');
+    c.fillStyle = terraGrad;
+    c.fillRect(vcx - bellyHW - 4, rimY - 6, bellyHW * 2 + 8, baseY - rimY + 16);
+
+    // Warm shoulder specular sheen
+    const sheen = c.createRadialGradient(vcx - 22, rimY + 68, 4, vcx - 18, rimY + 74, 68);
+    sheen.addColorStop(0, 'rgba(246, 178, 142, 0.42)');
+    sheen.addColorStop(1, 'rgba(246, 178, 142, 0)');
+    c.fillStyle = sheen;
+    c.fillRect(vcx - bellyHW, rimY, bellyHW * 2, baseY - rimY);
+    c.restore();
+
+    // Amphora mouth dark rim ellipse
+    c.fillStyle = '#431D10';
+    c.beginPath();
+    c.ellipse(vcx, rimY, lipHW, 4.5, 0, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = '#D9845E';
+    c.lineWidth = 1.6;
+    c.stroke();
+
+    // 7. Dark Glazed Obsidian Sphere on Right Table
+    const scx = Math.round(W * 0.652);
+    const scy = Math.round(H * 0.692);
+    const sr = Math.round(H * 0.114);
+
+    // Long soft cast shadow to the right
+    const sphereCast = c.createRadialGradient(scx + 36, scy + sr - 2, 6, scx + 48, scy + sr - 2, 112);
+    sphereCast.addColorStop(0, 'rgba(42, 34, 26, 0.46)');
+    sphereCast.addColorStop(0.55, 'rgba(58, 46, 36, 0.20)');
+    sphereCast.addColorStop(1, 'rgba(58, 46, 36, 0)');
+    c.fillStyle = sphereCast;
+    c.beginPath();
+    c.ellipse(scx + 46, scy + sr - 2, 108, 19, 0, 0, Math.PI * 2);
+    c.fill();
+
+    // Sharp dark contact shadow directly under sphere
+    const sphereContact = c.createRadialGradient(scx + 3, scy + sr, 2, scx + 4, scy + sr, sr * 0.85);
+    sphereContact.addColorStop(0, 'rgba(16, 13, 10, 0.78)');
+    sphereContact.addColorStop(1, 'rgba(16, 13, 10, 0)');
+    c.fillStyle = sphereContact;
+    c.beginPath();
+    c.ellipse(scx + 4, scy + sr, sr * 0.82, 8.5, 0, 0, Math.PI * 2);
+    c.fill();
+
+    // Glazed dark sage-obsidian sphere shading
+    c.save();
+    c.beginPath();
+    c.arc(scx, scy, sr, 0, Math.PI * 2);
+    c.clip();
+
+    const sphGrad = c.createRadialGradient(scx - sr * 0.34, scy - sr * 0.36, sr * 0.06, scx, scy, sr * 1.08);
+    sphGrad.addColorStop(0.0, '#72837B');
+    sphGrad.addColorStop(0.24, '#465750');
+    sphGrad.addColorStop(0.58, '#222E29');
+    sphGrad.addColorStop(0.88, '#131A17');
+    sphGrad.addColorStop(1.0, '#1D2521');
+    c.fillStyle = sphGrad;
+    c.fillRect(scx - sr - 2, scy - sr - 2, sr * 2 + 4, sr * 2 + 4);
+
+    // Warm tabletop bounce light on lower crescent
+    const bounce = c.createRadialGradient(scx - 6, scy + sr * 0.95, 4, scx, scy + sr * 0.8, sr * 0.85);
+    bounce.addColorStop(0, 'rgba(164, 140, 114, 0.24)');
+    bounce.addColorStop(1, 'rgba(164, 140, 114, 0)');
+    c.fillStyle = bounce;
+    c.fillRect(scx - sr, scy, sr * 2, sr);
+    c.restore();
+
+    c.restore();
+    syncLowResPixels();
+  }
+
+  function syncLowResPixels() {
+    loCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+    loCtx.drawImage(hiSourceCanvas, 0, 0, LOGICAL_W, LOGICAL_H);
+    sourcePixels = loCtx.getImageData(0, 0, LOGICAL_W, LOGICAL_H).data;
+
+    // Also render crisp thumbnail on the sample file chip
+    const thumb = document.getElementById('duplThumbCanvas');
+    const tctx = thumb.getContext('2d');
+    const sSize = Math.min(HI_W, HI_H);
+    const sx = Math.round((HI_W - sSize) * 0.34);
+    tctx.clearRect(0, 0, 52, 52);
+    tctx.drawImage(hiSourceCanvas, sx, 0, sSize, sSize, 0, 0, 52, 52);
+  }
+
+  // DOM References
+  const dropzone = document.getElementById('duplDropzone');
+  const dotCanvas = document.getElementById('duplDotCanvas');
+  const dotCtx = dotCanvas.getContext('2d');
+  const dropTitle = document.getElementById('duplDropTitle');
+  const browseBtn = document.getElementById('duplBrowseBtn');
+  const fileInput = document.getElementById('duplFileInput');
+
+  const activeView = document.getElementById('duplActiveView');
+  const ditherCanvas = document.getElementById('duplDitherCanvas');
+  const ditherCtx = ditherCanvas.getContext('2d');
+  const filenameEl = document.getElementById('duplFilename');
+  const rateEl = document.getElementById('duplRate');
+  const closeBtn = document.getElementById('duplCloseBtn');
+  const metaSub = document.getElementById('duplMetaSub');
+  const checkIcon = document.getElementById('duplCheckIcon');
+  const subText = document.getElementById('duplSubText');
+  const barCanvas = document.getElementById('duplBarCanvas');
+  const barCtx = barCanvas.getContext('2d');
+  const sampleChip = document.getElementById('duplSampleChip');
+
+  // File Metadata State
+  let currentFile = {
+    name: 'atelier-vessel-02.jpg',
+    totalMB: 8.4,
+    width: 4032,
+    height: 2520
+  };
+
+  // URL Deterministic Freeze Parameters
+  const stateParam = params.get('state');
+  const hasProgressParam = params.has('progress');
+  const parsedProg = Number.parseFloat(params.get('progress') ?? '0');
+
+  let appState = 'idle'; // 'idle' | 'drag' | 'uploading' | 'done' | 'dissolving'
+  let progress = 0;
+  let frozenSnapshot = false;
+
+  if (stateParam === 'done' || (hasProgressParam && parsedProg >= 1)) {
+    appState = 'done';
+    progress = 1;
+    frozenSnapshot = true;
+  } else if (stateParam === 'uploading' || hasProgressParam) {
+    appState = 'uploading';
+    progress = Number.isFinite(parsedProg) ? clamp(parsedProg, 0, 0.995) : 0.63;
+    frozenSnapshot = true;
+  } else if (stateParam === 'drag') {
+    appState = 'drag';
+    frozenSnapshot = true;
+  }
+
+  // Magnetic Bayer Cursor Field State for Idle Dropzone
+  const dxParam = Number.parseFloat(params.get('dx') ?? '0.56');
+  const dyParam = Number.parseFloat(params.get('dy') ?? '0.56');
+  let pointerActive = appState === 'drag';
+  let cursorX = 0;
+  let cursorY = 0;
+  let targetCursorX = 0;
+  let targetCursorY = 0;
+  let fieldStrength = appState === 'drag' ? 1 : 0;
+  let targetFieldStrength = fieldStrength;
+
+  // Upload & Dissolve Animation State
+  let rafId = 0;
+  let animStartTs = 0;
+  const UPLOAD_DURATION_MS = 4800;
+  const DISSOLVE_DURATION_MS = 440;
+
+  paintProceduralStillLife();
+
+  // Render Idle / Drag Magnetic Bayer Dot Matrix inside Dropzone
+  function renderDropzoneDots() {
+    const rect = dropzone.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width || 420));
+    const h = Math.max(1, Math.round(rect.height || 248));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    if (dotCanvas.width !== Math.round(w * dpr) || dotCanvas.height !== Math.round(h * dpr)) {
+      dotCanvas.width = Math.round(w * dpr);
+      dotCanvas.height = Math.round(h * dpr);
+    }
+
+    const dark = isDarkActive();
+    const idleCol = dark ? 'rgba(245, 242, 236, 0.15)' : 'rgba(40, 37, 33, 0.16)';
+    const activeCol = dark ? '#F2EFEA' : '#171614';
+
+    dotCtx.save();
+    dotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    dotCtx.clearRect(0, 0, w, h);
+
+    const PITCH = 7;
+    const RADIUS = 112;
+    const pad = 16;
+
+    for (let gy = 0, y = pad; y <= h - pad; gy++, y += PITCH) {
+      for (let gx = 0, x = pad; x <= w - pad; gx++, x += PITCH) {
+        let lit = false;
+        if (fieldStrength > 0.01) {
+          const dist = Math.hypot(x - cursorX, y - cursorY);
+          if (dist < RADIUS) {
+            const radial = 1 - dist / RADIUS;
+            const weight = Math.pow(radial, 1.25) * fieldStrength * 1.12;
+            const threshold = (BAYER4[gy & 3][gx & 3] + 0.5) / 16;
+            if (weight > threshold) lit = true;
+          }
+        }
+        if (lit) {
+          dotCtx.fillStyle = activeCol;
+          dotCtx.fillRect(x - 1.25, y - 1.25, 2.5, 2.5);
+        } else {
+          dotCtx.fillStyle = idleCol;
+          dotCtx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
+        }
+      }
+    }
+
+    dotCtx.restore();
+  }
+
+  // Four-Stage Ordered Bayer Scanline Dither Engine
+  function getPaperAndDarkRGB() {
+    if (isDarkActive()) {
+      return { paper: [35, 34, 31], dark: [236, 233, 226] };
+    }
+    return { paper: [245, 242, 235], dark: [24, 23, 21] };
+  }
+
+  // Render a horizontal band [yStart, yEnd) into ditherWorkCtx using specified dither mode
+  // Modes: 'b10' (10px 1-bit), 'b6' (6px 1-bit), 'g4' (4px 4-level gray), 'c3' (3px 5-level color), 'c2' (2px 6-level color)
+  function paintDitherBand(yStart, yEnd, mode, palette) {
+    if (yEnd <= yStart || !sourcePixels) return;
+    const cell = mode === 'b10' ? 10 : mode === 'b6' ? 6 : mode === 'g4' ? 4 : mode === 'c3' ? 3 : 2;
+    const darkTheme = isDarkActive();
+    const { paper, dark } = palette;
+
+    // Align cell grid vertically to 0 so scanline movement never jitters pixel grid phases
+    const firstRow = Math.floor(yStart / cell) * cell;
+
+    ditherWorkCtx.save();
+    ditherWorkCtx.beginPath();
+    ditherWorkCtx.rect(0, yStart, LOGICAL_W, yEnd - yStart);
+    ditherWorkCtx.clip();
+
+    for (let y = firstRow, gy = Math.floor(firstRow / cell); y < yEnd; y += cell, gy++) {
+      const sy = clamp(y + (cell >> 1), 0, LOGICAL_H - 1);
+      const bRow = BAYER4[gy & 3];
+
+      for (let x = 0, gx = 0; x < LOGICAL_W; x += cell, gx++) {
+        const sx = clamp(x + (cell >> 1), 0, LOGICAL_W - 1);
+        const idx = (sy * LOGICAL_W + sx) * 4;
+        const r = sourcePixels[idx];
+        const g = sourcePixels[idx + 1];
+        const b = sourcePixels[idx + 2];
+        const bayer = (bRow[gx & 3] + 0.5) / 16; // (0..1)
+
+        if (mode === 'b10' || mode === 'b6') {
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          // Boost contrast slightly around studio midtones so vessel & sphere pop cleanly
+          const normLum = clamp((lum - 0.16) / 0.72, 0, 1);
+          const isInk = darkTheme ? (normLum > bayer) : (normLum < bayer);
+          const col = isInk ? dark : paper;
+          ditherWorkCtx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+          ditherWorkCtx.fillRect(x, y, cell, cell);
+        } else if (mode === 'g4') {
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          const boosted = clamp((lum - 0.14) / 0.70, 0, 1);
+          const levels = 4;
+          const q = clamp(Math.floor(boosted * (levels - 1) + bayer) / (levels - 1), 0, 1);
+          // Map 0 -> dark ink, 1 -> warm paper (matches f_011 crisp 4-tone grayscale Bayer lower half)
+          const t = darkTheme ? (1 - q) : q;
+          const cr = Math.round(lerp(dark[0], paper[0], t));
+          const cg = Math.round(lerp(dark[1], paper[1], t));
+          const cb = Math.round(lerp(dark[2], paper[2], t));
+          ditherWorkCtx.fillStyle = `rgb(${cr},${cg},${cb})`;
+          ditherWorkCtx.fillRect(x, y, cell, cell);
+        } else {
+          // Luminance-coupled ordered color Bayer dither ('c3' or 'c2') — preserves exact studio hue with crisp tonal checkerboard
+          const levels = mode === 'c3' ? 6 : 9;
+          const step = 255 / (levels - 1);
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const qLum = clamp(Math.round((lum + (bayer - 0.5) * step * 1.15) / step) * step, 0, 255);
+          const delta = qLum - lum;
+          const qr = clamp(Math.round(r + delta), 0, 255) | 0;
+          const qg = clamp(Math.round(g + delta), 0, 255) | 0;
+          const qb = clamp(Math.round(b + delta), 0, 255) | 0;
+          ditherWorkCtx.fillStyle = `rgb(${qr},${qg},${qb})`;
+          ditherWorkCtx.fillRect(x, y, cell, cell);
+        }
+      }
+    }
+
+    ditherWorkCtx.restore();
+  }
+
+  function renderDitherViewport() {
+    const rect = ditherCanvas.getBoundingClientRect();
+    const cssW = Math.max(1, Math.round(rect.width || LOGICAL_W));
+    const cssH = Math.max(1, Math.round(rect.height || LOGICAL_H));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (ditherCanvas.width !== targetW || ditherCanvas.height !== targetH) {
+      ditherCanvas.width = targetW;
+      ditherCanvas.height = targetH;
+    }
+
+    const palette = getPaperAndDarkRGB();
+    const p = clamp(progress, 0, 1);
+
+    ditherCtx.save();
+    ditherCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ditherCtx.clearRect(0, 0, cssW, cssH);
+
+    if (appState === 'done' || p >= 0.999) {
+      // Full crisp Retina continuous artwork
+      ditherCtx.imageSmoothingEnabled = true;
+      ditherCtx.imageSmoothingQuality = 'high';
+      ditherCtx.drawImage(hiSourceCanvas, 0, 0, cssW, cssH);
+      ditherCtx.restore();
+      return;
+    }
+
+    if (appState === 'dissolving') {
+      // Reverse coarse dither dissolve when clicking x
+      const mode = p > 0.66 ? 'c3' : p > 0.33 ? 'g4' : 'b10';
+      paintDitherBand(0, LOGICAL_H, mode, palette);
+      ditherCtx.imageSmoothingEnabled = false;
+      ditherCtx.drawImage(ditherWorkCanvas, 0, 0, cssW, cssH);
+      if (p < 0.35) {
+        ditherCtx.fillStyle = isDarkActive() ? `rgba(23,23,21,${(1 - p / 0.35).toFixed(3)})` : `rgba(247,245,241,${(1 - p / 0.35).toFixed(3)})`;
+        ditherCtx.fillRect(0, 0, cssW, cssH);
+      }
+      ditherCtx.restore();
+      return;
+    }
+
+    // Four-pass top-to-bottom scanline progression
+    let topMode = 'b6';
+    let botMode = 'b10';
+    let scanRatio = 0;
+    let scanAlpha = 0.48;
+    let hiResTop = false;
+
+    if (p < 0.25) {
+      scanRatio = p / 0.25;
+      topMode = 'b6';
+      botMode = 'b10';
+      scanAlpha = 0.38;
+    } else if (p < 0.50) {
+      scanRatio = (p - 0.25) / 0.25;
+      topMode = 'g4';
+      botMode = 'b6';
+      scanAlpha = 0.48;
+    } else if (p < 0.78) {
+      scanRatio = (p - 0.50) / 0.28;
+      topMode = 'c3';
+      botMode = 'g4';
+      scanAlpha = 0.58;
+    } else {
+      scanRatio = (p - 0.78) / 0.22;
+      hiResTop = true;
+      botMode = 'c2';
+      scanAlpha = 0.78;
+    }
+
+    const scanWorkY = clamp(Math.round(scanRatio * LOGICAL_H), 0, LOGICAL_H);
+    const scanCssY = clamp((scanRatio * cssH), 0, cssH);
+
+    if (!hiResTop) {
+      paintDitherBand(0, scanWorkY, topMode, palette);
+      paintDitherBand(scanWorkY, LOGICAL_H, botMode, palette);
+      ditherCtx.imageSmoothingEnabled = false;
+      ditherCtx.drawImage(ditherWorkCanvas, 0, 0, cssW, cssH);
+    } else {
+      // Pass 3: Full Retina continuous image above scanline + fine color Bayer below
+      paintDitherBand(Math.max(0, scanWorkY - 2), LOGICAL_H, botMode, palette);
+      ditherCtx.imageSmoothingEnabled = false;
+      ditherCtx.drawImage(ditherWorkCanvas, 0, 0, cssW, cssH);
+
+      if (scanCssY > 0.5) {
+        ditherCtx.save();
+        ditherCtx.beginPath();
+        ditherCtx.rect(0, 0, cssW, scanCssY);
+        ditherCtx.clip();
+        ditherCtx.imageSmoothingEnabled = true;
+        ditherCtx.imageSmoothingQuality = 'high';
+        ditherCtx.drawImage(hiSourceCanvas, 0, 0, cssW, cssH);
+        ditherCtx.restore();
+      }
+    }
+
+    // Crisp 1px horizontal scanline indicator
+    if (scanCssY > 1 && scanCssY < cssH - 1) {
+      ditherCtx.fillStyle = `rgba(255, 255, 255, ${scanAlpha})`;
+      ditherCtx.fillRect(0, Math.round(scanCssY), cssW, 1.25);
+    }
+
+    ditherCtx.restore();
+  }
+
+  // Render 3-Row Micro-Pixel Bayer Crumbling Progress Bar
+  function renderMicroBar() {
+    const rect = barCanvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width || 410));
+    const h = 8;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    if (barCanvas.width !== Math.round(w * dpr) || barCanvas.height !== Math.round(h * dpr)) {
+      barCanvas.width = Math.round(w * dpr);
+      barCanvas.height = Math.round(h * dpr);
+    }
+
+    const dark = isDarkActive();
+    const fillCol = dark ? '#EBE8E2' : '#242320';
+    const trackCol = dark ? 'rgba(245, 242, 236, 0.16)' : 'rgba(40, 37, 33, 0.14)';
+    const p = appState === 'done' ? 1 : clamp(progress, 0, 1);
+
+    barCtx.save();
+    barCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    barCtx.clearRect(0, 0, w, h);
+
+    const CELL = 2;
+    const STEP = 2.5; // 2px square + 0.5px crisp gap -> 3 rows = 7px height
+    const cols = Math.floor(w / STEP);
+    const rows = 3;
+
+    for (let gy = 0; gy < rows; gy++) {
+      const py = gy * STEP + 0.5;
+      for (let gx = 0; gx < cols; gx++) {
+        const px = gx * STEP;
+        const u = (gx + 0.5) / Math.max(cols, 1);
+        let filled = false;
+
+        if (p >= 0.999) {
+          filled = true;
+        } else if (p <= 0.001) {
+          filled = false;
+        } else if (u <= p - 0.055) {
+          filled = true;
+        } else if (u <= p + 0.042) {
+          const band = 1 - (u - (p - 0.055)) / 0.097;
+          const bayer = (BAYER4[gy & 3][gx & 3] + 0.5) / 16;
+          filled = band > bayer;
+        }
+
+        barCtx.fillStyle = filled ? fillCol : trackCol;
+        barCtx.fillRect(px, py, CELL, CELL);
+      }
+    }
+
+    barCtx.restore();
+  }
+
+  // Synchronize DOM Visibility & Readouts
+  function syncUI() {
+    const isDropView = appState === 'idle' || appState === 'drag';
+    dropzone.hidden = !isDropView;
+    activeView.hidden = isDropView;
+
+    // Hide sample chip during uploading/done so composition matches reference frame cleanly
+    sampleChip.hidden = !isDropView;
+
+    if (isDropView) {
+      const dragOver = appState === 'drag' || fieldStrength > 0.88 && dropzone.classList.contains('dupl-is-dragover');
+      dropzone.classList.toggle('dupl-is-dragover', appState === 'drag' || dropzone.dataset.dragActive === '1');
+      dropTitle.textContent = (appState === 'drag' || dropzone.dataset.dragActive === '1')
+        ? 'Drop to upload'
+        : 'Drop an image to upload';
+      renderDropzoneDots();
+      return;
+    }
+
+    filenameEl.textContent = currentFile.name;
+    const isDone = appState === 'done';
+    rateEl.hidden = isDone;
+    closeBtn.hidden = !isDone;
+    checkIcon.toggleAttribute('hidden', !isDone);
+    metaSub.classList.toggle('dupl-is-done', isDone);
+
+    if (isDone) {
+      subText.textContent = `Uploaded \u00B7 ${currentFile.totalMB.toFixed(1)} MB \u00B7 ${currentFile.width} \u00D7 ${currentFile.height}`;
+    } else {
+      const p = clamp(progress, 0, 1);
+      const sentMB = (currentFile.totalMB * p).toFixed(1);
+      const speed = (2.55 + Math.sin(p * Math.PI * 1.2) * 0.28).toFixed(1);
+      const remSec = Math.max(1, Math.ceil(((1 - p) * currentFile.totalMB) / 2.6));
+      rateEl.textContent = `${speed} MB/s \u00B7 ${remSec} s left`;
+      subText.textContent = `${sentMB} of ${currentFile.totalMB.toFixed(1)} MB`;
+    }
+
+    renderDitherViewport();
+    renderMicroBar();
+  }
+
+  // Zero-Idle rAF Loop for Dropzone Magnetic Field & Upload/Dissolve Progress
+  function stopRaf() {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function tickDropzoneField() {
+    cursorX = lerp(cursorX, targetCursorX, 0.28);
+    cursorY = lerp(cursorY, targetCursorY, 0.28);
+    fieldStrength = lerp(fieldStrength, targetFieldStrength, 0.22);
+
+    renderDropzoneDots();
+
+    const settled =
+      Math.abs(cursorX - targetCursorX) < 0.35 &&
+      Math.abs(cursorY - targetCursorY) < 0.35 &&
+      Math.abs(fieldStrength - targetFieldStrength) < 0.008;
+
+    if (settled || (appState !== 'idle' && appState !== 'drag')) {
+      cursorX = targetCursorX;
+      cursorY = targetCursorY;
+      fieldStrength = targetFieldStrength;
+      renderDropzoneDots();
+      rafId = 0;
+      return;
+    }
+
+    rafId = window.requestAnimationFrame(tickDropzoneField);
+  }
+
+  function scheduleDropzoneField() {
+    if (reducedMedia.matches) {
+      cursorX = targetCursorX;
+      cursorY = targetCursorY;
+      fieldStrength = targetFieldStrength;
+      renderDropzoneDots();
+      return;
+    }
+    if (!rafId) {
+      rafId = window.requestAnimationFrame(tickDropzoneField);
+    }
+  }
+
+  function startUploadSimulation() {
+    stopRaf();
+    frozenSnapshot = false;
+    dropzone.dataset.dragActive = '0';
+
+    if (reducedMedia.matches) {
+      appState = 'done';
+      progress = 1;
+      syncUI();
+      closeBtn.focus();
+      return;
+    }
+
+    appState = 'uploading';
+    progress = 0.02;
+    animStartTs = performance.now();
+    syncUI();
+
+    function stepUpload(now) {
+      const elapsed = now - animStartTs;
+      const u = clamp(elapsed / UPLOAD_DURATION_MS, 0, 1);
+      // Organic transfer curve with subtle throughput inflection
+      progress = clamp(u + Math.sin(u * Math.PI * 2) * 0.022, 0.02, 1);
+
+      if (u >= 1) {
+        appState = 'done';
+        progress = 1;
+        rafId = 0;
+        syncUI();
+        return;
+      }
+
+      syncUI();
+      rafId = window.requestAnimationFrame(stepUpload);
+    }
+
+    rafId = window.requestAnimationFrame(stepUpload);
+  }
+
+  function startReverseDissolve() {
+    stopRaf();
+    frozenSnapshot = false;
+
+    if (reducedMedia.matches) {
+      appState = 'idle';
+      progress = 0;
+      fieldStrength = 0;
+      targetFieldStrength = 0;
+      syncUI();
+      dropzone.focus();
+      return;
+    }
+
+    appState = 'dissolving';
+    progress = 1;
+    animStartTs = performance.now();
+
+    function stepDissolve(now) {
+      const u = clamp((now - animStartTs) / DISSOLVE_DURATION_MS, 0, 1);
+      progress = 1 - u;
+
+      if (u >= 1) {
+        appState = 'idle';
+        progress = 0;
+        fieldStrength = 0;
+        targetFieldStrength = 0;
+        rafId = 0;
+        syncUI();
+        dropzone.focus();
+        return;
+      }
+
+      renderDitherViewport();
+      renderMicroBar();
+      rafId = window.requestAnimationFrame(stepDissolve);
+    }
+
+    rafId = window.requestAnimationFrame(stepDissolve);
+  }
+
+  // Load real local image file into offscreen canvases
+  function handleUserImageFile(file) {
+    if (!file || !file.type || !file.type.startsWith('image/')) {
+      startUploadSimulation();
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        // Cover-fit user image into HI_W x HI_H
+        const scale = Math.max(HI_W / (img.naturalWidth || 1), HI_H / (img.naturalHeight || 1));
+        const dw = img.naturalWidth * scale;
+        const dh = img.naturalHeight * scale;
+        hiCtx.clearRect(0, 0, HI_W, HI_H);
+        hiCtx.drawImage(img, (HI_W - dw) * 0.5, (HI_H - dh) * 0.5, dw, dh);
+        syncLowResPixels();
+
+        currentFile = {
+          name: file.name || 'uploaded-image.jpg',
+          totalMB: Math.max(0.2, file.size / (1024 * 1024)),
+          width: img.naturalWidth || 1920,
+          height: img.naturalHeight || 1200
+        };
+        startUploadSimulation();
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // Dropzone Pointer Hover & OS File Drag-and-Drop
+  dropzone.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'touch') return;
+    const rect = dropzone.getBoundingClientRect();
+    cursorX = targetCursorX = e.clientX - rect.left;
+    cursorY = targetCursorY = e.clientY - rect.top;
+    targetFieldStrength = 0.85;
+    scheduleDropzoneField();
+  });
+
+  dropzone.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    const rect = dropzone.getBoundingClientRect();
+    targetCursorX = e.clientX - rect.left;
+    targetCursorY = e.clientY - rect.top;
+    targetFieldStrength = dropzone.dataset.dragActive === '1' ? 1.0 : 0.85;
+    scheduleDropzoneField();
+  });
+
+  dropzone.addEventListener('pointerleave', () => {
+    if (dropzone.dataset.dragActive === '1') return;
+    targetFieldStrength = 0;
+    scheduleDropzoneField();
+  });
+
+  dropzone.addEventListener('click', (e) => {
+    if (e.target === browseBtn || browseBtn.contains(e.target)) return;
+    startUploadSimulation();
+  });
+
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.target === browseBtn) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      startUploadSimulation();
+    }
+  });
+
+  browseBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    fileInput.click();
+  });
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (file) handleUserImageFile(file);
+    fileInput.value = '';
+  });
+
+  // Native HTML5 Drag & Drop support
+  ['dragenter', 'dragover'].forEach((evt) => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      const rect = dropzone.getBoundingClientRect();
+      targetCursorX = e.clientX - rect.left;
+      targetCursorY = e.clientY - rect.top;
+      if (fieldStrength < 0.05) {
+        cursorX = targetCursorX;
+        cursorY = targetCursorY;
+      }
+      dropzone.dataset.dragActive = '1';
+      targetFieldStrength = 1.0;
+      dropzone.classList.add('dupl-is-dragover');
+      dropTitle.textContent = 'Drop to upload';
+      scheduleDropzoneField();
+    });
+  });
+
+  dropzone.addEventListener('dragleave', (e) => {
+    if (dropzone.contains(e.relatedTarget)) return;
+    dropzone.dataset.dragActive = '0';
+    targetFieldStrength = 0;
+    dropzone.classList.remove('dupl-is-dragover');
+    dropTitle.textContent = 'Drop an image to upload';
+    scheduleDropzoneField();
+  });
+
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.dataset.dragActive = '0';
+    dropzone.classList.remove('dupl-is-dragover');
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) handleUserImageFile(file);
+    else startUploadSimulation();
+  });
+
+  // Draggable & Clickable Sample File Chip (atelier-vessel-02.jpg)
+  let chipDragging = false;
+  let chipMoved = false;
+  let chipDownX = 0;
+  let chipDownY = 0;
+  let chipOffsetX = 0;
+  let chipOffsetY = 0;
+
+  sampleChip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    chipDragging = true;
+    chipMoved = false;
+    chipDownX = e.clientX;
+    chipDownY = e.clientY;
+    const rect = sampleChip.getBoundingClientRect();
+    chipOffsetX = e.clientX - rect.left;
+    chipOffsetY = e.clientY - rect.top;
+    try { sampleChip.setPointerCapture(e.pointerId); } catch {}
+  });
+
+  sampleChip.addEventListener('pointermove', (e) => {
+    if (!chipDragging) return;
+    if (!chipMoved && Math.hypot(e.clientX - chipDownX, e.clientY - chipDownY) > 5) {
+      chipMoved = true;
+      sampleChip.classList.add('dupl-is-floating');
+    }
+    if (!chipMoved) return;
+
+    sampleChip.style.left = `${e.clientX - chipOffsetX}px`;
+    sampleChip.style.top = `${e.clientY - chipOffsetY}px`;
+
+    const dzRect = dropzone.getBoundingClientRect();
+    const over =
+      e.clientX >= dzRect.left &&
+      e.clientX <= dzRect.right &&
+      e.clientY >= dzRect.top &&
+      e.clientY <= dzRect.bottom;
+
+    if (over) {
+      targetCursorX = e.clientX - dzRect.left;
+      targetCursorY = e.clientY - dzRect.top;
+      if (fieldStrength < 0.05) {
+        cursorX = targetCursorX;
+        cursorY = targetCursorY;
+      }
+      dropzone.dataset.dragActive = '1';
+      dropzone.classList.add('dupl-is-dragover');
+      dropTitle.textContent = 'Drop to upload';
+      targetFieldStrength = 1.0;
+      scheduleDropzoneField();
+    } else if (dropzone.dataset.dragActive === '1') {
+      dropzone.dataset.dragActive = '0';
+      dropzone.classList.remove('dupl-is-dragover');
+      dropTitle.textContent = 'Drop an image to upload';
+      targetFieldStrength = 0;
+      scheduleDropzoneField();
+    }
+  });
+
+  function finishChipDrag(e) {
+    if (!chipDragging) return;
+    chipDragging = false;
+    sampleChip.classList.remove('dupl-is-floating');
+    sampleChip.style.left = '';
+    sampleChip.style.top = '';
+
+    if (!chipMoved) {
+      // Single click on sample chip immediately runs procedural still-life upload
+      paintProceduralStillLife();
+      currentFile = { name: 'atelier-vessel-02.jpg', totalMB: 8.4, width: 4032, height: 2520 };
+      startUploadSimulation();
+      return;
+    }
+
+    const dzRect = dropzone.getBoundingClientRect();
+    const droppedInside =
+      e.clientX >= dzRect.left &&
+      e.clientX <= dzRect.right &&
+      e.clientY >= dzRect.top &&
+      e.clientY <= dzRect.bottom;
+
+    dropzone.dataset.dragActive = '0';
+    dropzone.classList.remove('dupl-is-dragover');
+    dropTitle.textContent = 'Drop an image to upload';
+
+    if (droppedInside) {
+      paintProceduralStillLife();
+      currentFile = { name: 'atelier-vessel-02.jpg', totalMB: 8.4, width: 4032, height: 2520 };
+      startUploadSimulation();
+    } else {
+      targetFieldStrength = 0;
+      scheduleDropzoneField();
+    }
+  }
+
+  sampleChip.addEventListener('pointerup', finishChipDrag);
+  sampleChip.addEventListener('pointercancel', () => {
+    chipDragging = false;
+    sampleChip.classList.remove('dupl-is-floating');
+    sampleChip.style.left = '';
+    sampleChip.style.top = '';
+    dropzone.dataset.dragActive = '0';
+    dropzone.classList.remove('dupl-is-dragover');
+    targetFieldStrength = 0;
+    scheduleDropzoneField();
+  });
+
+  sampleChip.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      paintProceduralStillLife();
+      currentFile = { name: 'atelier-vessel-02.jpg', totalMB: 8.4, width: 4032, height: 2520 };
+      startUploadSimulation();
+    }
+  });
+
+  closeBtn.addEventListener('click', startReverseDissolve);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && (appState === 'done' || appState === 'uploading')) {
+      startReverseDissolve();
+    }
+  });
+
+  darkMedia.addEventListener('change', () => {
+    if (!rafId) syncUI();
+  });
+
+  window.addEventListener('resize', () => {
+    if (appState === 'drag' && frozenSnapshot) {
+      positionFrozenDragState();
+    }
+    if (!rafId) syncUI();
+  });
+
+  function positionFrozenDragState() {
+    const dzRect = dropzone.getBoundingClientRect();
+    cursorX = targetCursorX = clamp(dxParam, 0.1, 0.9) * dzRect.width;
+    cursorY = targetCursorY = clamp(dyParam, 0.1, 0.9) * dzRect.height;
+    fieldStrength = targetFieldStrength = 1;
+    sampleChip.classList.add('dupl-is-floating');
+    sampleChip.style.left = `${Math.round(dzRect.left + cursorX + 10)}px`;
+    sampleChip.style.top = `${Math.round(dzRect.top + cursorY + 8)}px`;
+  }
+
+  // Initial deterministic render with 0 ongoing rAF
+  syncUI();
+  if (appState === 'drag' && frozenSnapshot) {
+    positionFrozenDragState();
+    syncUI();
+  }
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 13px "Inter"'),
+      document.fonts.load('500 15px "Inter"'),
+      document.fonts.load('600 13px "Inter"'),
+      document.fonts.load('400 13px "JetBrains Mono"'),
+      document.fonts.load('500 14px "JetBrains Mono"')
+    ]).then(() => {
+      if (!rafId) syncUI();
+    }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
