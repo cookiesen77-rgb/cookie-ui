@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Magnetic Pill Tab Bar</title>
+<!--
+  技法复刻：参考 Cue 组件 Magnetic Pill Tab Bar（https://www.cuedesign.space/?c=cue350），代码自写，MIT。
+  技法：欠阻尼弹簧（k=460, c=32）实时追踪导航项位置与宽度的磁吸浮层胶囊 + 指针偏移微牵引（±4px）+ 独立缓动底部 2px 激活指示条 + Web Audio 合成高通木质微嗒声。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #111113;
+  --fg-rgb: 17, 17, 19;
+  --muted: #85858c;
+  --surface: #f1f1f2;
+  --border: #ebebed;
+  --badge-bg: #7d7d84;
+  --badge-fg: #ffffff;
+  --sound-hover-bg: #f1f1f2;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111113;
+    --fg: #f4f4f5;
+    --fg-rgb: 244, 244, 245;
+    --muted: #9898a1;
+    --surface: rgba(255, 255, 255, 0.09);
+    --border: rgba(255, 255, 255, 0.12);
+    --badge-bg: #52525b;
+    --badge-fg: #ffffff;
+    --sound-hover-bg: rgba(255, 255, 255, 0.09);
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #111113;
+  --fg-rgb: 17, 17, 19;
+  --muted: #85858c;
+  --surface: #f1f1f2;
+  --border: #ebebed;
+  --badge-bg: #7d7d84;
+  --badge-fg: #ffffff;
+  --sound-hover-bg: #f1f1f2;
+}
+
+html[data-theme="dark"],
+html.dark {
+  color-scheme: dark;
+  --bg: #111113;
+  --fg: #f4f4f5;
+  --fg-rgb: 244, 244, 245;
+  --muted: #9898a1;
+  --surface: rgba(255, 255, 255, 0.09);
+  --border: rgba(255, 255, 255, 0.12);
+  --badge-bg: #52525b;
+  --badge-fg: #ffffff;
+  --sound-hover-bg: rgba(255, 255, 255, 0.09);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.nav-backdrop {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--bg);
+  padding: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+}
+
+.nav-stage {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.nav-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 0 14px;
+  background: var(--bg);
+  box-shadow: inset 0 -1px 0 0 var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  max-width: 100%;
+}
+
+.nav-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.nav-pill {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  width: 0;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--surface);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform, width, opacity;
+}
+
+.nav-pill.is-visible {
+  opacity: 1;
+}
+
+.nav-item {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: -0.15px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.nav-item.is-active,
+.nav-item.is-hot {
+  color: var(--fg);
+}
+
+.nav-item:focus-visible,
+.nav-sound:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 12px;
+  letter-spacing: normal;
+}
+
+.nav-line {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--fg);
+  pointer-events: none;
+  z-index: 2;
+  transition:
+    transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform, width;
+}
+
+.nav-line.is-instant,
+.is-static .nav-line,
+.is-static .nav-pill,
+.is-static .nav-item,
+.is-static .nav-sound {
+  transition: none !important;
+}
+
+.nav-sound {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0 0 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  flex-shrink: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.nav-sound::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 10px;
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  pointer-events: none;
+}
+
+.nav-sound:hover {
+  color: var(--fg);
+  background: var(--sound-hover-bg);
+}
+
+.nav-sound.is-on {
+  color: var(--fg);
+}
+
+.nav-sound svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.nav-sound .icon-on {
+  display: none;
+}
+
+.nav-sound.is-on .icon-off {
+  display: none;
+}
+
+.nav-sound.is-on .icon-on {
+  display: inline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-pill,
+  .nav-line,
+  .nav-item,
+  .nav-sound {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="nav-backdrop">
+  <div class="nav-stage">
+    <nav class="nav-bar" aria-label="Primary sections">
+      <div class="nav-pill" aria-hidden="true"></div>
+      <button type="button" class="nav-item is-active" data-index="0" aria-current="page">Showcase</button>
+      <button type="button" class="nav-item" data-index="1">Manual</button>
+      <button type="button" class="nav-item" data-index="2">SDK</button>
+      <button type="button" class="nav-item" data-index="3">
+        <span>Releases</span>
+        <span class="nav-badge">New</span>
+      </button>
+      <button
+        type="button"
+        class="nav-sound"
+        aria-pressed="false"
+        aria-label="Enable hover click sound"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M2.6 6.15h2.25l3.2-2.75c.42-.36 1.05-.06 1.05.49v8.22c0 .55-.63.85-1.05.49L4.85 9.85H2.6a.65.65 0 0 1-.65-.65v-2.4c0-.36.29-.65.65-.65Z" fill="currentColor"/>
+          <path class="icon-off" d="M10.8 6.2L14.2 9.6M14.2 6.2L10.8 9.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <path class="icon-on" d="M11.05 5.85a3.05 3.05 0 0 1 0 4.3M12.95 4.15a5.5 5.5 0 0 1 0 7.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <div class="nav-line is-instant" aria-hidden="true"></div>
+    </nav>
+  </div>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+
+  const isStatic = params.get('static') === '1';
+  if (isStatic) {
+    document.documentElement.classList.add('is-static');
+  }
+
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const shouldSkipMotion = () => isStatic || reducedMotionQuery.matches;
+
+  const bar = document.querySelector('.nav-bar');
+  const pill = document.querySelector('.nav-pill');
+  const line = document.querySelector('.nav-line');
+  const soundBtn = document.querySelector('.nav-sound');
+  const items = Array.from(document.querySelectorAll('.nav-item'));
+
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+  const parseIndex = (raw, fallback) => {
+    if (raw === null || raw === '') return fallback;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 0 && n < items.length ? n : fallback;
+  };
+
+  let activeIndex = parseIndex(params.get('active'), 0);
+  const hoverParam = params.get('hover');
+  let hotIndex = hoverParam && hoverParam !== 'none' ? parseIndex(hoverParam, -1) : -1;
+  let pointerOffset = 0;
+  let soundEnabled = params.get('sound') === '1';
+  let hasInteracted = false;
+
+  // Web Audio subtle wood-click synthesizer (lazy-created on user gesture)
+  let audioCtx = null;
+  function playTick(freq, gainPeak) {
+    if (!soundEnabled || isStatic) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.56, now + 0.018);
+
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(340, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(gainPeak, now + 0.002);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(now);
+      osc.stop(now + 0.02);
+    } catch {
+      // Ignore Web Audio autoplay policy errors before user gesture
+    }
+  }
+
+  function applySoundUI() {
+    soundBtn.classList.toggle('is-on', soundEnabled);
+    soundBtn.setAttribute('aria-pressed', soundEnabled ? 'true' : 'false');
+    soundBtn.setAttribute(
+      'aria-label',
+      soundEnabled ? 'Mute hover click sound' : 'Enable hover click sound'
+    );
+  }
+
+  function applyActiveClasses() {
+    items.forEach((btn, idx) => {
+      const active = idx === activeIndex;
+      btn.classList.toggle('is-active', active);
+      if (active) {
+        btn.setAttribute('aria-current', 'page');
+      } else {
+        btn.removeAttribute('aria-current');
+      }
+      btn.classList.toggle('is-hot', idx === hotIndex);
+    });
+  }
+
+  function updateLine(instant) {
+    const activeEl = items[activeIndex];
+    if (!activeEl) return;
+    if (instant || shouldSkipMotion()) {
+      line.classList.add('is-instant');
+    } else {
+      line.classList.remove('is-instant');
+    }
+    const x = activeEl.offsetLeft;
+    const w = activeEl.offsetWidth;
+    line.style.width = `${w}px`;
+    line.style.transform = `translate3d(${x}px, 0, 0)`;
+    if (instant && !shouldSkipMotion()) {
+      // Re-enable smooth slide after layout commit
+      requestAnimationFrame(() => {
+        if (hasInteracted) line.classList.remove('is-instant');
+      });
+    }
+  }
+
+  // Spring physics state for magnetic pill (stiffness = 460, damping = 32)
+  const STIFFNESS = 460;
+  const DAMPING = 32;
+  const springX = { val: 0, vel: 0, target: 0 };
+  const springW = { val: 0, vel: 0, target: 0 };
+  let pillVisible = false;
+  let rafId = 0;
+  let lastTime = 0;
+
+  function renderPill() {
+    pill.style.width = `${Math.max(0, springW.val)}px`;
+    pill.style.transform = `translate3d(${springX.val}px, 0, 0)`;
+  }
+
+  function stepSpring(now) {
+    const rawDt = lastTime ? (now - lastTime) / 1000 : 1 / 60;
+    lastTime = now;
+    let remaining = Math.min(Math.max(rawDt, 0.001), 0.04);
+    const maxStep = 1 / 240;
+
+    while (remaining > 1e-6) {
+      const h = Math.min(remaining, maxStep);
+      const ax = -STIFFNESS * (springX.val - springX.target) - DAMPING * springX.vel;
+      springX.vel += ax * h;
+      springX.val += springX.vel * h;
+
+      const aw = -STIFFNESS * (springW.val - springW.target) - DAMPING * springW.vel;
+      springW.vel += aw * h;
+      springW.val += springW.vel * h;
+
+      remaining -= h;
+    }
+
+    const doneX = Math.abs(springX.val - springX.target) < 0.08 && Math.abs(springX.vel) < 0.4;
+    const doneW = Math.abs(springW.val - springW.target) < 0.08 && Math.abs(springW.vel) < 0.4;
+
+    if (doneX && doneW) {
+      springX.val = springX.target;
+      springX.vel = 0;
+      springW.val = springW.target;
+      springW.vel = 0;
+      renderPill();
+      rafId = 0;
+      lastTime = 0;
+      return;
+    }
+
+    renderPill();
+    rafId = requestAnimationFrame(stepSpring);
+  }
+
+  function syncPillTarget(snapImmediate) {
+    applyActiveClasses();
+    if (hotIndex < 0 || !items[hotIndex]) {
+      pillVisible = false;
+      pill.classList.remove('is-visible');
+      return;
+    }
+
+    const el = items[hotIndex];
+    const targetX = el.offsetLeft + pointerOffset;
+    const targetW = el.offsetWidth;
+    const wasHidden = !pillVisible;
+
+    pillVisible = true;
+    pill.classList.add('is-visible');
+    springX.target = targetX;
+    springW.target = targetW;
+
+    if (snapImmediate || wasHidden || shouldSkipMotion()) {
+      springX.val = targetX;
+      springX.vel = 0;
+      springW.val = targetW;
+      springW.vel = 0;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+        lastTime = 0;
+      }
+      renderPill();
+      return;
+    }
+
+    if (!rafId) {
+      lastTime = 0;
+      rafId = requestAnimationFrame(stepSpring);
+    }
+  }
+
+  function setHotItem(idx, snap = false) {
+    const prev = hotIndex;
+    hotIndex = idx;
+    if (idx < 0) pointerOffset = 0;
+    syncPillTarget(snap);
+    if (hasInteracted && idx >= 0 && idx !== prev) {
+      playTick(780, 0.038);
+    }
+  }
+
+  items.forEach((btn, idx) => {
+    btn.addEventListener('pointerenter', (e) => {
+      hasInteracted = true;
+      const rect = btn.getBoundingClientRect();
+      const center = rect.left + rect.width / 2;
+      pointerOffset = clamp((e.clientX - center) * 0.06, -4, 4);
+      setHotItem(idx, false);
+    });
+
+    btn.addEventListener('pointermove', (e) => {
+      if (shouldSkipMotion()) return;
+      hasInteracted = true;
+      const rect = btn.getBoundingClientRect();
+      const center = rect.left + rect.width / 2;
+      pointerOffset = clamp((e.clientX - center) * 0.06, -4, 4);
+      if (hotIndex !== idx) {
+        setHotItem(idx, false);
+      } else {
+        syncPillTarget(false);
+      }
+    });
+
+    btn.addEventListener('focus', () => {
+      if (!btn.matches(':focus-visible')) return;
+      hasInteracted = true;
+      pointerOffset = 0;
+      setHotItem(idx, false);
+    });
+
+    btn.addEventListener('blur', () => {
+      requestAnimationFrame(() => {
+        const focusedIdx = items.findIndex((el) => el === document.activeElement && el.matches(':focus-visible'));
+        if (focusedIdx >= 0) return;
+        if (!bar.matches(':hover') || soundBtn.matches(':hover')) {
+          setHotItem(-1, false);
+        }
+      });
+    });
+
+    btn.addEventListener('click', () => {
+      hasInteracted = true;
+      const changed = activeIndex !== idx;
+      activeIndex = idx;
+      applyActiveClasses();
+      updateLine(false);
+      if (changed) {
+        playTick(520, 0.042);
+      }
+    });
+  });
+
+  soundBtn.addEventListener('pointerenter', () => {
+    if (hasInteracted) {
+      setHotItem(-1, false);
+    }
+  });
+
+  bar.addEventListener('pointerleave', () => {
+    hasInteracted = true;
+    const focusedIdx = items.findIndex((el) => el === document.activeElement && el.matches(':focus-visible'));
+    if (focusedIdx >= 0) {
+      pointerOffset = 0;
+      setHotItem(focusedIdx, false);
+    } else {
+      setHotItem(-1, false);
+    }
+  });
+
+  function toggleSound() {
+    hasInteracted = true;
+    soundEnabled = !soundEnabled;
+    applySoundUI();
+    if (soundEnabled) {
+      playTick(660, 0.04);
+    }
+  }
+
+  soundBtn.addEventListener('click', toggleSound);
+
+  // Keyboard navigation: ArrowLeft / ArrowRight / Home / End across tabs, M toggles sound
+  bar.addEventListener('keydown', (e) => {
+    const currentIdx = items.indexOf(document.activeElement);
+    if (currentIdx >= 0) {
+      let nextIdx = -1;
+      if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % items.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + items.length) % items.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = items.length - 1;
+
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        hasInteracted = true;
+        items[nextIdx].focus();
+        pointerOffset = 0;
+        setHotItem(nextIdx, false);
+      }
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'm' || e.key === 'M') {
+      e.preventDefault();
+      toggleSound();
+    }
+  });
+
+  // Initial render & font/resize synchronization
+  applySoundUI();
+  applyActiveClasses();
+  updateLine(true);
+  syncPillTarget(true);
+
+  const resyncLayout = () => {
+    updateLine(!hasInteracted);
+    if (hotIndex >= 0) {
+      syncPillTarget(!hasInteracted);
+    }
+  };
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(resyncLayout);
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(resyncLayout);
+    ro.observe(bar);
+    items.forEach((el) => ro.observe(el));
+  } else {
+    window.addEventListener('resize', resyncLayout);
+  }
+})();
+</script>
+</body>
+</html>
