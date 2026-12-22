@@ -1,0 +1,1316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edge Nodes · 3D Dot-Matrix Globe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const scheme = params.get('theme') || params.get('scheme');
+  if (scheme === 'dark' || scheme === 'light') {
+    document.documentElement.dataset.theme = scheme;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light dark;
+  --stage-bg: #F2F2F4;
+  --shell-bg: #FFFFFF;
+  --shell-border: rgba(17, 17, 19, 0.08);
+  --shell-shadow: 0 18px 40px -12px rgba(17, 17, 19, 0.08), 0 2px 6px rgba(17, 17, 19, 0.04);
+  --well-bg: #F8F8FA;
+  --well-border: rgba(17, 17, 19, 0.06);
+  --divider: rgba(17, 17, 19, 0.075);
+  --fg-primary: #111113;
+  --fg-secondary: #5C5C66;
+  --fg-muted: #767680;
+  --row-active-bg: #ECECF0;
+  --row-active-border: rgba(17, 17, 19, 0.06);
+  --row-hover-bg: rgba(17, 17, 19, 0.04);
+  --ctrl-bg: #FFFFFF;
+  --ctrl-border: rgba(17, 17, 19, 0.10);
+  --ctrl-hover: #F1F1F4;
+  --globe-center: #E8E8EE;
+  --globe-edge: #F4F4F7;
+  --globe-rim: rgba(17, 17, 19, 0.09);
+  --globe-dot-rgb: 38, 38, 46;
+  --globe-pin-ring: #F5F5F8;
+  --stem-color: rgba(17, 17, 19, 0.30);
+  --tooltip-bg: #18181B;
+  --tooltip-fg: #F8F8FA;
+  --tooltip-border: rgba(255, 255, 255, 0.10);
+  --status-ok: #16A34A;
+  --status-slow: #E5850B;
+  --status-down: #DC2626;
+  --focus-ring: #2563EB;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --stage-bg: #0F0F10;
+    --shell-bg: #19191B;
+    --shell-border: rgba(255, 255, 255, 0.065);
+    --shell-shadow: 0 24px 56px -12px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.45);
+    --well-bg: #141416;
+    --well-border: rgba(255, 255, 255, 0.055);
+    --divider: rgba(255, 255, 255, 0.065);
+    --fg-primary: #F3F3F5;
+    --fg-secondary: #8E8E96;
+    --fg-muted: #707078;
+    --row-active-bg: rgba(255, 255, 255, 0.065);
+    --row-active-border: rgba(255, 255, 255, 0.045);
+    --row-hover-bg: rgba(255, 255, 255, 0.035);
+    --ctrl-bg: #18181A;
+    --ctrl-border: rgba(255, 255, 255, 0.085);
+    --ctrl-hover: #222226;
+    --globe-center: #212125;
+    --globe-edge: #151517;
+    --globe-rim: rgba(255, 255, 255, 0.075);
+    --globe-dot-rgb: 218, 218, 226;
+    --globe-pin-ring: #151518;
+    --stem-color: rgba(255, 255, 255, 0.36);
+    --tooltip-bg: #232327;
+    --tooltip-fg: #F4F4F6;
+    --tooltip-border: rgba(255, 255, 255, 0.11);
+    --status-ok: #22C55E;
+    --status-slow: #F59E0B;
+    --status-down: #EF4444;
+    --focus-ring: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  --stage-bg: #0F0F10;
+  --shell-bg: #19191B;
+  --shell-border: rgba(255, 255, 255, 0.065);
+  --shell-shadow: 0 24px 56px -12px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.45);
+  --well-bg: #141416;
+  --well-border: rgba(255, 255, 255, 0.055);
+  --divider: rgba(255, 255, 255, 0.065);
+  --fg-primary: #F3F3F5;
+  --fg-secondary: #8E8E96;
+  --fg-muted: #707078;
+  --row-active-bg: rgba(255, 255, 255, 0.065);
+  --row-active-border: rgba(255, 255, 255, 0.045);
+  --row-hover-bg: rgba(255, 255, 255, 0.035);
+  --ctrl-bg: #18181A;
+  --ctrl-border: rgba(255, 255, 255, 0.085);
+  --ctrl-hover: #222226;
+  --globe-center: #212125;
+  --globe-edge: #151517;
+  --globe-rim: rgba(255, 255, 255, 0.075);
+  --globe-dot-rgb: 218, 218, 226;
+  --globe-pin-ring: #151518;
+  --stem-color: rgba(255, 255, 255, 0.36);
+  --tooltip-bg: #232327;
+  --tooltip-fg: #F4F4F6;
+  --tooltip-border: rgba(255, 255, 255, 0.11);
+  --status-ok: #22C55E;
+  --status-slow: #F59E0B;
+  --status-down: #EF4444;
+  --focus-ring: #60A5FA;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  background: var(--stage-bg);
+  color: var(--fg-primary);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage {
+  width: 100%;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 12px;
+}
+
+/* Two-Tier Nested Monitoring Card */
+.shell-card {
+  width: min(740px, calc(100vw - 24px));
+  border-radius: 18px;
+  padding: 0 8px 8px 8px;
+  background: var(--shell-bg);
+  border: 1px solid var(--shell-border);
+  box-shadow: var(--shell-shadow);
+  user-select: none;
+}
+
+.shell-header {
+  height: 52px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shell-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--fg-primary);
+}
+
+.shell-counter {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 纯数字无分隔符撑开 */
+}
+
+.inner-well {
+  border-radius: 12px;
+  background: var(--well-bg);
+  border: 1px solid var(--well-border);
+  padding: 28px 30px 26px 26px;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 34px;
+  align-items: center;
+}
+
+/* Left Column: Globe + Segmented Spin Pill */
+.globe-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.globe-stage {
+  position: relative;
+  width: 264px;
+  height: 264px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.globe-canvas {
+  display: block;
+  width: 264px;
+  height: 264px;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.globe-canvas:active {
+  cursor: grabbing;
+}
+
+.globe-canvas:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+.spin-pill {
+  margin-top: 14px;
+  width: 84px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--ctrl-bg);
+  border: 1px solid var(--ctrl-border);
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+}
+
+.spin-btn {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.spin-btn + .spin-btn {
+  border-left: 1px solid var(--ctrl-border);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .spin-btn:hover {
+    background: var(--ctrl-hover);
+    color: var(--fg-primary);
+  }
+}
+
+.spin-btn:active svg {
+  transform: scale(0.90);
+}
+
+.spin-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.spin-btn svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 110ms ease;
+}
+
+/* Right Column: Live Readout + 2x5 Matrix */
+.matrix-col {
+  min-width: 0;
+}
+
+.readout-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.readout-left {
+  min-width: 0;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.readout-city {
+  margin: 0 0 5px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--fg-muted);
+}
+
+.readout-status {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--fg-primary);
+}
+
+.readout-right {
+  flex-shrink: 0;
+  min-height: 32px;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.readout-swap {
+  opacity: 0.35;
+  transform: translateY(3px);
+}
+
+.latency-num {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--fg-primary);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 纯数字无分隔符撑开 */
+}
+
+.latency-unit {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--fg-muted);
+}
+
+.offline-dash {
+  display: inline-block;
+  width: 24px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--fg-primary);
+  align-self: center;
+  margin-bottom: 2px;
+}
+
+.font-preload {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  font-weight: 600;
+}
+
+/* 2x5 Node Grid: items 1-5 left column, items 6-10 right column */
+.node-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: repeat(5, auto);
+  grid-auto-flow: column;
+  gap: 6px 12px;
+}
+
+.node-btn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 8.5px 12px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 130ms ease, border-color 130ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .node-btn:hover {
+    background: var(--row-hover-bg);
+  }
+}
+
+.node-btn[aria-pressed="true"] {
+  background: var(--row-active-bg);
+  border-color: var(--row-active-border);
+}
+
+.node-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.status-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-dot.is-healthy { background: var(--status-ok); }
+.status-dot.is-slow { background: var(--status-slow); }
+.status-dot.is-down { background: var(--status-down); }
+
+.node-name {
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--fg-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-btn[aria-pressed="true"] .node-name {
+  font-weight: 500;
+  color: var(--fg-primary);
+}
+
+/* Mobile responsive reflow (tested at 390x844 with zero horizontal overflow) */
+@media (max-width: 680px) {
+  .inner-well {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    padding: 22px 16px 20px;
+  }
+
+  .globe-stage,
+  .globe-canvas {
+    width: 224px;
+    height: 224px;
+  }
+
+  .node-grid {
+    gap: 5px 8px;
+  }
+
+  .node-btn {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .readout-left,
+  .readout-right,
+  .node-btn,
+  .spin-btn {
+    transition-duration: 0ms;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stage">
+  <span class="font-preload" aria-hidden="true">0</span>
+  <section class="shell-card" aria-label="Edge Nodes Latency Monitor">
+    <header class="shell-header">
+      <h1 class="shell-title">Edge Nodes</h1>
+      <p class="shell-counter">7 of 10 online</p>
+    </header>
+
+    <div class="inner-well">
+      <div class="globe-col">
+        <div class="globe-stage">
+          <canvas
+            class="globe-canvas"
+            id="globeCanvas"
+            tabindex="0"
+            role="application"
+            aria-label="Interactive 3D globe, use arrow keys to rotate"
+          ></canvas>
+        </div>
+
+        <div class="spin-pill" role="group" aria-label="Rotate globe">
+          <button type="button" class="spin-btn" id="spinWestBtn" aria-label="Rotate globe west">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 7H3M6.5 3.5L3 7l3.5 3.5" />
+            </svg>
+          </button>
+          <button type="button" class="spin-btn" id="spinEastBtn" aria-label="Rotate globe east">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7h8M7.5 3.5L11 7l-3.5 3.5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="matrix-col">
+        <div class="readout-header">
+          <div class="readout-left" id="readoutLeft">
+            <p class="readout-city" id="readoutCity">Tokyo</p>
+            <p class="readout-status" id="readoutStatus">Responding normally</p>
+          </div>
+          <div class="readout-right" id="readoutRight" aria-live="polite">
+            <span class="latency-num">42</span>
+            <span class="latency-unit">ms</span>
+          </div>
+        </div>
+
+        <div class="node-grid" id="nodeGrid"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const NODES = [
+    // Left column (rows 1-5)
+    { id: 'reykjavik', name: 'Reykjavik', lat: 64.15, lon: -21.94, status: 'healthy', latency: 34 },
+    { id: 'capetown',  name: 'Cape Town', lat: -33.92, lon: 18.42, status: 'slow',    latency: 386 },
+    { id: 'tokyo',     name: 'Tokyo',     lat: 35.68, lon: 139.65, status: 'healthy', latency: 42 },
+    { id: 'bangkok',   name: 'Bangkok',   lat: 13.76, lon: 100.50, status: 'healthy', latency: 58 },
+    { id: 'toronto',   name: 'Toronto',   lat: 43.65, lon: -79.38, status: 'healthy', latency: 39 },
+    // Right column (rows 1-5)
+    { id: 'zurich',    name: 'Zurich',    lat: 47.37, lon: 8.54,   status: 'healthy', latency: 29 },
+    { id: 'bengaluru', name: 'Bengaluru', lat: 12.97, lon: 77.59,  status: 'healthy', latency: 64 },
+    { id: 'melbourne', name: 'Melbourne', lat: -37.81, lon: 144.96, status: 'down',   latency: null },
+    { id: 'santiago',  name: 'Santiago',  lat: -33.45, lon: -70.67, status: 'healthy', latency: 76 },
+    { id: 'seattle',   name: 'Seattle',   lat: 47.61, lon: -122.33, status: 'slow',   latency: 318 }
+  ];
+
+  const STATUS_COPY = {
+    healthy: 'Responding normally',
+    slow: 'Elevated latency',
+    down: 'Not responding'
+  };
+
+  // Accurate embedded world continent & island vector landmask (zero external fetches)
+  const LAND_POLYS = [
+    // North America mainland
+    [
+      [-168,66],[-162,71],[-156,71],[-140,70],[-128,70],[-115,69],[-96,71],[-84,70],[-80,64],[-92,62],
+      [-94,57],[-82,55],[-78,52],[-79,62],[-65,60],[-56,52],[-60,46],[-66,44],[-70,42],[-74,40],
+      [-76,35],[-81,31],[-80,25],[-82,25],[-83,30],[-89,30],[-97,26],[-98,19],[-92,15],[-84,11],
+      [-78,8],[-80,9],[-85,13],[-93,16],[-105,20],[-110,24],[-114,31],[-112,27],[-110,23],[-115,28],
+      [-117,33],[-122,37],[-124,43],[-124,48],[-130,54],[-138,59],[-148,61],[-152,58],[-162,55],
+      [-166,60],[-162,63],[-168,66]
+    ],
+    // Arctic Archipelago & Greenland & Iceland
+    [[-85,73],[-78,73],[-65,66],[-63,62],[-73,64],[-79,69],[-85,73]],
+    [[-118,73],[-104,73],[-102,69],[-116,69],[-118,73]],
+    [[-96,81],[-72,82],[-64,81],[-78,75],[-94,76],[-96,81]],
+    [[-54,60],[-43,60],[-34,66],[-22,71],[-18,77],[-24,82],[-42,83],[-58,81],[-68,77],[-58,74],[-53,68],[-54,60]],
+    [[-24,63.5],[-13.5,63.8],[-14,66.6],[-23.5,66.3],[-24,63.5]],
+    // Caribbean
+    [[-85,22],[-75,20],[-74,21],[-84,23],[-85,22]],
+    [[-74,18],[-68.5,18],[-69,19.8],[-74,19.8],[-74,18]],
+    // South America
+    [
+      [-78,9],[-75,11],[-71,12],[-62,10],[-52,4],[-48,-1],[-35,-6],[-35,-10],[-39,-15],[-40,-22],
+      [-48,-26],[-53,-33],[-58,-38],[-65,-42],[-67,-48],[-68,-54],[-73,-55],[-75,-48],[-73,-40],
+      [-71,-30],[-70,-18],[-76,-14],[-81,-5],[-79,2],[-78,9]
+    ],
+    // UK & Ireland
+    [[-6,50],[1.8,51.2],[0.2,54],[-3,58.6],[-6.2,58],[-5,54],[-6,50]],
+    [[-10.5,51.5],[-6,52],[-6,55.3],[-10,54.5],[-10.5,51.5]],
+    // Scandinavia
+    [[5,59],[10,58],[12,56],[18,59],[21,64],[26,69],[31,70],[26,71.2],[18,69.5],[12,65],[5,61],[5,59]],
+    // Continental Europe & Eurasia & Asia
+    [
+      [-9.5,37],[-9.2,43],[-2,43.3],[-5,48.4],[2,51],[8,54],[10,57],[12,54],[20,55],[24,60],[22,64],[28,66],
+      [34,69],[42,67],[46,68],[60,70],[70,73],[85,74],[105,77],[125,73],[145,71],[165,69],[178,66],
+      [170,60],[162,59],[163,54],[157,51],[159,56],[150,59],[141,54],[136,46],[131,43],[129.5,35],
+      [126,34.5],[125,39],[121,39],[118,38],[122,37],[120,35],[122,31],[121,28],[117,23],[110,20],
+      [108,21],[106,18],[109,13],[105,9],[103,12],[100,13.5],[99,8],[103.5,1.5],[101,3],[98,8],[97,16],
+      [92,21],[88,22],[85,19],[80,13],[77.5,8],[74,15],[72,22],[68,24],[62,25],[56,27],[51,29],[48,30],
+      [50,26],[55,24],[59.5,22.5],[54,17],[44,12.5],[42,16],[39,22],[35,29],[33,31],[36,32],[36,36],
+      [27,37],[26,40],[23,37.5],[20,40],[18,43],[14,45],[18,40],[15,38],[12,42],[9,44],[5,43.3],
+      [3,42],[0,38],[-5.5,36],[-9.5,37]
+    ],
+    // Novaya Zemlya & Sri Lanka & Taiwan & Hainan
+    [[52,71],[58,71],[67,76],[62,77],[52,71]],
+    [[79.5,6],[81.9,6],[81.5,9.6],[79.8,9.6],[79.5,6]],
+    [[120.1,22],[122,22.5],[121.9,25.3],[120.2,24.5],[120.1,22]],
+    [[108.6,18.2],[111,18.5],[110.8,20.1],[108.8,19.8],[108.6,18.2]],
+    // Japan (Kyushu, Honshu, Hokkaido) & Sakhalin
+    [[129.5,31],[131.9,31.5],[131.9,33.8],[129.5,33.5],[129.5,31]],
+    [[130.8,33.8],[135.5,33.5],[140.4,35.3],[141.8,39.5],[141.2,41.5],[139.5,40.2],[136.8,37.2],[132.5,35.4],[130.8,33.8]],
+    [[140,42],[145.6,43.2],[145,45.5],[141.4,45.4],[140,42]],
+    [[142,46],[143.8,46.5],[143.2,54],[141.8,53.5],[142,46]],
+    // Philippines & Maritime SE Asia
+    [[120,14],[124.2,13],[122.6,18.6],[120,18],[120,14]],
+    [[122,6],[126.5,6.5],[126,9.8],[122.5,9],[122,6]],
+    [[95.4,5.6],[99.2,3.5],[104.5,-2],[106,-6],[103.8,-5.8],[99,-1],[95.4,5.6]],
+    [[106,-6.1],[114.6,-7.1],[114.6,-8.7],[106,-7.6],[106,-6.1]],
+    [[109,1.5],[117.2,6.6],[119,4.5],[117,-3.6],[111,-3.2],[109,1.5]],
+    [[119,-5.2],[122.2,-5.2],[125,1.6],[120,1.1],[119,-5.2]],
+    [[131,-1],[141,-2.5],[150,-6.5],[148,-10],[141,-9],[135,-4.5],[131,-1]],
+    // Africa & Madagascar
+    [
+      [-17.2,15],[-16.5,21],[-13,27],[-5.8,35.9],[3,37],[10.5,37.2],[11,33],[15,32],[25,31.8],[32.5,31.2],
+      [35,26],[39,20],[43.5,12],[51.3,11.9],[49,5],[41,-2],[40.5,-11],[35,-19],[35.2,-25],[31,-30],
+      [26,-34],[18.2,-34.8],[17,-29],[14,-22],[12,-15],[12,-6],[9.4,4],[3,6.4],[-4,5],[-8,4.4],
+      [-13,9],[-17.2,15]
+    ],
+    [[44,-25.4],[47.2,-25],[50.5,-15],[49.2,-12],[46,-16],[43.4,-22],[44,-25.4]],
+    // Australia, Tasmania & New Zealand
+    [
+      [114,-22],[122,-17],[127,-14],[131,-12],[136.5,-12],[136,-15],[140,-17.5],[142.5,-11],[145.2,-15],
+      [150,-22],[153.6,-28],[151,-34],[147,-39],[141,-38.2],[137,-35],[135,-33],[129,-32],
+      [123,-34],[115,-34.2],[113,-26],[114,-22]
+    ],
+    [[144.8,-40.8],[148.3,-40.9],[148,-43.6],[145.4,-43.2],[144.8,-40.8]],
+    [[172.5,-34.4],[178.4,-37.6],[175.4,-41.5],[173.5,-39],[172.5,-34.4]],
+    [[166.8,-46.2],[171,-46],[174.2,-41.4],[171.5,-41.5],[166.8,-46.2]],
+    // Antarctica
+    [
+      [-180,-86],[-180,-73],[-150,-75],[-120,-74],[-95,-73],[-75,-70],[-60,-64],[-57,-64],[-62,-72],
+      [-40,-77],[-15,-72],[15,-70],[45,-67],[75,-68],[105,-66],[135,-66],[165,-71],[172,-77],
+      [180,-77],[180,-86],[-180,-86]
+    ]
+  ];
+
+  const WATER_CUTOUTS = [
+    [[27.5,41.2],[41.6,41.2],[41,45.6],[33,46.1],[28,44.5],[27.5,41.2]], // Black Sea
+    [[47,36.8],[54,37.5],[53.2,46.2],[48,46.5],[47,36.8]],               // Caspian Sea
+    [[16.2,55],[23,55.2],[23.8,60],[19,60],[16.2,55]]                    // Baltic Sea
+  ];
+
+  function pointInPoly(lon, lat, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1];
+      const xj = poly[j][0], yj = poly[j][1];
+      const hit = ((yi > lat) !== (yj > lat)) &&
+        (lon < (xj - xi) * (lat - yi) / (yj - yi + 1e-12) + xi);
+      if (hit) inside = !inside;
+    }
+    return inside;
+  }
+
+  function isLand(lon, lat) {
+    let land = false;
+    for (let i = 0; i < LAND_POLYS.length; i++) {
+      if (pointInPoly(lon, lat, LAND_POLYS[i])) {
+        land = true;
+        break;
+      }
+    }
+    if (!land) return false;
+    for (let i = 0; i < WATER_CUTOUTS.length; i++) {
+      if (pointInPoly(lon, lat, WATER_CUTOUTS[i])) return false;
+    }
+    return true;
+  }
+
+  const DEG2RAD = Math.PI / 180;
+
+  function latLonToVec3(latDeg, lonDeg) {
+    const lat = latDeg * DEG2RAD;
+    const lon = lonDeg * DEG2RAD;
+    const cosLat = Math.cos(lat);
+    return {
+      x: cosLat * Math.sin(lon),
+      y: -Math.sin(lat),
+      z: cosLat * Math.cos(lon)
+    };
+  }
+
+  // Precompute latitude-parallel land dots (~2,900 uniform sphere dots forming concentric polar rings)
+  const landDots = [];
+  (function generateLandDots() {
+    const latStep = 3.0;
+    for (let lat = -81; lat <= 81; lat += latStep) {
+      const cosLat = Math.max(0.16, Math.cos(lat * DEG2RAD));
+      const count = Math.max(12, Math.round((360 * cosLat) / 3.05));
+      const dLon = 360 / count;
+      for (let i = 0; i < count; i++) {
+        const lon = -180 + i * dLon;
+        if (isLand(lon, lat)) {
+          landDots.push(latLonToVec3(lat, lon));
+        }
+      }
+    }
+  })();
+
+  const nodeVecs = NODES.map((n) => ({
+    ...n,
+    vec: latLonToVec3(n.lat, n.lon)
+  }));
+
+  // DOM References
+  const globeCanvas = document.getElementById('globeCanvas');
+  const ctx = globeCanvas.getContext('2d');
+  const spinWestBtn = document.getElementById('spinWestBtn');
+  const spinEastBtn = document.getElementById('spinEastBtn');
+  const readoutLeft = document.getElementById('readoutLeft');
+  const readoutCity = document.getElementById('readoutCity');
+  const readoutStatus = document.getElementById('readoutStatus');
+  const readoutRight = document.getElementById('readoutRight');
+  const nodeGrid = document.getElementById('nodeGrid');
+
+  const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  // Parse URL Capture Parameters
+  const params = new URLSearchParams(location.search);
+  const regionParam = (params.get('region') || '').toLowerCase();
+  const initialNode = NODES.find((n) => n.id === regionParam) || NODES.find((n) => n.id === 'tokyo');
+
+  function defaultCameraForNode(node) {
+    // Frame city slightly east/front so neighboring continents shimmer across hemisphere cleanly
+    const targetLon = node.id === 'tokyo' ? node.lon - 28 : node.lon - 8;
+    const targetLat = Math.max(-36, Math.min(42, node.lat * 0.72));
+    return { lon: targetLon, lat: targetLat };
+  }
+
+  const defCam = defaultCameraForNode(initialNode);
+  const initLon = params.has('lon') && Number.isFinite(Number(params.get('lon')))
+    ? Number(params.get('lon'))
+    : defCam.lon;
+  const initLat = params.has('lat') && Number.isFinite(Number(params.get('lat')))
+    ? Math.max(-62, Math.min(62, Number(params.get('lat'))))
+    : defCam.lat;
+
+  let selectedId = initialNode.id;
+  let rotLon = initLon;
+  let rotLat = initLat;
+  let targetLon = initLon;
+  let targetLat = initLat;
+  let velLon = 0;
+  let velLat = 0;
+
+  let isDragging = false;
+  let dragMoved = 0;
+  let lastPtr = { x: 0, y: 0, t: 0 };
+  let spinHoldDir = 0;
+  let projectedPins = [];
+
+  // Build 2x5 Node List Buttons
+  const nodeBtns = new Map();
+  NODES.forEach((node) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'node-btn';
+    btn.setAttribute('aria-pressed', node.id === selectedId ? 'true' : 'false');
+    btn.innerHTML = `
+      <span class="status-dot is-${node.status}" aria-hidden="true"></span>
+      <span class="node-name">${node.name}</span>
+    `;
+    btn.addEventListener('click', () => {
+      selectNode(node.id, true);
+    });
+    nodeGrid.appendChild(btn);
+    nodeBtns.set(node.id, btn);
+  });
+
+  function updateReadoutDOM(node, animate) {
+    const applyContent = () => {
+      readoutCity.textContent = node.name;
+      readoutStatus.textContent = STATUS_COPY[node.status];
+      if (node.status === 'down' || node.latency === null) {
+        readoutRight.innerHTML = `<span class="offline-dash" aria-label="Offline"></span>`;
+      } else {
+        readoutRight.innerHTML = `<span class="latency-num">${node.latency}</span><span class="latency-unit">ms</span>`;
+      }
+    };
+
+    if (!animate || reducedMedia.matches) {
+      applyContent();
+      return;
+    }
+
+    readoutLeft.classList.add('readout-swap');
+    readoutRight.classList.add('readout-swap');
+    setTimeout(() => {
+      applyContent();
+      readoutLeft.classList.remove('readout-swap');
+      readoutRight.classList.remove('readout-swap');
+    }, 85);
+  }
+
+  updateReadoutDOM(initialNode, false);
+
+  function wrapAngleDelta(fromDeg, toDeg) {
+    let diff = ((toDeg - fromDeg + 180) % 360 + 360) % 360 - 180;
+    return fromDeg + diff;
+  }
+
+  function selectNode(id, rotateToNode) {
+    const node = NODES.find((n) => n.id === id);
+    if (!node) return;
+    const changed = id !== selectedId;
+    selectedId = id;
+    nodeBtns.forEach((btn, key) => {
+      btn.setAttribute('aria-pressed', key === id ? 'true' : 'false');
+    });
+    updateReadoutDOM(node, changed);
+
+    if (rotateToNode) {
+      const cam = defaultCameraForNode(node);
+      targetLon = wrapAngleDelta(rotLon, cam.lon);
+      targetLat = cam.lat;
+      if (reducedMedia.matches) {
+        rotLon = targetLon;
+        rotLat = targetLat;
+        velLon = 0;
+        velLat = 0;
+      }
+    }
+    ensureLoop();
+  }
+
+  // Theme color cache read cleanly from CSS custom properties
+  let themePalette = null;
+  function refreshThemePalette() {
+    const cs = getComputedStyle(document.documentElement);
+    themePalette = {
+      globeCenter: cs.getPropertyValue('--globe-center').trim() || '#212125',
+      globeEdge: cs.getPropertyValue('--globe-edge').trim() || '#151517',
+      globeRim: cs.getPropertyValue('--globe-rim').trim() || 'rgba(255,255,255,0.08)',
+      dotRgb: cs.getPropertyValue('--globe-dot-rgb').trim() || '218, 218, 226',
+      pinRing: cs.getPropertyValue('--globe-pin-ring').trim() || '#151518',
+      stemColor: cs.getPropertyValue('--stem-color').trim() || 'rgba(255,255,255,0.36)',
+      tooltipBg: cs.getPropertyValue('--tooltip-bg').trim() || '#232327',
+      tooltipFg: cs.getPropertyValue('--tooltip-fg').trim() || '#F4F4F6',
+      tooltipBorder: cs.getPropertyValue('--tooltip-border').trim() || 'rgba(255,255,255,0.11)',
+      ok: cs.getPropertyValue('--status-ok').trim() || '#22C55E',
+      slow: cs.getPropertyValue('--status-slow').trim() || '#F59E0B',
+      down: cs.getPropertyValue('--status-down').trim() || '#EF4444'
+    };
+  }
+
+  let canvasSize = 264;
+  function resizeGlobe() {
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const rect = globeCanvas.getBoundingClientRect();
+    canvasSize = Math.round(rect.width || 264);
+    globeCanvas.width = Math.round(canvasSize * dpr);
+    globeCanvas.height = Math.round(canvasSize * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    refreshThemePalette();
+    drawGlobe(performance.now());
+  }
+
+  function statusColor(status) {
+    if (status === 'slow') return themePalette.slow;
+    if (status === 'down') return themePalette.down;
+    return themePalette.ok;
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = hex.replace('#', '');
+    if (clean.length === 6) {
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+    }
+    return hex;
+  }
+
+  function rotateVec(v, cosLon, sinLon, cosLat, sinLat) {
+    // 1. Rotate around Y axis by -rotLon
+    const x1 = v.x * cosLon - v.z * sinLon;
+    const z1 = v.x * sinLon + v.z * cosLon;
+    const y1 = v.y;
+    // 2. Pitch camera by rotLat (tilt North toward viewer when rotLat > 0)
+    const y2 = y1 * cosLat + z1 * sinLat;
+    const z2 = -y1 * sinLat + z1 * cosLat;
+    return { x: x1, y: y2, z: z2 };
+  }
+
+  function drawRoundedPill(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function drawGlobe(now) {
+    if (!themePalette) refreshThemePalette();
+    const S = canvasSize;
+    const cx = S * 0.5;
+    const cy = S * 0.5;
+    const R = S * (115 / 264);
+
+    ctx.clearRect(0, 0, S, S);
+
+    // 1. Sphere Disc with subtle top-left radial depth shading + delicate rim
+    const grad = ctx.createRadialGradient(
+      cx - R * 0.22,
+      cy - R * 0.22,
+      R * 0.08,
+      cx,
+      cy,
+      R
+    );
+    grad.addColorStop(0, themePalette.globeCenter);
+    grad.addColorStop(1, themePalette.globeEdge);
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = themePalette.globeRim;
+    ctx.stroke();
+
+    // Precompute trig
+    const lonRad = rotLon * DEG2RAD;
+    const latRad = rotLat * DEG2RAD;
+    const cosLon = Math.cos(lonRad);
+    const sinLon = Math.sin(lonRad);
+    const cosLat = Math.cos(latRad);
+    const sinLat = Math.sin(latRad);
+
+    // 2. Latitude-parallel 3D land dots
+    const dotRgb = themePalette.dotRgb;
+    for (let i = 0; i < landDots.length; i++) {
+      const p = rotateVec(landDots[i], cosLon, sinLon, cosLat, sinLat);
+      if (p.z <= -0.03) continue;
+      const depth = Math.max(0, Math.min(1, (p.z + 0.03) / 1.03));
+      const sx = cx + p.x * R;
+      const sy = cy + p.y * R;
+      const dotR = (0.68 + 0.56 * Math.pow(depth, 0.72)) * (S / 264);
+      const alpha = 0.08 + 0.80 * Math.pow(depth, 0.84);
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, dotR, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${dotRgb}, ${alpha.toFixed(3)})`;
+      ctx.fill();
+    }
+
+    // 3. Project & depth-sort 10 regional status pins
+    const visPins = [];
+    for (let i = 0; i < nodeVecs.length; i++) {
+      const n = nodeVecs[i];
+      const p = rotateVec(n.vec, cosLon, sinLon, cosLat, sinLat);
+      if (p.z <= -0.05) continue;
+      const horizonAlpha = Math.max(0, Math.min(1, (p.z + 0.05) / 0.18));
+      visPins.push({
+        id: n.id,
+        name: n.name,
+        status: n.status,
+        x: cx + p.x * R,
+        y: cy + p.y * R,
+        z: p.z,
+        alpha: horizonAlpha,
+        active: n.id === selectedId
+      });
+    }
+
+    visPins.sort((a, b) => (a.active === b.active ? a.z - b.z : a.active ? 1 : -1));
+    projectedPins = visPins;
+
+    const scaleRatio = S / 264;
+    let activePinDrawn = null;
+
+    for (let i = 0; i < visPins.length; i++) {
+      const pin = visPins[i];
+      const col = statusColor(pin.status);
+      ctx.save();
+      ctx.globalAlpha = pin.alpha;
+
+      if (pin.active) {
+        activePinDrawn = pin;
+        const reduced = reducedMedia.matches;
+        const pulsePhase = reduced ? 0.35 : (Math.sin(now * 0.0026) * 0.5 + 0.5);
+
+        // Breathing outer pulse wave
+        if (!reduced) {
+          const pulseR = (12.5 + pulsePhase * 5.5) * scaleRatio;
+          const pulseAlpha = 0.22 * (1 - pulsePhase * 0.72);
+          ctx.beginPath();
+          ctx.arc(pin.x, pin.y, pulseR, 0, Math.PI * 2);
+          ctx.strokeStyle = hexToRgba(col, pulseAlpha);
+          ctx.lineWidth = 1.6 * scaleRatio;
+          ctx.stroke();
+        }
+
+        // Clean cutout disc behind active ring so dots don't clutter halo
+        ctx.beginPath();
+        ctx.arc(pin.x, pin.y, 12.6 * scaleRatio, 0, Math.PI * 2);
+        ctx.fillStyle = themePalette.pinRing;
+        ctx.globalAlpha = pin.alpha * 0.86;
+        ctx.fill();
+        ctx.globalAlpha = pin.alpha;
+
+        // Signature thick translucent status halo ring (matching reference frames 1:1)
+        ctx.beginPath();
+        ctx.arc(pin.x, pin.y, 10.4 * scaleRatio, 0, Math.PI * 2);
+        ctx.strokeStyle = hexToRgba(col, 0.30);
+        ctx.lineWidth = 4.0 * scaleRatio;
+        ctx.stroke();
+
+        // Bright core pin
+        ctx.beginPath();
+        ctx.arc(pin.x, pin.y, 5.2 * scaleRatio, 0, Math.PI * 2);
+        ctx.fillStyle = col;
+        ctx.fill();
+      } else {
+        // Inactive pin: crisp cutout border + filled status dot
+        ctx.beginPath();
+        ctx.arc(pin.x, pin.y, 6.2 * scaleRatio, 0, Math.PI * 2);
+        ctx.fillStyle = themePalette.pinRing;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(pin.x, pin.y, 4.6 * scaleRatio, 0, Math.PI * 2);
+        ctx.fillStyle = col;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 4. Floating Pill Tooltip above active pin (clamped cleanly inside canvas)
+    if (activePinDrawn && activePinDrawn.alpha > 0.12) {
+      ctx.save();
+      ctx.globalAlpha = activePinDrawn.alpha;
+      const fontPx = Math.round(11.5 * scaleRatio * 10) / 10;
+      ctx.font = `500 ${fontPx}px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      const textW = ctx.measureText(activePinDrawn.name).width;
+      const pillH = Math.round(23 * scaleRatio);
+      const padX = Math.round(9.5 * scaleRatio);
+      const pillW = Math.round(textW + padX * 2);
+
+      // Place above halo by default; flip below if pin is near very top edge
+      const haloGap = 12 * scaleRatio;
+      const stemLen = 7 * scaleRatio;
+      const placeBelow = activePinDrawn.y - haloGap - stemLen - pillH < 3;
+
+      const rawPillX = activePinDrawn.x - pillW * 0.5;
+      const pillX = Math.max(3, Math.min(S - pillW - 3, rawPillX));
+      const pillY = placeBelow
+        ? Math.min(S - pillH - 3, activePinDrawn.y + haloGap + stemLen)
+        : Math.max(3, activePinDrawn.y - haloGap - stemLen - pillH);
+
+      // Vertical stem tick connecting halo to tooltip
+      ctx.beginPath();
+      if (placeBelow) {
+        ctx.moveTo(activePinDrawn.x, activePinDrawn.y + haloGap * 0.85);
+        ctx.lineTo(activePinDrawn.x, pillY);
+      } else {
+        ctx.moveTo(activePinDrawn.x, activePinDrawn.y - haloGap * 0.85);
+        ctx.lineTo(activePinDrawn.x, pillY + pillH);
+      }
+      ctx.strokeStyle = themePalette.stemColor;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Pill shadow + body + border
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+      drawRoundedPill(pillX, pillY, pillW, pillH, 6.5 * scaleRatio);
+      ctx.fillStyle = themePalette.tooltipBg;
+      ctx.fill();
+
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = themePalette.tooltipBorder;
+      ctx.stroke();
+
+      ctx.fillStyle = themePalette.tooltipFg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(activePinDrawn.name, pillX + pillW * 0.5, pillY + pillH * 0.5 + 0.4);
+      ctx.restore();
+    }
+  }
+
+  // Animation & Damped Spring Loop (k = 110, c = 20)
+  let rafId = null;
+  let lastFrameTime = 0;
+
+  function ensureLoop() {
+    if (rafId !== null) return;
+    lastFrameTime = performance.now();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.032, Math.max(0.001, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+    const reduced = reducedMedia.matches;
+
+    if (spinHoldDir !== 0) {
+      targetLon += spinHoldDir * 115 * dt;
+    }
+
+    if (!isDragging) {
+      if (reduced) {
+        rotLon = targetLon;
+        rotLat = targetLat;
+        velLon = 0;
+        velLat = 0;
+      } else {
+        const k = 110;
+        const c = 20;
+        const aLon = -k * (rotLon - targetLon) - c * velLon;
+        const aLat = -k * (rotLat - targetLat) - c * velLat;
+
+        velLon += aLon * dt;
+        velLat += aLat * dt;
+        rotLon += velLon * dt;
+        rotLat = Math.max(-62, Math.min(62, rotLat + velLat * dt));
+      }
+    }
+
+    drawGlobe(now);
+
+    const settling =
+      isDragging ||
+      spinHoldDir !== 0 ||
+      Math.abs(rotLon - targetLon) > 0.03 ||
+      Math.abs(rotLat - targetLat) > 0.03 ||
+      Math.abs(velLon) > 0.06 ||
+      Math.abs(velLat) > 0.06;
+
+    // Keep calm pulse loop alive while not reduced-motion; pause when reduced & settled
+    if (settling || !reduced) {
+      rafId = requestAnimationFrame(loop);
+    } else {
+      rafId = null;
+    }
+  }
+
+  // Pointer Drag Trackball & Direct Pin Click on Globe
+  globeCanvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    isDragging = true;
+    dragMoved = 0;
+    velLon = 0;
+    velLat = 0;
+    lastPtr = { x: e.clientX, y: e.clientY, t: performance.now() };
+    globeCanvas.setPointerCapture(e.pointerId);
+    ensureLoop();
+  });
+
+  globeCanvas.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const now = performance.now();
+    const dx = e.clientX - lastPtr.x;
+    const dy = e.clientY - lastPtr.y;
+    const dtMs = Math.max(4, now - lastPtr.t);
+    dragMoved += Math.hypot(dx, dy);
+
+    const degPerPx = 0.42;
+    rotLon -= dx * degPerPx;
+    rotLat = Math.max(-62, Math.min(62, rotLat + dy * degPerPx));
+    targetLon = rotLon;
+    targetLat = rotLat;
+
+    velLon = (-dx * degPerPx) / (dtMs / 1000) * 0.32;
+    velLat = (dy * degPerPx) / (dtMs / 1000) * 0.25;
+    lastPtr = { x: e.clientX, y: e.clientY, t: now };
+  });
+
+  function endGlobeDrag(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    if (e && globeCanvas.hasPointerCapture(e.pointerId)) {
+      globeCanvas.releasePointerCapture(e.pointerId);
+    }
+
+    if (dragMoved < 5 && e) {
+      // Hit-test visible pins on globe
+      const rect = globeCanvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      let hit = null;
+      let bestDist = 18;
+      for (let i = 0; i < projectedPins.length; i++) {
+        const pin = projectedPins[i];
+        if (pin.alpha < 0.25) continue;
+        const d = Math.hypot(px - pin.x, py - pin.y);
+        if (d < bestDist) {
+          bestDist = d;
+          hit = pin;
+        }
+      }
+      if (hit) {
+        velLon = 0;
+        velLat = 0;
+        selectNode(hit.id, true);
+        return;
+      }
+    }
+
+    // Apply gentle momentum glide on release
+    if (!reducedMedia.matches) {
+      targetLon = rotLon + velLon * 0.18;
+      targetLat = Math.max(-60, Math.min(60, rotLat + velLat * 0.14));
+    }
+    ensureLoop();
+  }
+
+  globeCanvas.addEventListener('pointerup', endGlobeDrag);
+  globeCanvas.addEventListener('pointercancel', endGlobeDrag);
+
+  // Scroll Wheel Rotation over Globe
+  globeCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * 0.28;
+    targetLon += delta;
+    if (reducedMedia.matches) rotLon = targetLon;
+    ensureLoop();
+  }, { passive: false });
+
+  // Keyboard navigation on Globe Canvas
+  globeCanvas.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      targetLon -= 32;
+      if (reducedMedia.matches) rotLon = targetLon;
+      ensureLoop();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      targetLon += 32;
+      if (reducedMedia.matches) rotLon = targetLon;
+      ensureLoop();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      targetLat = Math.min(60, targetLat + 18);
+      if (reducedMedia.matches) rotLat = targetLat;
+      ensureLoop();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      targetLat = Math.max(-60, targetLat - 18);
+      if (reducedMedia.matches) rotLat = targetLat;
+      ensureLoop();
+    }
+  });
+
+  // Segmented Spin Pill Buttons (click steps 55 deg; press-and-hold spins smoothly)
+  function bindSpinBtn(btn, dir) {
+    let holdTimer = null;
+    let didHold = false;
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      didHold = false;
+      holdTimer = setTimeout(() => {
+        didHold = true;
+        spinHoldDir = dir;
+        ensureLoop();
+      }, 170);
+    });
+
+    const stopHold = () => {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      spinHoldDir = 0;
+    };
+
+    btn.addEventListener('pointerup', stopHold);
+    btn.addEventListener('pointerleave', stopHold);
+    btn.addEventListener('pointercancel', stopHold);
+
+    btn.addEventListener('click', () => {
+      if (didHold) {
+        didHold = false;
+        return;
+      }
+      targetLon += dir * 55;
+      if (reducedMedia.matches) rotLon = targetLon;
+      ensureLoop();
+    });
+  }
+
+  bindSpinBtn(spinWestBtn, -1);
+  bindSpinBtn(spinEastBtn, 1);
+
+  darkMedia.addEventListener('change', () => {
+    refreshThemePalette();
+    drawGlobe(performance.now());
+  });
+  reducedMedia.addEventListener('change', () => {
+    ensureLoop();
+  });
+  window.addEventListener('resize', resizeGlobe, { passive: true });
+
+  resizeGlobe();
+  ensureLoop();
+})();
+</script>
+</body>
+</html>
