@@ -1,0 +1,1449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipt Scan · 热敏小票虹彩扫描与结构化账单</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Receipt scan」（原设计 Anuar D.，https://bencho.dev/finds/anuar-receipt-scan），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --slab: #ffffff;
+  --shell-border: rgba(23, 24, 26, 0.08);
+  --shell-shadow: 0 1px 2px rgba(23, 24, 26, 0.04), 0 14px 36px rgba(23, 24, 26, 0.08);
+  --stage-bed: #eaecf0;
+  --stage-bed-ring: inset 0 0 0 1px rgba(23, 24, 26, 0.05);
+  --on: #141518;
+  --muted: #585c66;
+  --ctrl-bg: rgba(23, 24, 26, 0.06);
+  --ctrl-bg-hover: rgba(23, 24, 26, 0.11);
+  --bracket: rgba(20, 21, 24, 0.52);
+  --status-dot: #16a34a;
+  --paper-top: #ffffff;
+  --paper-mid: #faf9f5;
+  --paper-bot: #f1efe9;
+  --paper-ink: #1b1c1f;
+  --paper-sub: #52555d;
+  --paper-rule: rgba(27, 28, 31, 0.24);
+  --paper-shadow: 0 8px 22px rgba(20, 21, 24, 0.14), 0 1px 3px rgba(20, 21, 24, 0.08);
+  --ocr-bg: #141518;
+  --ocr-ink: #ffffff;
+  --beam-cyan: #06b6d4;
+  --beam-violet: #7c3aed;
+  --beam-pink: #ec4899;
+  --beam-gold: #f59e0b;
+  --beam-core: rgba(255, 255, 255, 0.94);
+  --card-bg: #f6f7f9;
+  --card-border: rgba(23, 24, 26, 0.08);
+  --divider: rgba(23, 24, 26, 0.08);
+  --icon-well: rgba(23, 24, 26, 0.07);
+  --cta-bg: #141518;
+  --cta-bg-hover: #27292f;
+  --cta-ink: #ffffff;
+  --saved-bg: #15803d;
+  --saved-ink: #ffffff;
+  --shutter-ring: #141518;
+  --shutter-core: #ffffff;
+  --shutter-border: rgba(20, 21, 24, 0.22);
+  --focus: #2231dd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --slab: #0c0d10;
+    --shell-border: rgba(255, 255, 255, 0.10);
+    --shell-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+    --stage-bed: #121317;
+    --stage-bed-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+    --on: #f5f5f7;
+    --muted: #989ca8;
+    --ctrl-bg: rgba(255, 255, 255, 0.09);
+    --ctrl-bg-hover: rgba(255, 255, 255, 0.15);
+    --bracket: rgba(255, 255, 255, 0.72);
+    --status-dot: #4ade80;
+    --paper-top: #f3f2ee;
+    --paper-mid: #eae8e2;
+    --paper-bot: #dedcd5;
+    --paper-ink: #17181b;
+    --paper-sub: #4b4e57;
+    --paper-rule: rgba(23, 24, 27, 0.26);
+    --paper-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    --ocr-bg: #141518;
+    --ocr-ink: #ffffff;
+    --beam-cyan: #38bdf8;
+    --beam-violet: #a855f7;
+    --beam-pink: #f472b6;
+    --beam-gold: #fbbf24;
+    --beam-core: #ffffff;
+    --card-bg: #17181d;
+    --card-border: rgba(255, 255, 255, 0.09);
+    --divider: rgba(255, 255, 255, 0.08);
+    --icon-well: rgba(255, 255, 255, 0.08);
+    --cta-bg: #ffffff;
+    --cta-bg-hover: #e6e8ee;
+    --cta-ink: #111113;
+    --saved-bg: #22c55e;
+    --saved-ink: #071f10;
+    --shutter-ring: #ffffff;
+    --shutter-core: #ffffff;
+    --shutter-border: rgba(255, 255, 255, 0.34);
+    --focus: #8f98ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.scanner-shell {
+  position: relative;
+  width: min(352px, calc(100vw - 28px));
+  height: 372px;
+  border-radius: 24px;
+  padding: 11px 15px;
+  background: var(--slab);
+  border: 1px solid var(--shell-border);
+  box-shadow: var(--shell-shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  user-select: none;
+}
+
+/* Top Bar */
+.top-bar {
+  position: relative;
+  z-index: 10;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ctrl-bg);
+  color: var(--on);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.2s ease;
+}
+
+@media (hover: hover) {
+  .icon-btn:hover {
+    background: var(--ctrl-bg-hover);
+  }
+}
+
+.icon-btn:active {
+  transform: scale(0.93);
+}
+
+.icon-btn[data-active="true"] {
+  background: var(--on);
+  color: var(--slab);
+}
+
+.top-center-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 18px;
+  letter-spacing: -0.01em;
+  color: var(--on);
+  white-space: nowrap;
+  transition: opacity 0.22s ease;
+}
+
+.scanner-shell[data-phase="morph"] .top-center-title,
+.scanner-shell[data-phase="done"] .top-center-title {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.top-right-slot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 72px;
+}
+
+.extract-pill {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--ctrl-bg);
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 24px;
+  letter-spacing: -0.005em;
+}
+
+.pill-btn {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ctrl-bg);
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+@media (hover: hover) {
+  .pill-btn:hover {
+    background: var(--ctrl-bg-hover);
+  }
+}
+
+.pill-btn:active {
+  transform: scale(0.95);
+}
+
+/* Central Optical Stage */
+.stage-area {
+  position: relative;
+  flex: 1;
+  margin: 4px 0;
+  border-radius: 16px;
+  background: var(--stage-bed);
+  box-shadow: var(--stage-bed-ring);
+  overflow: hidden;
+  transition: background-color 0.32s ease, box-shadow 0.32s ease;
+}
+
+.scanner-shell[data-phase="morph"] .stage-area,
+.scanner-shell[data-phase="done"] .stage-area {
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.scanner-shell[data-torch="true"] .stage-area::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 250, 224, 0.38) 0%, rgba(255, 250, 224, 0) 68%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Layer A: Viewfinder & Physical Thermal Receipt */
+.camera-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  transform-origin: center center;
+}
+
+.detect-badge {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  font-size: 10.5px;
+  line-height: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  z-index: 4;
+}
+
+.detect-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: var(--status-dot);
+}
+
+.viewfinder-frame {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  width: 194px;
+  height: 248px;
+  transform: translateX(-50%);
+  color: var(--bracket);
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.scanner-shell[data-phase="scan"] .viewfinder-frame {
+  opacity: 0.14;
+  transform: translateX(-50%) scale(0.98);
+}
+
+.receipt-wrap {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  width: 174px;
+  transform: translateX(-50%) rotate(-1.2deg);
+  filter: drop-shadow(0 8px 18px rgba(20, 21, 24, 0.16));
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+
+@media (prefers-color-scheme: dark) {
+  .receipt-wrap {
+    filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.56));
+  }
+}
+
+.scanner-shell:not([data-phase="ready"]) .receipt-wrap {
+  transform: translateX(-50%) rotate(0deg);
+  cursor: default;
+}
+
+.receipt-paper {
+  position: relative;
+  width: 174px;
+  padding: 8px 11px 6px;
+  background: linear-gradient(180deg, var(--paper-top) 0%, var(--paper-mid) 62%, var(--paper-bot) 100%);
+  color: var(--paper-ink);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* Realistic horizontal fold crease across lower third */
+.receipt-paper::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 67%;
+  height: 18px;
+  background: linear-gradient(
+    180deg,
+    rgba(20, 21, 24, 0) 0%,
+    rgba(20, 21, 24, 0.055) 46%,
+    rgba(255, 255, 255, 0.42) 56%,
+    rgba(20, 21, 24, 0) 100%
+  );
+  pointer-events: none;
+}
+
+.rcp-merchant {
+  text-align: center;
+  font-weight: 700;
+  font-size: 10.5px;
+  line-height: 13px;
+  letter-spacing: 0.03em;
+}
+
+.rcp-addr {
+  margin-top: 2px;
+  text-align: center;
+  font-weight: 400;
+  font-size: 7.4px;
+  line-height: 9.8px;
+  color: var(--paper-sub);
+}
+
+.rcp-rule {
+  margin: 3.5px 0;
+  border-top: 1px dashed var(--paper-rule);
+}
+
+.rcp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 7.6px;
+  line-height: 11px;
+}
+
+.rcp-row.is-dim {
+  font-size: 7.3px;
+  line-height: 9.8px;
+  color: var(--paper-sub);
+}
+
+.rcp-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5px;
+}
+
+.rcp-total-row {
+  margin-top: 1.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 9.5px;
+  line-height: 13px;
+}
+
+.rcp-total-val {
+  font-size: 10.2px;
+}
+
+.rcp-auth {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5px;
+}
+
+.rcp-thanks {
+  margin-top: 2.5px;
+  text-align: center;
+  font-size: 7.3px;
+  line-height: 9.5px;
+  color: var(--paper-sub);
+}
+
+.rcp-barcode {
+  display: block;
+  width: 126px;
+  height: 13px;
+  margin: 2px auto 1px;
+  color: var(--paper-ink);
+  opacity: 0.86;
+}
+
+.rcp-serial {
+  text-align: center;
+  font-size: 6.4px;
+  line-height: 8.5px;
+  letter-spacing: 0.04em;
+  color: var(--paper-sub);
+}
+
+.rcp-serrated {
+  display: block;
+  width: 174px;
+  height: 5px;
+  color: var(--paper-bot);
+}
+
+/* OCR Inverted Pill Lock */
+.ocr-token {
+  display: inline-block;
+  padding: 0.5px 3.5px;
+  margin: -0.5px -3.5px;
+  border-radius: 3px;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ocr-token.is-locked {
+  background: var(--ocr-bg);
+  color: var(--ocr-ink);
+  box-shadow: 0 0 0 0.5px rgba(20, 21, 24, 0.18);
+}
+
+.ocr-token.is-popping {
+  transform: scale(1.06);
+}
+
+/* Layer B: Prismatic Iridescent Scan Beam & Radial Morph Halo */
+.scan-beam {
+  position: absolute;
+  left: 50%;
+  top: 29px;
+  width: 230px;
+  height: 50px;
+  transform: translate3d(-50%, -50%, 0);
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+}
+
+.beam-aura {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 36% 46% at 24% 52%, var(--beam-cyan) 0%, transparent 74%),
+    radial-gradient(ellipse 36% 44% at 47% 46%, var(--beam-gold) 0%, transparent 72%),
+    radial-gradient(ellipse 38% 48% at 68% 54%, var(--beam-pink) 0%, transparent 76%),
+    radial-gradient(ellipse 34% 46% at 82% 48%, var(--beam-violet) 0%, transparent 74%);
+  filter: blur(12px);
+  opacity: 0.92;
+}
+
+.beam-prism {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  height: 12px;
+  transform: translateY(-50%);
+  background: linear-gradient(
+    180deg,
+    rgba(6, 182, 212, 0.65) 0%,
+    rgba(250, 204, 21, 0.72) 45%,
+    rgba(236, 72, 153, 0.75) 78%,
+    rgba(124, 58, 237, 0.60) 100%
+  );
+  filter: blur(3.5px);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+}
+
+.beam-core {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--beam-cyan) 14%,
+    var(--beam-core) 38%,
+    var(--beam-core) 60%,
+    var(--beam-pink) 86%,
+    transparent 100%
+  );
+  box-shadow: 0 0 8px var(--beam-core);
+}
+
+.morph-halo {
+  position: absolute;
+  inset: -16px;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  background: conic-gradient(
+    from 200deg at 50% 50%,
+    #ec4899 0deg,
+    #8b5cf6 65deg,
+    #ec4899 125deg,
+    #f59e0b 185deg,
+    #10b981 240deg,
+    #06b6d4 300deg,
+    #ec4899 360deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse 56% 54% at 50% 50%, transparent 38%, #000 66%, transparent 95%);
+  mask-image: radial-gradient(ellipse 56% 54% at 50% 50%, transparent 38%, #000 66%, transparent 95%);
+  filter: blur(18px);
+}
+
+/* Layer C: Structured Digital Expense View */
+.expense-view {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: center center;
+}
+
+.scanner-shell[data-phase="morph"] .expense-view,
+.scanner-shell[data-phase="done"] .expense-view {
+  pointer-events: auto;
+}
+
+.expense-heading {
+  margin: 1px 0 4px 2px;
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 17px;
+  letter-spacing: -0.02em;
+  color: var(--on);
+}
+
+.expense-card {
+  border-radius: 14px;
+  padding: 8px 11px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+}
+
+.exp-merchant-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.merchant-icon {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--icon-well);
+  color: var(--on);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.merchant-meta {
+  min-width: 0;
+}
+
+.merchant-name {
+  margin: 0;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--on);
+}
+
+.merchant-addr {
+  margin: 1px 0 0;
+  font-weight: 400;
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--muted);
+}
+
+.exp-section {
+  margin-top: 4.5px;
+  padding-top: 4.5px;
+  border-top: 1px solid var(--divider);
+}
+
+.exp-kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  line-height: 12.5px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 10px 下日期逗号与时间冒号字距正常 */
+}
+
+.exp-kv.is-primary {
+  font-weight: 500;
+  color: var(--on);
+}
+
+.exp-kv.is-muted {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.exp-items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.exp-item-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  line-height: 12.5px;
+  color: var(--on);
+  font-variant-numeric: tabular-nums; /* tnum-checked: 金额仅含小数点无冒号逗号 */
+}
+
+.exp-item-price {
+  font-weight: 500;
+}
+
+.exp-total-row {
+  margin-top: 1.5px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.exp-total-label {
+  font-weight: 600;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--on);
+}
+
+.exp-total-amount {
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 17px;
+  letter-spacing: -0.02em;
+  color: var(--on);
+  font-variant-numeric: tabular-nums; /* tnum-checked: 金额仅含小数点无冒号逗号 */
+}
+
+.exp-tail {
+  font-size: 9.8px;
+  line-height: 11.5px;
+}
+
+/* Original Receipt Attachment Bar */
+.attachment-bar {
+  margin-top: 5px;
+  height: 35px;
+  padding: 0 10px;
+  border-radius: 11px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.mini-thumb {
+  width: 20px;
+  height: 24px;
+  border-radius: 3px 3px 1px 1px;
+  background: linear-gradient(180deg, #faf9f5 0%, #e7e4dc 100%); /* theme: fixed */
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18), inset 0 0 0 0.5px rgba(20, 21, 24, 0.16);
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.mini-thumb span {
+  display: block;
+  height: 1.5px;
+  border-radius: 1px;
+  background: rgba(23, 24, 27, 0.42); /* theme: fixed */
+}
+
+.mini-thumb span:nth-child(1) { width: 82%; align-self: center; height: 2px; background: rgba(23, 24, 27, 0.72); }
+.mini-thumb span:nth-child(2) { width: 100%; }
+.mini-thumb span:nth-child(3) { width: 74%; }
+.mini-thumb span:nth-child(4) { width: 92%; height: 2px; background: rgba(23, 24, 27, 0.65); }
+
+.attach-title {
+  margin: 0;
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 13px;
+  color: var(--on);
+}
+
+.attach-sub {
+  margin: 0.5px 0 0;
+  font-weight: 400;
+  font-size: 9.8px;
+  line-height: 12px;
+  color: var(--muted);
+}
+
+/* Bottom Footer */
+.bottom-bar {
+  position: relative;
+  z-index: 10;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ready-controls {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+
+.shutter-btn {
+  grid-column: 2;
+  width: 38px;
+  height: 38px;
+  padding: 3px;
+  border-radius: 50%;
+  border: 2px solid var(--shutter-ring);
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.shutter-btn::after {
+  content: "";
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--shutter-ring);
+  transition: transform 0.12s ease;
+}
+
+.shutter-btn:active::after {
+  transform: scale(0.88);
+}
+
+.auto-wrap {
+  grid-column: 3;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.auto-btn[data-auto="true"] {
+  background: var(--on);
+  color: var(--slab);
+}
+
+.scan-progress-text {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: 百分比文本不含冒号或逗号 */
+}
+
+.save-btn {
+  width: 100%;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, opacity 0.2s ease, transform 0.12s ease;
+}
+
+@media (hover: hover) {
+  .save-btn:hover:not(:disabled):not([data-saved="true"]) {
+    background: var(--cta-bg-hover);
+  }
+}
+
+.save-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.save-btn:disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+}
+
+.save-btn[data-saved="true"] {
+  background: var(--saved-bg);
+  color: var(--saved-ink);
+}
+
+.hidden {
+  display: none !important;
+}
+
+.icon-btn:focus-visible,
+.pill-btn:focus-visible,
+.shutter-btn:focus-visible,
+.save-btn:focus-visible,
+.receipt-wrap:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-btn,
+  .pill-btn,
+  .stage-area,
+  .viewfinder-frame,
+  .receipt-wrap,
+  .ocr-token,
+  .shutter-btn,
+  .save-btn {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<section class="scanner-shell" id="scannerShell" data-phase="ready" aria-label="AI Receipt Scanner">
+  <!-- Header -->
+  <header class="top-bar">
+    <button type="button" class="icon-btn" id="resetTopBtn" aria-label="Reset to camera viewfinder">
+      <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+        <path d="M3.25 3.25L9.75 9.75M9.75 3.25L3.25 9.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </button>
+
+    <h1 class="top-center-title" id="topCenterTitle">Scan receipt</h1>
+
+    <div class="top-right-slot">
+      <button type="button" class="icon-btn" id="torchBtn" aria-label="Toggle fill light" aria-pressed="false">
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+          <path d="M7.2 1.6L3.3 7.1H6.3L5.7 11.4L9.7 5.8H6.7L7.2 1.6Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <span class="extract-pill hidden" id="extractPill">Extracting</span>
+      <button type="button" class="pill-btn hidden" id="retakeBtn">Retake</button>
+    </div>
+  </header>
+
+  <!-- Central Optical Stage -->
+  <div class="stage-area" id="stageArea">
+    <!-- Layer A: Viewfinder & Physical Thermal Receipt -->
+    <div class="camera-layer" id="cameraLayer">
+      <div class="detect-badge" id="detectBadge">
+        <span class="detect-dot" aria-hidden="true"></span>
+        <span id="detectLabel">Receipt detected</span>
+      </div>
+
+      <svg class="viewfinder-frame" viewBox="0 0 194 238" fill="none" aria-hidden="true">
+        <path d="M2 16V6C2 3.79 3.79 2 6 2H16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        <path d="M178 2H188C190.21 2 192 3.79 192 6V16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        <path d="M2 222V232C2 234.21 3.79 236 6 236H16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        <path d="M178 236H188C190.21 236 192 234.21 192 232V222" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+      </svg>
+
+      <div class="receipt-wrap" id="receiptWrap" role="button" tabindex="0" aria-label="Thermal receipt preview. Activate to start AI scan">
+        <div class="receipt-paper" id="receiptPaper">
+          <div class="rcp-merchant">
+            <span class="ocr-token" data-threshold="0.10">SOLSTICE ROASTERS</span>
+          </div>
+          <div class="rcp-addr">82 Alder Way, Seattle<br>Tel 206 555 0194</div>
+
+          <div class="rcp-rule"></div>
+
+          <div class="rcp-row">
+            <span class="ocr-token" data-threshold="0.30">11/18/2026</span>
+            <span class="ocr-token" data-threshold="0.30">09:42</span>
+          </div>
+          <div class="rcp-row is-dim">
+            <span>Order #4182</span>
+            <span>Table 4</span>
+          </div>
+
+          <div class="rcp-rule"></div>
+
+          <div class="rcp-items">
+            <div class="rcp-row"><span>Cortado</span><span>4.50</span></div>
+            <div class="rcp-row"><span>Oat latte</span><span>5.25</span></div>
+            <div class="rcp-row"><span>Cardamom bun</span><span>4.75</span></div>
+            <div class="rcp-row"><span>Sparkling water</span><span>3.00</span></div>
+          </div>
+
+          <div class="rcp-rule"></div>
+
+          <div class="rcp-row is-dim"><span>Subtotal</span><span>17.50</span></div>
+          <div class="rcp-row is-dim"><span>Tax 8%</span><span>1.40</span></div>
+          <div class="rcp-total-row">
+            <span>TOTAL</span>
+            <span class="ocr-token rcp-total-val" data-threshold="0.65">18.90</span>
+          </div>
+
+          <div class="rcp-auth">
+            <div class="rcp-row is-dim"><span>VISA **** 7319</span><span>18.90</span></div>
+            <div class="rcp-row is-dim"><span>Auth 082411</span><span></span></div>
+          </div>
+
+          <div class="rcp-thanks">Thank you!</div>
+          <svg class="rcp-barcode" viewBox="0 0 126 14" fill="currentColor" aria-hidden="true">
+            <rect x="2" y="0" width="2" height="14"/><rect x="6" y="0" width="1" height="14"/>
+            <rect x="9" y="0" width="3" height="14"/><rect x="14" y="0" width="1.2" height="14"/>
+            <rect x="18" y="0" width="2.2" height="14"/><rect x="22" y="0" width="1" height="14"/>
+            <rect x="25" y="0" width="3.2" height="14"/><rect x="30" y="0" width="1.5" height="14"/>
+            <rect x="34" y="0" width="1" height="14"/><rect x="37" y="0" width="2.6" height="14"/>
+            <rect x="42" y="0" width="1.4" height="14"/><rect x="45" y="0" width="2.4" height="14"/>
+            <rect x="50" y="0" width="1" height="14"/><rect x="53" y="0" width="3.4" height="14"/>
+            <rect x="59" y="0" width="1.5" height="14"/><rect x="62" y="0" width="2" height="14"/>
+            <rect x="66" y="0" width="1" height="14"/><rect x="69" y="0" width="3" height="14"/>
+            <rect x="74" y="0" width="1.4" height="14"/><rect x="78" y="0" width="2.5" height="14"/>
+            <rect x="83" y="0" width="1" height="14"/><rect x="86" y="0" width="2" height="14"/>
+            <rect x="90" y="0" width="3.2" height="14"/><rect x="95" y="0" width="1.2" height="14"/>
+            <rect x="99" y="0" width="2.4" height="14"/><rect x="103" y="0" width="1" height="14"/>
+            <rect x="106" y="0" width="3" height="14"/><rect x="111" y="0" width="1.5" height="14"/>
+            <rect x="115" y="0" width="1" height="14"/><rect x="118" y="0" width="2.5" height="14"/>
+            <rect x="122" y="0" width="1.5" height="14"/>
+          </svg>
+          <div class="rcp-serial">4182 0048 7319 18</div>
+        </div>
+        <svg class="rcp-serrated" viewBox="0 0 174 5" preserveAspectRatio="none" aria-hidden="true">
+          <path fill="currentColor" d="M0,0 L174,0 L174,0.6 L169.17,5 L164.33,0.6 L159.5,5 L154.67,0.6 L149.83,5 L145,0.6 L140.17,5 L135.33,0.6 L130.5,5 L125.67,0.6 L120.83,5 L116,0.6 L111.17,5 L106.33,0.6 L101.5,5 L96.67,0.6 L91.83,5 L87,0.6 L82.17,5 L77.33,0.6 L72.5,5 L67.67,0.6 L62.83,5 L58,0.6 L53.17,5 L48.33,0.6 L43.5,5 L38.67,0.6 L33.83,5 L29,0.6 L24.17,5 L19.33,0.6 L14.5,5 L9.67,0.6 L4.83,5 L0,0.6 Z"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Layer B: Prismatic Iridescent Scan Beam & Radial Morph Halo -->
+    <div class="scan-beam" id="scanBeam" aria-hidden="true">
+      <div class="beam-aura"></div>
+      <div class="beam-prism"></div>
+      <div class="beam-core"></div>
+    </div>
+    <div class="morph-halo" id="morphHalo" aria-hidden="true"></div>
+
+    <!-- Layer C: Structured Digital Expense View -->
+    <div class="expense-view" id="expenseView" aria-hidden="true">
+      <div>
+        <h2 class="expense-heading">New expense</h2>
+        <div class="expense-card">
+          <div class="exp-merchant-row">
+            <span class="merchant-icon" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <path d="M3 6.2H11V9.6C11 11.81 9.21 13.6 7 13.6C4.79 13.6 3 11.81 3 9.6V6.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                <path d="M11 7.2H12.2C13.19 7.2 14 8.01 14 9C14 9.99 13.19 10.8 12.2 10.8H10.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                <path d="M5.4 2.8C5.4 3.6 6.1 3.9 6.1 4.6M8.3 2.6C8.3 3.4 9 3.7 9 4.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <div class="merchant-meta">
+              <p class="merchant-name">Solstice Roasters</p>
+              <p class="merchant-addr">82 Alder Way, Seattle</p>
+            </div>
+          </div>
+
+          <div class="exp-section">
+            <div class="exp-kv is-primary"><span>Nov 18, 2026</span><span>9:42 AM</span></div>
+            <div class="exp-kv is-muted"><span>Order #4182</span><span>Table 4</span></div>
+          </div>
+
+          <div class="exp-section exp-items">
+            <div class="exp-item-row"><span>Cortado</span><span class="exp-item-price">$4.50</span></div>
+            <div class="exp-item-row"><span>Oat latte</span><span class="exp-item-price">$5.25</span></div>
+            <div class="exp-item-row"><span>Cardamom bun</span><span class="exp-item-price">$4.75</span></div>
+            <div class="exp-item-row"><span>Sparkling water</span><span class="exp-item-price">$3.00</span></div>
+          </div>
+
+          <div class="exp-section">
+            <div class="exp-kv is-muted"><span>Subtotal</span><span>$17.50</span></div>
+            <div class="exp-kv is-muted"><span>Tax 8%</span><span>$1.40</span></div>
+            <div class="exp-total-row">
+              <span class="exp-total-label">Total</span>
+              <span class="exp-total-amount">$18.90</span>
+            </div>
+          </div>
+
+          <div class="exp-section exp-kv is-muted exp-tail">
+            <span>Visa &middot;&middot;&middot;&middot; 7319</span>
+            <span>Auth 082411</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="attachment-bar" id="attachmentBar">
+        <div class="mini-thumb" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <p class="attach-title">Original receipt</p>
+          <p class="attach-sub">Attached to this expense</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="bottom-bar">
+    <div class="ready-controls" id="readyControls">
+      <button type="button" class="shutter-btn" id="shutterBtn" aria-label="Scan receipt"></button>
+      <div class="auto-wrap">
+        <button type="button" class="pill-btn auto-btn" id="autoBtn" data-auto="false" aria-pressed="false">Auto</button>
+      </div>
+    </div>
+
+    <span class="scan-progress-text hidden" id="scanProgressText">Scanning receipt &middot; 0%</span>
+
+    <button type="button" class="save-btn hidden" id="saveBtn">Save expense</button>
+  </footer>
+
+  <div class="sr-only" id="liveAnnounce" aria-live="polite" aria-atomic="true"></div>
+</section>
+
+<script>
+(() => {
+  const shell = document.getElementById('scannerShell');
+  const resetTopBtn = document.getElementById('resetTopBtn');
+  const torchBtn = document.getElementById('torchBtn');
+  const extractPill = document.getElementById('extractPill');
+  const retakeBtn = document.getElementById('retakeBtn');
+  const cameraLayer = document.getElementById('cameraLayer');
+  const detectLabel = document.getElementById('detectLabel');
+  const receiptWrap = document.getElementById('receiptWrap');
+  const ocrTokens = Array.from(document.querySelectorAll('.ocr-token'));
+  const scanBeam = document.getElementById('scanBeam');
+  const morphHalo = document.getElementById('morphHalo');
+  const expenseView = document.getElementById('expenseView');
+  const attachmentBar = document.getElementById('attachmentBar');
+  const readyControls = document.getElementById('readyControls');
+  const shutterBtn = document.getElementById('shutterBtn');
+  const autoBtn = document.getElementById('autoBtn');
+  const scanProgressText = document.getElementById('scanProgressText');
+  const saveBtn = document.getElementById('saveBtn');
+  const liveAnnounce = document.getElementById('liveAnnounce');
+
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedMotion = reducedMedia.matches;
+  reducedMedia.addEventListener('change', (e) => {
+    reducedMotion = e.matches;
+  });
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      ...['400', '500', '600', '700'].map((w) => document.fonts.load(`${w} 14px Inter`)),
+      ...['400', '500', '700'].map((w) => document.fonts.load(`${w} 11px "JetBrains Mono"`)),
+    ]).catch(() => {});
+  }
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const easeInOutSine = (t) => -(Math.cos(Math.PI * clamp(t, 0, 1)) - 1) / 2;
+  const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+
+  let currentPhase = 'ready';
+  let rafId = 0;
+  let autoTimer = 0;
+  let saveResetTimer = 0;
+  let autoMode = false;
+  let torchOn = false;
+  const lockedSet = new Set();
+
+  function stopTimers() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    clearTimeout(autoTimer);
+    clearTimeout(saveResetTimer);
+  }
+
+  function updateOcrLocks(scanProgress, allowPop = false) {
+    for (const token of ocrTokens) {
+      const th = parseFloat(token.dataset.threshold || '0.5');
+      const shouldLock = scanProgress >= th;
+      if (shouldLock) {
+        if (!token.classList.contains('is-locked')) {
+          token.classList.add('is-locked');
+          if (allowPop && !reducedMotion && !lockedSet.has(token)) {
+            lockedSet.add(token);
+            token.classList.add('is-popping');
+            setTimeout(() => token.classList.remove('is-popping'), 200);
+          }
+        }
+      } else {
+        token.classList.remove('is-locked', 'is-popping');
+        lockedSet.delete(token);
+      }
+    }
+  }
+
+  function syncControlsVisibility(phase) {
+    const isReady = phase === 'ready';
+    const isScan = phase === 'scan';
+    const isMorph = phase === 'morph';
+    const isDone = phase === 'done';
+
+    torchBtn.classList.toggle('hidden', !isReady);
+    extractPill.classList.toggle('hidden', !isScan);
+    retakeBtn.classList.toggle('hidden', !(isMorph || isDone));
+
+    readyControls.classList.toggle('hidden', !isReady);
+    scanProgressText.classList.toggle('hidden', !isScan);
+    saveBtn.classList.toggle('hidden', !(isMorph || isDone));
+
+    receiptWrap.tabIndex = isReady ? 0 : -1;
+    expenseView.setAttribute('aria-hidden', String(!(isMorph || isDone)));
+  }
+
+  // Unified deterministic phase renderer for both rAF playback and URL freeze
+  function renderPhase(phase, progress = 0, { allowPop = false } = {}) {
+    const p = clamp(progress, 0, 1);
+    currentPhase = phase;
+    shell.dataset.phase = phase;
+    syncControlsVisibility(phase);
+
+    const receiptTop = receiptWrap.offsetTop || 29;
+    const receiptHeight = receiptWrap.offsetHeight || 226;
+
+    if (phase === 'ready') {
+      cameraLayer.style.opacity = '1';
+      cameraLayer.style.transform = 'scale(1)';
+      cameraLayer.style.filter = 'none';
+      detectLabel.textContent = 'Receipt detected';
+      updateOcrLocks(-1, false);
+
+      scanBeam.style.opacity = '0';
+      morphHalo.style.opacity = '0';
+      expenseView.style.opacity = '0';
+      expenseView.style.transform = 'scale(0.96)';
+      expenseView.style.filter = 'none';
+      return;
+    }
+
+    if (phase === 'scan') {
+      cameraLayer.style.opacity = '1';
+      cameraLayer.style.transform = 'scale(1)';
+      cameraLayer.style.filter = 'none';
+      detectLabel.textContent = 'Scanning fields';
+
+      updateOcrLocks(p, allowPop);
+
+      // Edge fade at very start and very end of sweep
+      const beamAlpha = Math.min(clamp(p / 0.08, 0, 1), clamp((1 - p) / 0.07, 0, 1));
+      const beamY = receiptTop + p * receiptHeight;
+      scanBeam.style.top = `${beamY.toFixed(1)}px`;
+      scanBeam.style.opacity = Math.max(0.18, beamAlpha).toFixed(3);
+
+      morphHalo.style.opacity = '0';
+      expenseView.style.opacity = '0';
+
+      const pct = Math.round(p * 100);
+      scanProgressText.innerHTML = `Scanning receipt &middot; ${pct}%`;
+      return;
+    }
+
+    if (phase === 'morph') {
+      updateOcrLocks(1, false);
+      scanBeam.style.opacity = '0';
+
+      // Receipt gently expands, blurs, and dissolves
+      const outEase = easeOutCubic(p);
+      const camAlpha = clamp(1 - p * 1.45, 0, 1);
+      cameraLayer.style.opacity = camAlpha.toFixed(3);
+      cameraLayer.style.transform = `scale(${(1 + outEase * 0.06).toFixed(3)})`;
+      cameraLayer.style.filter = reducedMotion ? 'none' : `blur(${(p * 10).toFixed(1)}px)`;
+
+      // Prismatic halo blooms radially and softly dissipates
+      const haloAlpha = Math.sin(p * Math.PI);
+      const haloScale = 0.76 + outEase * 0.36;
+      morphHalo.style.opacity = (haloAlpha * 0.95).toFixed(3);
+      morphHalo.style.transform = `scale(${haloScale.toFixed(3)})`;
+
+      // Structured New Expense card emerges from soft focus
+      const cardIn = clamp((p - 0.14) / 0.86, 0, 1);
+      const cardEase = easeOutCubic(cardIn);
+      expenseView.style.opacity = cardEase.toFixed(3);
+      expenseView.style.transform = `scale(${(0.95 + 0.05 * cardEase).toFixed(3)})`;
+      expenseView.style.filter = reducedMotion ? 'none' : `blur(${((1 - cardEase) * 5).toFixed(1)}px)`;
+
+      attachmentBar.style.opacity = clamp((p - 0.55) / 0.45, 0, 1).toFixed(3);
+      attachmentBar.style.transform = `translate3d(0, ${((1 - clamp((p - 0.55) / 0.45, 0, 1)) * 10).toFixed(1)}px, 0)`;
+
+      saveBtn.disabled = true;
+      delete saveBtn.dataset.saved;
+      saveBtn.textContent = 'Save expense';
+      return;
+    }
+
+    if (phase === 'done') {
+      cameraLayer.style.opacity = '0';
+      cameraLayer.style.filter = 'none';
+      scanBeam.style.opacity = '0';
+      morphHalo.style.opacity = '0';
+
+      expenseView.style.opacity = '1';
+      expenseView.style.transform = 'scale(1)';
+      expenseView.style.filter = 'none';
+
+      const attEase = easeOutCubic(p);
+      attachmentBar.style.opacity = attEase.toFixed(3);
+      attachmentBar.style.transform = `translate3d(0, ${((1 - attEase) * 8).toFixed(1)}px, 0)`;
+
+      saveBtn.disabled = false;
+    }
+  }
+
+  function startScanTimeline({ focusOnDone = true } = {}) {
+    stopTimers();
+    delete saveBtn.dataset.saved;
+    saveBtn.textContent = 'Save expense';
+
+    if (reducedMotion) {
+      renderPhase('done', 1);
+      liveAnnounce.textContent = 'Receipt scanned. Solstice Roasters, Total $18.90 ready to save.';
+      if (focusOnDone) saveBtn.focus({ preventScroll: true });
+      return;
+    }
+
+    lockedSet.clear();
+    liveAnnounce.textContent = 'Scanning receipt fields...';
+    const startTime = performance.now();
+
+    function tick(now) {
+      const elapsed = now - startTime;
+      if (elapsed < 1500) {
+        const scanP = easeInOutSine(elapsed / 1500);
+        renderPhase('scan', scanP, { allowPop: true });
+        rafId = requestAnimationFrame(tick);
+      } else if (elapsed < 2250) {
+        const morphP = (elapsed - 1500) / 750;
+        renderPhase('morph', morphP);
+        rafId = requestAnimationFrame(tick);
+      } else if (elapsed < 2400) {
+        const doneP = (elapsed - 2250) / 150;
+        renderPhase('done', doneP);
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+        renderPhase('done', 1);
+        liveAnnounce.textContent = 'Receipt extracted: Solstice Roasters, Nov 18, 2026, Total $18.90.';
+        if (focusOnDone) saveBtn.focus({ preventScroll: true });
+      }
+    }
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function goReady({ focusShutter = false } = {}) {
+    stopTimers();
+    delete saveBtn.dataset.saved;
+    saveBtn.textContent = 'Save expense';
+    renderPhase('ready', 0);
+    liveAnnounce.textContent = 'Scanner ready. Activate shutter to scan receipt.';
+    if (focusShutter) shutterBtn.focus({ preventScroll: true });
+
+    if (autoMode) {
+      autoTimer = setTimeout(() => {
+        if (currentPhase === 'ready') startScanTimeline({ focusOnDone: true });
+      }, 650);
+    }
+  }
+
+  // Controls
+  shutterBtn.addEventListener('click', () => startScanTimeline({ focusOnDone: true }));
+
+  receiptWrap.addEventListener('click', () => {
+    if (currentPhase === 'ready') startScanTimeline({ focusOnDone: true });
+  });
+
+  receiptWrap.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && currentPhase === 'ready') {
+      e.preventDefault();
+      startScanTimeline({ focusOnDone: true });
+    }
+  });
+
+  resetTopBtn.addEventListener('click', () => {
+    if (currentPhase === 'ready') {
+      startScanTimeline({ focusOnDone: true });
+    } else {
+      autoMode = false;
+      autoBtn.dataset.auto = 'false';
+      autoBtn.setAttribute('aria-pressed', 'false');
+      goReady({ focusShutter: true });
+    }
+  });
+
+  retakeBtn.addEventListener('click', () => {
+    startScanTimeline({ focusOnDone: true });
+  });
+
+  torchBtn.addEventListener('click', () => {
+    torchOn = !torchOn;
+    shell.dataset.torch = String(torchOn);
+    torchBtn.dataset.active = String(torchOn);
+    torchBtn.setAttribute('aria-pressed', String(torchOn));
+    liveAnnounce.textContent = torchOn ? 'Fill light enabled' : 'Fill light disabled';
+  });
+
+  autoBtn.addEventListener('click', () => {
+    autoMode = !autoMode;
+    autoBtn.dataset.auto = String(autoMode);
+    autoBtn.setAttribute('aria-pressed', String(autoMode));
+    if (autoMode && currentPhase === 'ready') {
+      liveAnnounce.textContent = 'Auto capture enabled. Scanning receipt.';
+      autoTimer = setTimeout(() => {
+        if (currentPhase === 'ready') startScanTimeline({ focusOnDone: true });
+      }, 320);
+    } else {
+      clearTimeout(autoTimer);
+      liveAnnounce.textContent = 'Auto capture disabled.';
+    }
+  });
+
+  saveBtn.addEventListener('click', () => {
+    if (saveBtn.disabled || saveBtn.dataset.saved === 'true') return;
+    saveBtn.dataset.saved = 'true';
+    saveBtn.textContent = '\u2713 Expense saved';
+    liveAnnounce.textContent = 'Expense of $18.90 for Solstice Roasters saved.';
+    clearTimeout(saveResetTimer);
+    saveResetTimer = setTimeout(() => {
+      delete saveBtn.dataset.saved;
+      saveBtn.textContent = 'Save expense';
+    }, 1400);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && currentPhase !== 'ready') {
+      e.preventDefault();
+      autoMode = false;
+      autoBtn.dataset.auto = 'false';
+      autoBtn.setAttribute('aria-pressed', 'false');
+      goReady({ focusShutter: true });
+    }
+  });
+
+  // Boot & URL deterministic freeze parameters
+  const params = new URLSearchParams(window.location.search);
+  const queryPhase = params.get('phase') || params.get('state');
+  const queryAt = params.get('at');
+
+  function applyInitialFromQuery() {
+    if (queryPhase === 'scan') {
+      const atVal = queryAt !== null ? parseFloat(queryAt) : 0.68;
+      renderPhase('scan', Number.isFinite(atVal) ? atVal : 0.68);
+    } else if (queryPhase === 'morph') {
+      const atVal = queryAt !== null ? parseFloat(queryAt) : 0.45;
+      renderPhase('morph', Number.isFinite(atVal) ? atVal : 0.45);
+    } else if (queryPhase === 'done') {
+      renderPhase('done', 1);
+    } else {
+      renderPhase('ready', 0);
+    }
+  }
+
+  applyInitialFromQuery();
+  window.addEventListener('resize', () => {
+    if (!rafId && currentPhase === 'scan') {
+      const atVal = queryAt !== null ? parseFloat(queryAt) : 0.68;
+      renderPhase('scan', Number.isFinite(atVal) ? atVal : 0.68);
+    }
+  });
+})();
+</script>
+</body>
+</html>
