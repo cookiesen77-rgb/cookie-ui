@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Flare Scroll Handover</title>
+<!--
+  技法复刻：参考 Cue · Flare Scroll Handover（https://www.cuedesign.space/?c=cue360），代码、文案与 2D Canvas 光晕曲线渲染全自写，MIT License。
+  核心技法：长轨道粘性视口（940vh）四幕深浅极性交替交接 — 新幕沿交替拱顶/波谷曲线 clip-path 向上裁剪揭幕，同步叠加 Canvas 电光蓝过曝白核弧形光晕带、离场幕轻推淡出与入场幕逐行去模糊聚焦。
+-->
+<style>
+:root {
+  --fls-font: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --fls-dark: #050505;
+  --fls-dark-fg: #f4f4f2;
+  --fls-dark-sub: #c9c9c6;
+  --fls-light: #ffffff;
+  --fls-light-fg: #111111;
+  --fls-light-sub: #55544f;
+  --fls-focus: #3882ff;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  background: var(--fls-dark);
+  font-family: var(--fls-font);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.fls-root {
+  position: relative;
+  width: 100%;
+  height: 940vh;
+}
+
+.fls-stage {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--fls-dark);
+}
+
+/* Top navigation bar */
+.fls-nav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 68px;
+  padding: 0 clamp(16px, 4vw, 40px);
+  font-size: 14px;
+  color: var(--fls-dark-fg);
+  transition: color 0.28s ease;
+}
+
+.fls-nav[data-polarity="light"] {
+  color: var(--fls-light-fg);
+}
+
+.fls-brand {
+  font: 500 14px/1.2 var(--fls-font);
+  letter-spacing: -0.02em;
+  margin-right: auto;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 6px 8px;
+  margin-left: -8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.fls-links {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.fls-link {
+  font: 400 14px/1.2 var(--fls-font);
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 6px 4px;
+  border-radius: 6px;
+  opacity: 0.68;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.fls-link:hover {
+  opacity: 1;
+}
+
+.fls-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fls-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: currentColor;
+  color: inherit;
+  opacity: 0.26;
+  cursor: pointer;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.fls-dot::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+}
+
+.fls-dot:hover {
+  opacity: 0.6;
+}
+
+.fls-dot[aria-current="true"] {
+  opacity: 1;
+  transform: scale(1.25);
+}
+
+.fls-brand:focus-visible,
+.fls-link:focus-visible,
+.fls-dot:focus-visible,
+.fls-cta:focus-visible {
+  outline: 2px solid var(--fls-focus);
+  outline-offset: 4px;
+}
+
+/* 4 Stacked acts */
+.fls-sec {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 96px 24px;
+  will-change: clip-path, opacity;
+}
+
+.fls-sec[data-polarity="dark"] {
+  background: var(--fls-dark);
+  color: var(--fls-dark-fg);
+}
+
+.fls-sec[data-polarity="light"] {
+  background: var(--fls-light);
+  color: var(--fls-light-fg);
+}
+
+.fls-inner {
+  width: 100%;
+  max-width: 760px;
+  will-change: transform, opacity;
+}
+
+.fls-eye {
+  margin: 0 0 14px;
+  font: 500 11px/1.2 var(--fls-font);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: inherit;
+}
+
+.fls-eye-txt {
+  display: inline-block;
+  opacity: 0.55;
+}
+
+.fls-title {
+  margin: 0 0 14px;
+  font-family: var(--fls-font);
+  font-weight: 400;
+  font-size: clamp(28px, 3.4vw, 44px);
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+}
+
+.fls-line {
+  margin: 0 auto 6px;
+  max-width: 420px;
+  font: 400 14px/1.55 var(--fls-font);
+}
+
+.fls-sec[data-polarity="dark"] .fls-line {
+  color: var(--fls-dark-sub);
+}
+
+.fls-sec[data-polarity="light"] .fls-line {
+  color: var(--fls-light-sub);
+}
+
+.fls-cta-wrap {
+  margin-top: 18px;
+}
+
+.fls-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  font: 500 13px/1.2 var(--fls-font);
+  border: 0;
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.14s ease, background-color 0.2s ease;
+}
+
+.fls-sec[data-polarity="light"] .fls-cta {
+  background: #1f1f1d;
+  color: #ffffff;
+}
+
+.fls-sec[data-polarity="dark"] .fls-cta {
+  background: #f4f4f2;
+  color: #0b0b0b;
+}
+
+.fls-cta:hover {
+  opacity: 0.88;
+}
+
+.fls-cta:active {
+  transform: scale(0.97);
+}
+
+.fls-cta.is-noted {
+  background: #1360ff !important;
+  color: #ffffff !important;
+}
+
+/* Fullscreen flare band canvas */
+.fls-band {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}
+
+@media (max-width: 560px) {
+  .fls-links {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fls-band {
+    display: none;
+  }
+  .fls-nav,
+  .fls-link,
+  .fls-dot,
+  .fls-cta {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="fls-root" id="fls-root">
+  <main class="fls-stage" id="fls-stage">
+    <header class="fls-nav" id="fls-nav" data-polarity="dark">
+      <button type="button" class="fls-brand" data-jump="0">Kestrel Works</button>
+      <nav class="fls-links" aria-label="Sections">
+        <button type="button" class="fls-link" data-jump="1">Projects</button>
+        <button type="button" class="fls-link" data-jump="2">Practice</button>
+        <button type="button" class="fls-link" data-jump="3">Reach</button>
+      </nav>
+      <div class="fls-dots" role="tablist" aria-label="Scroll progress">
+        <button type="button" class="fls-dot" data-jump="0" aria-label="Act 1: Kestrel Works" aria-current="true"></button>
+        <button type="button" class="fls-dot" data-jump="1" aria-label="Act 2: Approach" aria-current="false"></button>
+        <button type="button" class="fls-dot" data-jump="2" aria-label="Act 3: Partners" aria-current="false"></button>
+        <button type="button" class="fls-dot" data-jump="3" aria-label="Act 4: Next" aria-current="false"></button>
+      </div>
+    </header>
+
+    <section class="fls-sec" data-index="0" style="z-index: 1">
+      <div class="fls-inner">
+        <p class="fls-eye" data-stagger="0"><span class="fls-eye-txt">Kestrel Works</span></p>
+        <h2 class="fls-title" data-stagger="1">Craft interfaces<br>with real pulse</h2>
+        <p class="fls-line" data-stagger="2">Digital systems shaped with weight, cadence, and quiet clarity.</p>
+      </div>
+    </section>
+
+    <section class="fls-sec" data-index="1" style="z-index: 2">
+      <div class="fls-inner">
+        <p class="fls-eye" data-stagger="0"><span class="fls-eye-txt">Approach</span></p>
+        <h2 class="fls-title" data-stagger="1">Built for teams who<br>sweat the edges</h2>
+        <p class="fls-line" data-stagger="2">Every transition, shadow, and pause is part of the product.</p>
+      </div>
+    </section>
+
+    <section class="fls-sec" data-index="2" style="z-index: 3">
+      <div class="fls-inner">
+        <p class="fls-eye" data-stagger="0"><span class="fls-eye-txt">Partners</span></p>
+        <h2 class="fls-title" data-stagger="1">&ldquo;It finally moves<br>like our vision.&rdquo;</h2>
+        <p class="fls-line" data-stagger="2">VP of Product, a payment platform you use every week</p>
+      </div>
+    </section>
+
+    <section class="fls-sec" data-index="3" style="z-index: 4">
+      <div class="fls-inner">
+        <p class="fls-eye" data-stagger="0"><span class="fls-eye-txt">Next</span></p>
+        <h2 class="fls-title" data-stagger="1">Let&rsquo;s shape<br>the next release</h2>
+        <p class="fls-line" data-stagger="2">Two engagements open for autumn.</p>
+        <div class="fls-cta-wrap" data-stagger="3">
+          <button type="button" class="fls-cta" id="fls-cta" tabindex="-1">Start a brief</button>
+        </div>
+      </div>
+    </section>
+
+    <canvas class="fls-band" id="fls-canvas" aria-hidden="true"></canvas>
+  </main>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  const staticMode = params.get('static') === '1';
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 44px Inter'),
+      document.fonts.load('500 14px Inter')
+    ]).catch(() => {});
+  }
+
+  const root = document.getElementById('fls-root');
+  const stage = document.getElementById('fls-stage');
+  const nav = document.getElementById('fls-nav');
+  const sections = Array.from(document.querySelectorAll('.fls-sec'));
+  const dots = Array.from(document.querySelectorAll('.fls-dot'));
+  const ctaBtn = document.getElementById('fls-cta');
+  const canvas = document.getElementById('fls-canvas');
+  const ctx = canvas.getContext('2d');
+
+  const secItems = sections.map((sec) => ({
+    el: sec,
+    inner: sec.querySelector('.fls-inner'),
+    parts: Array.from(sec.querySelectorAll('[data-stagger]'))
+  }));
+
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function isStartDark() {
+    if (themeParam === 'dark') return true;
+    if (themeParam === 'light') return false;
+    return darkMql.matches;
+  }
+
+  let polarities = [];
+  function applyPolarities() {
+    const startDark = isStartDark();
+    polarities = startDark
+      ? ['dark', 'light', 'dark', 'light']
+      : ['light', 'dark', 'light', 'dark'];
+    sections.forEach((sec, idx) => {
+      sec.setAttribute('data-polarity', polarities[idx]);
+    });
+    document.documentElement.style.colorScheme = startDark ? 'dark' : 'light';
+  }
+  applyPolarities();
+
+  // Offscreen low-res buffer for silky smooth bilinear electric-blue flare halo
+  const BUF_W = 360;
+  const BUF_H = 225;
+  const offCanvas = document.createElement('canvas');
+  offCanvas.width = BUF_W;
+  offCanvas.height = BUF_H;
+  const offCtx = offCanvas.getContext('2d');
+  const imgData = offCtx.createImageData(BUF_W, BUF_H);
+  const pixels = imgData.data;
+
+  // Precompute 2048-entry RGBA LUT for normalized signed distance t in [-1.0, +0.62]
+  // t < 0 = Dark side (#050505 -> deep royal blue -> electric cobalt -> sky)
+  // t = 0 = Clip-path boundary (100% opaque bright ice-sky so zero seam)
+  // t > 0 = Light side (ice-sky smoothly blooming to pure #ffffff)
+  const LUT_N = 2048;
+  const LUT_MIN = -1.0;
+  const LUT_MAX = 0.62;
+  const lutR = new Uint8Array(LUT_N);
+  const lutG = new Uint8Array(LUT_N);
+  const lutB = new Uint8Array(LUT_N);
+  const lutA = new Uint8Array(LUT_N);
+
+  const STOPS = [
+    { t: -1.00, r: 5,   g: 5,   b: 5,   a: 0.00 },
+    { t: -0.78, r: 5,   g: 8,   b: 22,  a: 0.62 },
+    { t: -0.55, r: 5,   g: 22,  b: 98,  a: 0.96 },
+    { t: -0.34, r: 12,  g: 74,  b: 236, a: 1.00 },
+    { t: -0.16, r: 44,  g: 146, b: 255, a: 1.00 },
+    { t:  0.00, r: 132, g: 208, b: 255, a: 1.00 },
+    { t:  0.16, r: 214, g: 241, b: 255, a: 1.00 },
+    { t:  0.34, r: 247, g: 252, b: 255, a: 0.88 },
+    { t:  0.62, r: 255, g: 255, b: 255, a: 0.00 }
+  ];
+
+  function lerp(a, b, u) {
+    return a + (b - a) * u;
+  }
+
+  function smooth01(x) {
+    const c = x < 0 ? 0 : x > 1 ? 1 : x;
+    return c * c * (3 - 2 * c);
+  }
+
+  for (let i = 0; i < LUT_N; i++) {
+    const t = LUT_MIN + (i / (LUT_N - 1)) * (LUT_MAX - LUT_MIN);
+    let s0 = STOPS[0];
+    let s1 = STOPS[STOPS.length - 1];
+    for (let j = 0; j < STOPS.length - 1; j++) {
+      if (t >= STOPS[j].t && t <= STOPS[j + 1].t) {
+        s0 = STOPS[j];
+        s1 = STOPS[j + 1];
+        break;
+      }
+    }
+    const lin = clampSimple((t - s0.t) / Math.max(1e-5, s1.t - s0.t));
+    // Blend linear + smoothstep so multi-stop joins have C1 continuity without flat plateaus
+    const u = 0.65 * lin + 0.35 * smooth01(lin);
+    lutR[i] = Math.round(lerp(s0.r, s1.r, u));
+    lutG[i] = Math.round(lerp(s0.g, s1.g, u));
+    lutB[i] = Math.round(lerp(s0.b, s1.b, u));
+    lutA[i] = Math.round(lerp(s0.a, s1.a, smooth01(lin)) * 255);
+  }
+
+  function clampSimple(v) {
+    return v < 0 ? 0 : v > 1 ? 1 : v;
+  }
+
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
+
+  function resizeCanvas() {
+    viewW = stage.clientWidth || window.innerWidth;
+    viewH = stage.clientHeight || window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(viewW * dpr));
+    canvas.height = Math.max(1, Math.round(viewH * dpr));
+  }
+  resizeCanvas();
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  // Evaluate curve y(u) in [0..H] for sweep progress w in (0..1)
+  // Uses a smooth raised-cosine bell 0.5*(1 + cos(pi*d)) so outer edges level off naturally
+  function evalFrontY(u, w, H, isDarkToLight) {
+    const sm = smooth01(w);
+    const d = clamp((u - 0.5) * 2, -1, 1);
+    const bell = 0.5 * (1 + Math.cos(Math.PI * d));
+
+    if (isDarkToLight) {
+      // Gentle horizon glow at p=0.12, dramatic sweeping dome arch with dark upper corners at p=0.85
+      const baseEdge = H * (1.32 - 1.68 * Math.pow(sm, 2.35));
+      const amp = H * (0.15 + 0.54 * sm) * Math.sin(Math.PI * Math.pow(w, 0.82));
+      return baseEdge - amp * bell;
+    } else {
+      // U-shaped valley dipping smoothly in the center across mid-screen at p=0.48
+      const baseEdge = H * (1.22 - 1.62 * Math.pow(sm, 0.92));
+      const amp = H * 0.31 * Math.sin(Math.PI * sm);
+      return baseEdge + amp * bell;
+    }
+  }
+
+  function buildClipPolygon(w, H, isDarkToLight) {
+    const SAMPLES = 48;
+    const pts = [];
+    for (let i = 0; i <= SAMPLES; i++) {
+      const u = i / SAMPLES;
+      const yPx = evalFrontY(u, w, H, isDarkToLight);
+      const yPct = clamp((yPx / H) * 100, -5, 105);
+      pts.push(`${(u * 100).toFixed(2)}% ${yPct.toFixed(2)}%`);
+    }
+    pts.push('100% 105%', '0% 105%');
+    return `polygon(${pts.join(',')})`;
+  }
+
+  const colY = new Float32Array(BUF_W);
+  const colNorm = new Float32Array(BUF_W);
+
+  function drawFlareBand(w, isDarkToLight) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (w <= 0.001 || w >= 0.999) return;
+
+    // Keep alpha 100% opaque across the clip-path seam whenever any part of the curve is onscreen
+    const fadeEnv = smooth01(w / 0.04) * smooth01((1 - w) / 0.04);
+    if (fadeEnv <= 0.005) return;
+
+    const bandSpanBuf = BUF_H * (0.40 + 0.14 * Math.sin(Math.PI * w));
+
+    for (let ix = 0; ix < BUF_W; ix++) {
+      const u = ix / (BUF_W - 1);
+      colY[ix] = evalFrontY(u, w, BUF_H, isDarkToLight);
+    }
+    for (let ix = 0; ix < BUF_W; ix++) {
+      const yL = colY[ix > 0 ? ix - 1 : 0];
+      const yR = colY[ix < BUF_W - 1 ? ix + 1 : BUF_W - 1];
+      const dx = (ix > 0 && ix < BUF_W - 1) ? 2 : 1;
+      const slope = (yR - yL) / dx;
+      colNorm[ix] = Math.hypot(1, slope * 0.72);
+    }
+
+    const sign = isDarkToLight ? 1 : -1;
+    const invSpanRange = (LUT_N - 1) / (LUT_MAX - LUT_MIN);
+
+    for (let iy = 0; iy < BUF_H; iy++) {
+      const rowOff = iy * BUF_W * 4;
+      for (let ix = 0; ix < BUF_W; ix++) {
+        const idx = rowOff + ix * 4;
+        const rawT = ((iy - colY[ix]) / (bandSpanBuf * colNorm[ix])) * sign;
+        if (rawT <= LUT_MIN || rawT >= LUT_MAX) {
+          pixels[idx] = 0;
+          pixels[idx + 1] = 0;
+          pixels[idx + 2] = 0;
+          pixels[idx + 3] = 0;
+          continue;
+        }
+        const lutIdx = Math.round((rawT - LUT_MIN) * invSpanRange);
+        pixels[idx] = lutR[lutIdx];
+        pixels[idx + 1] = lutG[lutIdx];
+        pixels[idx + 2] = lutB[lutIdx];
+        // Ordered 2x2 micro-dither on alpha eliminates any dark 8-bit Mach bands
+        const dither = (((ix & 1) << 1) | (iy & 1)) * 0.25 - 0.375;
+        const aVal = lutA[lutIdx] * fadeEnv + dither;
+        pixels[idx + 3] = aVal <= 0 ? 0 : aVal >= 255 ? 255 : aVal;
+      }
+    }
+
+    offCtx.putImageData(imgData, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(offCanvas, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+
+  function resetParts(secObj) {
+    secObj.inner.style.transform = 'none';
+    secObj.inner.style.opacity = '1';
+    secObj.parts.forEach((part) => {
+      part.style.opacity = '1';
+      part.style.filter = 'none';
+      part.style.transform = 'none';
+    });
+  }
+
+  function renderProgress(p) {
+    const clampedP = clamp(p, 0, 1);
+    const reduced = reducedMql.matches;
+
+    if (reduced) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const scaled = clampedP * 3;
+      const baseIdx = Math.min(2, Math.floor(scaled));
+      const frac = scaled - baseIdx;
+      const cross = smooth01((frac - 0.25) / 0.5);
+
+      secItems.forEach((item, idx) => {
+        resetParts(item);
+        item.el.style.clipPath = 'none';
+        if (idx < baseIdx) {
+          item.el.style.visibility = 'hidden';
+          item.el.style.opacity = '0';
+        } else if (idx === baseIdx) {
+          item.el.style.visibility = 'visible';
+          item.el.style.opacity = '1';
+        } else if (idx === baseIdx + 1) {
+          item.el.style.visibility = cross > 0 ? 'visible' : 'hidden';
+          item.el.style.opacity = cross.toFixed(3);
+        } else {
+          item.el.style.visibility = 'hidden';
+          item.el.style.opacity = '0';
+        }
+      });
+
+      const activeIdx = cross >= 0.5 ? baseIdx + 1 : baseIdx;
+      updateChrome(activeIdx, polarities[activeIdx]);
+      return;
+    }
+
+    // Determine active handover k in {0, 1, 2}
+    const k = clampedP >= 1 ? 2 : Math.min(2, Math.floor(clampedP * 3));
+    const local = clamp((clampedP - k / 3) * 3, 0, 1);
+    const w = clamp((local - 0.24) / 0.44, 0, 1);
+    const isDarkToLight = polarities[k] === 'dark' && polarities[k + 1] === 'light';
+
+    secItems.forEach((item, idx) => {
+      item.el.style.opacity = '1';
+      if (idx < k) {
+        item.el.style.visibility = 'hidden';
+        item.el.style.clipPath = 'none';
+        resetParts(item);
+      } else if (idx === k) {
+        // Outgoing section: gentle upward push + fade as flare rises
+        item.el.style.visibility = w >= 1 ? 'hidden' : 'visible';
+        item.el.style.clipPath = 'none';
+        const driftT = clamp((local - 0.04) / 0.34, 0, 1);
+        const shiftY = -Math.pow(driftT, 1.35) * 410;
+        const outAlpha = 1 - smooth01((local - 0.35) / 0.07);
+        item.inner.style.transform = shiftY !== 0 ? `translateY(${shiftY.toFixed(1)}px)` : 'none';
+        item.inner.style.opacity = outAlpha.toFixed(3);
+        item.parts.forEach((part) => {
+          part.style.opacity = '1';
+          part.style.filter = 'none';
+          part.style.transform = 'none';
+        });
+      } else if (idx === k + 1) {
+        // Incoming section: revealed by curved clip-path + staggered blur-to-sharp
+        if (w <= 0) {
+          item.el.style.visibility = 'hidden';
+          item.el.style.clipPath = 'polygon(0% 105%, 100% 105%, 100% 105%, 0% 105%)';
+        } else if (w >= 1) {
+          item.el.style.visibility = 'visible';
+          item.el.style.clipPath = 'none';
+        } else {
+          item.el.style.visibility = 'visible';
+          item.el.style.clipPath = buildClipPolygon(w, viewH, isDarkToLight);
+        }
+
+        item.inner.style.transform = 'none';
+        item.inner.style.opacity = '1';
+        item.parts.forEach((part, sIdx) => {
+          const startAt = 0.56 + sIdx * 0.06;
+          const prog = smooth01((local - startAt) / 0.18);
+          const blurPx = (1 - prog) * 8.5;
+          const yPx = (1 - prog) * 14;
+          part.style.opacity = prog.toFixed(3);
+          part.style.filter = blurPx > 0.08 ? `blur(${blurPx.toFixed(2)}px)` : 'none';
+          part.style.transform = yPx > 0.1 ? `translateY(${yPx.toFixed(1)}px)` : 'none';
+        });
+      } else {
+        item.el.style.visibility = 'hidden';
+        item.el.style.clipPath = 'polygon(0% 105%, 100% 105%, 100% 105%, 0% 105%)';
+        resetParts(item);
+      }
+    });
+
+    drawFlareBand(w, isDarkToLight);
+
+    // Top nav switches polarity once the curved front reaches the 34px nav midline
+    const navMidY = evalFrontY(0.5, w, viewH, isDarkToLight);
+    const topPolarity = (w > 0 && (w >= 1 || navMidY <= 34)) ? polarities[k + 1] : polarities[k];
+    const activeDotIdx = w >= 0.5 ? k + 1 : k;
+    updateChrome(activeDotIdx, topPolarity);
+  }
+
+  function updateChrome(activeIdx, topPolarity) {
+    nav.setAttribute('data-polarity', topPolarity);
+    const bgHex = topPolarity === 'light' ? '#ffffff' : '#050505';
+    document.body.style.backgroundColor = bgHex;
+    stage.style.backgroundColor = bgHex;
+
+    dots.forEach((dot, idx) => {
+      dot.setAttribute('aria-current', idx === activeIdx ? 'true' : 'false');
+    });
+
+    const act4Visible = activeIdx === 3;
+    ctaBtn.tabIndex = act4Visible ? 0 : -1;
+  }
+
+  function getMaxScroll() {
+    return Math.max(1, root.offsetHeight - window.innerHeight);
+  }
+
+  const SECTION_P = [0, 1 / 3, 2 / 3, 1];
+  let lockedInitialP = null;
+
+  const pParam = params.get('p');
+  const secParam = params.get('section');
+  if (pParam !== null && pParam !== '' && Number.isFinite(Number(pParam))) {
+    lockedInitialP = clamp(Number(pParam), 0, 1);
+  } else if (secParam !== null && secParam !== '') {
+    const sIdx = clamp(Math.round(Number(secParam)) - 1, 0, 3);
+    lockedInitialP = SECTION_P[sIdx];
+  }
+
+  function syncScrollToP(targetP, smooth) {
+    const y = Math.round(targetP * getMaxScroll());
+    window.scrollTo({
+      top: y,
+      behavior: smooth && !staticMode && !reducedMql.matches ? 'smooth' : 'auto'
+    });
+  }
+
+  let rafPending = false;
+  let userHasInteracted = false;
+
+  function onScroll() {
+    if (lockedInitialP !== null && !userHasInteracted) {
+      renderProgress(lockedInitialP);
+      return;
+    }
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      const p = clamp(window.scrollY / getMaxScroll(), 0, 1);
+      renderProgress(p);
+    });
+  }
+
+  ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((evt) => {
+    window.addEventListener(evt, () => {
+      userHasInteracted = true;
+      lockedInitialP = null;
+    }, { passive: true });
+  });
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    if (lockedInitialP !== null && !userHasInteracted) {
+      syncScrollToP(lockedInitialP, false);
+      renderProgress(lockedInitialP);
+    } else {
+      renderProgress(clamp(window.scrollY / getMaxScroll(), 0, 1));
+    }
+  });
+
+  darkMql.addEventListener('change', () => {
+    applyPolarities();
+    renderProgress(lockedInitialP !== null && !userHasInteracted ? lockedInitialP : clamp(window.scrollY / getMaxScroll(), 0, 1));
+  });
+
+  reducedMql.addEventListener('change', () => {
+    renderProgress(lockedInitialP !== null && !userHasInteracted ? lockedInitialP : clamp(window.scrollY / getMaxScroll(), 0, 1));
+  });
+
+  document.querySelectorAll('[data-jump]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      userHasInteracted = true;
+      lockedInitialP = null;
+      const idx = clamp(Number(btn.getAttribute('data-jump')), 0, 3);
+      syncScrollToP(SECTION_P[idx], true);
+      if (staticMode || reducedMql.matches) {
+        renderProgress(SECTION_P[idx]);
+      }
+    });
+  });
+
+  let noted = false;
+  ctaBtn.addEventListener('click', () => {
+    noted = !noted;
+    ctaBtn.classList.toggle('is-noted', noted);
+    ctaBtn.textContent = noted
+      ? 'Brief request noted — reply within 24h'
+      : 'Start a brief';
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    const curP = clamp(window.scrollY / getMaxScroll(), 0, 1);
+    const curAct = Math.round(curP * 3);
+    if (e.key === 'ArrowDown' || e.key === 'PageDown') {
+      if (curAct < 3) {
+        e.preventDefault();
+        syncScrollToP(SECTION_P[Math.min(3, curAct + 1)], true);
+      }
+    } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+      if (curAct > 0) {
+        e.preventDefault();
+        syncScrollToP(SECTION_P[Math.max(0, curAct - 1)], true);
+      }
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      syncScrollToP(0, true);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      syncScrollToP(1, true);
+    }
+  });
+
+  if (lockedInitialP !== null) {
+    syncScrollToP(lockedInitialP, false);
+    renderProgress(lockedInitialP);
+  } else {
+    renderProgress(clamp(window.scrollY / getMaxScroll(), 0, 1));
+  }
+})();
+</script>
+</body>
+</html>
