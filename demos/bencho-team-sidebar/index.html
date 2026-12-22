@@ -1,0 +1,1838 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>团队频道树侧边栏与实时动态 · Team Sidebar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Team Sidebar」（原设计 mouad，https://bencho.dev/finds/mouadirl-team-sidebar），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage-bg: #f3f3f4;
+  --rail-bg: #f0f0f3;
+  --panel-bg: #ffffff;
+  --pane-bg: #fbfbfc;
+  --ws-bg: #f4f4f6;
+  --ws-hover: #ececf0;
+  --active-row: #ededf0;
+  --hover-row: #f5f5f7;
+  --update-flash: rgba(88, 101, 242, 0.11);
+  --divider: rgba(20, 21, 24, 0.08);
+  --frame-border: rgba(20, 21, 24, 0.08);
+  --frame-shadow: 0 20px 50px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.04);
+  --ink: #141518;
+  --ink-secondary: #4b4e57;
+  --ink-muted: #636773;
+  --shimmer-hi: #141518;
+  --unread: #5865f2;
+  --unread-fg: #ffffff;
+  --link: #3b49df;
+  --code-bg: #f1f2f5;
+  --code-border: rgba(20, 21, 24, 0.07);
+  --btn-bg: #f3f3f6;
+  --btn-hover: #e8e8ee;
+  --menu-bg: #ffffff;
+  --menu-shadow: 0 12px 30px rgba(16, 18, 24, 0.12), 0 2px 6px rgba(16, 18, 24, 0.06);
+  --focus: #2231dd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage-bg: #111113;
+    --rail-bg: #141416;
+    --panel-bg: #17171a;
+    --pane-bg: #151518;
+    --ws-bg: #1f1f24;
+    --ws-hover: #27272e;
+    --active-row: #242429;
+    --hover-row: #1e1e23;
+    --update-flash: rgba(124, 134, 255, 0.15);
+    --divider: rgba(255, 255, 255, 0.08);
+    --frame-border: rgba(255, 255, 255, 0.09);
+    --frame-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 4px 14px rgba(0, 0, 0, 0.32);
+    --ink: #f3f4f6;
+    --ink-secondary: #b4b7c2;
+    --ink-muted: #8c909c;
+    --shimmer-hi: #f3f4f6;
+    --unread: #7c86ff;
+    --unread-fg: #0f111a;
+    --link: #8f9aff;
+    --code-bg: #202026;
+    --code-border: rgba(255, 255, 255, 0.08);
+    --btn-bg: #202026;
+    --btn-hover: #2a2a32;
+    --menu-bg: #202026;
+    --menu-shadow: 0 16px 36px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.32);
+    --focus: #8f98ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--stage-bg);
+  color: var(--ink);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font-family: inherit;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app-frame {
+  width: min(860px, 100%);
+  height: 520px;
+  border-radius: 16px;
+  border: 1px solid var(--frame-border);
+  box-shadow: var(--frame-shadow);
+  background: var(--panel-bg);
+  display: grid;
+  grid-template-columns: 54px 296px minmax(0, 1fr);
+  overflow: hidden;
+  position: relative;
+}
+
+/* 第一栏：左侧窄图标轨 */
+.rail {
+  background: var(--rail-bg);
+  border-right: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 0;
+  user-select: none;
+}
+
+.window-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.win-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.win-dot.close { background: #ff5f57; }
+.win-dot.min { background: #febc2e; }
+.win-dot.max { background: #28c840; }
+
+.rail-nav {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.rail-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, transform 110ms ease-out;
+}
+
+.rail-btn svg {
+  width: 19px;
+  height: 19px;
+  display: block;
+}
+
+.rail-btn[aria-pressed="true"] {
+  background: var(--active-row);
+  color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rail-btn:hover {
+    background: var(--hover-row);
+    color: var(--ink);
+  }
+  .rail-btn[aria-pressed="true"]:hover {
+    background: var(--active-row);
+  }
+}
+
+.rail-badge {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--unread);
+  color: var(--unread-fg);
+  border: 2px solid var(--rail-bg);
+  font: 600 10px/13px 'Inter', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 160ms ease;
+}
+
+.rail-badge[data-empty="true"] {
+  opacity: 0;
+  transform: scale(0.4);
+  pointer-events: none;
+}
+
+.rail-badge[data-bump="true"] {
+  animation: badge-bump 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes badge-bump {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+/* 第二栏：团队频道侧边栏 */
+.sidebar {
+  background: var(--panel-bg);
+  border-right: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+.workspace-wrap {
+  position: relative;
+  margin: 12px 12px 10px;
+}
+
+.workspace-btn {
+  width: 100%;
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--ws-bg);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-btn:hover {
+    background: var(--ws-hover);
+  }
+}
+
+.workspace-btn[aria-expanded="true"] {
+  background: var(--ws-hover);
+  border-color: var(--divider);
+}
+
+.ws-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background:
+    radial-gradient(circle at 18% 82%, #ff735c 0%, rgba(255, 115, 92, 0) 58%),
+    radial-gradient(circle at 32% 72%, #f4eefc 0%, rgba(244, 238, 252, 0) 46%),
+    linear-gradient(135deg, #2144ff 0%, #5a54ff 54%, #a855f7 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.ws-name {
+  flex: 1;
+  text-align: left;
+  font: 600 14px/20px 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-chevrons {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.ws-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  padding: 5px;
+  border-radius: 11px;
+  background: var(--menu-bg);
+  border: 1px solid var(--frame-border);
+  box-shadow: var(--menu-shadow);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ws-menu[hidden] {
+  display: none;
+}
+
+.ws-menu-item {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 12.5px/18px 'Inter', system-ui, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  text-align: left;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ws-menu-item:hover {
+    background: var(--hover-row);
+  }
+}
+
+.ws-menu-hint {
+  font: 400 11px/16px 'JetBrains Mono', monospace;
+  color: var(--ink-muted);
+}
+
+/* 团队折叠树 */
+.team-tree {
+  flex: 1;
+  overflow-y: auto;
+  padding: 2px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.team-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.group-header {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+  width: 100%;
+}
+
+.group-toggle {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.group-chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--ink-muted);
+  transform: rotate(0deg);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
+}
+
+.group-toggle[aria-expanded="true"] .group-chevron {
+  transform: rotate(90deg);
+}
+
+.team-pill {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font: 600 12.5px/24px 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  color: #121417;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.group-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--unread);
+  flex-shrink: 0;
+  transform: scale(0);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 180ms ease;
+}
+
+.group-dot[data-visible="true"] {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.group-add {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.group-header:focus-within .group-add {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .group-header:hover .group-add {
+    opacity: 1;
+  }
+  .group-add:hover {
+    background: var(--hover-row);
+    color: var(--ink);
+  }
+  .group-toggle:hover .group-chevron {
+    color: var(--ink);
+  }
+}
+
+.group-children {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.team-group[data-expanded="true"] .group-children {
+  grid-template-rows: 1fr;
+}
+
+.group-children-inner {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 0;
+  transition: padding-top 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.team-group[data-expanded="true"] .group-children-inner {
+  padding-top: 4px;
+}
+
+.channel-row {
+  height: 34px;
+  padding: 0 10px 0 12px;
+  margin-left: 12px;
+  width: calc(100% - 12px);
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-secondary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  position: relative;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 180ms ease;
+}
+
+.team-group[data-expanded="true"] .channel-row {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.team-group:not([data-expanded="true"]) .channel-row {
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .channel-row:hover {
+    background: var(--hover-row);
+  }
+}
+
+.channel-row[aria-current="page"] {
+  background: var(--active-row);
+  color: var(--ink);
+}
+
+.channel-row[data-flash="true"] {
+  background: var(--update-flash);
+}
+
+/* 实时更新两阶段模糊替换 */
+.channel-row[data-phase="blur-out"] .ch-content {
+  opacity: 0.22;
+  filter: blur(2.5px);
+  transform: translateY(1px);
+}
+
+.channel-row[data-phase="blur-in"] .ch-content {
+  animation: row-blur-in 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes row-blur-in {
+  0% {
+    opacity: 0.26;
+    filter: blur(2.5px);
+    transform: translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+.ch-tag {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 150ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.channel-row[data-unread="true"] .ch-tag,
+.channel-row[aria-current="page"] .ch-tag {
+  color: var(--ink);
+}
+
+.channel-row[data-pop-tag="true"] .ch-tag {
+  animation: tag-pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes tag-pop {
+  0% { transform: scale(0.84); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+.ch-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: opacity 150ms ease, filter 150ms ease, transform 150ms ease;
+}
+
+.ch-name {
+  font: 500 13.5px/18px 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--ink-secondary);
+}
+
+.channel-row[data-unread="true"] .ch-name,
+.channel-row[aria-current="page"] .ch-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ch-preview {
+  flex: 1;
+  min-width: 0;
+  font: 400 12.5px/18px 'Inter', system-ui, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--ink-muted);
+  mask-image: linear-gradient(to right, #000 74%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 74%, transparent 100%);
+}
+
+.ch-preview[data-working="true"] .ch-preview-text {
+  background: linear-gradient(
+    90deg,
+    var(--ink-muted) 0%,
+    var(--ink-muted) 34%,
+    var(--shimmer-hi) 50%,
+    var(--ink-muted) 66%,
+    var(--ink-muted) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: working-shimmer 2.2s linear infinite;
+}
+
+@keyframes working-shimmer {
+  0% { background-position: 160% 0; }
+  100% { background-position: -60% 0; }
+}
+
+.ch-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--unread);
+  flex-shrink: 0;
+  transform: scale(0);
+  opacity: 0;
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 160ms ease;
+}
+
+.channel-row[data-unread="true"] .ch-dot {
+  transform: scale(1);
+  opacity: 1;
+}
+
+/* 第三栏：右侧工作流日志面板 */
+.detail-pane {
+  background: var(--pane-bg);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pane-header {
+  height: 52px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font: 400 13.5px/20px 'Inter', system-ui, sans-serif;
+  color: var(--ink-muted);
+}
+
+.breadcrumbs svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+
+.crumb-team {
+  white-space: nowrap;
+}
+
+.crumb-sep {
+  opacity: 0.55;
+}
+
+.crumb-channel {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--divider);
+  border-radius: 7px;
+  background: var(--btn-bg);
+  color: var(--ink-secondary);
+  font: 500 12px/24px 'Inter', system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, transform 100ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sim-btn:hover {
+    background: var(--btn-hover);
+    color: var(--ink);
+  }
+}
+
+.sim-btn:active {
+  transform: scale(0.96);
+}
+
+.sim-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--unread);
+}
+
+.pane-body {
+  flex: 1;
+  padding: 20px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.pane-body[data-enter="true"] {
+  animation: pane-fade-up 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pane-fade-up {
+  from {
+    opacity: 0.25;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pane-divider-top {
+  height: 1px;
+  background: var(--divider);
+  margin-bottom: 2px;
+}
+
+.log-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.log-meta-btn {
+  align-self: flex-start;
+  padding: 2px 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: 400 12.5px/18px 'Inter', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .log-meta-btn:hover {
+    color: var(--ink);
+    background: var(--hover-row);
+  }
+}
+
+.log-meta-btn svg {
+  width: 11px;
+  height: 11px;
+  transition: transform 180ms ease;
+}
+
+.log-meta-btn[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.log-trace {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  font: 400 11.5px/17px 'JetBrains Mono', monospace;
+  color: var(--ink-secondary);
+}
+
+.log-trace[hidden] {
+  display: none;
+}
+
+.log-text {
+  margin: 0;
+  font: 400 13.5px/21px 'Inter', system-ui, sans-serif;
+  color: var(--ink);
+  letter-spacing: -0.005em;
+}
+
+.log-code {
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  font: 500 12px/18px 'JetBrains Mono', monospace;
+  color: var(--ink);
+}
+
+.log-ref {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: 500 13.5px/21px 'Inter', system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 680px) {
+  body {
+    padding: 12px 10px;
+    align-items: start;
+  }
+  .app-frame {
+    height: auto;
+    min-height: 540px;
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+  .sidebar {
+    border-right: 0;
+  }
+  .detail-pane {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--divider);
+  }
+  .pane-header {
+    padding: 0 14px;
+  }
+  .pane-body {
+    padding: 16px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .ch-preview[data-working="true"] .ch-preview-text {
+    background: none;
+    color: var(--ink-muted);
+  }
+}
+</style>
+</head>
+<body>
+<div class="app-frame" role="application" aria-label="Northstar team workspace">
+  <!-- 左侧窄图标轨 -->
+  <aside class="rail" aria-label="Primary navigation">
+    <div class="window-dots" aria-hidden="true">
+      <span class="win-dot close"></span>
+      <span class="win-dot min"></span>
+      <span class="win-dot max"></span>
+    </div>
+
+    <div class="rail-nav" role="toolbar" aria-orientation="vertical" aria-label="Workspace sections">
+      <button type="button" class="rail-btn" data-rail="home" aria-pressed="false" aria-label="Home overview">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 10.6 12 4l8 6.6V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8.4Z" />
+          <path d="M9.5 21v-5.2a2.5 2.5 0 0 1 5 0V21" />
+        </svg>
+      </button>
+
+      <button type="button" class="rail-btn" data-rail="channels" aria-pressed="true" aria-label="Team channels">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M3 7.4A2.4 2.4 0 0 1 5.4 5h3.7a2 2 0 0 1 1.56.75l.98 1.25h6.96A2.4 2.4 0 0 1 21 9.4v8.2a2.4 2.4 0 0 1-2.4 2.4H5.4A2.4 2.4 0 0 1 3 17.6V7.4Z" />
+        </svg>
+      </button>
+
+      <button type="button" class="rail-btn" id="railInboxBtn" data-rail="inbox" aria-pressed="false" aria-label="Activity feed">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 5.5h14A2.5 2.5 0 0 1 21.5 8v7.5A2.5 2.5 0 0 1 19 18H9.2l-4.4 2.8v-2.8A2.5 2.5 0 0 1 2.5 15.5V8A2.5 2.5 0 0 1 5 5.5Z" />
+          <path d="M7.5 10.2h9" />
+          <path d="M7.5 13.5h5.5" />
+        </svg>
+        <span class="rail-badge" id="railBadge" aria-hidden="true">2</span>
+      </button>
+
+      <button type="button" class="rail-btn" data-rail="apps" aria-pressed="false" aria-label="Integrations">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="4" width="6.5" height="6.5" rx="1.6" />
+          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" />
+          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" />
+          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" />
+        </svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- 团队频道侧边栏 -->
+  <nav class="sidebar" aria-label="Team channels">
+    <div class="workspace-wrap">
+      <button type="button" class="workspace-btn" id="wsBtn" aria-haspopup="menu" aria-expanded="false">
+        <span class="ws-logo" aria-hidden="true"></span>
+        <span class="ws-name">Northstar</span>
+        <svg class="ws-chevrons" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.5 5.2 7 2.7l2.5 2.5" />
+          <path d="M4.5 8.8 7 11.3l2.5-2.5" />
+        </svg>
+      </button>
+
+      <div class="ws-menu" id="wsMenu" role="menu" hidden>
+        <button type="button" class="ws-menu-item" role="menuitem" id="menuSimBtn">
+          <span>Push live agent update</span>
+          <span class="ws-menu-hint">U</span>
+        </button>
+        <button type="button" class="ws-menu-item" role="menuitem" id="menuReadAllBtn">
+          <span>Mark all channels read</span>
+          <span class="ws-menu-hint">0</span>
+        </button>
+        <button type="button" class="ws-menu-item" role="menuitem" id="menuCollapseBtn">
+          <span>Collapse inactive teams</span>
+          <span class="ws-menu-hint">−</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="team-tree" id="teamTree"></div>
+  </nav>
+
+  <!-- 右侧频道工作流面板 -->
+  <main class="detail-pane" aria-label="Channel activity log">
+    <header class="pane-header">
+      <div class="breadcrumbs">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 4.4A1.4 1.4 0 0 1 3.4 3h2.4l1.1 1.3h5.7A1.4 1.4 0 0 1 14 5.7v6a1.4 1.4 0 0 1-1.4 1.4H3.4A1.4 1.4 0 0 1 2 11.7V4.4Z" />
+        </svg>
+        <span class="crumb-team" id="crumbTeam">Systems</span>
+        <span class="crumb-sep" aria-hidden="true">/</span>
+        <span class="crumb-channel" id="crumbChannel"># alerts</span>
+      </div>
+
+      <button type="button" class="sim-btn" id="simUpdateBtn">
+        <span class="sim-pulse" aria-hidden="true"></span>
+        <span>Simulate update</span>
+      </button>
+    </header>
+
+    <div class="pane-body" id="paneBody"></div>
+  </main>
+
+  <span class="sr-only" id="liveAnnouncer" aria-live="polite" aria-atomic="true"></span>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const urlState = (params.get('state') || 'expanded').toLowerCase();
+
+  // 空心与实心（带圆孔）标签 SVG
+  const TAG_OUTLINE_SVG = `
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M2.6 4.6A2 2 0 0 1 4.6 2.6h3.25a2 2 0 0 1 1.41.59l3.85 3.85a1.9 1.9 0 0 1 0 2.69l-3.38 3.38a1.9 1.9 0 0 1-2.69 0L3.19 9.26A2 2 0 0 1 2.6 7.85V4.6Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+      <circle cx="5.65" cy="5.65" r="1.05" fill="currentColor"/>
+    </svg>
+  `;
+
+  const TAG_SOLID_SVG = `
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M2.5 4.55A2.05 2.05 0 0 1 4.55 2.5h3.35a2.05 2.05 0 0 1 1.45.6l3.95 3.95a1.95 1.95 0 0 1 0 2.76l-3.49 3.49a1.95 1.95 0 0 1-2.76 0L3.1 9.35a2.05 2.05 0 0 1-.6-1.45V4.55Zm3.15 2.25a1.15 1.15 0 1 0 0-2.3 1.15 1.15 0 0 0 0 2.3Z"/>
+    </svg>
+  `;
+
+  // 团队与频道初始模型（原创文案）
+  const groups = [
+    {
+      id: 'studio',
+      name: 'Studio',
+      color: '#7ba7f2',
+      expanded: true,
+      channels: [
+        {
+          id: 'briefs',
+          name: 'briefs',
+          preview: 'Relay: Synced. The new timeline...',
+          working: false,
+          unread: false,
+          logs: [
+            {
+              dur: 'Worked for 8s',
+              trace: 'read specs/q4-plan.md → diff milestones (4 items updated)',
+              paragraphs: [
+                'Mon — Align launch checklist with regional cutoffs',
+                'Tue — Lock API schema freeze in `contracts/v2.ts`',
+                'Thu — Dry-run canary rollout and verify telemetry',
+              ],
+            },
+            {
+              dur: 'Worked for 4s',
+              trace: 'post summary → #milestones & #briefs',
+              paragraphs: [
+                'Synced. The new timeline draft is linked in #milestones for review.',
+              ],
+            },
+          ],
+        },
+        {
+          id: 'notes',
+          name: 'notes',
+          preview: 'Relay: working...',
+          working: true,
+          unread: false,
+          logs: [
+            {
+              dur: 'Worked for 11s',
+              trace: 'clustering 18 session transcripts → extracting action items',
+              paragraphs: [
+                'Summarizing customer feedback threads around `batch/export.ts` latency.',
+                'Drafting digest for #guides once final benchmark run completes.',
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'core',
+      name: 'Core',
+      color: '#b488ea',
+      expanded: true,
+      channels: [
+        {
+          id: 'milestones',
+          name: 'milestones',
+          preview: 'Ops: Waiting for sign-off',
+          working: false,
+          unread: true,
+          logs: [
+            {
+              dur: 'Worked for 12s',
+              trace: 'check CI gates (14/14 green) → check approvals (2/3)',
+              paragraphs: [
+                'All migration checks passed on `tenant/ledger.ts` with zero drift.',
+                'Waiting for final sign-off before promoting build to #deploys.',
+              ],
+            },
+          ],
+        },
+        {
+          id: 'guides',
+          name: 'guides',
+          preview: 'Editor: Trimmed to three steps',
+          working: false,
+          unread: false,
+          logs: [
+            {
+              dur: 'Worked for 6s',
+              trace: 'rewrite quickstart.mdx → remove deprecated CLI flags',
+              paragraphs: [
+                'Trimmed setup guide from seven steps to three using `npx northstar init`.',
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'brand',
+      name: 'Brand',
+      color: '#e46bb8',
+      expanded: false,
+      channels: [
+        {
+          id: 'tokens',
+          name: 'tokens',
+          preview: 'Design: Radii scale merged',
+          working: false,
+          unread: false,
+          logs: [
+            {
+              dur: 'Worked for 9s',
+              trace: 'build tokens/radii.json → verify contrast >= 4.5:1',
+              paragraphs: [
+                'Unified surface corner tokens in `theme/surfaces.ts` across light and dark schemes.',
+              ],
+            },
+          ],
+        },
+        {
+          id: 'icons',
+          name: 'icons',
+          preview: 'Design: 24px grid exported',
+          working: false,
+          unread: false,
+          logs: [
+            {
+              dur: 'Worked for 5s',
+              trace: 'optimize 32 SVGs → snap stroke terminals to half-pixel grid',
+              paragraphs: [
+                'Exported clean 1.5px stroke icon set with optical centering adjustments.',
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'systems',
+      name: 'Systems',
+      color: '#5ed891',
+      expanded: urlState !== 'collapsed',
+      channels: [
+        {
+          id: 'alerts',
+          name: 'alerts',
+          preview: 'Frontend: Merged. Notes in #deploys',
+          working: false,
+          unread: urlState === 'collapsed',
+          logs: [
+            {
+              dur: 'Worked for 14s',
+              trace: 'inspect tz drift in Sydney worker → trace clock/offset.ts:48',
+              paragraphs: [
+                "It's the offset. `clock/offset.ts` used UTC midnight, so Sydney rolled over 10 hours early.",
+                "Switching window boundary to the workspace's local anchor.",
+              ],
+            },
+            {
+              dur: 'Worked for 21s',
+              trace: 'patch clock/offset.ts → run 4-region matrix (us, eu, ap, au)',
+              paragraphs: [
+                'Fixed in `clock/offset.ts` and verified across all four edge regions.',
+              ],
+            },
+            {
+              dur: 'Worked for 4s',
+              trace: 'merge PR #418 → post rollout notes',
+              paragraphs: [
+                'Merged. Notes are in #deploys.',
+              ],
+            },
+          ],
+        },
+        {
+          id: 'deploys',
+          name: 'deploys',
+          preview: urlState === 'updating' ? 'Ops: v0.8.2 canary passed' : 'Ops: v0.8.2 rollout ready',
+          working: false,
+          unread: true,
+          logs: [
+            {
+              dur: 'Worked for 16s',
+              trace: 'verify healthchecks (p99 18ms) → tag release v0.8.2',
+              paragraphs: [
+                'Canary nodes running `v0.8.2` are healthy across all regions (error rate 0.00%).',
+                'Ready to promote full traffic from #alerts patch.',
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  let activeChannelId = urlState === 'collapsed' ? 'briefs' : 'alerts';
+
+  // 供 Simulate update 轮换推送的新进展池
+  const simulatedUpdates = [
+    {
+      channelId: 'notes',
+      preview: 'Relay: Digest posted to #guides',
+      working: false,
+      log: {
+        dur: 'Worked for 7s',
+        trace: 'publish digest → clear working lock',
+        paragraphs: ['Published 5 prioritized latency takeaways and cross-linked #guides.'],
+      },
+    },
+    {
+      channelId: 'tokens',
+      preview: 'Design: Dark elevation tuned',
+      working: false,
+      log: {
+        dur: 'Worked for 10s',
+        trace: 'audit dark elevation tokens → update ring alpha',
+        paragraphs: ['Refined dark mode border alpha in `theme/surfaces.ts` for sharper separation.'],
+      },
+    },
+    {
+      channelId: 'deploys',
+      preview: 'Ops: v0.8.2 live in 4 regions',
+      working: false,
+      log: {
+        dur: 'Worked for 9s',
+        trace: 'shift 100% traffic → v0.8.2 steady',
+        paragraphs: ['Rollout complete. `v0.8.2` is serving 100% of production traffic.'],
+      },
+    },
+    {
+      channelId: 'guides',
+      preview: 'Editor: Added webhook examples',
+      working: false,
+      log: {
+        dur: 'Worked for 6s',
+        trace: 'append signed-header snippet → test curl sample',
+        paragraphs: ['Added copyable signature verification snippet referencing #alerts.'],
+      },
+    },
+  ];
+  let simCursor = 0;
+  let customChannelSeq = 1;
+
+  const teamTree = document.getElementById('teamTree');
+  const railBadge = document.getElementById('railBadge');
+  const railInboxBtn = document.getElementById('railInboxBtn');
+  const crumbTeam = document.getElementById('crumbTeam');
+  const crumbChannel = document.getElementById('crumbChannel');
+  const paneBody = document.getElementById('paneBody');
+  const simUpdateBtn = document.getElementById('simUpdateBtn');
+  const wsBtn = document.getElementById('wsBtn');
+  const wsMenu = document.getElementById('wsMenu');
+  const menuSimBtn = document.getElementById('menuSimBtn');
+  const menuReadAllBtn = document.getElementById('menuReadAllBtn');
+  const menuCollapseBtn = document.getElementById('menuCollapseBtn');
+  const liveAnnouncer = document.getElementById('liveAnnouncer');
+
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isReduced = () => reducedMedia.matches;
+
+  const domGroups = new Map();
+  const domChannels = new Map();
+
+  function announce(msg) {
+    liveAnnouncer.textContent = msg;
+  }
+
+  function findChannel(channelId) {
+    for (const g of groups) {
+      for (const ch of g.channels) {
+        if (ch.id === channelId) return { group: g, channel: ch };
+      }
+    }
+    return null;
+  }
+
+  function countTotalUnread() {
+    let total = 0;
+    for (const g of groups) {
+      for (const ch of g.channels) {
+        if (ch.unread) total++;
+      }
+    }
+    return total;
+  }
+
+  function groupHasUnread(group) {
+    return group.channels.some((c) => c.unread);
+  }
+
+  function syncUnreadIndicators(bumpBadge = false) {
+    const total = countTotalUnread();
+    if (total > 0) {
+      railBadge.textContent = String(total);
+      railBadge.removeAttribute('data-empty');
+      railInboxBtn.setAttribute('aria-label', `Activity feed, ${total} unread channels`);
+      if (bumpBadge && !isReduced()) {
+        railBadge.removeAttribute('data-bump');
+        void railBadge.offsetWidth;
+        railBadge.setAttribute('data-bump', 'true');
+      }
+    } else {
+      railBadge.setAttribute('data-empty', 'true');
+      railInboxBtn.setAttribute('aria-label', 'Activity feed, no unread channels');
+    }
+
+    for (const g of groups) {
+      const gDom = domGroups.get(g.id);
+      if (!gDom) continue;
+      const showSummaryDot = !g.expanded && groupHasUnread(g);
+      if (showSummaryDot) {
+        gDom.dotEl.setAttribute('data-visible', 'true');
+      } else {
+        gDom.dotEl.removeAttribute('data-visible');
+      }
+    }
+  }
+
+  // 安全格式化段落文本：支持 `inline code` 与 #channel 引用按钮
+  function renderFormattedParagraph(text) {
+    const p = document.createElement('p');
+    p.className = 'log-text';
+    const tokenRe = /(`[^`]+`|#[a-z][a-z0-9-]*)/g;
+    let lastIdx = 0;
+    for (const match of text.matchAll(tokenRe)) {
+      const idx = match.index;
+      if (idx > lastIdx) {
+        p.appendChild(document.createTextNode(text.slice(lastIdx, idx)));
+      }
+      const token = match[0];
+      if (token.startsWith('`')) {
+        const code = document.createElement('code');
+        code.className = 'log-code';
+        code.textContent = token.slice(1, -1);
+        p.appendChild(code);
+      } else {
+        const targetName = token.slice(1);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'log-ref';
+        btn.textContent = token;
+        btn.addEventListener('click', () => {
+          const hit = groups.flatMap((g) => g.channels).find((c) => c.name === targetName);
+          if (hit) {
+            const owner = findChannel(hit.id).group;
+            if (!owner.expanded) toggleGroup(owner.id, true);
+            selectChannel(hit.id, true);
+          }
+        });
+        p.appendChild(btn);
+      }
+      lastIdx = idx + token.length;
+    }
+    if (lastIdx < text.length) {
+      p.appendChild(document.createTextNode(text.slice(lastIdx)));
+    }
+    return p;
+  }
+
+  function renderDetailPane(animate = false) {
+    const found = findChannel(activeChannelId);
+    if (!found) return;
+    const { group, channel } = found;
+    crumbTeam.textContent = group.name;
+    crumbChannel.textContent = '# ' + channel.name;
+
+    paneBody.innerHTML = '';
+    const topRule = document.createElement('div');
+    topRule.className = 'pane-divider-top';
+    topRule.setAttribute('aria-hidden', 'true');
+    paneBody.appendChild(topRule);
+
+    channel.logs.forEach((entry) => {
+      const wrap = document.createElement('article');
+      wrap.className = 'log-entry';
+
+      const metaBtn = document.createElement('button');
+      metaBtn.type = 'button';
+      metaBtn.className = 'log-meta-btn';
+      metaBtn.setAttribute('aria-expanded', 'false');
+      metaBtn.innerHTML = `
+        <span>${entry.dur}</span>
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.5 2.5 8 6l-3.5 3.5" />
+        </svg>
+      `;
+
+      const traceBox = document.createElement('div');
+      traceBox.className = 'log-trace';
+      traceBox.hidden = true;
+      traceBox.textContent = entry.trace;
+
+      metaBtn.addEventListener('click', () => {
+        const nextOpen = traceBox.hidden;
+        traceBox.hidden = !nextOpen;
+        metaBtn.setAttribute('aria-expanded', String(nextOpen));
+      });
+
+      wrap.appendChild(metaBtn);
+      wrap.appendChild(traceBox);
+      entry.paragraphs.forEach((line) => {
+        wrap.appendChild(renderFormattedParagraph(line));
+      });
+      paneBody.appendChild(wrap);
+    });
+
+    if (animate && !isReduced()) {
+      paneBody.removeAttribute('data-enter');
+      void paneBody.offsetWidth;
+      paneBody.setAttribute('data-enter', 'true');
+    }
+  }
+
+  function createChannelRowElement(group, ch, indexInGroup) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'channel-row';
+    btn.dataset.channelId = ch.id;
+    btn.style.transitionDelay = `${indexInGroup * 28}ms`;
+    if (!group.expanded) {
+      btn.tabIndex = -1;
+    }
+
+    const isActive = ch.id === activeChannelId;
+    if (isActive) {
+      btn.setAttribute('aria-current', 'page');
+    }
+    if (ch.unread) {
+      btn.setAttribute('data-unread', 'true');
+    }
+
+    const tagSpan = document.createElement('span');
+    tagSpan.className = 'ch-tag';
+    tagSpan.innerHTML = isActive ? TAG_SOLID_SVG : TAG_OUTLINE_SVG;
+
+    const contentSpan = document.createElement('span');
+    contentSpan.className = 'ch-content';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'ch-name';
+    nameSpan.textContent = ch.name;
+
+    const previewSpan = document.createElement('span');
+    previewSpan.className = 'ch-preview';
+    if (ch.working) {
+      previewSpan.setAttribute('data-working', 'true');
+    }
+    const previewText = document.createElement('span');
+    previewText.className = 'ch-preview-text';
+    previewText.textContent = ch.preview;
+    previewSpan.appendChild(previewText);
+
+    contentSpan.appendChild(nameSpan);
+    contentSpan.appendChild(previewSpan);
+
+    const dotSpan = document.createElement('span');
+    dotSpan.className = 'ch-dot';
+    dotSpan.setAttribute('aria-hidden', 'true');
+
+    btn.appendChild(tagSpan);
+    btn.appendChild(contentSpan);
+    btn.appendChild(dotSpan);
+
+    btn.addEventListener('click', () => selectChannel(ch.id, true));
+
+    domChannels.set(ch.id, {
+      btn,
+      tagSpan,
+      nameSpan,
+      previewSpan,
+      previewText,
+      dotSpan,
+    });
+    return btn;
+  }
+
+  function buildSidebarTree() {
+    teamTree.innerHTML = '';
+    domGroups.clear();
+    domChannels.clear();
+
+    groups.forEach((g) => {
+      const section = document.createElement('section');
+      section.className = 'team-group';
+      section.dataset.groupId = g.id;
+      if (g.expanded) {
+        section.setAttribute('data-expanded', 'true');
+      }
+
+      const header = document.createElement('div');
+      header.className = 'group-header';
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'group-toggle';
+      toggleBtn.setAttribute('aria-expanded', String(g.expanded));
+      toggleBtn.innerHTML = `
+        <svg class="group-chevron" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 3.2 8.8 7 5 10.8" />
+        </svg>
+      `;
+
+      const pill = document.createElement('span');
+      pill.className = 'team-pill';
+      pill.style.background = g.color;
+      pill.textContent = g.name;
+
+      const dotEl = document.createElement('span');
+      dotEl.className = 'group-dot';
+      dotEl.setAttribute('aria-hidden', 'true');
+
+      toggleBtn.appendChild(pill);
+      toggleBtn.appendChild(dotEl);
+      toggleBtn.addEventListener('click', () => toggleGroup(g.id));
+
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'group-add';
+      addBtn.setAttribute('aria-label', `Add channel to ${g.name}`);
+      addBtn.innerHTML = `
+        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <path d="M7 3v8M3 7h8" />
+        </svg>
+      `;
+      addBtn.addEventListener('click', () => addChannelToGroup(g.id));
+
+      header.appendChild(toggleBtn);
+      header.appendChild(addBtn);
+
+      const childrenWrap = document.createElement('div');
+      childrenWrap.className = 'group-children';
+      const childrenInner = document.createElement('div');
+      childrenInner.className = 'group-children-inner';
+
+      g.channels.forEach((ch, idx) => {
+        childrenInner.appendChild(createChannelRowElement(g, ch, idx));
+      });
+
+      childrenWrap.appendChild(childrenInner);
+      section.appendChild(header);
+      section.appendChild(childrenWrap);
+      teamTree.appendChild(section);
+
+      domGroups.set(g.id, {
+        section,
+        toggleBtn,
+        dotEl,
+        childrenInner,
+      });
+    });
+  }
+
+  function toggleGroup(groupId, forceState) {
+    const g = groups.find((item) => item.id === groupId);
+    if (!g) return;
+    const next = typeof forceState === 'boolean' ? forceState : !g.expanded;
+    g.expanded = next;
+
+    const gDom = domGroups.get(groupId);
+    if (gDom) {
+      gDom.toggleBtn.setAttribute('aria-expanded', String(next));
+      if (next) {
+        gDom.section.setAttribute('data-expanded', 'true');
+      } else {
+        gDom.section.removeAttribute('data-expanded');
+      }
+      g.channels.forEach((ch) => {
+        const cDom = domChannels.get(ch.id);
+        if (cDom) cDom.btn.tabIndex = next ? 0 : -1;
+      });
+    }
+
+    syncUnreadIndicators(false);
+    announce(`${g.name} group ${next ? 'expanded' : 'collapsed'}`);
+  }
+
+  function selectChannel(channelId, animate = true) {
+    const found = findChannel(channelId);
+    if (!found) return;
+
+    const prevId = activeChannelId;
+    activeChannelId = channelId;
+
+    if (prevId && prevId !== channelId) {
+      const prevDom = domChannels.get(prevId);
+      if (prevDom) {
+        prevDom.btn.removeAttribute('aria-current');
+        prevDom.btn.removeAttribute('data-pop-tag');
+        prevDom.tagSpan.innerHTML = TAG_OUTLINE_SVG;
+      }
+    }
+
+    const { group, channel } = found;
+    const curDom = domChannels.get(channelId);
+    const wasUnread = channel.unread;
+    channel.unread = false;
+
+    if (curDom) {
+      curDom.btn.setAttribute('aria-current', 'page');
+      curDom.btn.removeAttribute('data-unread');
+      curDom.btn.removeAttribute('data-flash');
+      curDom.tagSpan.innerHTML = TAG_SOLID_SVG;
+      if (animate && !isReduced()) {
+        curDom.btn.removeAttribute('data-pop-tag');
+        void curDom.btn.offsetWidth;
+        curDom.btn.setAttribute('data-pop-tag', 'true');
+      }
+    }
+
+    syncUnreadIndicators(wasUnread);
+    renderDetailPane(animate);
+    announce(`Selected ${group.name} channel ${channel.name}`);
+  }
+
+  function pushLiveUpdate(customTarget) {
+    const update = customTarget || simulatedUpdates[simCursor % simulatedUpdates.length];
+    simCursor++;
+
+    const found = findChannel(update.channelId);
+    if (!found) return;
+    const { group, channel } = found;
+    const cDom = domChannels.get(channel.id);
+
+    const applyNewData = () => {
+      channel.preview = update.preview;
+      channel.working = Boolean(update.working);
+      if (update.log) {
+        channel.logs.unshift(update.log);
+      }
+      if (channel.id !== activeChannelId) {
+        channel.unread = true;
+      } else {
+        renderDetailPane(true);
+      }
+
+      if (cDom) {
+        cDom.previewText.textContent = channel.preview;
+        if (channel.working) {
+          cDom.previewSpan.setAttribute('data-working', 'true');
+        } else {
+          cDom.previewSpan.removeAttribute('data-working');
+        }
+        if (channel.unread) {
+          cDom.btn.setAttribute('data-unread', 'true');
+        }
+      }
+      syncUnreadIndicators(true);
+      announce(`New activity in ${group.name} #${channel.name}: ${channel.preview}`);
+    };
+
+    if (!cDom || isReduced() || !group.expanded) {
+      applyNewData();
+      return;
+    }
+
+    // 阶段 1 (0–160ms)：行淡暗失焦；阶段 2 (160–420ms)：替换文案并清晰弹回 + 圆点弹出
+    cDom.btn.setAttribute('data-phase', 'blur-out');
+    window.setTimeout(() => {
+      applyNewData();
+      cDom.btn.setAttribute('data-phase', 'blur-in');
+      window.setTimeout(() => {
+        cDom.btn.removeAttribute('data-phase');
+      }, 270);
+    }, 160);
+  }
+
+  function addChannelToGroup(groupId) {
+    const g = groups.find((item) => item.id === groupId);
+    if (!g) return;
+    if (!g.expanded) {
+      toggleGroup(groupId, true);
+    }
+    const namePool = ['triage', 'metrics', 'sandboxes', 'reviews', 'patches'];
+    const baseName = namePool[(customChannelSeq - 1) % namePool.length];
+    const chName = g.channels.some((c) => c.name === baseName)
+      ? `${baseName}-${customChannelSeq}`
+      : baseName;
+    const newId = `${groupId}-${chName}-${customChannelSeq++}`;
+
+    const newChannel = {
+      id: newId,
+      name: chName,
+      preview: 'Agent: indexing context...',
+      working: true,
+      unread: true,
+      logs: [
+        {
+          dur: 'Worked for 3s',
+          trace: `create channel #${chName} → attach workspace watcher`,
+          paragraphs: [
+            `Channel #${chName} initialized under ${g.name}. Listening for repository events.`,
+          ],
+        },
+      ],
+    };
+    g.channels.push(newChannel);
+    const gDom = domGroups.get(groupId);
+    if (gDom) {
+      const rowEl = createChannelRowElement(g, newChannel, g.channels.length - 1);
+      gDom.childrenInner.appendChild(rowEl);
+    }
+    syncUnreadIndicators(true);
+    announce(`Added channel #${chName} to ${g.name}`);
+  }
+
+  // 左侧导航轨点击切换与键盘上下漫游
+  const railBtns = Array.from(document.querySelectorAll('.rail-btn'));
+  railBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      railBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      if (btn === railInboxBtn) {
+        // 点击消息徽章快速定位第一个未读频道所在团队
+        const unreadHit = groups.flatMap((g) => g.channels.map((c) => ({ g, c }))).find((x) => x.c.unread);
+        if (unreadHit) {
+          if (!unreadHit.g.expanded) toggleGroup(unreadHit.g.id, true);
+          const row = domChannels.get(unreadHit.c.id);
+          if (row) row.btn.focus();
+        }
+      }
+    });
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const dir = e.key === 'ArrowDown' ? 1 : -1;
+        const next = railBtns[(idx + dir + railBtns.length) % railBtns.length];
+        next.focus();
+      }
+    });
+  });
+
+  // 侧边栏键盘上下箭头焦点漫游（跨分组头与已展开频道项）
+  teamTree.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const focusables = Array.from(
+      teamTree.querySelectorAll('.group-toggle, .team-group[data-expanded="true"] .channel-row')
+    );
+    const curIdx = focusables.indexOf(document.activeElement);
+    if (curIdx < 0) return;
+    e.preventDefault();
+    const dir = e.key === 'ArrowDown' ? 1 : -1;
+    const next = focusables[(curIdx + dir + focusables.length) % focusables.length];
+    if (next) next.focus();
+  });
+
+  // 顶部工作区菜单开关
+  function setWsMenuOpen(open) {
+    wsBtn.setAttribute('aria-expanded', String(open));
+    wsMenu.hidden = !open;
+  }
+
+  wsBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setWsMenuOpen(wsMenu.hidden);
+  });
+
+  menuSimBtn.addEventListener('click', () => {
+    setWsMenuOpen(false);
+    pushLiveUpdate();
+  });
+
+  menuReadAllBtn.addEventListener('click', () => {
+    setWsMenuOpen(false);
+    groups.forEach((g) => {
+      g.channels.forEach((ch) => {
+        ch.unread = false;
+        const cDom = domChannels.get(ch.id);
+        if (cDom) cDom.btn.removeAttribute('data-unread');
+      });
+    });
+    syncUnreadIndicators(false);
+    announce('Marked all channels as read');
+  });
+
+  menuCollapseBtn.addEventListener('click', () => {
+    setWsMenuOpen(false);
+    const activeOwner = findChannel(activeChannelId)?.group.id;
+    groups.forEach((g) => {
+      toggleGroup(g.id, g.id === activeOwner);
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!wsMenu.hidden && !wsMenu.contains(e.target) && e.target !== wsBtn) {
+      setWsMenuOpen(false);
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !wsMenu.hidden) {
+      e.preventDefault();
+      setWsMenuOpen(false);
+      wsBtn.focus();
+    }
+  });
+
+  simUpdateBtn.addEventListener('click', () => pushLiveUpdate());
+
+  // 初始构建与 URL 状态定格
+  buildSidebarTree();
+  syncUnreadIndicators(false);
+  renderDetailPane(false);
+
+  if (urlState === 'updating') {
+    const deploysDom = domChannels.get('deploys');
+    if (deploysDom) {
+      deploysDom.btn.setAttribute('data-flash', 'true');
+    }
+  }
+
+  if (document.fonts && document.fonts.ready) {
+    Promise.allSettled([
+      document.fonts.load('400 14px Inter'),
+      document.fonts.load('500 14px Inter'),
+      document.fonts.load('600 14px Inter'),
+      document.fonts.load('400 12px "JetBrains Mono"'),
+      document.fonts.load('500 12px "JetBrains Mono"'),
+      document.fonts.ready,
+    ]);
+  }
+})();
+</script>
+</body>
+</html>
