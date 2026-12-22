@@ -1,0 +1,1790 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI（https://beui.dev/charts/dot-histogram），原作 Copyright (c) 2026 Saurabh Chauhan，MIT License；原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Dot Histogram (https://github.com/starc007/ui-components), Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite with neutral copy.
+  -->
+  <title>Dot Histogram</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+      --bg: #fcfcfc;
+      --fg: #0b0b0b;
+      --surface: #f5f5f5;
+      --muted: #efefef;
+      --muted-fg: #636363;
+      --border: rgba(11, 11, 11, 0.08);
+      --border-strong: rgba(11, 11, 11, 0.16);
+      --accent-dot: #ef4444;
+      --focus-ring: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --surface: #1c1c1c;
+        --muted: #262626;
+        --muted-fg: #8c8c8c;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.16);
+        --accent-dot: #ef4444;
+        --focus-ring: #f5f5f5;
+      }
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --surface: #1c1c1c;
+      --muted: #262626;
+      --muted-fg: #8c8c8c;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --accent-dot: #ef4444;
+      --focus-ring: #f5f5f5;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .stage {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .histogram-card {
+      width: 100%;
+      max-width: 576px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .header-copy {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .chart-title {
+      margin: 0;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .status-line {
+      margin: 0;
+      min-height: 16px;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--muted-fg);
+    }
+
+    @media (max-width: 639px) {
+      .status-line {
+        min-height: 32px;
+      }
+    }
+
+    .status-text {
+      display: block;
+      animation: statusFade 250ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes statusFade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .action-btn {
+      appearance: none;
+      height: 32px;
+      min-width: 104px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: transparent;
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      cursor: pointer;
+      flex-shrink: 0;
+      user-select: none;
+      transition: background-color 150ms ease, opacity 150ms ease, transform 120ms ease;
+    }
+
+    .action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .action-btn:not(:disabled):hover {
+        background: var(--muted);
+      }
+    }
+
+    .action-btn:not(:disabled):active {
+      transform: scale(0.97);
+    }
+
+    .action-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .plot-wrap {
+      padding-bottom: 24px;
+    }
+
+    .plot-area {
+      position: relative;
+      width: 100%;
+      height: 288px;
+      min-width: 0;
+      border-radius: 4px;
+    }
+
+    @media (max-width: 639px) {
+      .plot-area {
+        height: 256px;
+      }
+    }
+
+    .plot-area.is-kbd-focused {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 4px;
+    }
+
+    .canvas-layer {
+      position: absolute;
+      inset: 0;
+    }
+
+    .dot-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      font-family: var(--font-mono);
+      color: var(--fg);
+    }
+
+    .hit-layer {
+      position: absolute;
+      inset: 0;
+      touch-action: pan-y;
+    }
+
+    .hit-layer[data-cursor="new"] { cursor: crosshair; }
+    .hit-layer[data-cursor="start"],
+    .hit-layer[data-cursor="end"] { cursor: ew-resize; }
+    .hit-layer[data-cursor="move"] { cursor: grab; }
+    .hit-layer[data-cursor="move"].is-dragging { cursor: grabbing; }
+    .hit-layer.is-dragging { user-select: none; }
+
+    .chip-anchor {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .chip-anchor[hidden] {
+      display: none;
+    }
+
+    .range-chip {
+      display: inline-flex;
+      width: max-content;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      padding: 2px 2px 2px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 16px;
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+      color: var(--fg);
+    }
+
+    .chip-clear {
+      appearance: none;
+      position: relative;
+      display: grid;
+      width: 20px;
+      height: 20px;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted-fg);
+      cursor: pointer;
+      pointer-events: auto;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .chip-clear.is-blocked {
+      pointer-events: none;
+    }
+
+    .chip-clear::before {
+      content: "";
+      position: absolute;
+      inset: -8px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .chip-clear:hover {
+        background: var(--muted);
+        color: var(--fg);
+      }
+    }
+
+    .chip-clear:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 1px;
+    }
+
+    .hover-card {
+      position: absolute;
+      top: 0;
+      left: 0;
+      display: flex;
+      width: max-content;
+      flex-direction: column;
+      gap: 2px;
+      white-space: nowrap;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      padding: 4px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.35;
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+      pointer-events: none;
+      transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .hover-card[hidden] {
+      display: none;
+    }
+
+    .hover-range {
+      color: var(--muted-fg);
+    }
+
+    .hover-count {
+      color: var(--fg);
+    }
+
+    .axis-ticks {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      margin-top: 8px;
+      height: 16px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 16px;
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+      color: var(--muted-fg);
+      pointer-events: none;
+    }
+
+    .axis-tick {
+      position: absolute;
+      white-space: nowrap;
+    }
+
+    .stats-grid {
+      margin: 0;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+      font-size: 12px;
+      line-height: 16px;
+    }
+
+    @media (max-width: 639px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .stat-label {
+      color: var(--muted-fg);
+      margin-bottom: 6px;
+      font-weight: 400;
+    }
+
+    .stat-val {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+      color: var(--fg);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .status-text {
+        animation: none;
+      }
+
+      .action-btn,
+      .chip-anchor,
+      .hover-card,
+      .chip-clear {
+        transition: none;
+      }
+
+      .action-btn:not(:disabled):active {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <section class="histogram-card" aria-label="Daily signal shifts">
+      <div class="header-row">
+        <div class="header-copy">
+          <p class="chart-title">Daily signal drift, day by day</p>
+          <p class="status-line" aria-live="polite">
+            <span class="status-text" id="status-text">Drag across the dots to pick a range</span>
+          </p>
+        </div>
+        <button type="button" class="action-btn" id="release-btn" disabled>Show by year</button>
+      </div>
+
+      <div class="plot-wrap">
+        <div class="plot-area" id="plot-area">
+          <div class="canvas-layer" aria-hidden="true">
+            <canvas class="dot-canvas" id="dot-canvas"></canvas>
+          </div>
+
+          <div class="hit-layer" id="hit-layer" data-cursor="new" aria-hidden="true"></div>
+
+          <div class="chip-anchor" id="chip-anchor" hidden>
+            <div class="range-chip" id="range-chip">
+              <span id="chip-label" aria-hidden="true"></span>
+              <button type="button" class="chip-clear" id="chip-clear" aria-label="Clear selection">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18"></path>
+                  <path d="m6 6 12 12"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="hover-card" id="hover-card" aria-hidden="true" hidden>
+            <span class="hover-range" id="hover-range"></span>
+            <span class="hover-count" id="hover-count"></span>
+          </div>
+
+          <input type="range" class="sr-only" id="range-start" min="0" max="39" step="1" value="0" aria-label="Daily signal shifts: range start">
+          <input type="range" class="sr-only" id="range-end" min="0" max="39" step="1" value="39" aria-label="Daily signal shifts: range end">
+
+          <div class="axis-ticks" id="axis-ticks" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <dl class="stats-grid">
+        <div>
+          <dt class="stat-label">Count</dt>
+          <dd class="stat-val" id="stat-count">–</dd>
+        </div>
+        <div>
+          <dt class="stat-label">Frequency</dt>
+          <dd class="stat-val" id="stat-freq">All</dd>
+        </div>
+        <div>
+          <dt class="stat-label">Mean</dt>
+          <dd class="stat-val" id="stat-mean">–</dd>
+        </div>
+        <div>
+          <dt class="stat-label" id="stat-span-label">Span</dt>
+          <dd class="stat-val" id="stat-span">–</dd>
+        </div>
+      </dl>
+
+      <div class="sr-only">
+        <table>
+          <caption>Daily signal shifts data</caption>
+          <thead>
+            <tr>
+              <th scope="col">Range</th>
+              <th scope="col">Count</th>
+            </tr>
+          </thead>
+          <tbody id="sr-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORMY = {
+        2000: 1.3, 2001: 1.4, 2002: 1.6, 2003: 1.1, 2008: 2.6, 2009: 1.7,
+        2010: 1.1, 2011: 1.4, 2015: 1.0, 2018: 1.1, 2020: 2.1, 2022: 1.5
+      };
+
+      var PAD = 6;
+      var DOT_FILL = 0.38;
+      var SHADES = 12;
+      var NICE_YEAR_STEPS = [1, 2, 5, 10, 20, 50, 100];
+
+      var POUR_OUT = [6.5, 10];
+      var POUR_BACK = [10, 7];
+      var REST_RATE = 9;
+      var FOLLOW_RATE = 18;
+      var COLOR_RATE = 14;
+      var BOX_RATE = 26;
+      var HOP = 260;
+
+      var OUT_SPREAD = 0.65;
+      var BACK_SPREAD = 0.35;
+      var RAIN_SPREAD = 0.75;
+
+      var EDGE_REACH = { mouse: 8, touch: 18 };
+      var MIN_GRAB_HEIGHT = 44;
+
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      var reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var hoverMedia = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+      if (document.fonts && typeof document.fonts.load === 'function') {
+        Promise.all([
+          document.fonts.load('400 12px Inter'),
+          document.fonts.load('500 14px Inter'),
+          document.fonts.load('400 11px "JetBrains Mono"'),
+          document.fonts.load('500 12px "JetBrains Mono"')
+        ]).catch(function () {});
+      }
+
+      var percentFmt = new Intl.NumberFormat('en-US', {
+        maximumFractionDigits: 2,
+        signDisplay: 'exceptZero'
+      });
+      function formatValue(val) {
+        var clean = Math.abs(val) < 1e-9 ? 0 : val;
+        return percentFmt.format(clean) + '%';
+      }
+
+      function seeded(seed) {
+        var state = seed | 0;
+        return function () {
+          state = (state + 0x6d2b79f5) | 0;
+          var mix = Math.imul(state ^ (state >>> 15), 1 | state);
+          mix = (mix + Math.imul(mix ^ (mix >>> 7), 61 | mix)) ^ mix;
+          return ((mix ^ (mix >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function generateDataset() {
+        var random = seeded(7);
+        var list = [];
+        var start = Date.UTC(2000, 0, 3);
+        var end = Date.UTC(2026, 11, 18);
+        for (var time = start; time <= end; time += 86400000) {
+          var d = new Date(time);
+          var day = d.getUTCDay();
+          if (day === 0 || day === 6) continue;
+          var normal = Math.sqrt(-2 * Math.log(random() || 1e-9)) * Math.cos(2 * Math.PI * random());
+          var shock = random() < 0.04 ? 2.4 : 1;
+          var yr = d.getUTCFullYear();
+          var sigma = (STORMY[yr] !== undefined ? STORMY[yr] : 0.8) * shock;
+          list.push({
+            id: d.toISOString().slice(0, 10),
+            value: 0.04 + normal * sigma,
+            time: time,
+            year: yr
+          });
+        }
+        return list;
+      }
+
+      function tidy(val) {
+        return Number(val.toPrecision(12));
+      }
+
+      function niceStep(raw) {
+        var power = Math.pow(10, Math.floor(Math.log10(raw)));
+        var frac = raw / power;
+        return (frac <= 1 ? 1 : frac <= 2 ? 2 : frac <= 5 ? 5 : 10) * power;
+      }
+
+      function niceDomain(loFixed, hiFixed, count) {
+        var step = niceStep((hiFixed - loFixed) / count);
+        var ticks = [];
+        for (var t = Math.ceil(loFixed / step) * step; t <= hiFixed + step / 1e6; t += step) {
+          ticks.push(tidy(t));
+        }
+        return { min: loFixed, max: hiFixed, ticks: ticks };
+      }
+
+      function labelStride(count, length, minGap) {
+        if (count <= 1 || length <= 0) return 1;
+        return Math.max(1, Math.ceil((count * minGap) / length));
+      }
+
+      function buildModel(rawData, targetBins, domainMin, domainMax) {
+        var scale = niceDomain(domainMin, domainMax, 6);
+        var span = scale.max - scale.min || 1;
+        var raw = span / Math.max(1, targetBins);
+        var power = Math.pow(10, Math.floor(Math.log10(raw)));
+        var mults = [1, 2, 2.5, 5, 10];
+        var step = raw;
+        for (var m = 0; m < mults.length; m++) {
+          var cand = mults[m] * power;
+          if (cand >= raw * 0.8 && span / cand >= 1) {
+            step = cand;
+            break;
+          }
+        }
+        var binCount = Math.max(1, Math.round(span / step));
+        var binWidth = span / binCount;
+        var counts = new Array(binCount).fill(0);
+
+        var sorted = rawData.slice().sort(function (a, b) { return a.time - b.time; });
+        var minYear = Infinity;
+        var maxYear = -Infinity;
+        var totalSum = 0;
+
+        var points = sorted.map(function (pt) {
+          var b = Math.min(binCount - 1, Math.max(0, Math.floor((pt.value - scale.min) / (binWidth || 1))));
+          var slot = counts[b];
+          counts[b] += 1;
+          if (pt.year < minYear) minYear = pt.year;
+          if (pt.year > maxYear) maxYear = pt.year;
+          totalSum += pt.value;
+          return {
+            id: pt.id,
+            value: pt.value,
+            time: pt.time,
+            year: pt.year,
+            bin: b,
+            slot: slot
+          };
+        });
+
+        var bins = counts.map(function (c, idx) {
+          return {
+            index: idx,
+            low: scale.min + idx * binWidth,
+            high: scale.min + (idx + 1) * binWidth,
+            count: c
+          };
+        });
+
+        var maxCount = 1;
+        for (var i = 0; i < counts.length; i++) {
+          if (counts[i] > maxCount) maxCount = counts[i];
+        }
+
+        return {
+          points: points,
+          bins: bins,
+          min: scale.min,
+          max: scale.max,
+          ticks: scale.ticks,
+          years: { from: minYear, to: maxYear },
+          maxCount: maxCount,
+          totalSum: totalSum
+        };
+      }
+
+      function fitGrid(width, height, count, maxPitch) {
+        var mp = maxPitch === undefined ? Infinity : maxPitch;
+        var ideal = Math.min(mp, Math.sqrt((width * height) / Math.max(1, count)));
+        var perRow = Math.max(1, Math.ceil(width / Math.max(ideal, 0.5)));
+        return { pitch: width / perRow, perRow: perRow };
+      }
+
+      function histogramLayout(model, width, base, availHeight) {
+        var n = model.points.length;
+        var layout = {
+          x: new Float32Array(n),
+          y: new Float32Array(n),
+          r: new Float32Array(n)
+        };
+        var colW = width / model.bins.length;
+        var g = fitGrid(colW, availHeight, model.maxCount);
+        var radius = Math.max(0.5, g.pitch * DOT_FILL);
+        for (var i = 0; i < n; i++) {
+          var pt = model.points[i];
+          var col = pt.slot % g.perRow;
+          var row = Math.floor(pt.slot / g.perRow);
+          layout.x[i] = pt.bin * colW + (col + 0.5) * g.pitch;
+          layout.y[i] = base - (row + 0.5) * g.pitch;
+          layout.r[i] = radius;
+        }
+        return layout;
+      }
+
+      function timelineLayout(model, selectedMask, width, base, timelineBase, histHeight, maxPitch) {
+        var pile = histogramLayout(model, width, base, histHeight);
+        var yearCount = model.years.to - model.years.from + 1;
+        var colW = width / yearCount;
+        var usable = colW * 0.84;
+        var perYear = new Array(yearCount).fill(0);
+        for (var i = 0; i < model.points.length; i++) {
+          if (selectedMask[i]) {
+            perYear[model.points[i].year - model.years.from] += 1;
+          }
+        }
+        var maxYr = 0;
+        for (var y = 0; y < yearCount; y++) {
+          if (perYear[y] > maxYr) maxYr = perYear[y];
+        }
+        var g = fitGrid(usable, timelineBase * 0.92, maxYr, maxPitch);
+        var radius = Math.max(0.5, g.pitch * DOT_FILL);
+        var filled = new Array(yearCount).fill(0);
+        for (var j = 0; j < model.points.length; j++) {
+          if (!selectedMask[j]) continue;
+          var yrIdx = model.points[j].year - model.years.from;
+          var slot = filled[yrIdx];
+          filled[yrIdx] += 1;
+          var left = yrIdx * colW + (colW - g.perRow * g.pitch) / 2;
+          pile.x[j] = left + ((slot % g.perRow) + 0.5) * g.pitch;
+          pile.y[j] = timelineBase - (Math.floor(slot / g.perRow) + 0.5) * g.pitch;
+          pile.r[j] = radius;
+        }
+        return pile;
+      }
+
+      function noise(n) {
+        var s = Math.sin(n * 12.9898) * 43758.5453;
+        return s - Math.floor(s);
+      }
+
+      function createSimulation(count) {
+        function arr() { return new Float32Array(count); }
+        return {
+          count: count,
+          x: arr(), y: arr(), r: arr(),
+          vx: arr(), vy: arr(),
+          gx: arr(), gy: arr(),
+          gvx: arr(), gvy: arr(),
+          target: null,
+          px: arr(), py: arr(), pr: arr(),
+          wait: arr(),
+          rank: arr(),
+          stream: new Uint8Array(count),
+          away: false,
+          heat: arr(),
+          lit: arr(),
+          travel: arr(),
+          dim: 0,
+          axis: 0,
+          box: { left: 0, right: 0, top: 0, alpha: 0 },
+          time: 0,
+          started: false
+        };
+      }
+
+      function settleSim(sim, layout) {
+        sim.target = layout;
+        sim.x.set(layout.x);
+        sim.y.set(layout.y);
+        sim.r.set(layout.r);
+        sim.gx.set(layout.x);
+        sim.gy.set(layout.y);
+        sim.vx.fill(0);
+        sim.vy.fill(0);
+        sim.gvx.fill(0);
+        sim.gvy.fill(0);
+        sim.wait.fill(0);
+        sim.travel.fill(0);
+      }
+
+      function rainSim(sim, layout, height) {
+        settleSim(sim, layout);
+        for (var i = 0; i < sim.count; i++) {
+          var depth = 1 - layout.y[i] / height;
+          sim.x[i] += (noise(i + 5) - 0.5) * 36;
+          sim.y[i] = -12 - noise(i + 7) * height * 0.35;
+          sim.gx[i] = sim.x[i];
+          sim.gy[i] = sim.y[i];
+          sim.wait[i] = (depth * 0.6 + noise(i + 11) * 0.4) * RAIN_SPREAD;
+        }
+        sim.px.set(sim.x);
+        sim.py.set(sim.y);
+        sim.pr.set(sim.r);
+      }
+
+      function pourSim(sim, layout, away, mask, rank) {
+        var current = sim.target || layout;
+        for (var i = 0; i < sim.count; i++) {
+          if (sim.wait[i] <= 0) {
+            sim.px[i] = current.x[i];
+            sim.py[i] = current.y[i];
+            sim.pr[i] = current.r[i];
+          }
+          if (away && mask[i]) {
+            sim.stream[i] = 1;
+            sim.rank[i] = rank[i];
+            sim.wait[i] = rank[i] * OUT_SPREAD + noise(i + 3) * 0.12;
+          } else if (sim.stream[i]) {
+            sim.wait[i] = (1 - sim.rank[i]) * BACK_SPREAD + noise(i + 3) * 0.08;
+          } else {
+            sim.wait[i] = 0;
+          }
+        }
+        sim.target = layout;
+        sim.away = away;
+      }
+
+      function stepSim(sim, scene, dt) {
+        var target = sim.target;
+        if (!target) return false;
+        sim.time += dt;
+        var time = sim.time;
+        var follow = Math.exp(-FOLLOW_RATE * dt);
+        var rest = Math.exp(-REST_RATE * dt);
+        var rates = sim.away ? POUR_OUT : POUR_BACK;
+        var rateX = rates[0];
+        var rateY = rates[1];
+        var decayX = Math.exp(-rateX * dt);
+        var decayY = Math.exp(-rateY * dt);
+        var colorStep = 1 - Math.exp(-COLOR_RATE * dt);
+        var swell = scene.height * 0.075;
+        var active = false;
+
+        for (var i = 0; i < sim.count; i++) {
+          var heat = scene.mask[i];
+          if (heat && sim.heat[i] < 0.02 && !sim.away && !sim.stream[i]) {
+            sim.vy[i] -= HOP * (0.35 + noise(i + 13) * 0.65);
+          }
+          sim.heat[i] += (heat - sim.heat[i]) * colorStep;
+          if (heat && sim.heat[i] < 0.02) sim.heat[i] = 0.02;
+          var lit = scene.bins[i] === scene.hover ? 1 : 0;
+          sim.lit[i] += (lit - sim.lit[i]) * colorStep;
+          if (Math.abs(heat - sim.heat[i]) > 0.01 || Math.abs(lit - sim.lit[i]) > 0.01) {
+            active = true;
+          }
+
+          var waiting = sim.wait[i] > 0;
+          if (waiting) {
+            sim.wait[i] -= dt;
+            active = true;
+          }
+          var tx = waiting ? sim.px[i] : target.x[i];
+          var ty = waiting ? sim.py[i] : target.y[i];
+          var tr = waiting ? sim.pr[i] : target.r[i];
+          var stream = sim.stream[i] === 1;
+
+          var wx = stream ? rateX : REST_RATE;
+          var wy = stream ? rateY : REST_RATE;
+          var ex = stream ? decayX : rest;
+          var ey = stream ? decayY : rest;
+
+          var d = sim.gx[i] - tx;
+          var k = (sim.gvx[i] + wx * d) * dt;
+          sim.gx[i] = tx + (d + k) * ex;
+          sim.gvx[i] = (sim.gvx[i] - wx * k) * ex;
+          var left = sim.gx[i] - tx;
+
+          d = sim.gy[i] - ty;
+          k = (sim.gvy[i] + wy * d) * dt;
+          sim.gy[i] = ty + (d + k) * ey;
+          sim.gvy[i] = (sim.gvy[i] - wy * k) * ey;
+          var above = sim.gy[i] - ty;
+
+          var bx = sim.gx[i];
+          var by = sim.gy[i];
+          var travel = stream
+            ? Math.min(1, Math.sqrt(left * left + above * above) / (scene.height * 0.4))
+            : 0;
+          sim.travel[i] += (travel - sim.travel[i]) * colorStep;
+
+          if (stream) {
+            var reach = sim.travel[i] * swell;
+            bx += reach * (Math.sin(by * 0.022 + time * 2.4) + (noise(i + 9) - 0.5) * 1.1);
+            by += reach * (Math.cos(bx * 0.016 - time * 2) - 0.7 + (noise(i + 17) - 0.5) * 1.5);
+          }
+
+          d = sim.x[i] - bx;
+          k = (sim.vx[i] + FOLLOW_RATE * d) * dt;
+          sim.x[i] = bx + (d + k) * follow;
+          sim.vx[i] = (sim.vx[i] - FOLLOW_RATE * k) * follow;
+          var offX = d;
+
+          d = sim.y[i] - by;
+          k = (sim.vy[i] + FOLLOW_RATE * d) * dt;
+          sim.y[i] = by + (d + k) * follow;
+          sim.vy[i] = (sim.vy[i] - FOLLOW_RATE * k) * follow;
+          sim.r[i] += (tr - sim.r[i]) * (1 - rest);
+
+          if (
+            Math.abs(left) + Math.abs(above) + Math.abs(offX) + Math.abs(d) > 0.08 ||
+            Math.abs(sim.vx[i]) + Math.abs(sim.vy[i]) > 1 ||
+            sim.travel[i] > 0.004
+          ) {
+            active = true;
+          } else if (!waiting && !sim.away) {
+            sim.stream[i] = 0;
+          }
+        }
+
+        function easeScalar(val, goal, rate) {
+          var next = goal + (val - goal) * Math.exp(-rate * dt);
+          if (Math.abs(next - goal) > 0.004) active = true;
+          return next;
+        }
+
+        sim.dim = easeScalar(sim.dim, scene.hasRange ? 1 : 0, 10);
+        sim.axis = easeScalar(sim.axis, sim.away ? 1 : 0, sim.away ? 5 : 12);
+
+        if (scene.box) {
+          if (sim.box.alpha < 0.02) {
+            sim.box.left = scene.box.left;
+            sim.box.right = scene.box.right;
+            sim.box.top = scene.box.top;
+          }
+          sim.box.left = easeScalar(sim.box.left, scene.box.left, BOX_RATE);
+          sim.box.right = easeScalar(sim.box.right, scene.box.right, BOX_RATE);
+          sim.box.top = easeScalar(sim.box.top, scene.box.top, BOX_RATE);
+        }
+        sim.box.alpha = easeScalar(sim.box.alpha, scene.box ? 1 : 0, 22);
+        return active;
+      }
+
+      function finishSim(sim, scene) {
+        if (sim.target) settleSim(sim, sim.target);
+        for (var i = 0; i < sim.count; i++) {
+          sim.heat[i] = scene.mask[i];
+          sim.lit[i] = scene.bins[i] === scene.hover ? 1 : 0;
+          if (!sim.away) sim.stream[i] = 0;
+        }
+        sim.dim = scene.hasRange ? 1 : 0;
+        sim.axis = sim.away ? 1 : 0;
+        if (scene.box) {
+          sim.box.left = scene.box.left;
+          sim.box.right = scene.box.right;
+          sim.box.top = scene.box.top;
+        }
+        sim.box.alpha = scene.box ? 1 : 0;
+      }
+
+      function isLightColor(colorStr) {
+        var m = colorStr.match(/[\d.]+/g);
+        var parts = m ? m.map(Number) : [];
+        if (colorStr.indexOf('rgb') === 0) {
+          return ((parts[0] || 0) + (parts[1] || 0) + (parts[2] || 0)) / 3 > 128;
+        }
+        return (parts[0] || 0) > 0.5;
+      }
+
+      function paintCanvas(canvas, sim, opts) {
+        var width = opts.width;
+        var height = opts.height;
+        var accentColor = opts.accentColor;
+        var years = opts.years;
+        var timelineBase = opts.timelineBase;
+
+        var ctx = canvas.getContext('2d');
+        if (!ctx || !width || !height) return;
+
+        var rectW = canvas.getBoundingClientRect().width;
+        var zoom = rectW / width || 1;
+        var dpr = Math.min((window.devicePixelRatio || 1) * zoom, 2);
+        var pxW = Math.round(width * dpr);
+        var pxH = Math.round(height * dpr);
+        if (canvas.width !== pxW || canvas.height !== pxH) {
+          canvas.width = pxW;
+          canvas.height = pxH;
+        }
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+
+        var computed = getComputedStyle(canvas);
+        var fgColor = computed.color;
+
+        var plainPaths = new Array(SHADES + 1);
+        var pickedPaths = new Array(SHADES + 1);
+
+        function addDot(bucketArr, alpha, idx) {
+          var shade = Math.round(alpha * SHADES);
+          if (shade <= 0) return;
+          if (shade > SHADES) shade = SHADES;
+          var path = bucketArr[shade];
+          if (!path) {
+            path = new Path2D();
+            bucketArr[shade] = path;
+          }
+          var x = sim.x[idx];
+          var y = sim.y[idx];
+          var r = sim.r[idx];
+          if (r < 1.1) {
+            path.rect(x - r, y - r, r * 2, r * 2);
+          } else {
+            path.moveTo(x + r, y);
+            path.arc(x, y, r, 0, Math.PI * 2);
+          }
+        }
+
+        for (var i = 0; i < sim.count; i++) {
+          if (sim.y[i] < -4) continue;
+          var heat = sim.heat[i];
+          var baseAlpha = 0.5 - 0.32 * sim.dim;
+          addDot(plainPaths, (baseAlpha + (0.92 - baseAlpha) * sim.lit[i]) * (1 - heat), i);
+          var loose = sim.away && sim.stream[i] ? sim.travel[i] : 1;
+          addDot(pickedPaths, heat * (noise(i + 0.5) < 0.35 ? 1 - 0.42 * loose : 1), i);
+        }
+
+        function fillBuckets(bucketArr, fillColor) {
+          ctx.fillStyle = fillColor;
+          for (var s = 1; s <= SHADES; s++) {
+            if (!bucketArr[s]) continue;
+            ctx.globalAlpha = s / SHADES;
+            ctx.fill(bucketArr[s]);
+          }
+        }
+
+        fillBuckets(plainPaths, fgColor);
+        fillBuckets(pickedPaths, accentColor);
+
+        if (isLightColor(fgColor)) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = accentColor;
+          for (var g = 0; g < sim.count; g++) {
+            var glow = sim.travel[g] * sim.heat[g];
+            if (glow < 0.05) continue;
+            var gr = sim.r[g] * 1.5;
+            ctx.globalAlpha = glow * 0.4;
+            ctx.fillRect(sim.x[g] - gr, sim.y[g] - gr, gr * 2, gr * 2);
+          }
+          ctx.globalCompositeOperation = 'source-over';
+        }
+
+        if (sim.axis > 0.01) {
+          var yrCount = years.to - years.from + 1;
+          var stride = labelStride(yrCount, width, 44);
+          var every = stride;
+          for (var ni = 0; ni < NICE_YEAR_STEPS.length; ni++) {
+            if (NICE_YEAR_STEPS[ni] >= stride) {
+              every = NICE_YEAR_STEPS[ni];
+              break;
+            }
+          }
+          ctx.fillStyle = fgColor;
+          ctx.globalAlpha = sim.axis * 0.12;
+          ctx.fillRect(0, timelineBase + 1, width, 1);
+          ctx.globalAlpha = sim.axis * 0.6;
+          ctx.font = '11px ' + computed.fontFamily;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          for (var yr = years.from; yr <= years.to; yr++) {
+            if (yr % every !== 0 && yrCount > every) continue;
+            var txt = String(yr);
+            var halfW = ctx.measureText(txt).width / 2;
+            var xp = ((yr - years.from + 0.5) * width) / yrCount;
+            ctx.fillText(txt, Math.min(width - halfW, Math.max(halfW, xp)), timelineBase + 6);
+          }
+        }
+
+        if (sim.box.alpha > 0.01) {
+          var left = Math.max(0.75, sim.box.left);
+          var right = Math.min(width - 0.75, sim.box.right);
+          var top = Math.max(0.75, sim.box.top);
+          var bottom = height - 0.75;
+          ctx.globalAlpha = sim.box.alpha * 0.04;
+          ctx.fillStyle = fgColor;
+          ctx.fillRect(left, top, right - left, bottom - top);
+
+          var arm = Math.min(8, (right - left) / 2, (bottom - top) / 2);
+          ctx.globalAlpha = sim.box.alpha * 0.75;
+          ctx.strokeStyle = fgColor;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          var xs = [[left, 1], [right, -1]];
+          var ys = [[top, 1], [bottom, -1]];
+          for (var xi = 0; xi < 2; xi++) {
+            for (var yi = 0; yi < 2; yi++) {
+              var cx = xs[xi][0];
+              var sx = xs[xi][1];
+              var cy = ys[yi][0];
+              var sy = ys[yi][1];
+              ctx.moveTo(cx + arm * sx, cy);
+              ctx.lineTo(cx, cy);
+              ctx.lineTo(cx, cy + arm * sy);
+            }
+          }
+          ctx.stroke();
+
+          var grip = Math.min(18, bottom - top - arm * 2 - 6);
+          if (grip >= 6 && right - left > 10) {
+            var mid = (top + bottom) / 2;
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            var gxs = [Math.max(1.5, left), Math.min(width - 1.5, right)];
+            for (var gi = 0; gi < 2; gi++) {
+              ctx.moveTo(gxs[gi], mid - grip / 2);
+              ctx.lineTo(gxs[gi], mid + grip / 2);
+            }
+            ctx.stroke();
+            ctx.lineCap = 'butt';
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      /* Build dataset and model */
+      var dataset = generateDataset();
+      var model = buildModel(dataset, 48, -5, 5);
+      var binCount = model.bins.length;
+      var pointBins = Uint16Array.from(model.points, function (p) { return p.bin; });
+
+      /* DOM references */
+      var plotArea = document.getElementById('plot-area');
+      var canvas = document.getElementById('dot-canvas');
+      var hitLayer = document.getElementById('hit-layer');
+      var releaseBtn = document.getElementById('release-btn');
+      var statusTextEl = document.getElementById('status-text');
+      var chipAnchor = document.getElementById('chip-anchor');
+      var rangeChip = document.getElementById('range-chip');
+      var chipLabel = document.getElementById('chip-label');
+      var chipClear = document.getElementById('chip-clear');
+      var hoverCard = document.getElementById('hover-card');
+      var hoverRangeEl = document.getElementById('hover-range');
+      var hoverCountEl = document.getElementById('hover-count');
+      var rangeStartInput = document.getElementById('range-start');
+      var rangeEndInput = document.getElementById('range-end');
+      var axisTicksEl = document.getElementById('axis-ticks');
+      var statCountEl = document.getElementById('stat-count');
+      var statFreqEl = document.getElementById('stat-freq');
+      var statMeanEl = document.getElementById('stat-mean');
+      var statSpanLabelEl = document.getElementById('stat-span-label');
+      var statSpanEl = document.getElementById('stat-span');
+      var srTableBody = document.getElementById('sr-table-body');
+
+      rangeStartInput.max = String(binCount - 1);
+      rangeEndInput.max = String(binCount - 1);
+
+      function describeRange(lo, hi) {
+        var low = formatValue(model.bins[lo].low);
+        var high = formatValue(model.bins[hi - 1].high);
+        if (lo === 0 && hi === binCount) return 'Every value';
+        if (lo === 0) return 'Below ' + high;
+        if (hi === binCount) return 'Above ' + low;
+        return low + ' to ' + high;
+      }
+
+      /* Populate X-axis ticks and SR table */
+      model.ticks.forEach(function (tick) {
+        var pos = (tick - model.min) / (model.max - model.min || 1);
+        var span = document.createElement('span');
+        span.className = 'axis-tick';
+        span.style.left = (pos * 100) + '%';
+        var tx = pos <= 0 ? 0 : pos >= 1 ? -100 : -50;
+        span.style.transform = 'translateX(' + tx + '%)';
+        span.textContent = formatValue(tick);
+        axisTicksEl.appendChild(span);
+      });
+
+      model.bins.forEach(function (bin) {
+        var tr = document.createElement('tr');
+        var th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = describeRange(bin.index, bin.index + 1);
+        var td = document.createElement('td');
+        td.textContent = String(bin.count);
+        tr.appendChild(th);
+        tr.appendChild(td);
+        srTableBody.appendChild(tr);
+      });
+
+      /* State */
+      var range = null;
+      var released = false;
+      var hoverIndex = null;
+      var dragging = false;
+      var grip = 'new';
+      var lastStatusKey = '';
+
+      /* Parse initial URL parameters */
+      var selectParam = params.get('select');
+      if (selectParam) {
+        var parts = selectParam.split(',').map(function (s) { return parseInt(s.trim(), 10); });
+        if (parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+          var lo = Math.max(0, Math.min(binCount - 1, Math.min(parts[0], parts[1])));
+          var hi = Math.max(lo + 1, Math.min(binCount, Math.max(parts[0], parts[1])));
+          range = [lo, hi];
+        }
+      }
+      if (params.get('released') === '1' && range) {
+        released = true;
+      }
+      if (params.has('hover') && !range && !released) {
+        var hv = parseInt(params.get('hover'), 10);
+        if (Number.isFinite(hv) && hv >= 0 && hv < binCount) {
+          hoverIndex = hv;
+        }
+      }
+
+      var plotWidth = 0;
+      var plotHeight = 0;
+      var homeLayoutCache = null;
+      var timelineLayoutCache = null;
+      var selectionData = computeSelection(range);
+      var sim = createSimulation(model.points.length);
+      var prevReleased = released;
+      var rafId = 0;
+      var lastTick = 0;
+
+      /* Hover card spring state (SPRING_GLIDE: stiffness 700, damping 50, mass 0.5) */
+      var cardSpring = {
+        x: 0, vx: 0, tx: 0,
+        y: 0, vy: 0, ty: 0,
+        shown: false,
+        raf: 0,
+        last: 0
+      };
+
+      function clampLabel(center, elWidth, containerWidth) {
+        return Math.max(0, Math.min(Math.max(0, containerWidth - elWidth), center - elWidth / 2));
+      }
+
+      function computeSelection(rng) {
+        var mask = new Uint8Array(model.points.length);
+        var rank = new Float32Array(model.points.length);
+        var count = 0;
+        var sum = 0;
+        var perYear = new Map();
+        if (rng) {
+          for (var i = 0; i < model.points.length; i++) {
+            var pt = model.points[i];
+            if (pt.bin >= rng[0] && pt.bin < rng[1]) {
+              mask[i] = 1;
+              count += 1;
+              sum += pt.value;
+              perYear.set(pt.year, (perYear.get(pt.year) || 0) + 1);
+            }
+          }
+        }
+        var peak = null;
+        perYear.forEach(function (n, yr) {
+          if (!peak || n > peak.count) peak = { year: yr, count: n };
+        });
+        var seen = 0;
+        for (var j = 0; j < mask.length; j++) {
+          if (mask[j]) {
+            rank[j] = count > 1 ? seen / (count - 1) : 0;
+            seen += 1;
+          }
+        }
+        return { mask: mask, rank: rank, count: count, sum: sum, peak: peak };
+      }
+
+      function getColumnTop(tallestCount) {
+        var colW = plotWidth / binCount;
+        var g = fitGrid(colW || 1, Math.max(1, plotHeight - PAD * 2), model.maxCount);
+        var base = plotHeight - 1;
+        return Math.max(0, base - Math.ceil(tallestCount / g.perRow) * g.pitch - PAD);
+      }
+
+      function getBrushBox() {
+        if (!range || released || !plotWidth) return null;
+        var colW = plotWidth / binCount;
+        var maxInSel = 0;
+        for (var b = range[0]; b < range[1]; b++) {
+          if (model.bins[b].count > maxInSel) maxInSel = model.bins[b].count;
+        }
+        return {
+          left: range[0] * colW,
+          right: range[1] * colW,
+          top: getColumnTop(maxInSel)
+        };
+      }
+
+      function buildScene() {
+        var hb = (hoverIndex !== null && !range && !dragging && !released) ? hoverIndex : -1;
+        return {
+          mask: selectionData.mask,
+          bins: pointBins,
+          hover: hb,
+          hasRange: range !== null,
+          box: getBrushBox(),
+          height: plotHeight
+        };
+      }
+
+      function positionChip() {
+        if (!range || released || !plotWidth) return;
+        var chipW = rangeChip.offsetWidth || 0;
+        var cx = clampLabel((sim.box.left + sim.box.right) / 2, chipW, plotWidth);
+        var cy = Math.max(-10, sim.box.top - 32);
+        rangeChip.style.transform = 'translate3d(' + cx + 'px, ' + cy + 'px, 0)';
+      }
+
+      function updateHoverCardPosition(jump) {
+        var hb = (hoverIndex !== null && !range && !dragging && !released) ? model.bins[hoverIndex] : null;
+        if (!hb || !plotWidth) {
+          hoverCard.hidden = true;
+          cardSpring.shown = false;
+          if (cardSpring.raf) {
+            cancelAnimationFrame(cardSpring.raf);
+            cardSpring.raf = 0;
+          }
+          return;
+        }
+        hoverRangeEl.textContent = describeRange(hb.index, hb.index + 1);
+        var pct = ((hb.count / model.points.length) * 100).toFixed(1) + '%';
+        hoverCountEl.textContent = hb.count + ' days · ' + pct;
+        hoverCard.hidden = false;
+
+        var colW = plotWidth / binCount;
+        var center = (hb.index + 0.5) * colW;
+        var top = getColumnTop(hb.count);
+        var tx = clampLabel(center, hoverCard.offsetWidth || 0, plotWidth);
+        var ty = Math.max(0, top - 44);
+        cardSpring.tx = tx;
+        cardSpring.ty = ty;
+
+        if (!cardSpring.shown || jump || isStatic || reducedQuery.matches) {
+          cardSpring.x = tx;
+          cardSpring.y = ty;
+          cardSpring.vx = 0;
+          cardSpring.vy = 0;
+          cardSpring.shown = true;
+          hoverCard.style.transform = 'translate3d(' + tx + 'px, ' + ty + 'px, 0)';
+          return;
+        }
+
+        if (!cardSpring.raf) {
+          cardSpring.last = 0;
+          var glideTick = function (now) {
+            var dt = cardSpring.last ? Math.min((now - cardSpring.last) / 1000, 1 / 30) : 1 / 60;
+            cardSpring.last = now;
+            var subDt = dt / 4;
+            for (var s = 0; s < 4; s++) {
+              var ax = (-700 * (cardSpring.x - cardSpring.tx) - 50 * cardSpring.vx) / 0.5;
+              cardSpring.vx += ax * subDt;
+              cardSpring.x += cardSpring.vx * subDt;
+              var ay = (-700 * (cardSpring.y - cardSpring.ty) - 50 * cardSpring.vy) / 0.5;
+              cardSpring.vy += ay * subDt;
+              cardSpring.y += cardSpring.vy * subDt;
+            }
+            var settled = Math.abs(cardSpring.x - cardSpring.tx) < 0.15 &&
+              Math.abs(cardSpring.y - cardSpring.ty) < 0.15 &&
+              Math.abs(cardSpring.vx) < 1 &&
+              Math.abs(cardSpring.vy) < 1;
+            if (settled) {
+              cardSpring.x = cardSpring.tx;
+              cardSpring.y = cardSpring.ty;
+              cardSpring.vx = 0;
+              cardSpring.vy = 0;
+            }
+            hoverCard.style.transform = 'translate3d(' + cardSpring.x.toFixed(2) + 'px, ' + cardSpring.y.toFixed(2) + 'px, 0)';
+            cardSpring.raf = settled ? 0 : requestAnimationFrame(glideTick);
+          };
+          cardSpring.raf = requestAnimationFrame(glideTick);
+        }
+      }
+
+      function renderFrame() {
+        if (!sim.started || !plotWidth || !plotHeight) return;
+        var accent = getComputedStyle(document.documentElement).getPropertyValue('--accent-dot').trim() || '#ef4444';
+        paintCanvas(canvas, sim, {
+          width: plotWidth,
+          height: plotHeight,
+          accentColor: accent,
+          years: model.years,
+          timelineBase: plotHeight * 0.5
+        });
+        positionChip();
+      }
+
+      function wakeSim() {
+        if (!sim.started) return;
+        var scene = buildScene();
+        if (isStatic || reducedQuery.matches) {
+          finishSim(sim, scene);
+          renderFrame();
+          return;
+        }
+        if (rafId) return;
+        lastTick = 0;
+        function tick(now) {
+          var currentScene = buildScene();
+          var dt = lastTick ? Math.min((now - lastTick) / 1000, 1 / 30) : 1 / 60;
+          lastTick = now;
+          var active = stepSim(sim, currentScene, dt);
+          if (!active) finishSim(sim, currentScene);
+          renderFrame();
+          rafId = active ? requestAnimationFrame(tick) : 0;
+        }
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function recomputeLayouts() {
+        if (!plotWidth || !plotHeight) return;
+        homeLayoutCache = histogramLayout(model, plotWidth, plotHeight - 1, plotHeight - PAD * 2);
+        if (range) {
+          var maxP = fitGrid(plotWidth / binCount, plotHeight - PAD * 2, model.maxCount).pitch * 3;
+          timelineLayoutCache = timelineLayout(
+            model,
+            selectionData.mask,
+            plotWidth,
+            plotHeight - 1,
+            plotHeight * 0.5,
+            plotHeight * 0.34,
+            maxP
+          );
+        } else {
+          timelineLayoutCache = null;
+        }
+      }
+
+      function syncUI() {
+        var total = model.points.length;
+        var count = range ? selectionData.count : total;
+        var share = count / total;
+        var avg = range ? (count ? selectionData.sum / count : 0) : model.totalSum / total;
+        var yearSpan = model.years.to - model.years.from + 1;
+        var perYear = selectionData.count / yearSpan;
+
+        var answerText = (perYear >= 1 || !selectionData.count)
+          ? ('About ' + Math.round(perYear) + ' a year, ' + selectionData.count + ' days in all')
+          : ('About once every ' + Math.round(1 / perYear) + ' years, ' + selectionData.count + ' days in all');
+
+        var statusKey = (released && range) ? 'answer' : (range && !dragging) ? 'adjust' : 'hint';
+        var lineText = statusKey === 'answer'
+          ? answerText
+          : statusKey === 'adjust'
+            ? 'Drag an edge or the whole box to change it'
+            : 'Drag across the dots to pick a range';
+
+        statusTextEl.textContent = lineText;
+        if (statusKey !== lastStatusKey && !isStatic && !reducedQuery.matches) {
+          statusTextEl.style.animation = 'none';
+          void statusTextEl.offsetWidth;
+          statusTextEl.style.animation = '';
+        }
+        lastStatusKey = statusKey;
+
+        releaseBtn.disabled = !range;
+        releaseBtn.textContent = released ? 'Put back' : 'Show by year';
+
+        hitLayer.setAttribute('data-cursor', released ? 'new' : grip);
+        hitLayer.classList.toggle('is-dragging', dragging);
+        chipClear.classList.toggle('is-blocked', dragging);
+
+        if (range && !released) {
+          chipLabel.textContent = describeRange(range[0], range[1]) + ' · ' + selectionData.count + ' days';
+          chipAnchor.hidden = false;
+        } else {
+          chipAnchor.hidden = true;
+        }
+
+        var startIdx = range ? range[0] : 0;
+        var endIdx = range ? range[1] - 1 : binCount - 1;
+        rangeStartInput.value = String(startIdx);
+        rangeStartInput.disabled = released;
+        rangeStartInput.setAttribute('aria-valuetext', formatValue(model.bins[startIdx].low));
+        rangeEndInput.value = String(endIdx);
+        rangeEndInput.disabled = released;
+        rangeEndInput.setAttribute('aria-valuetext', formatValue(model.bins[endIdx].high));
+
+        statCountEl.textContent = count.toLocaleString('en-US');
+        if (!range) {
+          statFreqEl.textContent = 'All';
+        } else if (!count) {
+          statFreqEl.textContent = '–';
+        } else if (share >= 0.5) {
+          statFreqEl.textContent = Math.round(share * 100) + '%';
+        } else {
+          statFreqEl.textContent = '1 in ' + Math.round(1 / share);
+        }
+        statMeanEl.textContent = count ? formatValue(avg) : '–';
+        if (range) {
+          statSpanLabelEl.textContent = 'Peak year';
+          statSpanEl.textContent = selectionData.peak
+            ? (selectionData.peak.year + ' · ' + selectionData.peak.count)
+            : '–';
+        } else {
+          statSpanLabelEl.textContent = 'Span';
+          statSpanEl.textContent = model.years.from + ' to ' + model.years.to;
+        }
+
+        updateHoverCardPosition(false);
+      }
+
+      function syncSimTargets(forceResizeSnap) {
+        if (!plotWidth || !plotHeight) return;
+        recomputeLayouts();
+        var activeLayout = (released && timelineLayoutCache) ? timelineLayoutCache : homeLayoutCache;
+        var scene = buildScene();
+
+        if (!sim.started) {
+          sim.started = true;
+          if (isStatic || reducedQuery.matches) {
+            sim.away = released;
+            settleSim(sim, activeLayout);
+            finishSim(sim, scene);
+            syncUI();
+            renderFrame();
+            updateHoverCardPosition(true);
+            return;
+          }
+          rainSim(sim, homeLayoutCache, plotHeight);
+          if (released && timelineLayoutCache) {
+            pourSim(sim, timelineLayoutCache, true, selectionData.mask, selectionData.rank);
+          }
+          prevReleased = released;
+          syncUI();
+          wakeSim();
+          return;
+        }
+
+        if (forceResizeSnap) {
+          sim.away = released;
+          sim.target = activeLayout;
+          finishSim(sim, scene);
+          syncUI();
+          renderFrame();
+          updateHoverCardPosition(true);
+          return;
+        }
+
+        if (prevReleased !== released) {
+          prevReleased = released;
+          pourSim(sim, activeLayout, released, selectionData.mask, selectionData.rank);
+        } else {
+          sim.target = activeLayout;
+        }
+        syncUI();
+        wakeSim();
+      }
+
+      function commitRange(nextRange) {
+        if (nextRange && range && nextRange[0] === range[0] && nextRange[1] === range[1]) return;
+        if (!nextRange && !range) return;
+        range = nextRange;
+        selectionData = computeSelection(range);
+        syncSimTargets(false);
+      }
+
+      /* Pointer brush interactions */
+      var dragState = null;
+
+      function columnAt(clientX) {
+        var b = plotArea.getBoundingClientRect();
+        return b.width ? ((clientX - b.left) / b.width) * binCount : 0;
+      }
+
+      function binAt(pos) {
+        return Math.min(binCount - 1, Math.max(0, Math.floor(pos)));
+      }
+
+      function gripAt(event) {
+        var box = getBrushBox();
+        var b = plotArea.getBoundingClientRect();
+        if (!box || !b.width || !plotWidth) return 'new';
+        var zoom = b.width / plotWidth || 1;
+        var x = (event.clientX - b.left) / zoom;
+        var y = (event.clientY - b.top) / zoom;
+        var reach = event.pointerType === 'touch' ? EDGE_REACH.touch : EDGE_REACH.mouse;
+        var base = plotHeight - 1;
+        if (y < Math.min(box.top - reach, base - MIN_GRAB_HEIGHT)) return 'new';
+        if (x < box.left - reach || x > box.right + reach) return 'new';
+        var inside = Math.min(reach, (box.right - box.left) / 3);
+        if (x > box.right - inside) return 'end';
+        if (x < box.left + inside) return 'start';
+        return 'move';
+      }
+
+      function dragTo(held, pos) {
+        if (held.grip === 'new' || !held.previous) {
+          var b = binAt(pos);
+          var first = binAt(held.from);
+          return [Math.min(first, b), Math.max(first, b) + 1];
+        }
+        var low = held.previous[0];
+        var high = held.previous[1];
+        var shift = Math.round(pos - held.from);
+        if (held.grip === 'move') {
+          var by = Math.max(-low, Math.min(binCount - high, shift));
+          return [low + by, high + by];
+        }
+        var fixed = held.grip === 'start' ? high : low;
+        var edge = Math.max(0, Math.min(binCount, (held.grip === 'start' ? low : high) + shift));
+        if (edge === fixed) {
+          return held.grip === 'start' ? [fixed - 1, fixed] : [fixed, fixed + 1];
+        }
+        return [Math.min(edge, fixed), Math.max(edge, fixed)];
+      }
+
+      function clearSelection() {
+        isStatic = false;
+        released = false;
+        commitRange(null);
+        syncSimTargets(false);
+      }
+
+      hitLayer.addEventListener('pointerdown', function (event) {
+        if (event.button !== 0 || dragState) return;
+        isStatic = false;
+        hitLayer.setPointerCapture(event.pointerId);
+        var box = getBrushBox();
+        var g = gripAt(event);
+        var next = {
+          grip: g,
+          from: columnAt(event.clientX),
+          previous: range,
+          wasReleased: released,
+          moved: false
+        };
+        dragState = next;
+        grip = g;
+        dragging = true;
+        hoverIndex = null;
+        if (g !== 'new' || box) {
+          syncUI();
+          wakeSim();
+          return;
+        }
+        next.moved = true;
+        if (released) released = false;
+        commitRange(dragTo(next, next.from));
+      });
+
+      hitLayer.addEventListener('pointermove', function (event) {
+        if (dragState) {
+          var pos = columnAt(event.clientX);
+          var colW = plotWidth / binCount;
+          if (!dragState.moved && Math.abs(pos - dragState.from) * colW < 4) return;
+          dragState.moved = true;
+          commitRange(dragTo(dragState, pos));
+        } else if (hoverMedia.matches && event.pointerType !== 'touch') {
+          isStatic = false;
+          grip = gripAt(event);
+          if (!released) {
+            hoverIndex = binAt(columnAt(event.clientX));
+          }
+          syncUI();
+          wakeSim();
+        }
+      });
+
+      function finishPointerDrag(cancelled) {
+        if (!dragState) return;
+        var held = dragState;
+        dragState = null;
+        dragging = false;
+        if (cancelled) {
+          released = held.wasReleased;
+          commitRange(held.previous);
+          syncSimTargets(false);
+        } else if (held.grip === 'new') {
+          if (!held.moved) {
+            clearSelection();
+          } else {
+            released = true;
+            syncSimTargets(false);
+          }
+        } else {
+          syncUI();
+          wakeSim();
+        }
+      }
+
+      hitLayer.addEventListener('pointerup', function () { finishPointerDrag(false); });
+      hitLayer.addEventListener('pointercancel', function () { finishPointerDrag(true); });
+      hitLayer.addEventListener('pointerleave', function () {
+        if (!dragState && hoverIndex !== null) {
+          hoverIndex = null;
+          syncUI();
+          wakeSim();
+        }
+      });
+
+      releaseBtn.addEventListener('click', function () {
+        if (!range) return;
+        isStatic = false;
+        released = !released;
+        syncSimTargets(false);
+      });
+
+      chipClear.addEventListener('click', function (event) {
+        clearSelection();
+        if (event.detail === 0) {
+          rangeEndInput.focus();
+        }
+      });
+
+      /* Accessible range slider inputs */
+      function updateFocusRing() {
+        var focused = (document.activeElement === rangeStartInput || document.activeElement === rangeEndInput) &&
+          document.activeElement.matches(':focus-visible');
+        plotArea.classList.toggle('is-kbd-focused', Boolean(focused));
+      }
+
+      [rangeStartInput, rangeEndInput].forEach(function (inp) {
+        inp.addEventListener('focus', updateFocusRing);
+        inp.addEventListener('blur', updateFocusRing);
+        inp.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            clearSelection();
+          }
+        });
+      });
+
+      rangeStartInput.addEventListener('input', function () {
+        isStatic = false;
+        var lo = parseInt(rangeStartInput.value, 10);
+        var curEnd = range ? range[1] - 1 : binCount - 1;
+        commitRange([lo, Math.max(lo, curEnd) + 1]);
+      });
+
+      rangeEndInput.addEventListener('input', function () {
+        isStatic = false;
+        var hi = parseInt(rangeEndInput.value, 10);
+        var curStart = range ? range[0] : 0;
+        commitRange([Math.min(curStart, hi), hi + 1]);
+      });
+
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && range) {
+          clearSelection();
+        }
+      });
+
+      /* Size measurement & observers */
+      function measureAndSync() {
+        var rect = plotArea.getBoundingClientRect();
+        var w = Math.round(rect.width);
+        var h = Math.round(rect.height);
+        if (!w || !h) return;
+        var changed = (w !== plotWidth || h !== plotHeight);
+        plotWidth = w;
+        plotHeight = h;
+        if (changed) {
+          syncSimTargets(sim.started);
+        }
+      }
+
+      measureAndSync();
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          measureAndSync();
+        });
+        ro.observe(plotArea);
+      } else {
+        window.addEventListener('resize', measureAndSync);
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          renderFrame();
+          updateHoverCardPosition(true);
+        });
+      }
+
+      var themeObserver = new MutationObserver(function () {
+        renderFrame();
+      });
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme', 'class', 'style']
+      });
+
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+        renderFrame();
+      });
+
+      reducedQuery.addEventListener('change', function (e) {
+        if (e.matches && sim.started) {
+          finishSim(sim, buildScene());
+          renderFrame();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
