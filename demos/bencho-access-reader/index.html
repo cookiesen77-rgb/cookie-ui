@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Access Badge Reader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #eef0f4;
+  --fg: #14161a;
+  --muted: #555b66;
+  --focus-ring: #1d64e8;
+  --accent-blue: #156bf6;
+  --ok-green: #0cc948;
+  --screen-bg: #08090b;
+  --chassis-radius: 16px;
+  --chassis-shadow: 0 22px 46px rgba(15, 20, 30, 0.18), 0 6px 16px rgba(15, 20, 30, 0.11);
+  --fade-opacity: 0;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-dot: Doto, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000;
+    --fg: #eef1f6;
+    --muted: #8a909c;
+    --focus-ring: #5b9bff;
+    --chassis-radius: 16px 16px 0 0;
+    --chassis-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+    --fade-opacity: 1;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --fg: #eef1f6;
+  --muted: #8a909c;
+  --focus-ring: #5b9bff;
+  --chassis-radius: 16px 16px 0 0;
+  --chassis-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+  --fade-opacity: 1;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 12px 16px;
+  overflow-x: hidden;
+  transition: background-color 0.25s ease;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.reader-stage {
+  position: relative;
+  width: 284px;
+  height: 368px;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transform-origin: 50% 62%;
+  will-change: transform;
+}
+
+.reader-trigger {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  position: relative;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 18px;
+}
+
+.reader-trigger:focus-visible {
+  outline: 2.5px solid var(--focus-ring);
+  outline-offset: 8px;
+}
+
+/* Cobalt Identity Badge Card */
+.badge-card {
+  position: absolute;
+  top: 0;
+  left: 34px;
+  width: 216px;
+  height: 96px;
+  border-radius: 14px 14px 6px 6px;
+  background: linear-gradient(180deg, #2b78ff 0%, #156bf6 56%, #0b5ee6 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 6px 18px rgba(7, 40, 110, 0.28);
+  padding: 20px 18px 18px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  z-index: 1;
+  will-change: transform;
+}
+
+.badge-avatar {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  display: grid;
+  place-items: center;
+}
+
+.badge-avatar svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.badge-meta {
+  min-width: 0;
+  height: 38px;
+  padding-top: 2px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.badge-name {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.badge-org {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  color: rgba(255, 255, 255, 0.74);
+  white-space: nowrap;
+}
+
+/* Right Physical Eject/Scan Side Button */
+.side-button {
+  position: absolute;
+  top: 104px;
+  right: -9px;
+  width: 15px;
+  height: 26px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 0 5px 5px 0;
+  background: linear-gradient(180deg, #f5f6f8 0%, #e1e4e9 68%, #cfd3da 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 2px 0 3px rgba(0, 0, 0, 0.22),
+    0 2px 6px rgba(0, 0, 0, 0.24);
+  z-index: 1;
+  cursor: pointer;
+  will-change: transform;
+}
+
+.side-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+/* Anodized Black Aluminum Reader Chassis */
+.chassis {
+  position: absolute;
+  top: 90px;
+  left: 0;
+  width: 284px;
+  height: 278px;
+  border-radius: var(--chassis-radius);
+  background: linear-gradient(
+    90deg,
+    #252629 0%,
+    #585a60 2.8%,
+    #3d3f44 6.5%,
+    #222326 14%,
+    #17181a 50%,
+    #151618 88%,
+    #212225 96%,
+    #111214 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 2px 6px rgba(255, 255, 255, 0.05),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    var(--chassis-shadow);
+  z-index: 2;
+  overflow: hidden;
+}
+
+/* Slot lip shadow at top edge */
+.chassis::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 28px;
+  right: 28px;
+  height: 3px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.36) 0%, transparent 100%);
+  pointer-events: none;
+}
+
+.chassis-header {
+  position: relative;
+  height: 48px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.82);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.055);
+}
+
+.slot-arrow {
+  position: absolute;
+  left: 22px;
+  top: 18px;
+  width: 14px;
+  height: 12px;
+  display: block;
+  color: #eceef2;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.reader-stage[data-state="scanning"] .slot-arrow {
+  color: #ffffff;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.48));
+}
+
+/* Embedded Dot-Matrix LED Screen */
+.oled-screen {
+  position: relative;
+  margin: 12px 16px 0;
+  height: 124px;
+  border-radius: 10px;
+  padding: 13px 14px;
+  background-color: var(--screen-bg);
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.055) 0.72px, transparent 0.88px);
+  background-size: 3px 3px;
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  box-shadow:
+    inset 0 3px 10px rgba(0, 0, 0, 0.88),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.65),
+    0 1px 0 rgba(255, 255, 255, 0.05);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.oled-row {
+  display: grid;
+  grid-template-columns: 1fr auto 13px;
+  align-items: center;
+  gap: 8px;
+  height: 18px;
+  font-family: var(--font-dot);
+  font-size: 14.5px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.row-label {
+  color: #565a62;
+  transition: color 0.14s ease, text-shadow 0.14s ease;
+  white-space: nowrap;
+}
+
+.oled-row[data-row-state="decoding"] .row-label,
+.oled-row[data-row-state="locked"] .row-label {
+  color: #eef1f6;
+  text-shadow: 0 0 6px rgba(238, 241, 246, 0.22);
+}
+
+.row-value {
+  text-align: right;
+  color: #6b707a;
+  white-space: nowrap;
+  min-width: 1ch;
+  transition: color 0.12s ease;
+}
+
+.oled-row[data-row-state="locked"] .row-value {
+  color: #9ba0aa;
+}
+
+.row-icon {
+  width: 13px;
+  height: 13px;
+  display: grid;
+  place-items: center;
+}
+
+.row-icon svg {
+  grid-area: 1 / 1;
+  width: 13px;
+  height: 13px;
+  display: block;
+  overflow: visible;
+}
+
+.check-svg {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.55);
+  transition: opacity 0.14s ease, transform 0.22s cubic-bezier(0.22, 1.35, 0.36, 1), visibility 0s linear 0.14s;
+  filter: drop-shadow(0 0 5px rgba(12, 201, 72, 0.45));
+}
+
+.oled-row[data-row-state="locked"] .check-svg {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  transition: opacity 0.14s ease, transform 0.22s cubic-bezier(0.22, 1.35, 0.36, 1), visibility 0s;
+}
+
+.spinner-svg {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.oled-row[data-row-state="decoding"] .spinner-svg {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 8 Recessed Vertical Grip Grooves */
+.grip-ribs {
+  margin: 14px 16px 0;
+  height: 82px;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 8px;
+}
+
+.grip-rib {
+  border-radius: 999px 999px 0 0;
+  background: linear-gradient(180deg, #0d0e10 0%, #141518 44%, #0b0c0e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.032);
+  border-bottom: 0;
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.86),
+    inset 1px 0 2px rgba(0, 0, 0, 0.72),
+    inset -1px 0 1px rgba(255, 255, 255, 0.045);
+}
+
+/* Seamless Dark Studio Floor Vignette */
+.chassis-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 74px;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.58) 54%,
+    #000000 100%
+  );
+  opacity: var(--fade-opacity);
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body, .slot-arrow, .row-label, .row-value, .check-svg, .chassis-fade {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="reader-stage" id="stage" data-state="standby">
+  <button
+    class="reader-trigger"
+    id="readerTrigger"
+    type="button"
+    aria-pressed="false"
+    aria-label="Insert or eject access badge for Maya Chen, Lumen Labs"
+  >
+    <div class="badge-card" id="badgeCard">
+      <div class="badge-avatar" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="8.6" r="3.1" stroke="#ffffff" stroke-width="1.6" />
+          <path
+            d="M6.4 18.4C7.0 15.1 9.0 13.7 12 13.7C15.0 13.7 17.0 15.1 17.6 18.4"
+            stroke="#ffffff"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+          <line x1="6.4" y1="18.4" x2="17.6" y2="18.4" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div class="badge-meta">
+        <span class="badge-name">Maya Chen</span>
+        <span class="badge-org">Lumen Labs</span>
+      </div>
+    </div>
+
+    <div class="chassis">
+      <div class="chassis-header" aria-hidden="true">
+        <svg class="slot-arrow" viewBox="0 0 14 12" fill="none">
+          <polygon points="7,0 14,12 0,12" fill="currentColor" />
+        </svg>
+      </div>
+
+      <div class="oled-screen" id="oledScreen" aria-hidden="true"></div>
+
+      <div class="grip-ribs" aria-hidden="true">
+        <span class="grip-rib"></span>
+        <span class="grip-rib"></span>
+        <span class="grip-rib"></span>
+        <span class="grip-rib"></span>
+        <span class="grip-rib"></span>
+        <span class="grip-rib"></span>
+        <span class="grip-rib"></span>
+        <span class="grip-rib"></span>
+      </div>
+
+      <div class="chassis-fade" aria-hidden="true"></div>
+    </div>
+  </button>
+
+  <button
+    class="side-button"
+    id="sideButton"
+    type="button"
+    tabindex="-1"
+    aria-label="Physical badge eject button"
+  ></button>
+
+  <div class="sr-only" id="liveStatus" aria-live="polite"></div>
+  <!-- Preload declared font weights cleanly -->
+  <span class="sr-only" style="font-weight:600">Access</span>
+  <span class="sr-only" style="font-family:var(--font-dot);font-weight:500">0</span>
+  <span class="sr-only" style="font-family:var(--font-dot);font-weight:600">1</span>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'dark' || themeParam === 'light') {
+    document.documentElement.setAttribute('data-theme', themeParam);
+  }
+
+  if (document.fonts && document.fonts.load) {
+    [
+      '400 13px Inter',
+      '500 16px Inter',
+      '600 14px Inter',
+      '500 14px Doto',
+      '600 14px Doto',
+      '700 15px Doto',
+    ].forEach((spec) => document.fonts.load(spec));
+  }
+
+  const ROWS = [
+    { label: 'Identity', value: 'Verified' },
+    { label: 'Clearance', value: 'Scoped' },
+    { label: 'Vault', value: 'Sealed' },
+    { label: 'AI quota', value: 'Limited' },
+  ];
+
+  const RING_COORDS = [
+    [2.5, 2.5], [6.5, 2.5], [10.5, 2.5],
+    [10.5, 6.5], [10.5, 10.5], [6.5, 10.5],
+    [2.5, 10.5], [2.5, 6.5],
+  ];
+
+  const CHECK_COORDS = [
+    [1.6, 7.0],
+    [3.1, 8.5],
+    [4.6, 10.0],
+    [6.1, 8.5],
+    [7.6, 7.0],
+    [9.1, 5.5],
+    [10.6, 4.0],
+  ];
+
+  const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+
+  const stage = document.getElementById('stage');
+  const trigger = document.getElementById('readerTrigger');
+  const sideBtn = document.getElementById('sideButton');
+  const badgeCard = document.getElementById('badgeCard');
+  const oledScreen = document.getElementById('oledScreen');
+  const liveStatus = document.getElementById('liveStatus');
+
+  const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isReducedMotion = () => reducedQuery.matches;
+
+  // Build 4 LED dot-matrix rows with crisp hand-crafted SVG dot icons
+  const rowEls = ROWS.map((item) => {
+    const row = document.createElement('div');
+    row.className = 'oled-row';
+    row.dataset.rowState = 'idle';
+
+    const labelEl = document.createElement('span');
+    labelEl.className = 'row-label';
+    labelEl.textContent = item.label;
+
+    const valEl = document.createElement('span');
+    valEl.className = 'row-value';
+    valEl.textContent = '';
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className = 'row-icon';
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const spinnerSvg = document.createElementNS(ns, 'svg');
+    spinnerSvg.setAttribute('viewBox', '0 0 13 13');
+    spinnerSvg.setAttribute('class', 'spinner-svg');
+    const spinnerDots = RING_COORDS.map(([cx, cy]) => {
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', String(cx));
+      c.setAttribute('cy', String(cy));
+      c.setAttribute('r', '0.95');
+      c.setAttribute('fill', '#8e94a0');
+      c.setAttribute('opacity', '0.16');
+      spinnerSvg.appendChild(c);
+      return c;
+    });
+
+    const checkSvg = document.createElementNS(ns, 'svg');
+    checkSvg.setAttribute('viewBox', '0 0 13 13');
+    checkSvg.setAttribute('class', 'check-svg');
+    CHECK_COORDS.forEach(([cx, cy]) => {
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', String(cx));
+      c.setAttribute('cy', String(cy));
+      c.setAttribute('r', '0.96');
+      c.setAttribute('fill', '#0cc948');
+      checkSvg.appendChild(c);
+    });
+
+    iconWrap.appendChild(spinnerSvg);
+    iconWrap.appendChild(checkSvg);
+    row.appendChild(labelEl);
+    row.appendChild(valEl);
+    row.appendChild(iconWrap);
+    oledScreen.appendChild(row);
+
+    return { row, labelEl, valEl, spinnerDots, targetValue: item.value };
+  });
+
+  function renderSpinnerStep(dots, step) {
+    const len = dots.length;
+    for (let i = 0; i < len; i++) {
+      const age = (step - i + len * 8) % len;
+      let op = 0.14;
+      if (age === 0) op = 0.95;
+      else if (age === 1) op = 0.58;
+      else if (age === 2) op = 0.32;
+      dots[i].setAttribute('opacity', op.toFixed(2));
+    }
+  }
+
+  // Spring physics (fixed-step dt = 1/240)
+  const cardSpring = { x: 0, v: 0, to: 0, k: 340, c: 30 };
+  const btnSpring = { x: 0, v: 0, to: 0, k: 500, c: 32 };
+  const pressSpring = { x: 1, v: 0, to: 1, k: 520, c: 34 };
+
+  let state = 'standby'; // 'standby' | 'scanning' | 'verified'
+  let scanRunId = 0;
+  let timers = [];
+  let rafId = 0;
+  let lastTime = 0;
+  let accum = 0;
+
+  function applyTransforms() {
+    badgeCard.style.transform = `translate3d(0, ${cardSpring.x.toFixed(2)}px, 0)`;
+    sideBtn.style.transform = `translate3d(${btnSpring.x.toFixed(2)}px, 0, 0)`;
+    stage.style.transform = `scale(${pressSpring.x.toFixed(4)})`;
+  }
+
+  function stepSpring(s, dt) {
+    const a = s.k * (s.to - s.x) - s.c * s.v;
+    s.v += a * dt;
+    s.x += s.v * dt;
+  }
+
+  function isSettled(s, eps = 0.01) {
+    return Math.abs(s.to - s.x) < eps && Math.abs(s.v) < eps;
+  }
+
+  function startPhysicsLoop() {
+    if (isReducedMotion()) {
+      cardSpring.x = cardSpring.to;
+      cardSpring.v = 0;
+      btnSpring.x = btnSpring.to;
+      btnSpring.v = 0;
+      pressSpring.x = pressSpring.to;
+      pressSpring.v = 0;
+      applyTransforms();
+      return;
+    }
+    if (rafId) return;
+    lastTime = performance.now();
+    accum = 0;
+    const tick = (now) => {
+      const elapsed = Math.min((now - lastTime) / 1000, 0.064);
+      lastTime = now;
+      accum += elapsed;
+      const dt = 1 / 240;
+      while (accum >= dt) {
+        stepSpring(cardSpring, dt);
+        stepSpring(btnSpring, dt);
+        stepSpring(pressSpring, dt);
+        accum -= dt;
+      }
+      applyTransforms();
+      if (isSettled(cardSpring) && isSettled(btnSpring) && isSettled(pressSpring, 0.0005)) {
+        cardSpring.x = cardSpring.to;
+        cardSpring.v = 0;
+        btnSpring.x = btnSpring.to;
+        btnSpring.v = 0;
+        pressSpring.x = pressSpring.to;
+        pressSpring.v = 0;
+        applyTransforms();
+        rafId = 0;
+        return;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function clearAllTimers() {
+    for (const id of timers) {
+      clearTimeout(id);
+      clearInterval(id);
+    }
+    timers = [];
+  }
+
+  function setUiState(next) {
+    state = next;
+    stage.dataset.state = next;
+    const inserted = next !== 'standby';
+    trigger.setAttribute('aria-pressed', String(inserted));
+  }
+
+  function resetRowsToStandby() {
+    for (const r of rowEls) {
+      r.row.dataset.rowState = 'idle';
+      r.valEl.textContent = '';
+    }
+  }
+
+  function lockAllRowsImmediate() {
+    for (const r of rowEls) {
+      r.row.dataset.rowState = 'locked';
+      r.valEl.textContent = r.targetValue;
+    }
+  }
+
+  function insertAndScan() {
+    scanRunId++;
+    const myRun = scanRunId;
+    clearAllTimers();
+    resetRowsToStandby();
+    setUiState('scanning');
+
+    cardSpring.k = 340;
+    cardSpring.c = 30;
+    cardSpring.to = 66;
+    btnSpring.to = -2.5;
+    startPhysicsLoop();
+
+    if (isReducedMotion()) {
+      lockAllRowsImmediate();
+      setUiState('verified');
+      liveStatus.textContent = 'Badge verified: Identity Verified, Clearance Scoped, Vault Sealed, AI quota Limited.';
+      return;
+    }
+
+    let lockedCount = 0;
+    rowEls.forEach((r, idx) => {
+      const startDelay = 220 + idx * 150;
+      const tStart = setTimeout(() => {
+        if (myRun !== scanRunId) return;
+        r.row.dataset.rowState = 'decoding';
+        const target = r.targetValue;
+        const duration = 320;
+        const startedAt = performance.now();
+        let tickStep = idx * 2;
+        renderSpinnerStep(r.spinnerDots, tickStep);
+
+        const iv = setInterval(() => {
+          if (myRun !== scanRunId) {
+            clearInterval(iv);
+            return;
+          }
+          const t = Math.min((performance.now() - startedAt) / duration, 1);
+          tickStep++;
+          renderSpinnerStep(r.spinnerDots, tickStep);
+
+          const lockedChars = Math.floor(t * target.length);
+          const visibleLen = Math.max(2, Math.ceil((0.35 + 0.65 * t) * target.length));
+          let out = target.slice(0, lockedChars);
+          for (let c = lockedChars; c < visibleLen; c++) {
+            const gIdx = Math.floor(Math.random() * GLYPHS.length);
+            out += GLYPHS[gIdx];
+          }
+          r.valEl.textContent = out;
+
+          if (t >= 1) {
+            clearInterval(iv);
+            r.valEl.textContent = target;
+            r.row.dataset.rowState = 'locked';
+            lockedCount++;
+            if (lockedCount === rowEls.length && myRun === scanRunId) {
+              setUiState('verified');
+              liveStatus.textContent =
+                'Badge verified: Identity Verified, Clearance Scoped, Vault Sealed, AI quota Limited.';
+            }
+          }
+        }, 42);
+        timers.push(iv);
+      }, startDelay);
+      timers.push(tStart);
+    });
+  }
+
+  function ejectToStandby() {
+    scanRunId++;
+    clearAllTimers();
+    setUiState('standby');
+    resetRowsToStandby();
+
+    cardSpring.k = 420;
+    cardSpring.c = 26;
+    cardSpring.to = 0;
+    btnSpring.to = 0;
+    startPhysicsLoop();
+    liveStatus.textContent = 'Access badge ejected. Reader standing by.';
+  }
+
+  function toggleReader() {
+    if (state === 'standby') {
+      insertAndScan();
+    } else {
+      ejectToStandby();
+    }
+  }
+
+  trigger.addEventListener('click', toggleReader);
+  sideBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleReader();
+  });
+
+  const onPressDown = () => {
+    pressSpring.to = 0.988;
+    btnSpring.to = -2.8;
+    startPhysicsLoop();
+  };
+  const onPressUp = () => {
+    pressSpring.to = 1;
+    btnSpring.to = state === 'standby' ? 0 : -2.5;
+    startPhysicsLoop();
+  };
+
+  stage.addEventListener('pointerdown', onPressDown);
+  window.addEventListener('pointerup', onPressUp);
+  window.addEventListener('pointercancel', onPressUp);
+
+  // Deterministic URL state initialization for screenshots & QA
+  const initialState = params.get('state');
+  if (initialState === 'verified') {
+    setUiState('verified');
+    cardSpring.x = cardSpring.to = 66;
+    btnSpring.x = btnSpring.to = -2.5;
+    lockAllRowsImmediate();
+    applyTransforms();
+  } else if (initialState === 'scanning') {
+    setUiState('scanning');
+    cardSpring.x = cardSpring.to = 66;
+    btnSpring.x = btnSpring.to = -2.5;
+    // Freeze cleanly mid-scan: first 2 rows locked, row 3 decoding, row 4 waiting
+    rowEls[0].row.dataset.rowState = 'locked';
+    rowEls[0].valEl.textContent = rowEls[0].targetValue;
+    rowEls[1].row.dataset.rowState = 'locked';
+    rowEls[1].valEl.textContent = rowEls[1].targetValue;
+    rowEls[2].row.dataset.rowState = 'decoding';
+    rowEls[2].valEl.textContent = 'Se4kR';
+    renderSpinnerStep(rowEls[2].spinnerDots, 3);
+    rowEls[3].row.dataset.rowState = 'idle';
+    rowEls[3].valEl.textContent = '';
+    applyTransforms();
+  } else {
+    setUiState('standby');
+    cardSpring.x = cardSpring.to = 0;
+    btnSpring.x = btnSpring.to = 0;
+    resetRowsToStandby();
+    applyTransforms();
+  }
+})();
+</script>
+</body>
+</html>
