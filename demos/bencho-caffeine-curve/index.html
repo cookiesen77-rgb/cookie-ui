@@ -1,0 +1,1384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caffeine Half-Life Curve · 咖啡因半衰期点阵曲线</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Caffeine Curve」（原设计 Charles Postiaux，https://bencho.dev/finds/postiauxcharles-caffeine-curve），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --slab: #ffffff;
+  --on: #17181a;
+  --muted: #575b63;
+  --hairline: rgba(23, 24, 26, 0.12);
+  --border: rgba(23, 24, 26, 0.08);
+  --accent: #2563eb;
+  --focus: #2231dd;
+  --shadow: 0 1px 2px rgba(23, 24, 26, 0.04), 0 8px 24px rgba(23, 24, 26, 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #111113;
+    --slab: #16171a;
+    --on: #f4f4f6;
+    --muted: #9398a3;
+    --hairline: rgba(244, 244, 246, 0.16);
+    --border: rgba(244, 244, 246, 0.09);
+    --accent: #3b82f6;
+    --focus: #8f98ff;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.4);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.card {
+  width: min(560px, calc(100vw - 24px));
+  min-height: 352px;
+  padding: 20px 22px 18px;
+  border-radius: 18px;
+  background: var(--slab);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  user-select: none;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0.06em;
+  color: var(--on);
+}
+
+.subtitle {
+  margin: 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.reset-btn {
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+@media (hover: hover) {
+  .reset-btn:hover {
+    color: var(--on);
+    background: color-mix(in srgb, var(--on) 6%, transparent);
+    border-color: var(--border);
+  }
+}
+
+.reset-btn:active {
+  transform: scale(0.96);
+}
+
+.reset-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.plot-stage {
+  position: relative;
+  width: 100%;
+  height: 232px;
+  touch-action: none;
+}
+
+.plot-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.ticks-layer,
+.handles-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tick-label {
+  position: absolute;
+  top: 219px;
+  transform: translateX(-50%);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 400;
+  font-size: 10px;
+  line-height: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  transition: opacity 0.16s ease;
+}
+
+.selected-time {
+  position: absolute;
+  top: 206px;
+  transform: translateX(-50%);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 500;
+  font-size: 10px;
+  line-height: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.dose-handle {
+  position: absolute;
+  top: 198px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dose-handle:active {
+  cursor: grabbing;
+}
+
+.dose-handle[data-selected="true"] {
+  z-index: 3;
+}
+
+.dose-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--on) 85%, var(--slab));
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+@media (hover: hover) {
+  .dose-handle:hover .dose-dot {
+    transform: scale(1.16);
+  }
+}
+
+.dose-handle[data-selected="true"] .dose-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.dose-handle:focus-visible {
+  outline: none;
+}
+
+.dose-handle:focus-visible .dose-dot {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 16px;
+}
+
+.verdict {
+  margin: 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--on);
+  min-width: 0;
+}
+
+.hint {
+  margin: 0;
+  flex-shrink: 0;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 400;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.hint-short {
+  display: none;
+}
+
+@media (max-width: 460px) {
+  .card {
+    padding: 16px 16px 14px;
+  }
+  .hint-full {
+    display: none;
+  }
+  .hint-short {
+    display: inline;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reset-btn,
+  .tick-label,
+  .dose-dot {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<main class="card" aria-labelledby="cardTitle">
+  <header class="header">
+    <div class="title-group">
+      <h1 class="title" id="cardTitle">CAFFEINE LOAD</h1>
+      <p class="subtitle" id="cardSubtitle">3 DOSES · 270 MG · HALF-LIFE 5H</p>
+    </div>
+    <button type="button" class="reset-btn" id="resetBtn" aria-label="Reset doses to default schedule">Reset</button>
+  </header>
+
+  <div class="plot-stage" id="plotStage">
+    <canvas class="plot-canvas" id="plotCanvas" width="0" height="0" aria-hidden="true"></canvas>
+    <div class="ticks-layer" id="ticksLayer" aria-hidden="true"></div>
+    <div class="handles-layer" id="handlesLayer" role="group" aria-label="Caffeine dose intake times"></div>
+    <span class="selected-time" id="selectedTimeLabel" aria-hidden="true">08:00</span>
+  </div>
+
+  <footer class="footer">
+    <p class="verdict" id="verdictText">LAST DOSE BY 11:45</p>
+    <p class="hint" aria-hidden="true">
+      <span class="hint-full">Drag dots · Click chart to add</span>
+      <span class="hint-short">Drag · Click</span>
+    </p>
+  </footer>
+  <div class="sr-only" id="liveStatus" aria-live="polite"></div>
+</main>
+
+<script>
+(() => {
+  const DOSE_MG = 90;
+  const HALF_LIFE = 5;
+  const KE = Math.LN2 / HALF_LIFE;
+  const KA = 2.75;
+  const BATEMAN_FACTOR = DOSE_MG * (KA / (KA - KE));
+  const DT_SINGLE_PEAK = Math.log(KA / KE) / (KA - KE);
+
+  const T_START = 6;
+  const T_END = 30;
+  const T_SPAN = T_END - T_START;
+  const SLEEP_T = 23;
+  const THRESHOLD_MG = 50;
+  const MIN_DOSE_MINS = 360;  // 06:00
+  const MAX_DOSE_MINS = 1380; // 23:00
+  const MAX_DOSES = 6;
+  const DEFAULT_DOSES = [480, 660, 930]; // 08:00, 11:00, 15:30
+
+  const Y_ZERO = 180;
+  const Y_TOP = 36;
+  const PLOT_H = Y_ZERO - Y_TOP;
+  const Y_AXIS = 186;
+  const PITCH = 4.5;
+  const SPRING_K = 280;
+  const SPRING_C = 26;
+
+  const stageEl = document.getElementById('plotStage');
+  const canvas = document.getElementById('plotCanvas');
+  const ctx = canvas.getContext('2d');
+  const ticksLayer = document.getElementById('ticksLayer');
+  const handlesLayer = document.getElementById('handlesLayer');
+  const selectedTimeEl = document.getElementById('selectedTimeLabel');
+  const subtitleEl = document.getElementById('cardSubtitle');
+  const verdictEl = document.getElementById('verdictText');
+  const resetBtn = document.getElementById('resetBtn');
+  const liveStatusEl = document.getElementById('liveStatus');
+
+  const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const MAJOR_TICKS = [
+    { hour: 6, text: '06' },
+    { hour: 12, text: '12' },
+    { hour: 18, text: '18' },
+    { hour: 24, text: '00' },
+    { hour: 30, text: '06' }
+  ];
+
+  const tickEls = MAJOR_TICKS.map((tk) => {
+    const span = document.createElement('span');
+    span.className = 'tick-label';
+    span.textContent = tk.text;
+    ticksLayer.appendChild(span);
+    return { hour: tk.hour, el: span };
+  });
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function smoothstep(e0, e1, x) {
+    if (e1 <= e0) return x >= e1 ? 1 : 0;
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  function parseTimeParam(str) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec((str || '').trim());
+    if (!m) return null;
+    let hh = Number(m[1]);
+    const mm = Number(m[2]);
+    if (mm < 0 || mm >= 60 || hh < 0 || hh > 30) return null;
+    let totalMins = hh * 60 + mm;
+    if (totalMins < T_START * 60) {
+      totalMins += 24 * 60;
+    }
+    if (totalMins < T_START * 60 || totalMins > T_END * 60) return null;
+    return totalMins;
+  }
+
+  function formatMins(mins) {
+    const wrapped = ((Math.round(mins) % 1440) + 1440) % 1440;
+    const hh = String(Math.floor(wrapped / 60)).padStart(2, '0');
+    const mm = String(wrapped % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  function formatHours(t) {
+    return formatMins(Math.round(t * 60));
+  }
+
+  let nextId = 1;
+  let doses = DEFAULT_DOSES.map((mins) => ({ id: nextId++, mins }));
+  let selectedIdx = 0;
+  let hoverHours = null;
+  let urlLockedHover = false;
+
+  // 解析 URL 定格参数：?doses=08:00,11:00,12:15&select=2&hover=19:00
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('doses')) {
+    const parsed = params
+      .get('doses')
+      .split(',')
+      .map(parseTimeParam)
+      .filter((v) => v !== null)
+      .slice(0, MAX_DOSES);
+    if (parsed.length > 0) {
+      doses = parsed.map((mins) => ({ id: nextId++, mins }));
+    }
+  }
+  if (params.has('select')) {
+    const idx = Number(params.get('select'));
+    if (Number.isInteger(idx) && idx >= 0 && idx < doses.length) {
+      selectedIdx = idx;
+    }
+  }
+  if (params.has('hover')) {
+    const hm = parseTimeParam(params.get('hover'));
+    if (hm !== null) {
+      hoverHours = hm / 60;
+      urlLockedHover = true;
+    }
+  }
+
+  function singleDoseMg(t, doseHours) {
+    const dt = t - doseHours;
+    if (dt <= 0) return 0;
+    return BATEMAN_FACTOR * (Math.exp(-KE * dt) - Math.exp(-KA * dt));
+  }
+
+  function singleDoseSlope(t, doseHours) {
+    const dt = t - doseHours;
+    if (dt <= 0) return 0;
+    return BATEMAN_FACTOR * (-KE * Math.exp(-KE * dt) + KA * Math.exp(-KA * dt));
+  }
+
+  function totalMgAt(t) {
+    let sum = 0;
+    for (let i = 0; i < doses.length; i++) {
+      sum += singleDoseMg(t, doses[i].mins / 60);
+    }
+    return sum;
+  }
+
+  function isDarkScheme() {
+    const inline = document.documentElement.style.colorScheme;
+    if (inline === 'dark') return true;
+    if (inline === 'light') return false;
+    return darkMedia.matches;
+  }
+
+  function getPalette() {
+    const dark = isDarkScheme();
+    if (dark) {
+      return {
+        onRgb: [244, 244, 246],
+        accentRgb: [59, 130, 246],
+        muted: '#9398a3',
+        on: '#f4f4f6',
+        slabRgba: 'rgba(22, 23, 26, 0.86)',
+        slabSolid: '#16171a',
+        hairline: 'rgba(244, 244, 246, 0.16)',
+        thresholdLine: 'rgba(244, 244, 246, 0.20)',
+        sleepLine: 'rgba(244, 244, 246, 0.38)',
+        peakLine: 'rgba(244, 244, 246, 0.30)'
+      };
+    }
+    return {
+      onRgb: [23, 24, 26],
+      accentRgb: [37, 99, 235],
+      muted: '#575b63',
+      on: '#17181a',
+      slabRgba: 'rgba(255, 255, 255, 0.88)',
+      slabSolid: '#ffffff',
+      hairline: 'rgba(23, 24, 26, 0.13)',
+      thresholdLine: 'rgba(23, 24, 26, 0.18)',
+      sleepLine: 'rgba(23, 24, 26, 0.38)',
+      peakLine: 'rgba(23, 24, 26, 0.28)'
+    };
+  }
+
+  let curW = 0;
+  let curH = 0;
+  let curDpr = 0;
+  let xLeft = 12;
+  let xRight = 488;
+  let plotW = 476;
+
+  // 每列弹簧状态
+  let cols = [];
+  let dispYMax = 250;
+  let velYMax = 0;
+  let targetYMax = 250;
+  let rafId = 0;
+  let lastFrameAt = 0;
+
+  function timeToX(t) {
+    return xLeft + ((t - T_START) / T_SPAN) * plotW;
+  }
+
+  function xToTime(x) {
+    return T_START + ((x - xLeft) / Math.max(plotW, 1)) * T_SPAN;
+  }
+
+  function mgToY(mg, yMaxVal) {
+    return Y_ZERO - (mg / yMaxVal) * PLOT_H;
+  }
+
+  function computePeakInfo() {
+    let bestT = T_START;
+    let bestC = 0;
+    const steps = 480;
+    for (let s = 0; s <= steps; s++) {
+      const t = T_START + (s / steps) * T_SPAN;
+      const c = totalMgAt(t);
+      if (c > bestC) {
+        bestC = c;
+        bestT = t;
+      }
+    }
+    // 局部 1 分钟精修峰值时刻
+    const lo = Math.max(T_START, bestT - 0.15);
+    const hi = Math.min(T_END, bestT + 0.15);
+    for (let t = lo; t <= hi; t += 1 / 60) {
+      const c = totalMgAt(t);
+      if (c > bestC) {
+        bestC = c;
+        bestT = t;
+      }
+    }
+    return { tPeak: bestT, cPeak: bestC };
+  }
+
+  function computeColumnTargets() {
+    const peakInfo = computePeakInfo();
+    targetYMax = peakInfo.cPeak > 235 ? peakInfo.cPeak * 1.12 : 250;
+
+    const selDose = doses[selectedIdx] || doses[0];
+    const selHours = selDose ? selDose.mins / 60 : -99;
+
+    for (let i = 0; i < cols.length; i++) {
+      const col = cols[i];
+      const t = col.t;
+      const cTotal = totalMgAt(t);
+
+      // 脉冲强度与各剂垂直涌柱计算
+      let maxSurge = 0;
+      let surgeFloor = cTotal;
+      let intakeStem = 0;
+
+      for (let d = 0; d < doses.length; d++) {
+        const dh = doses[d].mins / 60;
+        const dt = t - dh;
+        if (dt <= -0.03) continue;
+
+        const slope = singleDoseSlope(t, dh);
+        const slopeW = clamp(slope / 130, 0, 1);
+        const afterW = (dt > 0.25 && dt < DT_SINGLE_PEAK + 0.65)
+          ? 0.58 * Math.exp(-Math.pow((dt - 0.86) / 0.52, 2))
+          : 0;
+        const dosePulse = Math.max(slopeW, afterW);
+
+        if (dosePulse > 0.01) {
+          // 该剂之前更早摄入剂量在当前时刻形成的基底高度
+          let baseBefore = 0;
+          for (let k = 0; k < doses.length; k++) {
+            if (k !== d && doses[k].mins < doses[d].mins - 1) {
+              baseBefore += singleDoseMg(t, doses[k].mins / 60);
+            } else if (k < d && Math.abs(doses[k].mins - doses[d].mins) <= 1) {
+              baseBefore += singleDoseMg(t, doses[k].mins / 60);
+            }
+          }
+          if (dosePulse > maxSurge) {
+            maxSurge = dosePulse;
+            surgeFloor = baseBefore;
+          } else if (dosePulse > 0.25) {
+            surgeFloor = Math.min(surgeFloor, baseBefore);
+          }
+        }
+
+        if (dt >= -0.02 && dt < 0.34) {
+          const stem = Math.exp(-Math.pow(dt / 0.17, 2)) * 0.72;
+          if (stem > intakeStem) intakeStem = stem;
+        }
+      }
+
+      // 当前选中剂量的电光蓝吸收羽流参数
+      let selEnv = 0;
+      let selBase = cTotal;
+      let selStem = 0;
+      if (selDose) {
+        const dtSel = t - selHours;
+        if (dtSel >= -0.02) {
+          if (dtSel <= DT_SINGLE_PEAK) {
+            selEnv = smoothstep(-0.02, 0.08, dtSel);
+          } else if (dtSel <= DT_SINGLE_PEAK + 1.25) {
+            selEnv = Math.pow(1 - clamp((dtSel - DT_SINGLE_PEAK) / 1.25, 0, 1), 1.55);
+          }
+          const cSel = singleDoseMg(t, selHours);
+          selBase = Math.max(0, cTotal - cSel);
+          if (dtSel < 0.32) {
+            selStem = Math.exp(-Math.pow(dtSel / 0.16, 2)) * 0.42;
+          }
+        }
+      }
+
+      col.tC = cTotal;
+      col.tSurge = clamp(maxSurge, 0, 1);
+      col.tSurgeFloor = surgeFloor;
+      col.tStem = intakeStem;
+      col.tSelEnv = selEnv;
+      col.tSelBase = selBase;
+      col.tSelStem = selStem;
+    }
+  }
+
+  function buildGrid(snapImmediately) {
+    const colCount = Math.max(2, Math.floor((xRight - xLeft) / PITCH) + 1);
+    const prevCols = cols;
+    cols = new Array(colCount);
+    for (let i = 0; i < colCount; i++) {
+      const x = xLeft + i * PITCH;
+      const t = xToTime(x);
+      const prev = prevCols[i];
+      cols[i] = {
+        x,
+        t,
+        c: prev ? prev.c : 0,
+        vc: 0,
+        tC: 0,
+        surge: prev ? prev.surge : 0,
+        vSurge: 0,
+        tSurge: 0,
+        surgeFloor: prev ? prev.surgeFloor : 0,
+        tSurgeFloor: 0,
+        stem: prev ? prev.stem : 0,
+        tStem: 0,
+        selEnv: prev ? prev.selEnv : 0,
+        vSelEnv: 0,
+        tSelEnv: 0,
+        selBase: prev ? prev.selBase : 0,
+        vSelBase: 0,
+        tSelBase: 0,
+        selStem: prev ? prev.selStem : 0,
+        tSelStem: 0
+      };
+    }
+    computeColumnTargets();
+    if (snapImmediately || reducedMedia.matches || prevCols.length === 0) {
+      snapToTargets();
+    }
+  }
+
+  function snapToTargets() {
+    dispYMax = targetYMax;
+    velYMax = 0;
+    for (let i = 0; i < cols.length; i++) {
+      const col = cols[i];
+      col.c = col.tC;
+      col.vc = 0;
+      col.surge = col.tSurge;
+      col.vSurge = 0;
+      col.surgeFloor = col.tSurgeFloor;
+      col.stem = col.tStem;
+      col.selEnv = col.tSelEnv;
+      col.vSelEnv = 0;
+      col.selBase = col.tSelBase;
+      col.vSelBase = 0;
+      col.selStem = col.tSelStem;
+    }
+  }
+
+  function resizeCanvas(snapImmediately = false) {
+    const rect = stageEl.getBoundingClientRect();
+    const w = Math.max(200, Math.round(rect.width));
+    const h = Math.max(180, Math.round(rect.height));
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    if (w === curW && h === curH && dpr === curDpr) return;
+
+    curW = w;
+    curH = h;
+    curDpr = dpr;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+
+    xLeft = 12;
+    xRight = w - 28;
+    plotW = Math.max(120, xRight - xLeft);
+
+    buildGrid(snapImmediately);
+    syncDomOverlay();
+    drawCanvas();
+  }
+
+  function updateHeaderAndFooter() {
+    const count = doses.length;
+    const totalIntake = count * DOSE_MG;
+    subtitleEl.textContent = `${count} ${count === 1 ? 'DOSE' : 'DOSES'} · ${totalIntake} MG · HALF-LIFE 5H`;
+
+    const sleepMg = totalMgAt(SLEEP_T);
+    if (sleepMg <= THRESHOLD_MG + 0.05) {
+      verdictEl.textContent = 'CLEAR FOR SLEEP · UNDER 50 MG';
+      return;
+    }
+
+    // 找出时间最晚的一剂，计算将其提前到何时可令 23:00 残留 <= 50mg
+    let latestIdx = 0;
+    for (let i = 1; i < doses.length; i++) {
+      if (doses[i].mins >= doses[latestIdx].mins) {
+        latestIdx = i;
+      }
+    }
+    let othersAtSleep = 0;
+    for (let i = 0; i < doses.length; i++) {
+      if (i !== latestIdx) {
+        othersAtSleep += singleDoseMg(SLEEP_T, doses[i].mins / 60);
+      }
+    }
+
+    if (othersAtSleep > THRESHOLD_MG) {
+      verdictEl.textContent = 'OVER 50 MG EVEN WITHOUT LAST DOSE';
+      return;
+    }
+
+    let bestCutoff = null;
+    const currentLatestFloor = Math.min(MAX_DOSE_MINS, doses[latestIdx].mins);
+    for (let cand = Math.floor(currentLatestFloor / 15) * 15; cand >= MIN_DOSE_MINS; cand -= 15) {
+      const totalAtSleep = othersAtSleep + singleDoseMg(SLEEP_T, cand / 60);
+      if (totalAtSleep <= THRESHOLD_MG) {
+        bestCutoff = cand;
+        break;
+      }
+    }
+
+    if (bestCutoff !== null) {
+      verdictEl.textContent = `LAST DOSE BY ${formatMins(bestCutoff)}`;
+    } else {
+      verdictEl.textContent = 'OVER 50 MG EVEN WITHOUT LAST DOSE';
+    }
+  }
+
+  // 同步句柄 DOM 与底部时间刻度避让
+  let handleBtns = new Map();
+
+  function syncDomOverlay() {
+    selectedIdx = clamp(selectedIdx, 0, Math.max(0, doses.length - 1));
+
+    const activeIds = new Set(doses.map((d) => d.id));
+    for (const [id, btn] of handleBtns.entries()) {
+      if (!activeIds.has(id)) {
+        btn.remove();
+        handleBtns.delete(id);
+      }
+    }
+
+    doses.forEach((dose, idx) => {
+      let btn = handleBtns.get(dose.id);
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dose-handle';
+        btn.setAttribute('role', 'slider');
+        btn.setAttribute('aria-valuemin', String(MIN_DOSE_MINS));
+        const dot = document.createElement('span');
+        dot.className = 'dose-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        btn.appendChild(dot);
+        bindHandleEvents(btn, dose.id);
+        handlesLayer.appendChild(btn);
+        handleBtns.set(dose.id, btn);
+      }
+
+      const x = timeToX(dose.mins / 60);
+      const isSel = idx === selectedIdx;
+      const timeStr = formatMins(dose.mins);
+      btn.style.left = `${x.toFixed(2)}px`;
+      btn.dataset.selected = isSel ? 'true' : 'false';
+      btn.setAttribute('aria-valuemax', String(Math.max(MAX_DOSE_MINS, dose.mins)));
+      btn.setAttribute('aria-valuenow', String(dose.mins));
+      btn.setAttribute('aria-valuetext', timeStr);
+      btn.setAttribute('aria-label', `Dose ${idx + 1} at ${timeStr}`);
+    });
+
+    const selDose = doses[selectedIdx];
+    let selX = -999;
+    if (selDose) {
+      selX = timeToX(selDose.mins / 60);
+      selectedTimeEl.style.left = `${selX.toFixed(2)}px`;
+      selectedTimeEl.textContent = formatMins(selDose.mins);
+      selectedTimeEl.style.display = 'block';
+    } else {
+      selectedTimeEl.style.display = 'none';
+    }
+
+    for (let i = 0; i < tickEls.length; i++) {
+      const tk = tickEls[i];
+      const tx = timeToX(tk.hour);
+      tk.el.style.left = `${tx.toFixed(2)}px`;
+      tk.el.style.opacity = Math.abs(tx - selX) < 26 ? '0.18' : '1';
+    }
+  }
+
+  function announce(msg) {
+    liveStatusEl.textContent = msg;
+  }
+
+  function triggerUpdate(snap = false) {
+    computeColumnTargets();
+    updateHeaderAndFooter();
+    syncDomOverlay();
+    if (snap || reducedMedia.matches) {
+      snapToTargets();
+      drawCanvas();
+    } else {
+      ensureAnimation();
+    }
+  }
+
+  function removeDoseById(id, focusNext = false) {
+    if (doses.length <= 1) return;
+    const idx = doses.findIndex((d) => d.id === id);
+    if (idx < 0) return;
+    const removedTime = formatMins(doses[idx].mins);
+    doses.splice(idx, 1);
+    selectedIdx = clamp(idx >= doses.length ? doses.length - 1 : idx, 0, doses.length - 1);
+    triggerUpdate(false);
+    const sleepMg = Math.round(totalMgAt(SLEEP_T));
+    announce(`Removed dose at ${removedTime}. ${doses.length} doses remaining, ${sleepMg} mg at 23:00.`);
+    if (focusNext) {
+      const nextDose = doses[selectedIdx];
+      const nextBtn = nextDose && handleBtns.get(nextDose.id);
+      if (nextBtn) nextBtn.focus();
+    }
+  }
+
+  function bindHandleEvents(btn, doseId) {
+    let dragging = false;
+    let pointerId = null;
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      const idx = doses.findIndex((d) => d.id === doseId);
+      if (idx < 0) return;
+      selectedIdx = idx;
+      dragging = true;
+      pointerId = e.pointerId;
+      btn.setPointerCapture(e.pointerId);
+      triggerUpdate(false);
+    });
+
+    btn.addEventListener('pointermove', (e) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      const idx = doses.findIndex((d) => d.id === doseId);
+      if (idx < 0) return;
+      const rect = stageEl.getBoundingClientRect();
+      const localX = e.clientX - rect.left;
+      const rawMins = Math.round(xToTime(localX) * 60);
+      const clampedMins = clamp(rawMins, MIN_DOSE_MINS, MAX_DOSE_MINS);
+      if (doses[idx].mins !== clampedMins) {
+        doses[idx].mins = clampedMins;
+        selectedIdx = idx;
+        triggerUpdate(false);
+      }
+    });
+
+    const endDrag = (e) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      dragging = false;
+      pointerId = null;
+      const idx = doses.findIndex((d) => d.id === doseId);
+      if (idx >= 0) {
+        const sleepMg = Math.round(totalMgAt(SLEEP_T));
+        announce(`Dose ${idx + 1} moved to ${formatMins(doses[idx].mins)}, ${sleepMg} mg at 23:00.`);
+      }
+    };
+
+    btn.addEventListener('pointerup', endDrag);
+    btn.addEventListener('pointercancel', endDrag);
+
+    btn.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      removeDoseById(doseId, false);
+    });
+
+    btn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      removeDoseById(doseId, false);
+    });
+
+    btn.addEventListener('focus', () => {
+      const idx = doses.findIndex((d) => d.id === doseId);
+      if (idx >= 0 && selectedIdx !== idx) {
+        selectedIdx = idx;
+        triggerUpdate(false);
+      }
+    });
+
+    btn.addEventListener('keydown', (e) => {
+      const idx = doses.findIndex((d) => d.id === doseId);
+      if (idx < 0) return;
+
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        removeDoseById(doseId, true);
+        return;
+      }
+
+      const step = e.shiftKey ? 5 : 15;
+      let nextMins = null;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+        nextMins = clamp(doses[idx].mins - step, MIN_DOSE_MINS, MAX_DOSE_MINS);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+        nextMins = clamp(doses[idx].mins + step, MIN_DOSE_MINS, MAX_DOSE_MINS);
+      } else if (e.key === 'Home') {
+        nextMins = MIN_DOSE_MINS;
+      } else if (e.key === 'End') {
+        nextMins = MAX_DOSE_MINS;
+      }
+
+      if (nextMins !== null) {
+        e.preventDefault();
+        selectedIdx = idx;
+        if (doses[idx].mins !== nextMins) {
+          doses[idx].mins = nextMins;
+          triggerUpdate(false);
+          const sleepMg = Math.round(totalMgAt(SLEEP_T));
+          announce(`Dose ${idx + 1} at ${formatMins(nextMins)}, ${sleepMg} mg remaining at 23:00.`);
+        }
+      }
+    });
+  }
+
+  // 画布空白处点击新增剂量 & 悬停游标追踪
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = stageEl.getBoundingClientRect();
+    const lx = e.clientX - rect.left;
+    const ly = e.clientY - rect.top;
+    if (lx >= xLeft - 4 && lx <= xRight + 4 && ly >= 10 && ly <= Y_AXIS + 4) {
+      urlLockedHover = false;
+      hoverHours = clamp(xToTime(lx), T_START, T_END);
+      drawCanvas();
+    } else if (!urlLockedHover && hoverHours !== null) {
+      hoverHours = null;
+      drawCanvas();
+    }
+  });
+
+  stageEl.addEventListener('pointerleave', () => {
+    if (!urlLockedHover && hoverHours !== null) {
+      hoverHours = null;
+      drawCanvas();
+    }
+  });
+
+  canvas.addEventListener('click', (e) => {
+    if (doses.length >= MAX_DOSES) return;
+    const rect = stageEl.getBoundingClientRect();
+    const lx = e.clientX - rect.left;
+    const ly = e.clientY - rect.top;
+    if (lx < xLeft - 4 || lx > xRight + 4 || ly > Y_AXIS + 6) return;
+
+    for (let i = 0; i < doses.length; i++) {
+      const hx = timeToX(doses[i].mins / 60);
+      if (Math.abs(lx - hx) <= 16) {
+        selectedIdx = i;
+        triggerUpdate(false);
+        return;
+      }
+    }
+
+    const rawMins = Math.round((xToTime(lx) * 60) / 5) * 5;
+    const newMins = clamp(rawMins, MIN_DOSE_MINS, MAX_DOSE_MINS);
+    doses.push({ id: nextId++, mins: newMins });
+    selectedIdx = doses.length - 1;
+    triggerUpdate(false);
+    const sleepMg = Math.round(totalMgAt(SLEEP_T));
+    announce(`Added dose at ${formatMins(newMins)}. ${doses.length} doses total, ${sleepMg} mg at 23:00.`);
+  });
+
+  resetBtn.addEventListener('click', () => {
+    doses = DEFAULT_DOSES.map((mins) => ({ id: nextId++, mins }));
+    selectedIdx = 0;
+    if (!params.has('hover')) {
+      hoverHours = null;
+    } else {
+      urlLockedHover = false;
+      hoverHours = null;
+    }
+    triggerUpdate(false);
+    announce('Reset to default 3 caffeine doses.');
+  });
+
+  function stepSprings(now) {
+    const dt = clamp((now - lastFrameAt) / 1000, 0.001, 0.032);
+    lastFrameAt = now;
+    let moving = false;
+
+    const ay = SPRING_K * (targetYMax - dispYMax) - SPRING_C * velYMax;
+    velYMax += ay * dt;
+    dispYMax += velYMax * dt;
+    if (Math.abs(targetYMax - dispYMax) > 0.08 || Math.abs(velYMax) > 0.2) {
+      moving = true;
+    } else {
+      dispYMax = targetYMax;
+      velYMax = 0;
+    }
+
+    for (let i = 0; i < cols.length; i++) {
+      const col = cols[i];
+
+      const ac = SPRING_K * (col.tC - col.c) - SPRING_C * col.vc;
+      col.vc += ac * dt;
+      col.c += col.vc * dt;
+      if (col.c < 0) col.c = 0;
+
+      const as = SPRING_K * (col.tSurge - col.surge) - SPRING_C * col.vSurge;
+      col.vSurge += as * dt;
+      col.surge = clamp(col.surge + col.vSurge * dt, 0, 1);
+
+      const ae = SPRING_K * (col.tSelEnv - col.selEnv) - SPRING_C * col.vSelEnv;
+      col.vSelEnv += ae * dt;
+      col.selEnv = clamp(col.selEnv + col.vSelEnv * dt, 0, 1);
+
+      const ab = SPRING_K * (col.tSelBase - col.selBase) - SPRING_C * col.vSelBase;
+      col.vSelBase += ab * dt;
+      col.selBase = Math.max(0, col.selBase + col.vSelBase * dt);
+
+      col.surgeFloor = lerp(col.surgeFloor, col.tSurgeFloor, clamp(dt * 18, 0, 1));
+      col.stem = lerp(col.stem, col.tStem, clamp(dt * 18, 0, 1));
+      col.selStem = lerp(col.selStem, col.tSelStem, clamp(dt * 18, 0, 1));
+
+      if (
+        Math.abs(col.tC - col.c) > 0.12 ||
+        Math.abs(col.vc) > 0.35 ||
+        Math.abs(col.tSurge - col.surge) > 0.008 ||
+        Math.abs(col.tSelEnv - col.selEnv) > 0.008
+      ) {
+        moving = true;
+      } else {
+        col.c = col.tC;
+        col.vc = 0;
+        col.surge = col.tSurge;
+        col.vSurge = 0;
+        col.selEnv = col.tSelEnv;
+        col.vSelEnv = 0;
+        col.selBase = col.tSelBase;
+        col.vSelBase = 0;
+        col.surgeFloor = col.tSurgeFloor;
+        col.stem = col.tStem;
+        col.selStem = col.tSelStem;
+      }
+    }
+
+    drawCanvas();
+
+    if (moving) {
+      rafId = requestAnimationFrame(stepSprings);
+    } else {
+      rafId = 0;
+    }
+  }
+
+  function ensureAnimation() {
+    if (rafId) return;
+    lastFrameAt = performance.now();
+    rafId = requestAnimationFrame(stepSprings);
+  }
+
+  function drawRoundedRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  }
+
+  function drawCanvas() {
+    if (!curW || !curH) return;
+    const pal = getPalette();
+    const [onR, onG, onB] = pal.onRgb;
+    const [acR, acG, acB] = pal.accentRgb;
+    const yMaxVal = Math.max(120, dispYMax);
+
+    ctx.save();
+    ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0);
+    ctx.clearRect(0, 0, curW, curH);
+
+    // 1. 横轴基线与每 3 小时短刻度（06, 09, 12, 15, 18, 21, 00, 03, 06）
+    ctx.strokeStyle = pal.hairline;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(xLeft, Y_AXIS + 0.5);
+    ctx.lineTo(xRight, Y_AXIS + 0.5);
+    for (let hr = T_START; hr <= T_END; hr += 3) {
+      const tx = Math.round(timeToX(hr)) + 0.5;
+      ctx.moveTo(tx, Y_AXIS + 0.5);
+      ctx.lineTo(tx, Y_AXIS + 4.5);
+    }
+    ctx.stroke();
+
+    // 2. 50 MG 睡眠阈值水平虚线及右端读数
+    const y50 = mgToY(THRESHOLD_MG, yMaxVal);
+    ctx.save();
+    ctx.strokeStyle = pal.thresholdLine;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(xLeft, Math.round(y50) + 0.5);
+    ctx.lineTo(xRight, Math.round(y50) + 0.5);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = '400 10px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = pal.muted;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('50', xRight + 6, y50 + 0.5);
+
+    // 3. 每个句柄向上的点状虚线引线（1.2px 圆点，间隔 4px）
+    for (let d = 0; d < doses.length; d++) {
+      const dh = doses[d].mins / 60;
+      const hx = timeToX(dh);
+      const startC = totalMgAt(dh + 0.04);
+      const topY = Math.min(Y_AXIS - 2, mgToY(startC, yMaxVal));
+      const isSel = d === selectedIdx;
+      ctx.fillStyle = isSel
+        ? `rgba(${acR}, ${acG}, ${acB}, 0.72)`
+        : `rgba(${onR}, ${onG}, ${onB}, 0.25)`;
+      for (let py = 191; py >= topY; py -= 4) {
+        ctx.beginPath();
+        ctx.arc(hx, py, 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 4. 半衰期点阵渲染（核心工艺）
+    const maxRows = Math.ceil((Y_ZERO - 16) / PITCH);
+    for (let i = 0; i < cols.length; i++) {
+      const col = cols[i];
+      const C = col.c;
+      if (C <= 0.35) continue;
+
+      const x = col.x;
+      for (let rIdx = 0; rIdx <= maxRows; rIdx++) {
+        const y = Y_ZERO - rIdx * PITCH;
+        const m = ((Y_ZERO - y) / PLOT_H) * yMaxVal;
+
+        if (m > C + 4) break;
+
+        let radius;
+        let alpha;
+        let selW = 0;
+
+        if (m > C) {
+          // 顶部轮廓外 1 格柔边过渡
+          const edge = 1 - (m - C) / 4;
+          radius = 0.52 * edge;
+          alpha = 0.065 * edge;
+          if (radius < 0.22 || alpha < 0.015) continue;
+        } else {
+          const u = clamp(m / Math.max(C, 1), 0, 1);
+          const rBase = 0.55 + 0.85 * Math.pow(u, 0.7) * clamp(C / 140, 0.35, 1);
+          const aBase = 0.09 + 0.42 * Math.pow(u, 1.15) * clamp(C / 160, 0.3, 1);
+
+          const vBand = smoothstep(col.surgeFloor - 16, col.surgeFloor + 8, m);
+          const localSurge = clamp(
+            col.surge * (0.32 + 0.68 * Math.pow(u, 0.42)) * vBand + col.stem * (1 - vBand) * 0.78,
+            0,
+            1
+          );
+
+          radius = lerp(rBase, 1.95, Math.pow(localSurge, 0.65));
+          alpha = lerp(aBase, 0.96, Math.pow(localSurge, 0.55));
+
+          if (col.selEnv > 0.01 || col.selStem > 0.01) {
+            const vSel = smoothstep(col.selBase - 10, col.selBase + 10, m);
+            selW = clamp(col.selEnv * vSel + col.selStem * (1 - vSel), 0, 1);
+          }
+        }
+
+        let cr = onR;
+        let cg = onG;
+        let cb = onB;
+        if (selW > 0.02) {
+          cr = Math.round(lerp(onR, acR, selW));
+          cg = Math.round(lerp(onG, acG, selW));
+          cb = Math.round(lerp(onB, acB, selW));
+        }
+
+        ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 5. SLEEP 23:00 竖线与两行读数
+    const xSleep = Math.round(timeToX(SLEEP_T)) + 0.5;
+    ctx.strokeStyle = pal.sleepLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(xSleep, 32);
+    ctx.lineTo(xSleep, 182);
+    ctx.stroke();
+
+    const sleepMgVal = Math.round(totalMgAt(SLEEP_T));
+    const sleepTitle = 'SLEEP 23:00';
+    const sleepSub = `${sleepMgVal} MG REMAINING`;
+
+    ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
+    const sleepW1 = ctx.measureText(sleepTitle).width;
+    ctx.font = '400 10px "JetBrains Mono", ui-monospace, monospace';
+    const sleepW2 = ctx.measureText(sleepSub).width;
+    const sleepBoxW = Math.max(sleepW1, sleepW2);
+
+    let sleepLabelX = xSleep + 6;
+    if (sleepLabelX + sleepBoxW > curW - 2) {
+      sleepLabelX = Math.max(4, curW - 2 - sleepBoxW);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = pal.on;
+    ctx.fillText(sleepTitle, sleepLabelX, 17);
+
+    ctx.font = '400 10px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = sleepMgVal > THRESHOLD_MG ? pal.on : pal.muted;
+    ctx.fillText(sleepSub, sleepLabelX, 30);
+
+    // 6. PEAK 峰值竖线与两行标注（自动避让右侧睡眠标注）
+    const { tPeak, cPeak } = computePeakInfo();
+    if (cPeak > 1) {
+      const xPeak = Math.round(timeToX(tPeak)) + 0.5;
+      const yPeak = mgToY(cPeak, yMaxVal);
+      const stemBottom = Math.max(32, yPeak - 3);
+      const stemTop = Math.max(24, stemBottom - 24);
+
+      ctx.strokeStyle = pal.peakLine;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(xPeak, stemTop);
+      ctx.lineTo(xPeak, stemBottom);
+      ctx.stroke();
+
+      const peakTitle = `PEAK ${Math.round(cPeak)} MG`;
+      const peakSub = formatHours(tPeak);
+      ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
+      const pw1 = ctx.measureText(peakTitle).width;
+      ctx.font = '400 10px "JetBrains Mono", ui-monospace, monospace';
+      const pw2 = ctx.measureText(peakSub).width;
+      const peakBoxW = Math.max(pw1, pw2);
+
+      const line1Y = Math.max(17, stemTop - 6);
+      const line2Y = line1Y + 13;
+
+      let peakLabelX = xPeak + 6;
+      const collidesWithSleep =
+        line1Y < 42 && (peakLabelX + peakBoxW > sleepLabelX - 10) && xPeak <= xSleep + 20;
+      if (collidesWithSleep || peakLabelX + peakBoxW > curW - 4) {
+        peakLabelX = Math.max(4, xPeak - 6 - peakBoxW);
+      }
+
+      ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillStyle = pal.on;
+      ctx.fillText(peakTitle, peakLabelX, line1Y);
+
+      ctx.font = '400 10px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillStyle = pal.muted;
+      ctx.fillText(peakSub, peakLabelX, line2Y);
+    }
+
+    // 7. 悬停游标实心点与读数衬垫
+    if (hoverHours !== null) {
+      const ht = clamp(hoverHours, T_START, T_END);
+      const hc = totalMgAt(ht);
+      const hx = timeToX(ht);
+      const hy = mgToY(hc, yMaxVal);
+
+      // 圆点衬底环 + 5px 实心点
+      ctx.fillStyle = pal.slabSolid;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 4.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = pal.on;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      const label = `${formatHours(ht)} · ${Math.round(hc)} MG`;
+      ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
+      const tw = ctx.measureText(label).width;
+      const padX = 5;
+      const pillW = tw + padX * 2;
+      const pillH = 18;
+
+      let lx = hx + 8;
+      if (lx + pillW > xRight + 18) {
+        lx = hx - 8 - pillW;
+      }
+      const ly = clamp(hy - 17, 4, Y_AXIS - pillH - 2);
+
+      ctx.fillStyle = pal.slabRgba;
+      drawRoundedRect(lx - padX, ly, pillW, pillH, 4);
+      ctx.fill();
+
+      ctx.fillStyle = pal.on;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, lx, ly + pillH / 2 + 0.5);
+    }
+
+    ctx.restore();
+  }
+
+  // 初始化与监听
+  updateHeaderAndFooter();
+  resizeCanvas(true);
+
+  const ro = new ResizeObserver(() => resizeCanvas(false));
+  ro.observe(stageEl);
+
+  darkMedia.addEventListener('change', () => drawCanvas());
+  window.addEventListener('message', () => requestAnimationFrame(() => drawCanvas()));
+
+  if (document.fonts && document.fonts.ready) {
+    Promise.all([
+      document.fonts.load('400 12px Inter'),
+      document.fonts.load('500 12px Inter'),
+      document.fonts.load('600 12px Inter'),
+      document.fonts.load('400 11px "JetBrains Mono"'),
+      document.fonts.load('500 11px "JetBrains Mono"')
+    ]).catch(() => {}).finally(() => {
+      document.fonts.ready.then(() => drawCanvas());
+    });
+  }
+})();
+</script>
+</body>
+</html>
