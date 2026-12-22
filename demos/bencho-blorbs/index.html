@@ -1,0 +1,1144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blorbs · 液态光学玻璃球</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<!-- 技法复刻：参考 Bencho Finds「Blorbs」（原设计 Aditya Induraj，https://bencho.dev/finds/indurajaditya-blorbs），代码自写，MIT。 -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f4;
+  --surface: rgba(255, 255, 255, 0.88);
+  --border: rgba(20, 22, 28, 0.08);
+  --divider: rgba(20, 22, 28, 0.11);
+  --fg: #16171c;
+  --fg-rgb: 22, 23, 28;
+  --muted: #5b5f6a;
+  --btn-hover: rgba(22, 23, 28, 0.06);
+  --swatch-ring: #16171c;
+  --pill-shadow: 0 2px 10px rgba(18, 20, 26, 0.06);
+  --accent: #16a34a;
+  --focus: #2231dd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113;
+    --surface: rgba(28, 30, 36, 0.88);
+    --border: rgba(255, 255, 255, 0.10);
+    --divider: rgba(255, 255, 255, 0.12);
+    --fg: #f3f4f6;
+    --fg-rgb: 243, 244, 246;
+    --muted: #9ca0ab;
+    --btn-hover: rgba(255, 255, 255, 0.08);
+    --swatch-ring: #f3f4f6;
+    --pill-shadow: 0 4px 18px rgba(0, 0, 0, 0.44);
+    --accent: #4ade80;
+    --focus: #8f98ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100svh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.stage {
+  min-height: 100svh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 20px 16px;
+  overflow: hidden;
+}
+
+.orb-wrap {
+  position: relative;
+  width: min(352px, calc(100vw - 44px));
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  display: grid;
+  place-items: center;
+}
+
+.orb-wrap.is-dragging {
+  cursor: grabbing;
+}
+
+.orb-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Minimal floating control capsule */
+.hud-pill {
+  height: 34px;
+  padding: 0 8px 0 11px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--pill-shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  user-select: none;
+}
+
+.palette-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.swatch-btn {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 140ms ease;
+}
+
+.swatch-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.16);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+}
+
+.swatch-btn[data-palette="citrus"] .swatch-dot {
+  background: linear-gradient(135deg, #84ef0e 0%, #18c968 48%, #ffe330 100%); /* theme: fixed */
+}
+
+.swatch-btn[data-palette="lagoon"] .swatch-dot {
+  background: linear-gradient(135deg, #38bdf8 0%, #2563eb 52%, #5eead4 100%); /* theme: fixed */
+}
+
+.swatch-btn[data-palette="solar"] .swatch-dot {
+  background: linear-gradient(135deg, #fde047 0%, #f97316 50%, #e11d48 100%); /* theme: fixed */
+}
+
+.swatch-btn[aria-pressed="true"] .swatch-dot {
+  box-shadow:
+    0 0 0 1.5px var(--surface),
+    0 0 0 3px var(--swatch-ring),
+    inset 0 1px 1px rgba(255, 255, 255, 0.5);
+}
+
+@media (hover: hover) {
+  .swatch-btn:hover .swatch-dot {
+    transform: scale(1.1);
+  }
+}
+
+.swatch-btn:active {
+  transform: scale(0.92);
+}
+
+.hud-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--divider);
+  flex-shrink: 0;
+}
+
+.phase-scrub {
+  border: 0;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: transparent;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter 百分比纯数字无冒号逗号 */
+  cursor: ew-resize;
+  white-space: nowrap;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+@media (hover: hover) {
+  .phase-scrub:hover {
+    color: var(--fg);
+    background: var(--btn-hover);
+  }
+}
+
+.play-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+
+@media (hover: hover) {
+  .play-btn:hover {
+    background: var(--btn-hover);
+  }
+}
+
+.play-btn:active {
+  transform: scale(0.92);
+}
+
+.orb-wrap:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 6px;
+}
+
+.swatch-btn:focus-visible,
+.phase-scrub:focus-visible,
+.play-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swatch-btn,
+  .swatch-dot,
+  .phase-scrub,
+  .play-btn {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="stage" id="stage" aria-label="Optical Liquid Glass Blorbs">
+  <div class="sr-only" id="liveStatus" aria-live="polite"></div>
+
+  <!-- Central Optical Glass Sphere -->
+  <div
+    class="orb-wrap"
+    id="orbWrap"
+    tabindex="0"
+    role="slider"
+    aria-label="Liquid optical phase"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    aria-valuenow="18"
+  >
+    <canvas class="orb-canvas" id="blorbCanvas" width="0" height="0" aria-hidden="true"></canvas>
+  </div>
+
+  <!-- Minimal Control Capsule -->
+  <div class="hud-pill" role="toolbar" aria-label="Blorb controls">
+    <div class="palette-group" role="group" aria-label="Color palettes">
+      <button type="button" class="swatch-btn" data-palette="citrus" aria-label="Citrus palette" aria-pressed="true">
+        <span class="swatch-dot"></span>
+      </button>
+      <button type="button" class="swatch-btn" data-palette="lagoon" aria-label="Lagoon palette" aria-pressed="false">
+        <span class="swatch-dot"></span>
+      </button>
+      <button type="button" class="swatch-btn" data-palette="solar" aria-label="Solar palette" aria-pressed="false">
+        <span class="swatch-dot"></span>
+      </button>
+    </div>
+    <span class="hud-sep" aria-hidden="true"></span>
+    <button type="button" class="phase-scrub" id="phaseScrub" aria-label="Step or drag phase">Phase 18%</button>
+    <button type="button" class="play-btn" id="playBtn" aria-label="Pause ambient flow" title="Play / Pause (Space)">
+      <svg id="playIcon" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+        <rect x="2.6" y="2.2" width="2.2" height="7.6" rx="0.8" fill="currentColor"/>
+        <rect x="7.2" y="2.2" width="2.2" height="7.6" rx="0.8" fill="currentColor"/>
+      </svg>
+    </button>
+  </div>
+</main>
+
+<script>
+(() => {
+  const DT = 1 / 240;
+  const FIELD_SIZE = 148;
+
+  // 5-stop optical RGB palettes: [lime/vivid, emerald/primary, deepTeal, brightCore, warmGold]
+  const PALETTES = {
+    citrus: {
+      label: 'Citrus',
+      stops: [
+        [132, 239, 14],  // #84ef0e vivid lime
+        [24, 201, 104],  // #18c968 emerald jade
+        [18, 156, 114],  // #129c72 deep pine-turquoise
+        [255, 227, 48],  // #ffe330 sunshine lemon
+        [247, 184, 24],  // #f7b818 warm refraction amber
+      ],
+    },
+    lagoon: {
+      label: 'Lagoon',
+      stops: [
+        [56, 189, 248],  // #38bdf8 sky cyan
+        [20, 184, 166],  // #14b8a6 lagoon teal
+        [37, 99, 235],   // #2563eb deep cobalt
+        [125, 249, 232], // #7df9e8 ice mint core
+        [99, 102, 241],  // #6366f1 indigo refraction
+      ],
+    },
+    solar: {
+      label: 'Solar',
+      stops: [
+        [251, 113, 133], // #fb7185 coral rose
+        [249, 115, 22],  // #f97316 tangerine
+        [217, 40, 88],   // #d92858 ruby magenta
+        [254, 232, 72],  // #fee848 solar gold core
+        [245, 158, 11],  // #f59e0b warm amber
+      ],
+    },
+  };
+
+  const PALETTE_KEYS = ['citrus', 'lagoon', 'solar'];
+
+  const darkSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const params = new URLSearchParams(window.location.search);
+
+  const hasUrlPhase = params.has('phase');
+  const initialPhase = hasUrlPhase ? Number(params.get('phase')) || 0 : 0.18;
+  const rawPalette = (params.get('palette') || 'citrus').toLowerCase();
+  const initialPaletteKey = PALETTES[rawPalette] ? rawPalette : 'citrus';
+
+  const stageEl = document.getElementById('stage');
+  const orbWrapEl = document.getElementById('orbWrap');
+  const canvas = document.getElementById('blorbCanvas');
+  const ctx = canvas.getContext('2d');
+  const swatchBtns = [...document.querySelectorAll('.swatch-btn')];
+  const phaseScrubBtn = document.getElementById('phaseScrub');
+  const playBtn = document.getElementById('playBtn');
+  const playIcon = document.getElementById('playIcon');
+  const liveStatus = document.getElementById('liveStatus');
+
+  // Offscreen 148x148 buffer for spherical liquid metaball field
+  const fieldCanvas = document.createElement('canvas');
+  fieldCanvas.width = FIELD_SIZE;
+  fieldCanvas.height = FIELD_SIZE;
+  const fieldCtx = fieldCanvas.getContext('2d');
+  const fieldImg = fieldCtx.createImageData(FIELD_SIZE, FIELD_SIZE);
+  const fieldData = fieldImg.data;
+
+  // Precompute normalized lens lookup table on the 148x148 grid
+  const lutX = new Float32Array(FIELD_SIZE * FIELD_SIZE);
+  const lutY = new Float32Array(FIELD_SIZE * FIELD_SIZE);
+  const lutZ = new Float32Array(FIELD_SIZE * FIELD_SIZE);
+  const lutMask = new Float32Array(FIELD_SIZE * FIELD_SIZE);
+
+  for (let py = 0; py < FIELD_SIZE; py++) {
+    const ny = ((py + 0.5) / FIELD_SIZE) * 2 - 1;
+    for (let px = 0; px < FIELD_SIZE; px++) {
+      const nx = ((px + 0.5) / FIELD_SIZE) * 2 - 1;
+      const idx = py * FIELD_SIZE + px;
+      const r2 = nx * nx + ny * ny;
+      if (r2 > 1.04) {
+        lutMask[idx] = 0;
+        continue;
+      }
+      const r = Math.sqrt(r2);
+      // Anti-aliased outer sphere mask
+      lutMask[idx] = r <= 0.985 ? 1 : Math.max(0, 1 - (r - 0.985) / 0.035);
+      // Convex spherical lens distortion (1 + 0.18*r^2 stretch near wall)
+      const lens = 1 - 0.18 * Math.min(1, r2);
+      lutX[idx] = nx * lens;
+      lutY[idx] = ny * lens;
+      lutZ[idx] = Math.sqrt(Math.max(0, 1 - Math.min(1, r2)));
+    }
+  }
+
+  // Physics springs (dt = 1/240)
+  const phaseSpring = { x: initialPhase, v: 0, to: initialPhase, k: 120, c: 20 };
+  const tiltXSpring = { x: 0, v: 0, to: 0, k: 90, c: 16 };
+  const tiltYSpring = { x: 0, v: 0, to: 0, k: 90, c: 16 };
+
+  // Smooth RGB color springs for all 5 stops
+  let activePaletteKey = initialPaletteKey;
+  const colorSprings = PALETTES[initialPaletteKey].stops.map((rgb) =>
+    rgb.map((v) => ({ x: v, v: 0, to: v, k: 170, c: 24 }))
+  );
+
+  let autoFlow = !hasUrlPhase && !reduceMotionQuery.matches;
+  let wheelHoldUntil = 0;
+
+  function stepSpring(s) {
+    const a = s.k * (s.to - s.x) - s.c * s.v;
+    s.v += a * DT;
+    s.x += s.v * DT;
+  }
+
+  const smoothstep = (e0, e1, x) => {
+    const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+
+  const rgbCss = (rgb, alpha = 1) =>
+    `rgba(${Math.round(rgb[0])}, ${Math.round(rgb[1])}, ${Math.round(rgb[2])}, ${alpha.toFixed(3)})`;
+
+  const mixRgb = (a, b, t) => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t,
+  ];
+
+  function syncPlayButton() {
+    if (autoFlow) {
+      playBtn.setAttribute('aria-label', 'Pause ambient flow');
+      playIcon.innerHTML =
+        '<rect x="2.6" y="2.2" width="2.2" height="7.6" rx="0.8" fill="currentColor"/><rect x="7.2" y="2.2" width="2.2" height="7.6" rx="0.8" fill="currentColor"/>';
+    } else {
+      playBtn.setAttribute('aria-label', 'Resume ambient flow');
+      playIcon.innerHTML = '<path d="M3.2 2.1L9.8 6L3.2 9.9V2.1Z" fill="currentColor"/>';
+    }
+  }
+
+  function setPalette(key, { instant = false } = {}) {
+    if (!PALETTES[key]) return;
+    activePaletteKey = key;
+    swatchBtns.forEach((b) => {
+      b.setAttribute('aria-pressed', b.dataset.palette === key ? 'true' : 'false');
+    });
+    const targetStops = PALETTES[key].stops;
+    for (let i = 0; i < 5; i++) {
+      for (let c = 0; c < 3; c++) {
+        colorSprings[i][c].to = targetStops[i][c];
+        if (instant || reduceMotionQuery.matches) {
+          colorSprings[i][c].x = targetStops[i][c];
+          colorSprings[i][c].v = 0;
+        }
+      }
+    }
+    if (!instant) {
+      liveStatus.textContent = `${PALETTES[key].label} palette selected`;
+    }
+  }
+
+  setPalette(initialPaletteKey, { instant: true });
+  syncPlayButton();
+
+  // ResizeObserver with DPR cap = 2 (canvas starts at width="0" height="0")
+  let cssSize = 0;
+  let dpr = 1;
+  let dirty = true;
+
+  function syncCanvasSize() {
+    const rect = orbWrapEl.getBoundingClientRect();
+    const nextSize = Math.round(rect.width);
+    const nextDpr = Math.min(2, window.devicePixelRatio || 1);
+    if (nextSize <= 0) return;
+    const pw = Math.round(nextSize * nextDpr);
+    const ph = Math.round(nextSize * nextDpr);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+      cssSize = nextSize;
+      dpr = nextDpr;
+      dirty = true;
+    }
+  }
+
+  const ro = new ResizeObserver(() => {
+    syncCanvasSize();
+    renderFrame();
+  });
+  ro.observe(orbWrapEl);
+
+  // Rotate a 3D point by user tilt angles (rx, ry)
+  function rotate3D(x, y, z, rx, ry) {
+    const cosY = Math.cos(ry);
+    const sinY = Math.sin(ry);
+    const x1 = x * cosY + z * sinY;
+    const z1 = -x * sinY + z * cosY;
+
+    const cosX = Math.cos(rx);
+    const sinX = Math.sin(rx);
+    const y2 = y * cosX - z1 * sinX;
+    const z2 = y * sinX + z1 * cosX;
+    return [x1, y2, z2];
+  }
+
+  let lastPctShown = -1;
+  function updatePhaseReadout(phaseVal) {
+    const norm = ((phaseVal % 1) + 1) % 1;
+    const pct = Math.round(norm * 100) % 100;
+    if (pct !== lastPctShown) {
+      lastPctShown = pct;
+      phaseScrubBtn.textContent = `Phase ${pct}%`;
+      orbWrapEl.setAttribute('aria-valuenow', String(pct));
+    }
+  }
+
+  function renderFrame() {
+    if (cssSize <= 0) syncCanvasSize();
+    if (cssSize <= 0) return;
+
+    const isDark = darkSchemeQuery.matches;
+    const W = cssSize;
+    const H = cssSize;
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+    const R = W * 0.43; // 86% diameter, 7% outer margin for soft caustic shadow
+
+    const phase = phaseSpring.x;
+    const tau = phase * Math.PI * 2;
+    // Calibration offset so phase=0.18 aligns to u=0 (classic Citrus cover frame) and phase=0.52 aligns to high-key cluster
+    const u = (phase - 0.18) * Math.PI * 2;
+    const tiltX = tiltXSpring.x;
+    const tiltY = tiltYSpring.x;
+    const rotY = tiltX * 0.65;
+    const rotX = tiltY * 0.65;
+
+    const stops = colorSprings.map((triplet) => [triplet[0].x, triplet[1].x, triplet[2].x]);
+    const cLime = stops[0];
+    const cEmerald = stops[1];
+    const cTeal = stops[2];
+    const cCore = stops[3];
+    const cGold = stops[4];
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, W, H);
+
+    // 0. Subtle tabletop optical caustic shadow beneath sphere
+    const shadowY = cy + R * 0.94;
+    const causticGrad = ctx.createRadialGradient(cx, shadowY, R * 0.04, cx, shadowY, R * 0.72);
+    if (isDark) {
+      causticGrad.addColorStop(0, rgbCss(cEmerald, 0.18));
+      causticGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0.42)');
+      causticGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    } else {
+      const tint = mixRgb(cLime, cGold, 0.5);
+      causticGrad.addColorStop(0, rgbCss(tint, 0.20));
+      causticGrad.addColorStop(0.48, 'rgba(24, 30, 26, 0.075)');
+      causticGrad.addColorStop(1, 'rgba(24, 30, 26, 0)');
+    }
+    ctx.save();
+    ctx.translate(cx, shadowY);
+    ctx.scale(1, 0.24);
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.72, 0, Math.PI * 2);
+    ctx.fillStyle = causticGrad;
+    ctx.fill();
+    ctx.restore();
+
+    // Begin circular glass sphere clip
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.clip();
+
+    // 1. Luminous glass body fill
+    const bodyGrad = ctx.createRadialGradient(
+      cx + R * (0.22 - tiltX * 0.14),
+      cy - R * (0.18 + tiltY * 0.14),
+      R * 0.06,
+      cx,
+      cy,
+      R * 1.05
+    );
+    if (isDark) {
+      const darkTint = mixRgb([18, 23, 27], cTeal, 0.16);
+      bodyGrad.addColorStop(0, '#20272c');
+      bodyGrad.addColorStop(0.62, '#15191d');
+      bodyGrad.addColorStop(1, rgbCss(darkTint, 1));
+    } else {
+      const edgeTint = mixRgb([246, 251, 238], cCore, 0.14);
+      bodyGrad.addColorStop(0, '#ffffff');
+      bodyGrad.addColorStop(0.58, '#fdfefb');
+      bodyGrad.addColorStop(1, rgbCss(edgeTint, 0.96));
+    }
+    ctx.fillStyle = bodyGrad;
+    ctx.fillRect(cx - R - 2, cy - R - 2, R * 2 + 4, R * 2 + 4);
+
+    // 2. Layer 1: Offscreen 148x148 Spherical Liquid Metaball Field
+    // At u=0 (phase=0.18): vivid lime left, warm amber bottom tongue, sunshine lemon top arc, clear skylight window right.
+    // At phase=0.52 (u ~ 2.14 rad): blobs sweep into lower-left crescent, opening broad pure skylight across upper-right!
+    const highKeyOpen = 0.5 - 0.5 * Math.cos(u); // 0 at phase=0.18, ~0.77 at phase=0.52
+    const wallBlobsRaw = [
+      // Vivid lime left wall lobe
+      {
+        x: -0.66 + 0.16 * Math.sin(u * 0.9),
+        y: 0.12 + 0.34 * Math.sin(u + 0.35),
+        z: 0.42 + 0.18 * Math.cos(u),
+        r2: 0.155,
+        soft: 0.044,
+        col: cLime,
+      },
+      // Warm amber bottom lava tongue
+      {
+        x: -0.05 - 0.26 * Math.sin(u * 0.85),
+        y: 0.68 - 0.16 * Math.cos(u * 1.1),
+        z: 0.40,
+        r2: 0.142,
+        soft: 0.046,
+        col: cGold,
+      },
+      // Sunshine lemon top wave (retreats leftward around phase=0.52 for high-key skylight)
+      {
+        x: -0.04 - 0.52 * Math.sin(u * 0.78),
+        y: -0.64 + 0.42 * Math.sin(u * 0.82),
+        z: 0.42,
+        r2: 0.152 * (1 - 0.30 * highKeyOpen),
+        soft: 0.048,
+        col: cCore,
+      },
+      // Emerald lower-right wall flow
+      {
+        x: 0.50 - 0.62 * Math.sin(u * 0.72),
+        y: 0.46 + 0.18 * Math.cos(u * 0.9),
+        z: 0.34,
+        r2: 0.115 * (1 - 0.36 * highKeyOpen),
+        soft: 0.046,
+        col: cEmerald,
+      },
+    ];
+
+    const wallBlobs = wallBlobsRaw.map((b) => {
+      const [rx, ry, rz] = rotate3D(b.x, b.y, b.z, rotX * 0.55, rotY * 0.55);
+      return { x: rx, y: ry, z: rz, r2: b.r2, soft: b.soft, col: b.col };
+    });
+
+    const threshLo = 0.96 + 0.22 * highKeyOpen;
+    const threshHi = 1.42 + 0.22 * highKeyOpen;
+    const maxAlpha = isDark ? 232 : 246;
+
+    for (let i = 0, n = FIELD_SIZE * FIELD_SIZE; i < n; i++) {
+      const mask = lutMask[i];
+      const p4 = i * 4;
+      if (mask <= 0) {
+        fieldData[p4 + 3] = 0;
+        continue;
+      }
+      const px = lutX[i];
+      const py = lutY[i];
+      const pz = lutZ[i];
+
+      let eSum = 0;
+      let wColorSum = 0;
+      let rAcc = 0;
+      let gAcc = 0;
+      let bAcc = 0;
+
+      for (let j = 0; j < wallBlobs.length; j++) {
+        const wb = wallBlobs[j];
+        const dx = px - wb.x;
+        const dy = py - wb.y;
+        const dz = pz - wb.z;
+        const d2 = dx * dx + dy * dy + 0.38 * dz * dz;
+        const w = wb.r2 / (d2 + wb.soft);
+        const wc = w * w; // sharper chromatic separation so gold, lime & emerald stay pure
+        eSum += w;
+        wColorSum += wc;
+        rAcc += wc * wb.col[0];
+        gAcc += wc * wb.col[1];
+        bAcc += wc * wb.col[2];
+      }
+
+      const a = smoothstep(threshLo, threshHi, eSum) * mask;
+      if (a <= 0.002) {
+        fieldData[p4 + 3] = 0;
+        continue;
+      }
+      const inv = 1 / wColorSum;
+      fieldData[p4] = rAcc * inv;
+      fieldData[p4 + 1] = gAcc * inv;
+      fieldData[p4 + 2] = bAcc * inv;
+      fieldData[p4 + 3] = a * maxAlpha;
+    }
+
+    fieldCtx.putImageData(fieldImg, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(fieldCanvas, cx - R * 1.02, cy - R * 1.02, R * 2.04, R * 2.04);
+
+    // 3. Layer 2: 6 Z-Sorted 3D Depth-of-Field Floating Orbs
+    const floatingDefs = [
+      // 1. Signature emerald halo sphere enveloping the bright core
+      {
+        x: 0.16 * Math.cos(u) - 0.14 * Math.sin(u),
+        y: -0.04 - 0.14 * Math.sin(u * 0.85),
+        z: 0.10 * Math.cos(u * 0.7),
+        rad: 0.29,
+        colHi: mixRgb(cEmerald, cLime, 0.22),
+        colMid: cEmerald,
+        colLo: cTeal,
+        alpha: 0.96,
+      },
+      // 2. Signature focal-plane crisp sunshine-gold core sphere
+      {
+        x: 0.17 * Math.cos(u) - 0.09 * Math.sin(u),
+        y: -0.01 + 0.04 * Math.sin(u),
+        z: 0.155 + 0.03 * Math.cos(u),
+        rad: 0.165,
+        colHi: mixRgb(cCore, [255, 255, 255], 0.22),
+        colMid: cCore,
+        colLo: cGold,
+        alpha: 0.99,
+      },
+      // 3. Upper-left crisp mint-emerald cap sphere (clips against upper-left glass rim at phase=0.18, clusters at 0.52)
+      {
+        x: -0.38 * Math.cos(u * 0.68) - 0.07,
+        y: -0.49 * Math.cos(u * 0.58) - 0.07,
+        z: 0.16 - 0.09 * Math.sin(u),
+        rad: 0.275,
+        colHi: mixRgb(cEmerald, [110, 250, 165], 0.38),
+        colMid: mixRgb(cEmerald, cLime, 0.24),
+        colLo: cEmerald,
+        alpha: 0.96,
+      },
+      // 4. Mid-left translucent electric-lime sphere (slides down-right at phase=0.52)
+      {
+        x: -0.28 * Math.cos(u * 0.9) + 0.12 * Math.sin(u),
+        y: -0.04 + 0.46 * Math.sin(u * 0.75),
+        z: 0.135 - 0.07 * Math.cos(u),
+        rad: 0.188,
+        colHi: mixRgb(cLime, cCore, 0.38),
+        colMid: cLime,
+        colLo: mixRgb(cLime, cEmerald, 0.35),
+        alpha: 0.94,
+      },
+      // 5. Foreground soft bokeh seafoam-jade orb
+      {
+        x: 0.21 * Math.cos(u * 0.8) + 0.15 * Math.sin(u * 0.6),
+        y: 0.36 * Math.cos(u * 0.7) - 0.12 * Math.sin(u),
+        z: -0.35 + 0.15 * Math.sin(u),
+        rad: 0.265,
+        colHi: mixRgb(cEmerald, [255, 255, 255], 0.45),
+        colMid: mixRgb(cEmerald, cTeal, 0.40),
+        colLo: cTeal,
+        alpha: 0.74,
+      },
+      // 6. Deep background warm golden bokeh orb
+      {
+        x: -0.16 * Math.sin(u * 0.9) - 0.05,
+        y: 0.32 * Math.cos(u * 0.6) + 0.14,
+        z: -0.46,
+        rad: 0.24,
+        colHi: cCore,
+        colMid: cGold,
+        colLo: mixRgb(cGold, cLime, 0.30),
+        alpha: 0.68,
+      },
+    ];
+
+    const transformedOrbs = floatingDefs
+      .map((o) => {
+        const [rx, ry, rz] = rotate3D(o.x, o.y, o.z, rotX, rotY);
+        return { ...o, rx, ry, rz };
+      })
+      .sort((a, b) => a.rz - b.rz);
+
+    for (const orb of transformedOrbs) {
+      const ox = cx + orb.rx * R;
+      const oy = cy + orb.ry * R;
+      const rNorm2 = Math.min(1.1, orb.rx * orb.rx + orb.ry * orb.ry);
+      const radPx = orb.rad * R * (1 + 0.07 * orb.rz);
+
+      // Depth-of-field feathering without ctx.filter: focal plane at z = 0.15
+      const dof = Math.abs(orb.rz - 0.15);
+      const feather = Math.min(0.52, 0.055 + dof * 0.92);
+      const coreStop = Math.max(0.38, 1 - feather);
+      const orbAlpha = orb.alpha * (1 - Math.min(0.26, dof * 0.34));
+
+      // Subtle foreshortening near curved glass wall
+      const angleToCenter = Math.atan2(orb.ry, orb.rx);
+      const radialSquash = 1 - 0.13 * Math.min(1, rNorm2);
+
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.rotate(angleToCenter);
+      ctx.scale(radialSquash, 1);
+      ctx.rotate(-angleToCenter);
+
+      const g = ctx.createRadialGradient(
+        -radPx * 0.26,
+        -radPx * 0.28,
+        radPx * 0.05,
+        0,
+        0,
+        radPx
+      );
+      g.addColorStop(0, rgbCss(orb.colHi, orbAlpha));
+      g.addColorStop(coreStop * 0.62, rgbCss(orb.colMid, orbAlpha));
+      g.addColorStop(coreStop, rgbCss(orb.colLo, orbAlpha * 0.95));
+      g.addColorStop(1, rgbCss(orb.colLo, 0));
+
+      ctx.beginPath();
+      ctx.arc(0, 0, radPx, 0, Math.PI * 2);
+      ctx.fillStyle = g;
+      ctx.fill();
+
+      // Subtle translucent rim highlight on crisp focal orbs
+      if (orb.rimRing && dof < 0.14) {
+        ctx.beginPath();
+        ctx.arc(0, 0, radPx * (coreStop * 0.94), 0, Math.PI * 2);
+        ctx.strokeStyle = rgbCss(orb.colHi, 0.45);
+        ctx.lineWidth = Math.max(1, R * 0.012);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // 4. Layer 3: Optical Glass Shell — Broad Skylight Glare + Specular Crescent + Fresnel Chromatic Rim
+    // Broad soft skylight lobe on upper-right / right side
+    const glareAngle = -0.18 + 0.16 * Math.sin(tau * 0.5) - tiltX * 0.22 + tiltY * 0.15;
+    const gx = cx + Math.cos(glareAngle) * R * 0.56;
+    const gy = cy + Math.sin(glareAngle) * R * 0.56;
+
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.rotate(glareAngle + Math.PI * 0.5);
+    const skyPeak = isDark ? 0.24 : 0.88;
+    const skyGrad = ctx.createRadialGradient(0, 0, R * 0.04, 0, 0, R * 0.62);
+    skyGrad.addColorStop(0, `rgba(255, 255, 255, ${skyPeak})`);
+    skyGrad.addColorStop(0.52, `rgba(255, 255, 255, ${(skyPeak * 0.46).toFixed(3)})`);
+    skyGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.scale(1.18, 0.62);
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.62, 0, Math.PI * 2);
+    ctx.fillStyle = skyGrad;
+    ctx.fill();
+    ctx.restore();
+
+    // Crisp specular crescent reflection near right glass curvature
+    const cresAngle = glareAngle + 0.18;
+    const crx = cx + Math.cos(cresAngle) * R * 0.78;
+    const cry = cy + Math.sin(cresAngle) * R * 0.78;
+    ctx.save();
+    ctx.translate(crx, cry);
+    ctx.rotate(cresAngle + Math.PI * 0.5);
+    const cresAlpha = isDark ? 0.52 : 0.94;
+    const cresGrad = ctx.createRadialGradient(0, 0, R * 0.01, 0, 0, R * 0.24);
+    cresGrad.addColorStop(0, `rgba(255, 255, 255, ${cresAlpha})`);
+    cresGrad.addColorStop(0.55, `rgba(255, 255, 255, ${(cresAlpha * 0.35).toFixed(3)})`);
+    cresGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.scale(1.45, 0.34);
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.24, 0, Math.PI * 2);
+    ctx.fillStyle = cresGrad;
+    ctx.fill();
+    ctx.restore();
+
+    // Seamless 360-degree Fresnel chromatic dispersion rim (0.91R -> 1.00R)
+    const fresnelInner = ctx.createRadialGradient(cx, cy, R * 0.90, cx, cy, R);
+    fresnelInner.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    fresnelInner.addColorStop(0.58, rgbCss(cLime, isDark ? 0.12 : 0.16));
+    fresnelInner.addColorStop(0.86, rgbCss(cEmerald, isDark ? 0.34 : 0.38));
+    fresnelInner.addColorStop(1, rgbCss(cCore, isDark ? 0.48 : 0.56));
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = fresnelInner;
+    ctx.fill();
+
+    if (typeof ctx.createConicGradient === 'function') {
+      const conic = ctx.createConicGradient(-0.35 + u * 0.25, cx, cy);
+      const rimA = isDark ? 0.58 : 0.66;
+      conic.addColorStop(0, rgbCss(cEmerald, rimA));
+      conic.addColorStop(0.26, rgbCss(cEmerald, rimA * 0.92));
+      conic.addColorStop(0.45, rgbCss(cGold, rimA));
+      conic.addColorStop(0.68, rgbCss(cLime, rimA));
+      conic.addColorStop(0.86, rgbCss(cCore, rimA * 0.95));
+      conic.addColorStop(1, rgbCss(cEmerald, rimA));
+
+      ctx.save();
+      ctx.lineWidth = Math.max(2.2, R * 0.032);
+      ctx.beginPath();
+      ctx.arc(cx, cy, R - ctx.lineWidth * 0.42, 0, Math.PI * 2);
+      ctx.strokeStyle = conic;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore(); // end sphere clip
+
+    // Crisp 1px optical glass contour ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - 0.5, 0, Math.PI * 2);
+    ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(24, 42, 28, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.restore();
+    updatePhaseReadout(phase);
+  }
+
+  // Wheel phase sculpting across stage
+  stageEl.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const delta = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * 0.00075;
+      phaseSpring.to += delta;
+      if (reduceMotionQuery.matches) {
+        phaseSpring.x = phaseSpring.to;
+        phaseSpring.v = 0;
+        renderFrame();
+      }
+      wheelHoldUntil = performance.now() + 1800;
+      dirty = true;
+    },
+    { passive: false }
+  );
+
+  // Pointer drag rotation + parallax on orb
+  let dragging = false;
+  let lastPtrX = 0;
+  let lastPtrY = 0;
+
+  orbWrapEl.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    lastPtrX = e.clientX;
+    lastPtrY = e.clientY;
+    orbWrapEl.classList.add('is-dragging');
+    orbWrapEl.setPointerCapture(e.pointerId);
+    wheelHoldUntil = performance.now() + 1800;
+  });
+
+  orbWrapEl.addEventListener('pointermove', (e) => {
+    const rect = orbWrapEl.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    if (dragging) {
+      const dx = (e.clientX - lastPtrX) / rect.width;
+      const dy = (e.clientY - lastPtrY) / rect.height;
+      lastPtrX = e.clientX;
+      lastPtrY = e.clientY;
+      phaseSpring.to += dx * 0.42;
+      tiltXSpring.to = Math.max(-1, Math.min(1, tiltXSpring.to + dx * 1.9));
+      tiltYSpring.to = Math.max(-1, Math.min(1, tiltYSpring.to + dy * 1.9));
+      if (reduceMotionQuery.matches) {
+        phaseSpring.x = phaseSpring.to;
+      }
+      wheelHoldUntil = performance.now() + 1800;
+    } else if (!reduceMotionQuery.matches) {
+      const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+      const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      tiltXSpring.to = Math.max(-1, Math.min(1, nx * 0.35));
+      tiltYSpring.to = Math.max(-1, Math.min(1, ny * 0.35));
+    }
+    dirty = true;
+  });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    orbWrapEl.classList.remove('is-dragging');
+    tiltXSpring.to = 0;
+    tiltYSpring.to = 0;
+    dirty = true;
+  };
+
+  orbWrapEl.addEventListener('pointerup', endDrag);
+  orbWrapEl.addEventListener('pointercancel', endDrag);
+  orbWrapEl.addEventListener('pointerleave', () => {
+    if (!dragging) {
+      tiltXSpring.to = 0;
+      tiltYSpring.to = 0;
+      dirty = true;
+    }
+  });
+
+  // Phase readout scrub / click step
+  let scrubActive = false;
+  let scrubStartX = 0;
+  let scrubMoved = false;
+
+  phaseScrubBtn.addEventListener('pointerdown', (e) => {
+    scrubActive = true;
+    scrubMoved = false;
+    scrubStartX = e.clientX;
+    phaseScrubBtn.setPointerCapture(e.pointerId);
+  });
+
+  phaseScrubBtn.addEventListener('pointermove', (e) => {
+    if (!scrubActive) return;
+    const dx = e.clientX - scrubStartX;
+    if (Math.abs(dx) > 2) scrubMoved = true;
+    scrubStartX = e.clientX;
+    phaseSpring.to += dx * 0.0025;
+    if (reduceMotionQuery.matches) phaseSpring.x = phaseSpring.to;
+    wheelHoldUntil = performance.now() + 1800;
+    dirty = true;
+  });
+
+  phaseScrubBtn.addEventListener('pointerup', () => {
+    if (scrubActive && !scrubMoved) {
+      phaseSpring.to += 0.1;
+      if (reduceMotionQuery.matches) {
+        phaseSpring.x = phaseSpring.to;
+        renderFrame();
+      }
+    }
+    scrubActive = false;
+    dirty = true;
+  });
+
+  // Palette buttons & Play/Pause
+  swatchBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setPalette(btn.dataset.palette);
+      if (reduceMotionQuery.matches) renderFrame();
+      dirty = true;
+    });
+  });
+
+  playBtn.addEventListener('click', () => {
+    autoFlow = !autoFlow;
+    syncPlayButton();
+    liveStatus.textContent = autoFlow ? 'Ambient liquid flow resumed' : 'Ambient liquid flow paused';
+    dirty = true;
+  });
+
+  // Keyboard navigation
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const isBtn = document.activeElement && document.activeElement.tagName === 'BUTTON';
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      phaseSpring.to += 0.05;
+      if (reduceMotionQuery.matches) {
+        phaseSpring.x = phaseSpring.to;
+        renderFrame();
+      }
+      wheelHoldUntil = performance.now() + 1800;
+      dirty = true;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      phaseSpring.to -= 0.05;
+      if (reduceMotionQuery.matches) {
+        phaseSpring.x = phaseSpring.to;
+        renderFrame();
+      }
+      wheelHoldUntil = performance.now() + 1800;
+      dirty = true;
+    } else if (e.code === 'Space' && !isBtn) {
+      e.preventDefault();
+      playBtn.click();
+    } else if (e.key === '1' || e.key === '2' || e.key === '3') {
+      const key = PALETTE_KEYS[Number(e.key) - 1];
+      setPalette(key);
+      if (reduceMotionQuery.matches) renderFrame();
+      dirty = true;
+    } else if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      tiltXSpring.to = 0;
+      tiltYSpring.to = 0;
+      phaseSpring.to = 0.18;
+      if (reduceMotionQuery.matches) {
+        tiltXSpring.x = 0;
+        tiltYSpring.x = 0;
+        phaseSpring.x = 0.18;
+        renderFrame();
+      }
+      liveStatus.textContent = 'View reset to Phase 18%';
+      dirty = true;
+    }
+  });
+
+  darkSchemeQuery.addEventListener('change', () => {
+    dirty = true;
+    renderFrame();
+  });
+
+  // Initial draw
+  syncCanvasSize();
+  renderFrame();
+
+  // Fixed-timestep physics + render loop
+  let lastFrame = performance.now();
+  let acc = 0;
+
+  function tick(now) {
+    const dt = Math.min(0.064, Math.max(0, (now - lastFrame) / 1000));
+    lastFrame = now;
+
+    if (autoFlow && now > wheelHoldUntil && !dragging) {
+      // Gentle ~28s cycle
+      phaseSpring.to += dt / 28;
+      dirty = true;
+    }
+
+    if (!reduceMotionQuery.matches) {
+      acc += dt;
+      while (acc >= DT) {
+        stepSpring(phaseSpring);
+        stepSpring(tiltXSpring);
+        stepSpring(tiltYSpring);
+        for (let i = 0; i < 5; i++) {
+          for (let c = 0; c < 3; c++) {
+            stepSpring(colorSprings[i][c]);
+          }
+        }
+        acc -= DT;
+      }
+
+      const moving =
+        Math.abs(phaseSpring.to - phaseSpring.x) > 0.00005 ||
+        Math.abs(phaseSpring.v) > 0.00005 ||
+        Math.abs(tiltXSpring.to - tiltXSpring.x) > 0.0004 ||
+        Math.abs(tiltYSpring.to - tiltYSpring.x) > 0.0004 ||
+        colorSprings.some((tr) => tr.some((s) => Math.abs(s.to - s.x) > 0.15));
+
+      if (moving || dirty) {
+        renderFrame();
+        dirty = false;
+      }
+    } else if (dirty) {
+      renderFrame();
+      dirty = false;
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
