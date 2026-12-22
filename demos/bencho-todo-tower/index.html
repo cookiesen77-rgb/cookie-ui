@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>待办塔 · Todo tower</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<!-- 技法参考 Bencho Block「Todo tower」（https://bencho.dev/blocks/todo-tower）；只看效果实测数值，代码自写，MIT -->
+<style>
+:root {
+  color-scheme: light dark;
+  --stage: #f3f3f4;
+  --on: #17181a;
+  --slab: #ffffff;
+  --focus: #2231dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --stage: #111113; --on: #ffffff; --slab: #1c1d20; --focus: #8f98ff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  color: var(--on);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+html, body { overflow: hidden; }
+body { display: block; }
+.pile { position: fixed; inset: 0; margin: 0; padding: 0; list-style: none; }
+.row { position: absolute; left: 0; top: 0; width: 206px; height: 46px; margin: -23px 0 0 -103px; will-change: transform; }
+.card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--slab);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: translate 0.22s cubic-bezier(0.22, 1, 0.36, 1), rotate 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s;
+}
+.row[data-held] { z-index: 2; }
+.row[data-held] .card { translate: 0 -2px; cursor: grabbing; }
+.row[data-done] { z-index: 3; pointer-events: none; }
+/* 勾上先停 0.12s 让人看见对勾，再向右滑走 */
+.row[data-done] .card { translate: 118% 0; rotate: 5deg; opacity: 0; transition-delay: 0.12s, 0.12s, 0.18s; }
+.check {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--on) 45%, transparent);
+  color: var(--slab);
+  cursor: pointer;
+  transition: background-color 0.16s, box-shadow 0.16s;
+}
+.check::after { content: ''; position: absolute; inset: -12px; } /* 命中区撑到 43 */
+.check:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--on) 70%, transparent); }
+.row[data-done] .check { background: var(--on); box-shadow: inset 0 0 0 1.5px var(--on); }
+.check svg { opacity: 0; transition: opacity 0.16s; }
+.row[data-done] .check svg { opacity: 1; }
+.check:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.text { overflow: hidden; font: 400 16px/20px Inter, system-ui, sans-serif; letter-spacing: -0.16px; white-space: nowrap; text-overflow: ellipsis; color: color-mix(in srgb, var(--on) 84%, var(--slab)); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .card, .check, .check svg { transition: none; } }
+</style>
+</head>
+<body>
+<ul class="pile" id="pile" aria-label="待办"></ul>
+<span class="sr" id="said" aria-live="polite"></span>
+<script>
+const TODOS = ['Water the plants', 'Ship the parcel', 'Book the dentist', 'Sort the photos', 'Back up the disk', 'Return the books']
+const OFFSETS = [-3, 4.9, -1.1, 3.7, -6.2, 1.7] // 起手各张的横向错位
+const HW = 103
+const HH = 23
+const G = 2570 // px/s²
+const MU = 0.45
+const DT = 1 / 240
+const ITER = 14
+const SLOP = 0.2
+const REFILL = 900 // 全部勾完后重新堆一摞
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const pile = document.getElementById('pile')
+const said = document.getElementById('said')
+
+// —— 刚体：等质量的长方形；inv / invI 为 0 表示推不动（被手拿着） ——
+const INV = 1
+const INV_I = 3 / (HW * HW + HH * HH)
+let bodies = []
+const cross = (ax, ay, bx, by) => ax * by - ay * bx
+const axes = (b) => { const c = Math.cos(b.a); const s = Math.sin(b.a); return [[c, s], [-s, c]] }
+function corners(b) {
+  const [[ux, uy], [vx, vy]] = axes(b)
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [b.x + ux * HW * i + vx * HH * j, b.y + uy * HW * i + vy * HH * j])
+}
+
+// 两个长方形：分离轴找最浅的穿透方向，再把对面那条边裁到参考边范围内，得到至多两个接触点
+function collide(a, b) {
+  if (Math.hypot(a.x - b.x, a.y - b.y) > 2 * Math.hypot(HW, HH)) return []
+  const A = axes(a)
+  const B = axes(b)
+  const d = [b.x - a.x, b.y - a.y]
+  let best = null
+  for (const [ref, own, other, sign] of [[a, A, B, 1], [b, B, A, -1]]) {
+    for (let k = 0; k < 2; k++) {
+      const n = own[k]
+      const reach = (k ? HH : HW) + HW * Math.abs(other[0][0] * n[0] + other[0][1] * n[1]) + HH * Math.abs(other[1][0] * n[0] + other[1][1] * n[1])
+      const dist = d[0] * n[0] + d[1] * n[1]
+      const depth = reach - Math.abs(dist)
+      if (depth < 0) return []
+      // 差不多深时沿用先找到的轴，接触面不会来回跳
+      if (!best || depth < best.depth * 0.95 - 0.01) {
+        const s = Math.sign(dist * sign) || 1
+        best = { depth, ref, inc: ref === a ? b : a, k, n: [n[0] * s, n[1] * s], flip: ref !== a }
+      }
+    }
+  }
+  const { ref, inc, k, n } = best
+  const I = axes(inc)
+  // 对面最迎着法线的那条边
+  const dots = I.map((u) => u[0] * n[0] + u[1] * n[1])
+  const m = Math.abs(dots[0]) > Math.abs(dots[1]) ? 0 : 1
+  const s = -Math.sign(dots[m])
+  const [eh, el] = m === 0 ? [HW, HH] : [HH, HW]
+  const mid = [inc.x + I[m][0] * eh * s, inc.y + I[m][1] * eh * s]
+  let seg = [-1, 1].map((e) => [mid[0] + I[1 - m][0] * el * e, mid[1] + I[1 - m][1] * el * e])
+  const t = axes(ref)[1 - k]
+  const side = k ? HW : HH
+  const face = k ? HH : HW
+  for (const e of [-1, 1]) {
+    const over = seg.map((p) => ((p[0] - ref.x) * t[0] + (p[1] - ref.y) * t[1]) * e - side)
+    if (over[0] > 0 && over[1] > 0) return []
+    for (const i of [0, 1]) {
+      if (over[i] <= 0) continue
+      const r = over[i] / (over[i] - over[1 - i])
+      seg[i] = [seg[i][0] + (seg[1 - i][0] - seg[i][0]) * r, seg[i][1] + (seg[1 - i][1] - seg[i][1]) * r]
+    }
+  }
+  const normal = best.flip ? [-n[0], -n[1]] : n
+  return seg.flatMap((p, i) => {
+    const depth = face - ((p[0] - ref.x) * n[0] + (p[1] - ref.y) * n[1])
+    return depth >= 0 ? [{ a, b, p, n: normal, depth, id: `${a.id}:${b.id}:${best.flip ? 1 : 0}${k}${i}` }] : []
+  })
+}
+// 地面和左右两侧：半平面，逐个角点检查
+function bounds(b) {
+  const planes = [[0, 1, innerHeight], [1, 0, innerWidth], [-1, 0, 0]]
+  return corners(b).flatMap((p, i) => planes.flatMap(([nx, ny, at], j) => {
+    const depth = p[0] * nx + p[1] * ny - at
+    return depth >= 0 ? [{ a: b, b: null, p, n: [nx, ny], depth, id: `${b.id}:w${j}${i}` }] : []
+  }))
+}
+
+let memory = new Map() // 上一步的冲量，按接触点继承，堆叠才稳
+function step() {
+  for (const b of bodies) if (b.inv) b.vy += G * DT
+  const contacts = []
+  for (let i = 0; i < bodies.length; i++) {
+    contacts.push(...bounds(bodies[i]))
+    for (let j = i + 1; j < bodies.length; j++) contacts.push(...collide(bodies[i], bodies[j]))
+  }
+  const push = (c, x, y) => {
+    c.a.vx -= x * c.a.inv; c.a.vy -= y * c.a.inv; c.a.w -= cross(c.ra[0], c.ra[1], x, y) * c.a.invI
+    if (c.b) { c.b.vx += x * c.b.inv; c.b.vy += y * c.b.inv; c.b.w += cross(c.rb[0], c.rb[1], x, y) * c.b.invI }
+  }
+  const rel = (c) => {
+    const x = (c.b ? c.b.vx - c.b.w * c.rb[1] : 0) - (c.a.vx - c.a.w * c.ra[1])
+    const y = (c.b ? c.b.vy + c.b.w * c.rb[0] : 0) - (c.a.vy + c.a.w * c.ra[0])
+    return [x, y]
+  }
+  const mass = (c, x, y) => {
+    let m = c.a.inv + cross(c.ra[0], c.ra[1], x, y) ** 2 * c.a.invI
+    if (c.b) m += c.b.inv + cross(c.rb[0], c.rb[1], x, y) ** 2 * c.b.invI
+    return m ? 1 / m : 0
+  }
+  for (const c of contacts) {
+    c.ra = [c.p[0] - c.a.x, c.p[1] - c.a.y]
+    if (c.b) c.rb = [c.p[0] - c.b.x, c.p[1] - c.b.y]
+    c.t = [-c.n[1], c.n[0]]
+    c.mn = mass(c, ...c.n)
+    c.mt = mass(c, ...c.t)
+    c.bias = 0.2 / DT * Math.max(0, c.depth - SLOP)
+    ;[c.jn, c.jt] = memory.get(c.id) ?? [0, 0]
+    push(c, c.n[0] * c.jn + c.t[0] * c.jt, c.n[1] * c.jn + c.t[1] * c.jt)
+  }
+  for (let k = 0; k < ITER; k++) {
+    for (const c of contacts) {
+      let [x, y] = rel(c)
+      const jn = Math.max(0, c.jn + c.mn * (c.bias - (x * c.n[0] + y * c.n[1])))
+      push(c, c.n[0] * (jn - c.jn), c.n[1] * (jn - c.jn))
+      c.jn = jn
+      ;[x, y] = rel(c)
+      const cap = MU * c.jn
+      const jt = Math.min(cap, Math.max(-cap, c.jt - c.mt * (x * c.t[0] + y * c.t[1])))
+      push(c, c.t[0] * (jt - c.jt), c.t[1] * (jt - c.jt))
+      c.jt = jt
+    }
+  }
+  memory = new Map(contacts.map((c) => [c.id, [c.jn, c.jt]]))
+  for (const b of bodies) {
+    b.x += b.vx * DT
+    b.y += b.vy * DT
+    b.a += b.w * DT
+    b.vx *= 0.9995
+    b.w *= 0.998
+  }
+}
+
+// —— 拿起：位置直接追指针、角度放平；松手时带着手速变回普通刚体 ——
+let held = null
+function drag() {
+  const b = held.b
+  const lim = (n) => Math.max(-2600, Math.min(2600, n))
+  b.vx = lim((held.x - b.x) * 28)
+  b.vy = lim((Math.min(held.y, innerHeight - HH) - b.y) * 28)
+  b.w = -b.a * 18
+}
+
+let calm = 0
+let raf = 0
+let last = 0
+let debt = 0
+const paint = () => { for (const b of bodies) b.el.style.transform = `translate(${b.x.toFixed(2)}px, ${b.y.toFixed(2)}px) rotate(${b.a.toFixed(4)}rad)` }
+function tick(now) {
+  debt = Math.min(0.05, debt + (now - last) / 1000)
+  last = now
+  for (; debt >= DT; debt -= DT) { if (held) drag(); step() }
+  paint()
+  const still = !held && bodies.every((b) => Math.abs(b.vx) + Math.abs(b.vy) < 12 && Math.abs(b.w) < 0.04)
+  calm = still ? calm + 1 : 0
+  if (calm > 24) { for (const b of bodies) b.vx = b.vy = b.w = 0; raf = 0; return }
+  raf = requestAnimationFrame(tick)
+}
+function run() {
+  calm = 0
+  if (!raf) { last = performance.now(); debt = 0; raf = requestAnimationFrame(tick) }
+}
+
+// —— 建一摞 ——
+let serial = 0
+function stack(drop) {
+  bodies = TODOS.map((text, i) => {
+    const el = document.createElement('li')
+    el.className = 'row'
+    el.innerHTML = `<div class="card"><button class="check" type="button" aria-label="完成：${text}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button><span class="text">${text}</span></div>`
+    const rest = innerHeight - HH - (TODOS.length - 1 - i) * HH * 2
+    const b = { id: serial++, el, text, x: innerWidth / 2 + OFFSETS[i], y: drop ? rest - innerHeight * 0.6 - (TODOS.length - i) * 40 : rest, a: 0, vx: 0, vy: 0, w: 0, inv: INV, invI: INV_I }
+    el.querySelector('.check').addEventListener('click', () => finish(b))
+    el.addEventListener('pointerdown', (e) => grab(e, b))
+    return b
+  })
+  pile.replaceChildren(...bodies.map((b) => b.el))
+  memory = new Map()
+  paint()
+  if (drop) run()
+}
+function finish(b) {
+  if (b.done) return
+  b.done = true
+  const at = bodies.indexOf(b)
+  bodies = bodies.filter((x) => x !== b)
+  b.el.dataset.done = ''
+  b.el.querySelector('.check').disabled = true
+  setTimeout(() => b.el.remove(), 420)
+  const next = bodies[at] ?? bodies[at - 1]
+  next?.el.querySelector('.check').focus({ preventScroll: true, focusVisible: false })
+  said.textContent = bodies.length ? `已完成 ${b.text}，还剩 ${bodies.length} 条` : '全部完成'
+  // 上面的卡各给一点左右相反的横速，落下来不会严丝合缝
+  bodies.slice(0, at).forEach((x, i) => { x.vx += i % 2 ? -48 : 48 })
+  if (!bodies.length) setTimeout(() => stack(!reduce.matches), REFILL)
+  if (reduce.matches) settle()
+  else run()
+}
+function settle() { for (let i = 0; i < 720; i++) step(); for (const b of bodies) b.vx = b.vy = b.w = 0; paint() }
+
+function grab(e, b) {
+  if (e.button || b.done || e.target.closest('.check')) return
+  held = { b, dx: b.x - e.clientX, dy: b.y - e.clientY, x: b.x, y: b.y, id: e.pointerId }
+  b.inv = b.invI = 0
+  b.el.dataset.held = ''
+  b.el.setPointerCapture(e.pointerId)
+  run()
+}
+addEventListener('pointermove', (e) => { if (held?.id === e.pointerId) { held.x = e.clientX + held.dx; held.y = e.clientY + held.dy } })
+const drop = (e) => {
+  if (held?.id !== e.pointerId) return
+  held.b.inv = INV
+  held.b.invI = INV_I
+  delete held.b.el.dataset.held
+  held = null
+}
+addEventListener('pointerup', drop)
+addEventListener('pointercancel', drop)
+let size = [innerWidth, innerHeight]
+addEventListener('resize', () => {
+  // 画面变了整摞跟着中线和地面平移
+  for (const b of bodies) { b.x += (innerWidth - size[0]) / 2; b.y += innerHeight - size[1] }
+  size = [innerWidth, innerHeight]
+  paint()
+  run()
+})
+stack(false)
+
+// 截图参数：?topple=ms 把第二张往右拖走一截再松手，物理同步推进到第 ms 毫秒（走真实的拖动和求解）
+const q = new URLSearchParams(location.search)
+if (q.has('topple')) {
+  const b = bodies[1]
+  held = { b, x: b.x, y: b.y }
+  b.inv = b.invI = 0
+  const n = Math.round((+q.get('topple') || 1500) / 1000 / DT)
+  const [x0, y0] = [b.x, b.y]
+  for (let i = 0; i < n; i++) {
+    if (held) {
+      const p = Math.min(1, i * DT / 0.35)
+      held.x = x0 + 92 * p
+      held.y = y0 - 36 * p
+      drag()
+      if (p === 1) { b.inv = INV; b.invI = INV_I; held = null }
+    }
+    step()
+  }
+  paint()
+}
+</script>
+</body>
+</html>
