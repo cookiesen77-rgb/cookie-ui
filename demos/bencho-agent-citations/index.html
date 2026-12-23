@@ -1,0 +1,1258 @@
+<!doctype html>
+<!-- 技法复刻：参考 Bencho Finds「Agent citations」（原设计 stoic，https://bencho.dev/finds/stoic-agent-citations），仅观测量取公开视频的行内多源引用胶囊、叠卡翻页浮窗、证据短语双向高亮与逐词流式重播交互，Webhook 签名技术文案与来源全部原创自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Inline Citations &amp; Stacked Popover</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --acit-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --acit-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --acit-stage: #FFFFFF;
+  --acit-body: #5E5E68;
+  --acit-dim: #767682;
+  --acit-focus-text: #141418;
+  --acit-accent: #B8523B;
+  --acit-mark-bg: #FCECE7;
+  --acit-mark-fg: #1F1816;
+  --acit-pill: #F0F0F3;
+  --acit-pill-hover: #E3E3E9;
+  --acit-pill-active: #DFDFE6;
+  --acit-pill-fg: #34343C;
+  --acit-pill-plus: #737380;
+  --acit-card: #FFFFFF;
+  --acit-card-back: #FAFAFC;
+  --acit-card-border: rgba(20, 20, 26, 0.10);
+  --acit-card-shadow: 0 16px 38px rgba(18, 18, 24, 0.10), 0 2px 7px rgba(18, 18, 24, 0.04);
+  --acit-url-bg: #F3F3F6;
+  --acit-url-fg: #666672;
+  --acit-muted: #6E6E79;
+  --acit-row-hover: #F7F7FA;
+  --acit-ring: #FFFFFF;
+  --acit-focus: #2563EB;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --acit-stage: #111114;
+    --acit-body: #A5A5B2;
+    --acit-dim: #7E7E8C;
+    --acit-focus-text: #F4F4F8;
+    --acit-accent: #F08A6C;
+    --acit-mark-bg: rgba(240, 138, 108, 0.18);
+    --acit-mark-fg: #FBEAE4;
+    --acit-pill: #23232A;
+    --acit-pill-hover: #2E2E37;
+    --acit-pill-active: #34343F;
+    --acit-pill-fg: #E2E2EA;
+    --acit-pill-plus: #9A9AA8;
+    --acit-card: #1B1B21;
+    --acit-card-back: #16161B;
+    --acit-card-border: rgba(255, 255, 255, 0.11);
+    --acit-card-shadow: 0 18px 44px rgba(0, 0, 0, 0.56), 0 3px 10px rgba(0, 0, 0, 0.36);
+    --acit-url-bg: #25252D;
+    --acit-url-fg: #A4A4B2;
+    --acit-muted: #9292A0;
+    --acit-row-hover: #1B1B22;
+    --acit-ring: #111114;
+    --acit-focus: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --acit-stage: #111114;
+  --acit-body: #A5A5B2;
+  --acit-dim: #7E7E8C;
+  --acit-focus-text: #F4F4F8;
+  --acit-accent: #F08A6C;
+  --acit-mark-bg: rgba(240, 138, 108, 0.18);
+  --acit-mark-fg: #FBEAE4;
+  --acit-pill: #23232A;
+  --acit-pill-hover: #2E2E37;
+  --acit-pill-active: #34343F;
+  --acit-pill-fg: #E2E2EA;
+  --acit-pill-plus: #9A9AA8;
+  --acit-card: #1B1B21;
+  --acit-card-back: #16161B;
+  --acit-card-border: rgba(255, 255, 255, 0.11);
+  --acit-card-shadow: 0 18px 44px rgba(0, 0, 0, 0.56), 0 3px 10px rgba(0, 0, 0, 0.36);
+  --acit-url-bg: #25252D;
+  --acit-url-fg: #A4A4B2;
+  --acit-muted: #9292A0;
+  --acit-row-hover: #1B1B22;
+  --acit-ring: #111114;
+  --acit-focus: #60A5FA;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--acit-stage);
+  color: var(--acit-body);
+  font-family: var(--acit-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100svh;
+  display: flex;
+  justify-content: center;
+  padding: 248px 18px 48px;
+}
+
+.acit-prewarm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.acit-column {
+  position: relative;
+  width: min(636px, calc(100vw - 36px));
+}
+
+/* ---------- Agent Response Paragraph & Inline Citation Pills ---------- */
+.acit-prose {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.74;
+  letter-spacing: -0.011em;
+  color: var(--acit-body);
+}
+
+.acit-sent {
+  transition: color 0.18s ease, opacity 0.2s ease, filter 0.22s ease;
+}
+
+.acit-prose[data-has-highlight="true"] .acit-sent[data-lit="false"] {
+  color: var(--acit-dim);
+}
+
+.acit-prose[data-has-highlight="true"] .acit-sent[data-lit="true"] {
+  color: var(--acit-focus-text);
+}
+
+.acit-evidence {
+  transition: color 0.18s ease;
+}
+
+.acit-evidence[data-accent="true"] {
+  color: var(--acit-accent);
+  font-weight: 500;
+}
+
+.acit-word {
+  transition: opacity 0.2s ease, filter 0.22s ease;
+}
+
+.acit-word[data-stream="pending"] {
+  opacity: 0;
+  filter: blur(5px);
+}
+
+.acit-word[data-stream="edge"] {
+  opacity: 0.92;
+  color: var(--acit-focus-text);
+  filter: blur(1.2px);
+}
+
+.acit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  padding: 0 7px 0 4px;
+  margin: 0 2px;
+  border-radius: 6px;
+  border: 0;
+  background: var(--acit-pill);
+  color: var(--acit-pill-fg);
+  font-family: var(--acit-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: 1px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.acit-pill:hover,
+.acit-pill[aria-expanded="true"] {
+  background: var(--acit-pill-hover);
+}
+
+.acit-pill[aria-expanded="true"] {
+  background: var(--acit-pill-active);
+}
+
+.acit-pill[data-stream="pending"] {
+  opacity: 0;
+  transform: scale(0.84);
+  pointer-events: none;
+}
+
+.acit-pill-icons {
+  display: inline-flex;
+  align-items: center;
+}
+
+.acit-pill-icon {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.acit-pill-icon + .acit-pill-icon {
+  margin-left: -3px;
+  box-shadow: 0 0 0 1.5px var(--acit-pill);
+}
+
+.acit-pill-plus {
+  color: var(--acit-pill-plus);
+  font-variant-numeric: tabular-nums; /* tnum-checked: +1 suffix verified in Inter */
+}
+
+/* ---------- Stacked Citation Popover ---------- */
+.acit-popover {
+  position: fixed;
+  z-index: 40;
+  width: min(356px, calc(100vw - 24px));
+  pointer-events: auto;
+  transform-origin: bottom center;
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.acit-popover[hidden] {
+  display: none;
+}
+
+/* Invisible pointer safety bridge between pill and floating card */
+.acit-popover::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 32px;
+}
+
+.acit-popover[data-below="true"]::after {
+  top: auto;
+  bottom: 100%;
+}
+
+.acit-pop-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: var(--acit-card-back);
+  border: 1px solid var(--acit-card-border);
+  transform: translateY(-7px) scale(0.955);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.05);
+  pointer-events: none;
+}
+
+.acit-pop-back[hidden] {
+  display: none;
+}
+
+.acit-pop-front {
+  position: relative;
+  border-radius: 14px;
+  background: var(--acit-card);
+  border: 1px solid var(--acit-card-border);
+  box-shadow: var(--acit-card-shadow);
+  padding: 14px 16px;
+  transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.acit-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--acit-muted);
+  margin-bottom: 7px;
+}
+
+.acit-pop-title {
+  margin: 0 0 7px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+  color: var(--acit-focus-text);
+}
+
+.acit-pop-excerpt {
+  margin: 0 0 11px;
+  font-size: 13px;
+  line-height: 1.54;
+  color: var(--acit-body);
+}
+
+.acit-pop-mark {
+  background: var(--acit-mark-bg);
+  color: var(--acit-mark-fg);
+  font-weight: 500;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.acit-pop-url {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--acit-url-bg);
+  color: var(--acit-url-fg);
+  font-family: var(--acit-mono);
+  font-size: 11.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acit-pop-pager {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.acit-pop-pager[hidden] {
+  display: none;
+}
+
+.acit-page-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--acit-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.acit-page-btn:hover {
+  background: var(--acit-pill);
+  color: var(--acit-focus-text);
+}
+
+.acit-page-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--acit-focus-text);
+  font-variant-numeric: tabular-nums; /* tnum-checked: 1/2 fraction verified in Inter */
+}
+
+/* ---------- Expandable 4 Sources Footer & Replay ---------- */
+.acit-sources-zone {
+  margin-top: 28px;
+}
+
+.acit-sources-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 8px 0 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--acit-muted);
+  font-family: var(--acit-sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.acit-sources-toggle:hover {
+  color: var(--acit-focus-text);
+}
+
+.acit-stack-icons {
+  display: inline-flex;
+  align-items: center;
+}
+
+.acit-stack-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-flex;
+  box-shadow: 0 0 0 2px var(--acit-ring);
+}
+
+.acit-stack-icon + .acit-stack-icon {
+  margin-left: -4px;
+}
+
+.acit-chev {
+  display: inline-flex;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.acit-sources-toggle[aria-expanded="true"] .acit-chev {
+  transform: rotate(90deg);
+}
+
+.acit-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  opacity: 0;
+}
+
+.acit-drawer[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.acit-drawer-inner {
+  overflow: hidden;
+}
+
+.acit-source-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.acit-source-row {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--acit-muted);
+  font-family: var(--acit-sans);
+  font-size: 13.5px;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 18px 20px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.acit-source-row:hover,
+.acit-source-row[data-active="true"] {
+  background: var(--acit-row-hover);
+  color: var(--acit-focus-text);
+}
+
+.acit-row-num {
+  font-size: 12.5px;
+  color: var(--acit-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: row numbers 1..4 verified in Inter */
+  transition: color 0.14s ease;
+}
+
+.acit-source-row:hover .acit-row-num,
+.acit-source-row[data-active="true"] .acit-row-num {
+  color: var(--acit-accent);
+  font-weight: 600;
+}
+
+.acit-row-title {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acit-row-pub {
+  font-size: 12.5px;
+  color: var(--acit-muted);
+}
+
+.acit-replay-row {
+  margin-top: 18px;
+}
+
+.acit-replay-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--acit-muted);
+  font-family: var(--acit-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.acit-replay-btn:hover {
+  color: var(--acit-focus-text);
+  background: var(--acit-row-hover);
+}
+
+.acit-pill:focus-visible,
+.acit-page-btn:focus-visible,
+.acit-sources-toggle:focus-visible,
+.acit-source-row:focus-visible,
+.acit-replay-btn:focus-visible {
+  outline: 2px solid var(--acit-focus);
+  outline-offset: 2px;
+}
+
+.acit-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-height: 700px) {
+  body {
+    padding-top: 180px;
+  }
+}
+
+@media (max-width: 520px) {
+  body {
+    padding: 196px 14px 36px;
+  }
+  .acit-prose {
+    font-size: 15.2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acit-sent,
+  .acit-pill,
+  .acit-popover,
+  .acit-pop-front,
+  .acit-drawer,
+  .acit-chev,
+  .acit-word {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="acit-prewarm" aria-hidden="true">
+  <span style="font-family:Inter;font-weight:400">Verify</span>
+  <span style="font-family:Inter;font-weight:500">Vektor</span>
+  <span style="font-family:Inter;font-weight:600">Timestamp</span>
+  <span style="font-family:'JetBrains Mono';font-weight:400">vektor.dev</span>
+  <span style="font-family:'JetBrains Mono';font-weight:500">1/2</span>
+</div>
+
+<main class="acit-column" aria-label="Agent response with interactive source citations">
+  <p class="acit-prose" id="acitProse"></p>
+
+  <div class="acit-sources-zone">
+    <button type="button" class="acit-sources-toggle" id="acitSourcesToggle" aria-expanded="false" aria-controls="acitDrawer">
+      <span class="acit-stack-icons" id="acitStackIcons" aria-hidden="true"></span>
+      <span>4 sources</span>
+      <span class="acit-chev" aria-hidden="true">
+        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 3.5L8.8 7l-3.6 3.5"/></svg>
+      </span>
+    </button>
+
+    <div class="acit-drawer" id="acitDrawer" data-open="false">
+      <div class="acit-drawer-inner">
+        <ul class="acit-source-list" id="acitSourceList"></ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="acit-replay-row">
+    <button type="button" class="acit-replay-btn" id="acitReplayBtn">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3.2 8a4.8 4.8 0 1 0 1.3-3.3L3 6.2"/>
+        <path d="M3 2.8v3.4h3.4"/>
+      </svg>
+      <span>Replay</span>
+    </button>
+  </div>
+
+  <!-- Floating Stacked Source Citation Popover -->
+  <div class="acit-popover" id="acitPopover" role="dialog" aria-label="Citation source preview" hidden>
+    <div class="acit-pop-back" id="acitPopBack" hidden></div>
+    <div class="acit-pop-front" id="acitPopFront">
+      <div class="acit-pop-head">
+        <span class="acit-pill-icon" id="acitPopIcon"></span>
+        <span id="acitPopPublisher"></span>
+      </div>
+      <h2 class="acit-pop-title" id="acitPopTitle"></h2>
+      <p class="acit-pop-excerpt" id="acitPopExcerpt"></p>
+      <div class="acit-pop-url" id="acitPopUrl"></div>
+      <div class="acit-pop-pager" id="acitPopPager" hidden>
+        <button type="button" class="acit-page-btn" id="acitPrevCardBtn" aria-label="Previous cited source">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.6 2.6L4.2 6l3.4 3.4"/></svg>
+        </button>
+        <span class="acit-page-count" id="acitPageCount">1/2</span>
+        <button type="button" class="acit-page-btn" id="acitNextCardBtn" aria-label="Next cited source">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 2.6L7.8 6l-3.4 3.4"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <span class="acit-sr" id="acitAnnounce" aria-live="polite"></span>
+</main>
+
+<script>
+(() => {
+  const ICONS = {
+    vektor: `<svg viewBox="0 0 18 18" width="100%" height="100%" aria-hidden="true">
+      <rect width="18" height="18" rx="4.2" fill="#18181C"/>
+      <path d="M9 3.2L13.8 9 9 14.8 4.2 9 9 3.2Zm0 3.1L6.7 9 9 11.7 11.3 9 9 6.3Z" fill="#FFFFFF"/>
+    </svg>`,
+    rfclab: `<svg viewBox="0 0 18 18" width="100%" height="100%" aria-hidden="true">
+      <rect width="18" height="18" rx="4.2" fill="#ECECEF"/>
+      <g fill="#2C2C34">
+        <circle cx="4.5" cy="6.2" r="1"/><circle cx="7.5" cy="6.2" r="1"/><circle cx="10.5" cy="6.2" r="1"/><circle cx="13.5" cy="6.2" r="1"/>
+        <circle cx="6" cy="9" r="1"/><circle cx="9" cy="9" r="1.2"/><circle cx="12" cy="9" r="1"/>
+        <circle cx="4.5" cy="11.8" r="1"/><circle cx="7.5" cy="11.8" r="1"/><circle cx="10.5" cy="11.8" r="1"/><circle cx="13.5" cy="11.8" r="1"/>
+      </g>
+    </svg>`,
+    webref: `<svg viewBox="0 0 18 18" width="100%" height="100%" aria-hidden="true">
+      <rect width="18" height="18" rx="4.2" fill="#18181C"/>
+      <path d="M4.1 5.2h2.1l1.2 5 1.5-5h1.8l1.3 5 1.4-5h2l-2.4 7.8h-2l-1.3-4.6-1.4 4.6h-2L4.1 5.2Z" fill="#FFFFFF"/>
+    </svg>`,
+  };
+
+  const SOURCES = {
+    1: {
+      id: 1,
+      publisher: 'Vektor',
+      date: '',
+      icon: 'vektor',
+      title: 'Webhook Signature Verification',
+      before: 'Always compute the HMAC over the exact unparsed byte stream, ',
+      mark: 'comparing digests in constant time',
+      after: ' to block timing leaks.',
+      url: 'vektor.dev/docs/webhooks/signature-verification',
+    },
+    2: {
+      id: 2,
+      publisher: 'Vektor',
+      date: '',
+      icon: 'vektor',
+      title: 'Timestamp Replay Window',
+      before: 'Enforce a strict tolerance check on the signed header; ',
+      mark: 'any delivery outside a five-minute window',
+      after: ' is discarded before queueing.',
+      url: 'vektor.dev/docs/webhooks/replay-window',
+    },
+    3: {
+      id: 3,
+      publisher: 'RFC Lab',
+      date: 'Jan 2026',
+      icon: 'rfclab',
+      title: 'Spec 9421: HTTP Message Signatures',
+      before: 'Signers cover the content digest alongside request metadata so ',
+      mark: 'gateways reject replayed or tampered payloads',
+      after: ' at the edge.',
+      url: 'rfclab.org/specs/http-message-signatures',
+    },
+    4: {
+      id: 4,
+      publisher: 'WebRef',
+      date: '',
+      icon: 'webref',
+      title: 'Idempotency-Key Header Guide',
+      before: 'Record every incoming event key atomically so ',
+      mark: 'concurrent retry deliveries never execute twice',
+      after: ' under network flaps.',
+      url: 'webref.dev/guides/http/idempotency-key',
+    },
+  };
+
+  const SENTENCES = [
+    {
+      sources: [1],
+      segments: [
+        { text: 'Verify every incoming webhook payload against the unparsed raw request body using a ', accentFor: 0 },
+        { text: 'constant-time HMAC digest', accentFor: 1 },
+        { text: ' before decoding JSON.', accentFor: 0 },
+      ],
+      pill: { label: 'Vektor', icons: ['vektor'], sourceIds: [1] },
+    },
+    {
+      sources: [2, 3],
+      segments: [
+        { text: ' Reject deliveries whose timestamp drifts ', accentFor: 0 },
+        { text: 'outside a five-minute window', accentFor: 2 },
+        { text: ' or ', accentFor: 0 },
+        { text: 'drop duplicate event IDs', accentFor: 3 },
+        { text: ' at ingress.', accentFor: 0 },
+      ],
+      pill: { label: 'Vektor', plus: '+1', icons: ['vektor', 'rfclab'], sourceIds: [2, 3] },
+    },
+    {
+      sources: [3],
+      segments: [
+        { text: ' For high-throughput edge gateways, HTTP message signatures ', accentFor: 0 },
+        { text: 'bind the digest directly to the covered headers', accentFor: 3 },
+        { text: '.', accentFor: 0 },
+      ],
+      pill: { label: 'RFC Lab', icons: ['rfclab'], sourceIds: [3] },
+    },
+    {
+      sources: [4],
+      segments: [
+        { text: ' Persist each processed delivery key in a short-lived store so ', accentFor: 0 },
+        { text: 'concurrent retries never run the handler twice', accentFor: 4 },
+        { text: '.', accentFor: 0 },
+      ],
+      pill: { label: 'WebRef', icons: ['webref'], sourceIds: [4] },
+    },
+  ];
+
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+  const reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const proseEl = document.getElementById('acitProse');
+  const sourcesToggle = document.getElementById('acitSourcesToggle');
+  const stackIconsEl = document.getElementById('acitStackIcons');
+  const drawerEl = document.getElementById('acitDrawer');
+  const sourceListEl = document.getElementById('acitSourceList');
+  const replayBtn = document.getElementById('acitReplayBtn');
+
+  const popoverEl = document.getElementById('acitPopover');
+  const popBackEl = document.getElementById('acitPopBack');
+  const popFrontEl = document.getElementById('acitPopFront');
+  const popIconEl = document.getElementById('acitPopIcon');
+  const popPublisherEl = document.getElementById('acitPopPublisher');
+  const popTitleEl = document.getElementById('acitPopTitle');
+  const popExcerptEl = document.getElementById('acitPopExcerpt');
+  const popUrlEl = document.getElementById('acitPopUrl');
+  const popPagerEl = document.getElementById('acitPopPager');
+  const prevCardBtn = document.getElementById('acitPrevCardBtn');
+  const nextCardBtn = document.getElementById('acitNextCardBtn');
+  const pageCountEl = document.getElementById('acitPageCount');
+  const announceEl = document.getElementById('acitAnnounce');
+
+  function announce(msg) {
+    announceEl.textContent = msg;
+  }
+
+  // ---------- Build Paragraph DOM with Tokenized Streamable Spans & Pills ----------
+  const sentEls = [];
+  const evidenceEls = [];
+  const pillEls = [];
+  const streamTokens = [];
+
+  SENTENCES.forEach((s, sIdx) => {
+    const sentSpan = document.createElement('span');
+    sentSpan.className = 'acit-sent';
+    sentSpan.dataset.sources = s.sources.join(',');
+
+    s.segments.forEach((seg) => {
+      const container = document.createElement('span');
+      if (seg.accentFor) {
+        container.className = 'acit-evidence';
+        container.dataset.accentFor = String(seg.accentFor);
+        evidenceEls.push(container);
+      }
+
+      // Split segment into words preserving whitespace so streaming works word-by-word
+      const parts = seg.text.match(/(\s+|\S+)/g) || [];
+      parts.forEach((part) => {
+        if (/^\s+$/.test(part)) {
+          container.appendChild(document.createTextNode(part));
+        } else {
+          const w = document.createElement('span');
+          w.className = 'acit-word';
+          w.textContent = part;
+          container.appendChild(w);
+          streamTokens.push({ type: 'word', el: w });
+        }
+      });
+
+      sentSpan.appendChild(container);
+    });
+
+    // Inline citation pill button
+    sentSpan.appendChild(document.createTextNode(' '));
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'acit-pill';
+    btn.dataset.pillIdx = String(sIdx);
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-label', `Citation: ${s.pill.label}${s.pill.plus ? ` ${s.pill.plus}` : ''}`);
+
+    const iconsWrap = document.createElement('span');
+    iconsWrap.className = 'acit-pill-icons';
+    s.pill.icons.forEach((ic) => {
+      const icSpan = document.createElement('span');
+      icSpan.className = 'acit-pill-icon';
+      icSpan.innerHTML = ICONS[ic];
+      iconsWrap.appendChild(icSpan);
+    });
+
+    const lbl = document.createElement('span');
+    lbl.textContent = s.pill.label;
+    btn.append(iconsWrap, lbl);
+
+    if (s.pill.plus) {
+      const plus = document.createElement('span');
+      plus.className = 'acit-pill-plus';
+      plus.textContent = s.pill.plus;
+      btn.appendChild(plus);
+    }
+
+    sentSpan.appendChild(btn);
+    proseEl.appendChild(sentSpan);
+
+    sentEls.push({ el: sentSpan, sources: s.sources });
+    pillEls.push(btn);
+    streamTokens.push({ type: 'pill', el: btn });
+  });
+
+  // Build stacked icons on `4 sources` toggle
+  ['vektor', 'vektor', 'rfclab', 'webref'].forEach((ic) => {
+    const s = document.createElement('span');
+    s.className = 'acit-stack-icon';
+    s.innerHTML = ICONS[ic];
+    stackIconsEl.appendChild(s);
+  });
+
+  // Build 4 expandable source rows
+  const rowEls = [];
+  [1, 2, 3, 4].forEach((id) => {
+    const src = SOURCES[id];
+    const li = document.createElement('li');
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'acit-source-row';
+    row.dataset.sourceId = String(id);
+    row.innerHTML = `
+      <span class="acit-row-num">${id}</span>
+      <span class="acit-pill-icon">${ICONS[src.icon]}</span>
+      <span class="acit-row-title">${src.title}</span>
+      <span class="acit-row-pub">${src.publisher}</span>
+    `;
+    li.appendChild(row);
+    sourceListEl.appendChild(li);
+    rowEls.push(row);
+  });
+
+  // ---------- Interactive Popover & Bidirectional Highlighting ----------
+  let openPillIdx = null; // 0..3 or null
+  let openCardIdx = 0; // 0..1 inside multi-source pill
+  let pinnedByClick = false;
+  let hoveredListSourceId = null; // 1..4 or null
+  let sourcesExpanded = false;
+  let hoverCloseTimer = 0;
+
+  let streamRaf = 0;
+  let streamStart = null;
+
+  function activeHighlightedSourceId() {
+    if (hoveredListSourceId !== null) return hoveredListSourceId;
+    if (openPillIdx !== null) {
+      const ids = SENTENCES[openPillIdx].pill.sourceIds;
+      return ids[Math.min(openCardIdx, ids.length - 1)] || null;
+    }
+    return null;
+  }
+
+  function syncHighlights() {
+    const activeId = activeHighlightedSourceId();
+    if (!activeId) {
+      proseEl.dataset.hasHighlight = 'false';
+      sentEls.forEach(({ el }) => {
+        el.dataset.lit = 'false';
+      });
+      evidenceEls.forEach((el) => {
+        el.dataset.accent = 'false';
+      });
+      rowEls.forEach((r) => {
+        r.dataset.active = 'false';
+      });
+      return;
+    }
+
+    proseEl.dataset.hasHighlight = 'true';
+    sentEls.forEach(({ el, sources }) => {
+      el.dataset.lit = sources.includes(activeId) ? 'true' : 'false';
+    });
+    evidenceEls.forEach((el) => {
+      el.dataset.accent = Number(el.dataset.accentFor) === activeId ? 'true' : 'false';
+    });
+    rowEls.forEach((r) => {
+      r.dataset.active = Number(r.dataset.sourceId) === activeId ? 'true' : 'false';
+    });
+  }
+
+  function positionPopover() {
+    if (openPillIdx === null || popoverEl.hidden) return;
+    const pill = pillEls[openPillIdx];
+    const pRect = pill.getBoundingClientRect();
+    const cardW = popoverEl.offsetWidth || Math.min(356, window.innerWidth - 24);
+    const cardH = popoverEl.offsetHeight || 196;
+
+    let left = pRect.left + pRect.width * 0.5 - cardW * 0.5;
+    left = Math.max(12, Math.min(window.innerWidth - cardW - 12, left));
+
+    const gap = 26;
+    let top = pRect.top - cardH - gap;
+    let below = false;
+    if (top < 14) {
+      top = Math.min(window.innerHeight - cardH - 12, pRect.bottom + 14);
+      below = true;
+    }
+
+    popoverEl.dataset.below = below ? 'true' : 'false';
+    popoverEl.style.left = `${left.toFixed(1)}px`;
+    popoverEl.style.top = `${top.toFixed(1)}px`;
+  }
+
+  function renderPopoverContent(animateSwap = false) {
+    if (openPillIdx === null) {
+      popoverEl.hidden = true;
+      pillEls.forEach((b) => b.setAttribute('aria-expanded', 'false'));
+      syncHighlights();
+      return;
+    }
+
+    const ids = SENTENCES[openPillIdx].pill.sourceIds;
+    openCardIdx = Math.max(0, Math.min(ids.length - 1, openCardIdx));
+    const src = SOURCES[ids[openCardIdx]];
+
+    pillEls.forEach((b, idx) => {
+      b.setAttribute('aria-expanded', idx === openPillIdx ? 'true' : 'false');
+    });
+
+    popBackEl.hidden = ids.length <= 1;
+    popPagerEl.hidden = ids.length <= 1;
+    if (ids.length > 1) {
+      pageCountEl.textContent = `${openCardIdx + 1}/${ids.length}`;
+    }
+
+    popIconEl.innerHTML = ICONS[src.icon];
+    popPublisherEl.textContent = src.date ? `${src.publisher} · ${src.date}` : src.publisher;
+    popTitleEl.textContent = src.title;
+
+    popExcerptEl.innerHTML = '';
+    popExcerptEl.appendChild(document.createTextNode(src.before));
+    const mark = document.createElement('mark');
+    mark.className = 'acit-pop-mark';
+    mark.textContent = src.mark;
+    popExcerptEl.appendChild(mark);
+    popExcerptEl.appendChild(document.createTextNode(src.after));
+
+    popUrlEl.textContent = src.url;
+
+    popoverEl.hidden = false;
+
+    if (animateSwap && !reduceMql.matches && !isStatic) {
+      popFrontEl.style.transform = 'translateY(4px) scale(0.985)';
+      requestAnimationFrame(() => {
+        popFrontEl.style.transform = 'translateY(0) scale(1)';
+      });
+    }
+
+    positionPopover();
+    syncHighlights();
+  }
+
+  function openPopover(pillIdx, cardIdx = 0, pin = false) {
+    clearTimeout(hoverCloseTimer);
+    openPillIdx = pillIdx;
+    openCardIdx = cardIdx;
+    if (pin) pinnedByClick = true;
+    renderPopoverContent(false);
+  }
+
+  function closePopover(restoreFocus = false) {
+    clearTimeout(hoverCloseTimer);
+    const prevIdx = openPillIdx;
+    openPillIdx = null;
+    openCardIdx = 0;
+    pinnedByClick = false;
+    renderPopoverContent(false);
+    if (restoreFocus && prevIdx !== null && pillEls[prevIdx]) {
+      pillEls[prevIdx].focus();
+    }
+  }
+
+  function scheduleHoverClose() {
+    if (pinnedByClick) return;
+    clearTimeout(hoverCloseTimer);
+    hoverCloseTimer = window.setTimeout(() => {
+      if (!pinnedByClick) closePopover(false);
+    }, 150);
+  }
+
+  pillEls.forEach((btn, idx) => {
+    btn.addEventListener('pointerenter', () => {
+      if (streamRaf) return;
+      clearTimeout(hoverCloseTimer);
+      if (openPillIdx !== idx) {
+        pinnedByClick = false;
+        openPopover(idx, 0, false);
+      }
+    });
+    btn.addEventListener('pointerleave', scheduleHoverClose);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (openPillIdx === idx && pinnedByClick) {
+        closePopover(false);
+      } else {
+        openPopover(idx, openPillIdx === idx ? openCardIdx : 0, true);
+      }
+    });
+  });
+
+  popoverEl.addEventListener('pointerenter', () => {
+    clearTimeout(hoverCloseTimer);
+  });
+  popoverEl.addEventListener('pointerleave', scheduleHoverClose);
+
+  function stepPopoverCard(delta) {
+    if (openPillIdx === null) return;
+    const ids = SENTENCES[openPillIdx].pill.sourceIds;
+    if (ids.length <= 1) return;
+    openCardIdx = (openCardIdx + delta + ids.length) % ids.length;
+    renderPopoverContent(true);
+    const src = SOURCES[ids[openCardIdx]];
+    announce(`Source ${openCardIdx + 1} of ${ids.length}: ${src.publisher}, ${src.title}`);
+  }
+
+  prevCardBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    pinnedByClick = true;
+    stepPopoverCard(-1);
+  });
+
+  nextCardBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    pinnedByClick = true;
+    stepPopoverCard(1);
+  });
+
+  // Expandable 4 sources list
+  function setSourcesExpanded(open) {
+    sourcesExpanded = open;
+    sourcesToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    drawerEl.dataset.open = open ? 'true' : 'false';
+    rowEls.forEach((r) => {
+      r.tabIndex = open ? 0 : -1;
+    });
+  }
+
+  sourcesToggle.addEventListener('click', () => {
+    setSourcesExpanded(!sourcesExpanded);
+    announce(sourcesExpanded ? '4 sources expanded' : '4 sources collapsed');
+  });
+
+  rowEls.forEach((row) => {
+    const id = Number(row.dataset.sourceId);
+    row.addEventListener('pointerenter', () => {
+      hoveredListSourceId = id;
+      syncHighlights();
+    });
+    row.addEventListener('pointerleave', () => {
+      if (hoveredListSourceId === id) {
+        hoveredListSourceId = null;
+        syncHighlights();
+      }
+    });
+    row.addEventListener('focus', () => {
+      hoveredListSourceId = id;
+      syncHighlights();
+    });
+    row.addEventListener('blur', () => {
+      if (hoveredListSourceId === id) {
+        hoveredListSourceId = null;
+        syncHighlights();
+      }
+    });
+    row.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // Open matching inline pill popover & flip to that exact source card
+      const pIdx = SENTENCES.findIndex((s) => s.pill.sourceIds.includes(id));
+      if (pIdx >= 0) {
+        const cIdx = SENTENCES[pIdx].pill.sourceIds.indexOf(id);
+        hoveredListSourceId = null;
+        openPopover(pIdx, Math.max(0, cIdx), true);
+      }
+    });
+  });
+
+  // ---------- Word-by-Word Streaming Replay (0 idle rAF after finish) ----------
+  function stopStream() {
+    if (streamRaf) {
+      cancelAnimationFrame(streamRaf);
+      streamRaf = 0;
+    }
+    streamStart = null;
+    streamTokens.forEach((tk) => {
+      tk.el.removeAttribute('data-stream');
+    });
+  }
+
+  function runStreamReplay() {
+    stopStream();
+    closePopover(false);
+    hoveredListSourceId = null;
+    syncHighlights();
+
+    if (isStatic || reduceMql.matches) {
+      announce('Agent response replayed');
+      return;
+    }
+
+    const total = streamTokens.length;
+    streamTokens.forEach((tk) => {
+      tk.el.dataset.stream = 'pending';
+    });
+
+    const DURATION = 1450;
+    const step = (now) => {
+      if (streamStart === null) streamStart = now;
+      const p = Math.min(1, (now - streamStart) / DURATION);
+      const cursor = p * (total + 3);
+
+      for (let i = 0; i < total; i++) {
+        const tk = streamTokens[i];
+        if (i < cursor - 2.2) {
+          tk.el.removeAttribute('data-stream');
+        } else if (i <= cursor) {
+          tk.el.dataset.stream = tk.type === 'word' ? 'edge' : '';
+          if (tk.type === 'pill') tk.el.removeAttribute('data-stream');
+        } else {
+          tk.el.dataset.stream = 'pending';
+        }
+      }
+
+      if (p < 1) {
+        streamRaf = requestAnimationFrame(step);
+      } else {
+        stopStream();
+        announce('Response streaming complete');
+      }
+    };
+    streamRaf = requestAnimationFrame(step);
+  }
+
+  replayBtn.addEventListener('click', runStreamReplay);
+
+  document.addEventListener('click', (e) => {
+    if (openPillIdx !== null && !popoverEl.contains(e.target) && !e.target.closest('.acit-pill')) {
+      closePopover(false);
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && openPillIdx !== null) {
+      e.preventDefault();
+      closePopover(true);
+    } else if (openPillIdx !== null && SENTENCES[openPillIdx].pill.sourceIds.length > 1) {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepPopoverCard(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepPopoverCard(-1);
+      }
+    }
+  });
+
+  window.addEventListener('resize', positionPopover);
+  window.addEventListener('scroll', positionPopover, { passive: true });
+
+  darkMql.addEventListener('change', () => {
+    if (!params.get('theme')) {
+      syncHighlights();
+      positionPopover();
+    }
+  });
+
+  window.addEventListener('cui:pause', () => {
+    clearTimeout(hoverCloseTimer);
+    stopStream();
+  });
+
+  // ---------- Deterministic Initialization from URL Query (0 idle rAF) ----------
+  const qSources = params.get('sources') === '1';
+  setSourcesExpanded(qSources);
+
+  const qHoverSrc = parseInt(params.get('hoverSource') ?? '', 10);
+  if (Number.isFinite(qHoverSrc) && SOURCES[qHoverSrc]) {
+    hoveredListSourceId = qHoverSrc;
+  }
+
+  const rawPop = params.get('popover');
+  if (rawPop !== null) {
+    const pIdx = parseInt(rawPop, 10);
+    const cIdx = parseInt(params.get('card') ?? '0', 10);
+    if (Number.isFinite(pIdx) && pIdx >= 0 && pIdx < SENTENCES.length) {
+      openPopover(pIdx, Number.isFinite(cIdx) ? cIdx : 0, true);
+    }
+  } else {
+    syncHighlights();
+  }
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 16.5px Inter'),
+      document.fonts.load('500 13px Inter'),
+      document.fonts.load('600 14px Inter'),
+      document.fonts.load('400 11.2px "JetBrains Mono"'),
+      document.fonts.load('500 11.2px "JetBrains Mono"'),
+    ]).then(() => {
+      positionPopover();
+    }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
