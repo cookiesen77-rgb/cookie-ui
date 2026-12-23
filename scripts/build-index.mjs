@@ -145,6 +145,41 @@ export function loadDemos(demosDir) {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const cell = (s) => String(s).replace(/\|/g, '\\|')
 
+// 「按界面找」：标签有几百个且近义词多，光看标签列很难缩小范围，按要做的界面把标签归组。一个 demo 可以出现在多组
+const SURFACES = [
+  ['AI 对话与智能体', 'ai-chat ai-agent ai-ui agent agent-status assistant streaming citations sources approval reasoning composer voice context-window compaction regenerate tokens mcp'],
+  ['提示、通知与撤销', 'toast notification notifications announcement banner feedback status undo dynamic-island'],
+  ['弹窗、抽屉与浮层', 'modal dialog drawer sheet popover tooltip menu dropdown context-menu overlays'],
+  ['表单、选择与输入', 'form input textarea combobox listbox select picker date-picker time-picker color-picker calendar checkbox radio otp inline-edit number-input tag-input token-input autofill validation wizard multi-step-form upload dropzone'],
+  ['按钮、开关与滑条', 'button switch toggle slider sliders segmented-control segmented scrubber range stepper hold-to-confirm checkout copy'],
+  ['列表、表格与文件', 'table data-grid list todo checklist tree file-tree folder folders kanban board inbox mail drag-and-drop drag-drop reorder sort search filter filters virtual-scroll'],
+  ['图片、视频与音频', 'image gallery lightbox carousel audio audio-recorder player media-player media waveform crop comparison aspect-ratio camera'],
+  ['画布、时间线与编辑器', 'node-editor node-graph workflow timeline ruler inspector design-tool drawing toolbar diff file-diff selection-card resize'],
+  ['图表、仪表盘与用量', 'chart charts data-viz dashboard analytics donut-chart line-chart bar-chart heatmap sparkline meter gauge usage storage billing'],
+  ['导航与页面结构', 'navigation tabs sidebar dock command-palette command-bar toc scrollspy workspace footer accordion disclosure'],
+  ['加载、进度与空态', 'loader loading preloader skeleton progress progress-ring shimmer empty-state'],
+  ['营销与展示页', 'hero landing pricing faq features feature-grid bento bento-grid scroll-reveal sticky-scroll cta'],
+].map(([name, tags]) => [name, new Set(tags.split(' '))])
+// 小目录（如私有层的几张整页模板）一眼看得完，不分组
+const SURFACES_MIN_DEMOS = 50
+
+function renderSurfaces(demos) {
+  if (demos.length < SURFACES_MIN_DEMOS) return []
+  const rows = SURFACES.map(([name, tags]) => [name, demos.filter((d) => d.tags.some((t) => tags.has(t)))])
+  return [
+    '## 按界面找',
+    '',
+    '| 要做的界面 | demo |',
+    '|---|---|',
+    ...rows.filter(([, hit]) => hit.length).map(([name, hit]) => `| ${name}（${hit.length}） | ${hit.map((d) => `[${d.slug}](./${d.slug}/)`).join('、')} |`),
+    '',
+    '没列进来的多是材质、3D、粒子这类纯展示效果，直接看下面的全表。',
+    '',
+    '## 全部',
+    '',
+  ]
+}
+
 function renderIndexMd(demos) {
   const head = [
     '# Demo 索引 · Demo index',
@@ -157,7 +192,7 @@ function renderIndexMd(demos) {
   ]
   if (!demos.length) return [...head, '暂无 demo。No demos yet.', ''].join('\n')
   const rows = demos.map((d) => `| [${d.slug}](./${d.slug}/) | ${cell(d.title.zh)} / ${cell(d.title.en)} | ${cell(d.summary.zh)} | ${d.tags.join(', ')} | ${cell(d.techniques.join('、'))} | ${d.source ? `[${cell(d.source.name)}](${d.source.url})` : '原创'} |`)
-  return [...head, '| slug | 名称 / Title | 说明 | 标签 | 技法 | 出处 |', '|---|---|---|---|---|---|', ...rows, ''].join('\n')
+  return [...head, ...renderSurfaces(demos), '| slug | 名称 / Title | 说明 | 标签 | 技法 | 出处 |', '|---|---|---|---|---|---|', ...rows, ''].join('\n')
 }
 
 function renderIndexJson(demos) {
