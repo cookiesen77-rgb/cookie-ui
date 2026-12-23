@@ -1,0 +1,1173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Status Bar（https://beui.dev/charts/status-bar · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Status Bar (https://beui.dev/charts/status-bar · https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite.
+  -->
+  <title>Status Bar — Service Availability History</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --muted: #f2f2f2;
+      --muted-fg: #6b6b6b;
+      --border: rgba(23, 23, 23, 0.10);
+      --bar-ring: rgba(23, 23, 23, 0.60);
+      --tooltip-bg: #fcfcfc;
+      --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.16);
+      --focus-ring: #171717;
+
+      --st-operational: #059669;
+      --st-degraded: #d97706;
+      --st-outage: #e11d48;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --muted: #242424;
+        --muted-fg: #949494;
+        --border: rgba(255, 255, 255, 0.10);
+        --bar-ring: rgba(242, 242, 242, 0.65);
+        --tooltip-bg: #1c1c1c;
+        --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+        --focus-ring: #f2f2f2;
+
+        --st-operational: #059669;
+        --st-degraded: #d97706;
+        --st-outage: #e11d48;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --muted: #242424;
+      --muted-fg: #949494;
+      --border: rgba(255, 255, 255, 0.10);
+      --bar-ring: rgba(242, 242, 242, 0.65);
+      --tooltip-bg: #1c1c1c;
+      --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+      --focus-ring: #f2f2f2;
+
+      --st-operational: #059669;
+      --st-degraded: #d97706;
+      --st-outage: #e11d48;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .sbr-sr-only {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .sbr-font-warm {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .sbr-warm-s400 { font-family: var(--font-sans); font-weight: 400; }
+    .sbr-warm-s500 { font-family: var(--font-sans); font-weight: 500; }
+
+    .sbr-stage {
+      min-height: 100vh;
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 20px;
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    @media (max-width: 479px) {
+      .sbr-stage {
+        padding: 24px 14px;
+      }
+    }
+
+    .sbr-shell {
+      width: 100%;
+      max-width: 672px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .sbr-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .sbr-period-title {
+      font-size: 14px;
+      line-height: 20px;
+      color: var(--muted-fg);
+    }
+
+    .sbr-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .sbr-btn {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 9999px;
+      border: 0;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      color: var(--fg);
+      cursor: pointer;
+      transition:
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .sbr-btn:hover {
+        background: var(--muted);
+      }
+    }
+
+    .sbr-btn:active {
+      transform: scale(0.96);
+    }
+
+    .sbr-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .sbr-section {
+      min-width: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sbr-section-divider {
+      border-top: 1px solid var(--border);
+      padding-top: 24px;
+    }
+
+    .sbr-row-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .sbr-service-name {
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .sbr-service-summary {
+      color: var(--muted-fg);
+    }
+
+    .sbr-plot {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .sbr-track {
+      position: relative;
+      height: 44px;
+      border-radius: 6px;
+    }
+
+    .sbr-track:has(:focus-visible) {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 4px;
+    }
+
+    .sbr-bars {
+      display: flex;
+      height: 100%;
+      align-items: center;
+      gap: 4px;
+    }
+
+    @media (max-width: 639px) {
+      .sbr-bars {
+        gap: 2px;
+      }
+    }
+
+    .sbr-bar {
+      position: relative;
+      display: block;
+      height: 32px;
+      min-width: 0;
+      flex: 1;
+      border-radius: 9999px;
+      transform-origin: center bottom;
+    }
+
+    .sbr-bar-fill {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      opacity: 1;
+      transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .sbr-bar-fill[data-entering="true"] {
+      opacity: 0;
+    }
+
+    .sbr-bar-fill[data-exiting="true"] {
+      opacity: 0;
+      transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .sbr-bar-ring {
+      pointer-events: none;
+      position: absolute;
+      inset: -2px;
+      border-radius: inherit;
+      box-shadow: 0 0 0 1px var(--bar-ring);
+      opacity: 0;
+      transition: opacity 100ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .sbr-bar[data-active="true"] .sbr-bar-ring {
+      opacity: 1;
+    }
+
+    .sbr-range {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: crosshair;
+    }
+
+    .sbr-ends {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+    }
+
+    /* Legend */
+    .sbr-legend {
+      padding-top: 8px;
+      margin: 0;
+      padding-left: 0;
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 16px;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+    }
+
+    .sbr-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sbr-legend-pill {
+      width: 6px;
+      height: 12px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+    }
+
+    /* Floating Inspection Tooltip */
+    .sbr-tooltip {
+      position: fixed;
+      z-index: 40;
+      pointer-events: none;
+      max-width: 256px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--tooltip-bg);
+      padding: 6px 12px;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--fg);
+      box-shadow: var(--tooltip-shadow);
+      opacity: 0;
+      transform: scale(0.97);
+      transform-origin: bottom center;
+      transition:
+        opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .sbr-tooltip[data-side="bottom"] {
+      transform-origin: top center;
+    }
+
+    .sbr-tooltip[data-open="true"] {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .sbr-tooltip[data-closing="true"] {
+      opacity: 0;
+      transform: scale(0.97);
+      transition:
+        opacity 120ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .sbr-tooltip[data-instant="true"] {
+      transition: none !important;
+    }
+
+    .sbr-tooltip[hidden] {
+      display: none !important;
+    }
+
+    .sbr-tip-body {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .sbr-tip-date {
+      color: var(--muted-fg);
+    }
+
+    .sbr-tip-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .sbr-tip-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .sbr-tip-desc {
+      color: var(--muted-fg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sbr-btn,
+      .sbr-bar-fill,
+      .sbr-bar-ring,
+      .sbr-tooltip {
+        transition-duration: 0.01ms !important;
+      }
+      .sbr-btn:active {
+        transform: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="sbr-font-warm" aria-hidden="true">
+    <span class="sbr-warm-s400">48 days of status Aug 21 Oct 7</span>
+    <span class="sbr-warm-s500">API Website Operational Degraded Outage</span>
+  </div>
+
+  <main class="sbr-stage">
+    <div class="sbr-shell">
+      <div class="sbr-toolbar">
+        <span class="sbr-period-title">48 days of status</span>
+        <div class="sbr-actions">
+          <button type="button" class="sbr-btn" id="sbr-replay-btn">Replay</button>
+          <button type="button" class="sbr-btn" id="sbr-incident-btn">Simulate incident</button>
+        </div>
+      </div>
+
+      <!-- API Status Section -->
+      <section class="sbr-section" id="sbr-sec-api" aria-label="API status">
+        <div class="sbr-row-head">
+          <span class="sbr-service-name">API</span>
+          <span class="sbr-service-summary" id="sbr-api-summary">Operational</span>
+        </div>
+        <div class="sbr-plot">
+          <div class="sbr-track" id="sbr-track-api">
+            <div class="sbr-bars" id="sbr-bars-api" aria-hidden="true"></div>
+            <input
+              type="range"
+              class="sbr-range"
+              id="sbr-range-api"
+              aria-label="API status: inspect period"
+              min="0"
+              max="47"
+              step="1"
+              value="0"
+            >
+          </div>
+          <div class="sbr-ends">
+            <span id="sbr-api-start">Aug 21</span>
+            <span id="sbr-api-end">Oct 7</span>
+          </div>
+        </div>
+        <div class="sbr-sr-only">
+          <table>
+            <caption>API status data</caption>
+            <thead>
+              <tr>
+                <th scope="col">Period</th>
+                <th scope="col">Status</th>
+                <th scope="col">Details</th>
+              </tr>
+            </thead>
+            <tbody id="sbr-tbody-api"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Website Status Section -->
+      <section class="sbr-section sbr-section-divider" id="sbr-sec-website" aria-label="Website status">
+        <div class="sbr-row-head">
+          <span class="sbr-service-name">Website</span>
+          <span class="sbr-service-summary" id="sbr-website-summary">Operational</span>
+        </div>
+        <div class="sbr-plot">
+          <div class="sbr-track" id="sbr-track-website">
+            <div class="sbr-bars" id="sbr-bars-website" aria-hidden="true"></div>
+            <input
+              type="range"
+              class="sbr-range"
+              id="sbr-range-website"
+              aria-label="Website status: inspect period"
+              min="0"
+              max="47"
+              step="1"
+              value="0"
+            >
+          </div>
+          <div class="sbr-ends">
+            <span id="sbr-website-start">Aug 21</span>
+            <span id="sbr-website-end">Oct 7</span>
+          </div>
+        </div>
+
+        <ul class="sbr-legend" aria-label="Status legend">
+          <li class="sbr-legend-item">
+            <span class="sbr-legend-pill" style="background: var(--st-operational);" aria-hidden="true"></span>
+            <span>Operational</span>
+          </li>
+          <li class="sbr-legend-item">
+            <span class="sbr-legend-pill" style="background: var(--st-degraded);" aria-hidden="true"></span>
+            <span>Degraded</span>
+          </li>
+          <li class="sbr-legend-item">
+            <span class="sbr-legend-pill" style="background: var(--st-outage);" aria-hidden="true"></span>
+            <span>Outage</span>
+          </li>
+        </ul>
+
+        <div class="sbr-sr-only">
+          <table>
+            <caption>Website status data</caption>
+            <thead>
+              <tr>
+                <th scope="col">Period</th>
+                <th scope="col">Status</th>
+                <th scope="col">Details</th>
+              </tr>
+            </thead>
+            <tbody id="sbr-tbody-website"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Shared Mutually-Exclusive Inspection Tooltip -->
+    <div class="sbr-tooltip" id="sbr-tooltip" role="tooltip" hidden>
+      <div class="sbr-tip-body">
+        <span class="sbr-tip-date" id="sbr-tip-date"></span>
+        <span class="sbr-tip-status">
+          <span class="sbr-tip-dot" id="sbr-tip-dot" aria-hidden="true"></span>
+          <span id="sbr-tip-label"></span>
+        </span>
+        <span class="sbr-tip-desc" id="sbr-tip-desc"></span>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load('400 14px Inter'),
+          document.fonts.load('500 14px Inter')
+        ]).catch(function () {});
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      var reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+      var hoverMq = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+      var STATUS_MAP = {
+        operational: { id: 'operational', label: 'Operational', color: 'var(--st-operational)' },
+        degraded: { id: 'degraded', label: 'Degraded', color: 'var(--st-degraded)' },
+        outage: { id: 'outage', label: 'Outage', color: 'var(--st-outage)' }
+      };
+
+      /* Deterministic 48-Day UTC History (2026-08-21 .. 2026-10-07) */
+      var fmtShortUtc = new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC'
+      });
+
+      var BASE_HISTORY = Array.from({ length: 48 }, function (_, i) {
+        var date = new Date(Date.UTC(2026, 7, 21 + i));
+        return {
+          id: date.toISOString().slice(0, 10),
+          label: fmtShortUtc.format(date),
+          status: i === 8 ? 'degraded' : 'operational',
+          description: i === 8 ? 'Elevated response times for 12 minutes.' : 'All checks passed.'
+        };
+      });
+
+      var WEBSITE_DATA = BASE_HISTORY.map(function (d) {
+        return {
+          id: d.id,
+          label: d.label,
+          status: 'operational',
+          description: 'All checks passed.'
+        };
+      });
+
+      function buildApiData(incidentActive) {
+        return BASE_HISTORY.map(function (d, i) {
+          if (incidentActive && i >= 45) {
+            return {
+              id: d.id,
+              label: d.label,
+              status: i === 46 ? 'outage' : 'degraded',
+              description: i === 46 ? 'Requests failed for 4 minutes.' : 'Elevated response times.'
+            };
+          }
+          return d;
+        });
+      }
+
+      /* State */
+      var incident = params.get('incident') === '1';
+      var activeChartId = null;
+      var activeBarIndex = -1;
+      var tooltipCloseTimer = 0;
+
+      /* Elements */
+      var replayBtn = document.getElementById('sbr-replay-btn');
+      var incidentBtn = document.getElementById('sbr-incident-btn');
+      var apiSummaryEl = document.getElementById('sbr-api-summary');
+
+      var tooltipEl = document.getElementById('sbr-tooltip');
+      var tipDateEl = document.getElementById('sbr-tip-date');
+      var tipDotEl = document.getElementById('sbr-tip-dot');
+      var tipLabelEl = document.getElementById('sbr-tip-label');
+      var tipDescEl = document.getElementById('sbr-tip-desc');
+
+      var charts = {
+        api: {
+          id: 'api',
+          data: buildApiData(incident),
+          trackEl: document.getElementById('sbr-track-api'),
+          barsWrapEl: document.getElementById('sbr-bars-api'),
+          rangeEl: document.getElementById('sbr-range-api'),
+          startEl: document.getElementById('sbr-api-start'),
+          endEl: document.getElementById('sbr-api-end'),
+          tbodyEl: document.getElementById('sbr-tbody-api'),
+          barEls: [],
+          lastIndex: 0,
+          focused: false,
+          pointerDriven: false
+        },
+        website: {
+          id: 'website',
+          data: WEBSITE_DATA,
+          trackEl: document.getElementById('sbr-track-website'),
+          barsWrapEl: document.getElementById('sbr-bars-website'),
+          rangeEl: document.getElementById('sbr-range-website'),
+          startEl: document.getElementById('sbr-website-start'),
+          endEl: document.getElementById('sbr-website-end'),
+          tbodyEl: document.getElementById('sbr-tbody-website'),
+          barEls: [],
+          lastIndex: 0,
+          focused: false,
+          pointerDriven: false
+        }
+      };
+
+      /* Create Bar DOM & Accessible SR Table */
+      function initChartDom(chart) {
+        var frag = document.createDocumentFragment();
+        chart.barEls = [];
+        chart.data.forEach(function (datum) {
+          var st = STATUS_MAP[datum.status];
+          var bar = document.createElement('span');
+          bar.className = 'sbr-bar';
+          bar.setAttribute('data-period', datum.id);
+          bar.setAttribute('data-status', st.id);
+
+          var fill = document.createElement('span');
+          fill.className = 'sbr-bar-fill';
+          fill.setAttribute('data-fill-status', st.id);
+          fill.style.background = st.color;
+
+          var ring = document.createElement('span');
+          ring.className = 'sbr-bar-ring';
+
+          bar.appendChild(fill);
+          bar.appendChild(ring);
+          frag.appendChild(bar);
+          chart.barEls.push(bar);
+        });
+        chart.barsWrapEl.innerHTML = '';
+        chart.barsWrapEl.appendChild(frag);
+        chart.startEl.textContent = chart.data[0].label;
+        chart.endEl.textContent = chart.data[chart.data.length - 1].label;
+        syncChartA11y(chart);
+      }
+
+      function syncRangeAria(chart, index) {
+        var idx = Math.max(0, Math.min(chart.data.length - 1, index));
+        var d = chart.data[idx];
+        var st = STATUS_MAP[d.status];
+        chart.rangeEl.value = String(idx);
+        chart.rangeEl.setAttribute(
+          'aria-valuetext',
+          [d.label, st.label, d.description].filter(Boolean).join('. ')
+        );
+        if (activeChartId === chart.id && activeBarIndex >= 0) {
+          chart.rangeEl.setAttribute('aria-describedby', 'sbr-tooltip');
+        } else {
+          chart.rangeEl.removeAttribute('aria-describedby');
+        }
+      }
+
+      function syncChartA11y(chart) {
+        var rowsHtml = '';
+        chart.data.forEach(function (d) {
+          var st = STATUS_MAP[d.status];
+          rowsHtml +=
+            '<tr><th scope="row">' + d.label + '</th><td>' + st.label + '</td><td>' + (d.description || '') + '</td></tr>';
+        });
+        chart.tbodyEl.innerHTML = rowsHtml;
+        syncRangeAria(chart, chart.lastIndex);
+      }
+
+      /* Crossfade Changed Bars (API Incident Simulation) */
+      function crossfadeChartData(chart, nextData) {
+        var prevData = chart.data;
+        chart.data = nextData;
+
+        nextData.forEach(function (nextDatum, idx) {
+          var prevDatum = prevData[idx];
+          if (prevDatum && prevDatum.status === nextDatum.status) return;
+
+          var bar = chart.barEls[idx];
+          var st = STATUS_MAP[nextDatum.status];
+          bar.setAttribute('data-status', st.id);
+
+          if (isStatic || reducedMq.matches) {
+            Array.prototype.slice.call(bar.querySelectorAll('.sbr-bar-fill')).forEach(function (el, k) {
+              if (k === 0) {
+                el.style.background = st.color;
+                el.removeAttribute('data-entering');
+                el.removeAttribute('data-exiting');
+              } else {
+                el.remove();
+              }
+            });
+            return;
+          }
+
+          var oldFills = Array.prototype.slice.call(bar.querySelectorAll('.sbr-bar-fill'));
+          var newFill = document.createElement('span');
+          newFill.className = 'sbr-bar-fill';
+          newFill.style.background = st.color;
+          newFill.setAttribute('data-entering', 'true');
+
+          var ringEl = bar.querySelector('.sbr-bar-ring');
+          bar.insertBefore(newFill, ringEl);
+
+          requestAnimationFrame(function () {
+            newFill.removeAttribute('data-entering');
+            oldFills.forEach(function (oldEl) {
+              oldEl.setAttribute('data-exiting', 'true');
+            });
+            setTimeout(function () {
+              oldFills.forEach(function (oldEl) {
+                if (oldEl.parentNode) oldEl.remove();
+              });
+            }, 150);
+          });
+        });
+
+        syncChartA11y(chart);
+        if (activeChartId === chart.id && activeBarIndex >= 0) {
+          renderTooltipContent();
+          positionTooltip();
+        }
+      }
+
+      /* Self-Terminating Wave Entrance (SPRING_PRESS k=500, d=30, m=0.6, 180ms span, 0 idle rAF) */
+      var waveRafId = 0;
+
+      function stopWaveEntrance(snapToRest) {
+        if (waveRafId) {
+          cancelAnimationFrame(waveRafId);
+          waveRafId = 0;
+        }
+        if (snapToRest) {
+          [charts.api, charts.website].forEach(function (ch) {
+            ch.barEls.forEach(function (bar) {
+              bar.style.opacity = '';
+              bar.style.transform = '';
+            });
+          });
+        }
+      }
+
+      function playWaveEntrance() {
+        stopWaveEntrance(false);
+        var allGroups = [charts.api.barEls, charts.website.barEls];
+
+        if (isStatic) {
+          stopWaveEntrance(true);
+          return;
+        }
+
+        if (reducedMq.matches) {
+          allGroups.forEach(function (bars) {
+            bars.forEach(function (bar) {
+              bar.style.transform = '';
+              bar.style.opacity = '0';
+              bar.style.transition = 'opacity 150ms cubic-bezier(0.16, 1, 0.3, 1)';
+            });
+          });
+          requestAnimationFrame(function () {
+            allGroups.forEach(function (bars) {
+              bars.forEach(function (bar) {
+                bar.style.opacity = '1';
+              });
+            });
+            setTimeout(function () {
+              allGroups.forEach(function (bars) {
+                bars.forEach(function (bar) {
+                  bar.style.opacity = '';
+                  bar.style.transition = '';
+                });
+              });
+            }, 180);
+          });
+          return;
+        }
+
+        /* Prepare 48 spring states shared by index across both tracks */
+        var count = 48;
+        var spanMs = 180;
+        var opacityDurMs = 240;
+        var k = 500;
+        var d = 30;
+        var m = 0.6;
+
+        var items = Array.from({ length: count }, function (_, i) {
+          return {
+            delay: (i / (count - 1)) * spanMs,
+            started: false,
+            x: 0,
+            v: 0,
+            doneSpring: false
+          };
+        });
+
+        allGroups.forEach(function (bars) {
+          bars.forEach(function (bar) {
+            bar.style.opacity = '0';
+            bar.style.transform = 'translateY(4px) scaleY(0.9)';
+          });
+        });
+
+        var t0 = performance.now();
+        var lastNow = t0;
+
+        function cubicOut(t) {
+          return 1 - Math.pow(1 - t, 3.4);
+        }
+
+        function stepWave(now) {
+          waveRafId = 0;
+          var elapsed = now - t0;
+          var dt = Math.min(0.064, Math.max(0.001, (now - lastNow) / 1000));
+          lastNow = now;
+          var subSteps = Math.max(1, Math.ceil(dt / (1 / 240)));
+          var h = dt / subSteps;
+
+          var allFinished = true;
+
+          for (var i = 0; i < count; i++) {
+            var item = items[i];
+            var localMs = elapsed - item.delay;
+            if (localMs < 0) {
+              allFinished = false;
+              continue;
+            }
+
+            var opRaw = Math.min(1, localMs / opacityDurMs);
+            var op = opRaw >= 1 ? 1 : cubicOut(opRaw);
+
+            if (!item.doneSpring) {
+              for (var s = 0; s < subSteps; s++) {
+                var a = (-k * (item.x - 1) - d * item.v) / m;
+                item.v += a * h;
+                item.x += item.v * h;
+              }
+              if ((Math.abs(1 - item.x) < 0.0015 && Math.abs(item.v) < 0.008) || localMs > 900) {
+                item.x = 1;
+                item.v = 0;
+                item.doneSpring = true;
+              }
+            }
+
+            var finishedThis = item.doneSpring && opRaw >= 1;
+            if (!finishedThis) allFinished = false;
+
+            var ty = (1 - item.x) * 4;
+            var sy = 0.9 + item.x * 0.1;
+            var tf = finishedThis ? '' : ('translateY(' + ty.toFixed(3) + 'px) scaleY(' + sy.toFixed(4) + ')');
+            var opStr = finishedThis ? '' : op.toFixed(3);
+
+            for (var g = 0; g < allGroups.length; g++) {
+              var barEl = allGroups[g][i];
+              barEl.style.opacity = opStr;
+              barEl.style.transform = tf;
+            }
+          }
+
+          if (allFinished || elapsed > 1300) {
+            stopWaveEntrance(true);
+            return;
+          }
+          waveRafId = requestAnimationFrame(stepWave);
+        }
+
+        waveRafId = requestAnimationFrame(stepWave);
+      }
+
+      /* Tooltip & Active Ring Management (Globally Mutually Exclusive) */
+      function clearActiveRings() {
+        [charts.api, charts.website].forEach(function (ch) {
+          ch.barEls.forEach(function (b) {
+            b.removeAttribute('data-active');
+          });
+          ch.rangeEl.removeAttribute('aria-describedby');
+        });
+      }
+
+      function renderTooltipContent() {
+        if (!activeChartId || activeBarIndex < 0) return;
+        var chart = charts[activeChartId];
+        var d = chart.data[activeBarIndex];
+        var st = STATUS_MAP[d.status];
+        tipDateEl.textContent = d.label;
+        tipDotEl.style.background = st.color;
+        tipLabelEl.textContent = st.label;
+        tipDescEl.textContent = d.description || '';
+        tipDescEl.hidden = !d.description;
+      }
+
+      function positionTooltip() {
+        if (!activeChartId || activeBarIndex < 0 || tooltipEl.hidden) return;
+        var chart = charts[activeChartId];
+        var rect = chart.trackEl.getBoundingClientRect();
+        if (!rect.width) return;
+
+        var tipRect = tooltipEl.getBoundingClientRect();
+        var tipW = tipRect.width || 200;
+        var tipH = tipRect.height || 70;
+
+        var anchorX = rect.left + ((activeBarIndex + 0.5) / chart.data.length) * rect.width;
+        var left = Math.max(8, Math.min(anchorX - tipW / 2, window.innerWidth - tipW - 8));
+
+        var preferredTop = rect.top - 4 - tipH;
+        var side = 'top';
+        var top = preferredTop;
+        if (preferredTop < 8) {
+          side = 'bottom';
+          top = rect.bottom + 4;
+        }
+
+        tooltipEl.setAttribute('data-side', side);
+        tooltipEl.style.left = Math.round(left) + 'px';
+        tooltipEl.style.top = Math.round(top) + 'px';
+      }
+
+      function setInspection(chartId, barIdx, instant) {
+        if (tooltipCloseTimer) {
+          clearTimeout(tooltipCloseTimer);
+          tooltipCloseTimer = 0;
+        }
+
+        var wasAlreadyOpen = !tooltipEl.hidden && tooltipEl.getAttribute('data-open') === 'true';
+        activeChartId = chartId;
+        activeBarIndex = Math.max(0, Math.min(47, barIdx));
+        var chart = charts[chartId];
+        chart.lastIndex = activeBarIndex;
+
+        clearActiveRings();
+        var barEl = chart.barEls[activeBarIndex];
+        if (barEl) barEl.setAttribute('data-active', 'true');
+        syncRangeAria(chart, activeBarIndex);
+
+        renderTooltipContent();
+        tooltipEl.hidden = false;
+        tooltipEl.removeAttribute('data-closing');
+
+        if (instant || wasAlreadyOpen || isStatic || reducedMq.matches) {
+          tooltipEl.setAttribute('data-instant', 'true');
+          tooltipEl.setAttribute('data-open', 'true');
+          positionTooltip();
+          requestAnimationFrame(function () {
+            tooltipEl.removeAttribute('data-instant');
+          });
+        } else {
+          tooltipEl.removeAttribute('data-open');
+          positionTooltip();
+          requestAnimationFrame(function () {
+            tooltipEl.setAttribute('data-open', 'true');
+          });
+        }
+      }
+
+      function closeInspection(onlyChartId) {
+        if (!activeChartId) return;
+        if (onlyChartId && activeChartId !== onlyChartId) return;
+
+        activeChartId = null;
+        activeBarIndex = -1;
+        clearActiveRings();
+
+        if (isStatic || reducedMq.matches) {
+          tooltipEl.hidden = true;
+          tooltipEl.removeAttribute('data-open');
+          tooltipEl.removeAttribute('data-closing');
+          return;
+        }
+
+        tooltipEl.removeAttribute('data-open');
+        tooltipEl.setAttribute('data-closing', 'true');
+        if (tooltipCloseTimer) clearTimeout(tooltipCloseTimer);
+        tooltipCloseTimer = setTimeout(function () {
+          tooltipCloseTimer = 0;
+          if (!activeChartId) {
+            tooltipEl.hidden = true;
+            tooltipEl.removeAttribute('data-closing');
+          }
+        }, 125);
+      }
+
+      /* Bind Range Input Pointer & Keyboard Events per Chart */
+      function bindChartInteraction(chart) {
+        var range = chart.rangeEl;
+
+        function inspectFromPointer(e) {
+          var bounds = range.getBoundingClientRect();
+          if (!bounds.width) return;
+          var frac = Math.min(1, Math.max(0, (e.clientX - bounds.left) / bounds.width));
+          var idx = Math.min(chart.data.length - 1, Math.floor(frac * chart.data.length));
+          var movingAlongSame = (activeChartId === chart.id && !tooltipEl.hidden);
+          setInspection(chart.id, idx, movingAlongSame);
+        }
+
+        range.addEventListener('focus', function () {
+          chart.focused = true;
+          if (!chart.pointerDriven) {
+            setInspection(chart.id, chart.lastIndex, true);
+          }
+        });
+
+        range.addEventListener('blur', function () {
+          chart.focused = false;
+          chart.pointerDriven = false;
+          closeInspection(chart.id);
+        });
+
+        range.addEventListener('pointerenter', function (e) {
+          if (hoverMq.matches && e.pointerType !== 'touch') {
+            inspectFromPointer(e);
+          }
+        });
+
+        range.addEventListener('pointermove', function (e) {
+          if (e.pointerType === 'touch' ? e.buttons === 1 : (hoverMq.matches || e.buttons === 1)) {
+            inspectFromPointer(e);
+          }
+        });
+
+        range.addEventListener('pointerleave', function () {
+          if (!chart.focused || chart.pointerDriven) {
+            closeInspection(chart.id);
+          }
+        });
+
+        range.addEventListener('pointerdown', function (e) {
+          chart.pointerDriven = true;
+          inspectFromPointer(e);
+        });
+
+        range.addEventListener('pointercancel', function () {
+          chart.pointerDriven = false;
+          closeInspection(chart.id);
+        });
+
+        range.addEventListener('click', function () {
+          chart.pointerDriven = false;
+        });
+
+        range.addEventListener('keydown', function (e) {
+          chart.pointerDriven = false;
+          if (e.key === 'Escape') {
+            closeInspection(chart.id);
+          } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].indexOf(e.key) !== -1) {
+            setTimeout(function () {
+              var idx = Number(range.value) || 0;
+              setInspection(chart.id, idx, true);
+            }, 0);
+          }
+        });
+
+        range.addEventListener('input', function () {
+          if (chart.pointerDriven) return;
+          var idx = Number(range.value) || 0;
+          setInspection(chart.id, idx, true);
+        });
+      }
+
+      /* Toolbar Controls */
+      function syncIncidentUi() {
+        incidentBtn.textContent = incident ? 'Resolve incident' : 'Simulate incident';
+        apiSummaryEl.textContent = incident ? 'Degraded' : 'Operational';
+      }
+
+      replayBtn.addEventListener('click', function () {
+        playWaveEntrance();
+      });
+
+      incidentBtn.addEventListener('click', function () {
+        incident = !incident;
+        syncIncidentUi();
+        crossfadeChartData(charts.api, buildApiData(incident));
+      });
+
+      window.addEventListener('resize', positionTooltip);
+      window.addEventListener('scroll', positionTooltip, { passive: true });
+      darkMq.addEventListener('change', function () {
+        positionTooltip();
+      });
+
+      /* Initialize */
+      syncIncidentUi();
+      initChartDom(charts.api);
+      initChartDom(charts.website);
+      bindChartInteraction(charts.api);
+      bindChartInteraction(charts.website);
+
+      playWaveEntrance();
+
+      /* URL Parameter ?inspect=<api|website>:<0..47> */
+      var inspectParam = params.get('inspect');
+      if (inspectParam) {
+        var parts = inspectParam.split(':');
+        var targetChart = parts[0];
+        var targetIdx = Number(parts[1]);
+        if ((targetChart === 'api' || targetChart === 'website') && Number.isInteger(targetIdx) && targetIdx >= 0 && targetIdx <= 47) {
+          setInspection(targetChart, targetIdx, true);
+          if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(positionTooltip).catch(function () {});
+          }
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
