@@ -43,7 +43,7 @@ description: 通用的界面设计与前端实现规范（UI / UX / 动效 / 前
 | 模板味、新设计两遍法、素材题材、展示视频、参考站品牌外泄 | `references/anti-slop-checklist.md` |
 | 界面图标选库、线宽、尺寸、变体、动效；自绘图标；应用图标与 favicon | `references/icon-design.md` |
 | 去参考站实测数值 | `references/measure-flow.md` |
-| 找 demo、做 demo、demo 入库 | `references/demo-library.md` |
+| 找 demo、做 demo、demo 入库、把 demo 的技法用到已有产品 | `references/demo-library.md` |
 | 交付前验收 | `references/qa-rubric.md` |
 
 ## 底线
