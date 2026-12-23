@@ -1,0 +1,1181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Swipe Deck（https://beui.dev/blocks/swipe-deck · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写，零外链图片。
+    Adapted from beUI Swipe Deck (https://beui.dev/blocks/swipe-deck · https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Zero-dependency standalone vanilla HTML/CSS/JS rewrite with original architectural prints.
+  -->
+  <title>Swipe Deck — Elastic Card Physics, Stamps &amp; Undo</title>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+      if (params.get('static') === '1') {
+        document.documentElement.setAttribute('data-static', '1');
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --stamp-bg: rgba(252, 252, 252, 0.92);
+      --card: #f7f7f7;
+      --muted: #f2f2f2;
+      --muted-fg: #6b6b6b;
+      --border: rgba(23, 23, 23, 0.08);
+      --border-strong: rgba(23, 23, 23, 0.16);
+      --focus-solid: #171717;
+      --card-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.12), 0 2px 6px -1px rgba(0, 0, 0, 0.05);
+      --tip-shadow: 0 10px 24px -4px rgba(0, 0, 0, 0.14);
+
+      --success: #059669;
+      --danger: #e11d48;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --stamp-bg: rgba(21, 21, 21, 0.92);
+        --card: #1c1c1c;
+        --muted: #222222;
+        --muted-fg: #949494;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.16);
+        --focus-solid: #f2f2f2;
+        --card-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.52), 0 2px 8px -1px rgba(0, 0, 0, 0.35);
+        --tip-shadow: 0 12px 28px -4px rgba(0, 0, 0, 0.55);
+
+        --success: #34d399;
+        --danger: #fb7185;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --stamp-bg: rgba(21, 21, 21, 0.92);
+      --card: #1c1c1c;
+      --muted: #222222;
+      --muted-fg: #949494;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --focus-solid: #f2f2f2;
+      --card-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.52), 0 2px 8px -1px rgba(0, 0, 0, 0.35);
+      --tip-shadow: 0 12px 28px -4px rgba(0, 0, 0, 0.55);
+
+      --success: #34d399;
+      --danger: #fb7185;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: clip;
+    }
+
+    .swd-sr-only,
+    .swd-font-warm {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+      pointer-events: none;
+    }
+
+    .swd-warm-400 { font-family: var(--font-sans); font-weight: 400; }
+    .swd-warm-500 { font-family: var(--font-sans); font-weight: 500; }
+    .swd-warm-600 { font-family: var(--font-sans); font-weight: 600; }
+
+    .swd-stage {
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px;
+      background: var(--bg);
+      color: var(--fg);
+      overflow-x: clip;
+    }
+
+    .swd-shell {
+      width: 100%;
+      max-width: 240px;
+      min-width: 0;
+    }
+
+    .swd-stack-wrap {
+      padding-bottom: 24px;
+    }
+
+    .swd-stack {
+      position: relative;
+      isolation: isolate;
+      aspect-ratio: 3 / 4;
+      width: 100%;
+    }
+
+    .swd-empty {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 16px;
+      border: 1px dashed var(--border-strong);
+      padding: 24px;
+      text-align: center;
+      font-size: 14px;
+      line-height: 20px;
+      color: var(--muted-fg);
+      transition: opacity 180ms var(--ease-out);
+    }
+
+    .swd-empty[data-covered="true"] {
+      opacity: 0;
+    }
+
+    .swd-slot {
+      position: absolute;
+      inset: 0;
+      transform-origin: bottom center;
+      will-change: transform;
+    }
+
+    .swd-card {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      box-shadow: var(--card-shadow);
+      user-select: none;
+      -webkit-user-select: none;
+      will-change: transform, opacity;
+    }
+
+    .swd-card[data-top="true"] {
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .swd-card[data-dragging="true"] {
+      cursor: grabbing;
+    }
+
+    .swd-art {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    .swd-meta {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 40px 12px 12px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.74), rgba(0, 0, 0, 0.28) 58%, rgba(0, 0, 0, 0));
+      color: #ffffff;
+      pointer-events: none;
+    }
+
+    .swd-title {
+      margin: 0;
+      font-size: 14px;
+      line-height: 19px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .swd-sub {
+      margin: 2px 0 0;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.82);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+    }
+
+    .swd-stamp {
+      position: absolute;
+      top: 16px;
+      padding: 2px 10px;
+      border-radius: 9999px;
+      background: var(--stamp-bg);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .swd-stamp-like {
+      left: 16px;
+      border: 2px solid var(--success);
+      color: var(--success);
+      transform: rotate(-12deg);
+    }
+
+    .swd-stamp-pass {
+      right: 16px;
+      border: 2px solid var(--danger);
+      color: var(--danger);
+      transform: rotate(12deg);
+    }
+
+    .swd-controls {
+      margin-top: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .swd-btn {
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted-fg);
+      cursor: pointer;
+      outline: none;
+      transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 120ms var(--ease-out), opacity 150ms;
+    }
+
+    .swd-btn-lg {
+      width: 48px;
+      height: 48px;
+    }
+
+    .swd-btn-sm {
+      width: 36px;
+      height: 36px;
+    }
+
+    .swd-btn:active:not(:disabled) {
+      transform: scale(0.92);
+    }
+
+    .swd-btn:disabled {
+      pointer-events: none;
+      opacity: 0.4;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .swd-btn-pass:hover:not(:disabled) {
+        color: var(--danger);
+        border-color: var(--border-strong);
+      }
+      .swd-btn-undo:hover:not(:disabled) {
+        color: var(--fg);
+        border-color: var(--border-strong);
+      }
+      .swd-btn-like:hover:not(:disabled) {
+        color: var(--success);
+        border-color: var(--border-strong);
+      }
+    }
+
+    .swd-btn:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-solid);
+    }
+
+    .swd-tooltip {
+      position: fixed;
+      z-index: 50;
+      padding: 4px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      box-shadow: var(--tip-shadow);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      pointer-events: none;
+      transform: translate(-50%, 0);
+      opacity: 0;
+      transition: opacity 140ms var(--ease-out);
+    }
+
+    .swd-tooltip[data-open="true"] {
+      opacity: 1;
+    }
+
+    html[data-static="1"] *,
+    html[data-static="1"] *::before,
+    html[data-static="1"] *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0ms !important;
+        animation-duration: 0ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="swd-font-warm" aria-hidden="true">
+    <span class="swd-warm-400">Bergen Coast · $180 night</span>
+    <span class="swd-warm-500">Pass Undo Like</span>
+    <span class="swd-warm-600">Fjord Pavilion LIKE</span>
+  </div>
+
+  <main class="swd-stage">
+    <section class="swd-shell" aria-label="Card deck">
+      <div class="swd-stack-wrap">
+        <div class="swd-stack" id="swd-stack">
+          <div class="swd-empty">No more cards</div>
+        </div>
+      </div>
+
+      <div class="swd-controls">
+        <button type="button" class="swd-btn swd-btn-lg swd-btn-pass" id="swd-btn-pass" aria-label="Pass" data-tip="Pass">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+
+        <button type="button" class="swd-btn swd-btn-sm swd-btn-undo" id="swd-btn-undo" aria-label="Undo" data-tip="Undo" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+          </svg>
+        </button>
+
+        <button type="button" class="swd-btn swd-btn-lg swd-btn-like" id="swd-btn-like" aria-label="Like" data-tip="Like">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="swd-sr-only" aria-live="polite" id="swd-live"></div>
+    </section>
+  </main>
+
+  <div class="swd-tooltip" id="swd-tooltip" role="tooltip" hidden></div>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      var darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+      var reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var hoverMql = window.matchMedia('(hover: hover) and (pointer: fine)');
+      var paused = false;
+
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('400 12px Inter');
+        document.fonts.load('500 12px Inter');
+        document.fonts.load('600 14px Inter');
+      }
+
+      function skipMotion() {
+        return isStatic || reduceMql.matches || paused;
+      }
+
+      /* 4 Original Architectural Print Cards (zero external images) */
+      var CARDS = [
+        {
+          id: 'fjord-pavilion',
+          title: 'Fjord Pavilion',
+          subtitle: 'Bergen Coast · $180 night',
+          art: [
+            '<svg class="swd-art" viewBox="0 0 240 320" xmlns="http://www.w3.org/2000/svg">',
+              '<defs><linearGradient id="swd-g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#13223a"/><stop offset="62%" stop-color="#253f5e"/><stop offset="100%" stop-color="#101b2d"/></linearGradient></defs>',
+              '<rect width="240" height="320" fill="url(#swd-g1)"/>',
+              '<circle cx="176" cy="66" r="24" fill="#f3d58d"/>',
+              '<circle cx="176" cy="66" r="35" fill="none" stroke="#f3d58d" stroke-opacity="0.22" stroke-width="1"/>',
+              '<polygon points="0,194 62,126 116,158 164,118 240,166 240,214 0,214" fill="#1a2c46"/>',
+              '<polygon points="0,214 84,162 152,188 240,148 240,224 0,224" fill="#111e32"/>',
+              '<rect x="64" y="168" width="76" height="30" rx="2" fill="#2c241e"/>',
+              '<polygon points="56,170 102,148 148,170" fill="#3c3028"/>',
+              '<rect x="74" y="175" width="22" height="16" fill="#f6ad55"/>',
+              '<rect x="102" y="175" width="26" height="16" fill="#fbd38d"/>',
+              '<rect x="0" y="212" width="240" height="108" fill="#0d1829"/>',
+              '<rect x="76" y="222" width="52" height="3" rx="1.5" fill="#f6ad55" fill-opacity="0.65"/>',
+              '<rect x="84" y="232" width="38" height="2.5" rx="1.2" fill="#f6ad55" fill-opacity="0.42"/>',
+              '<rect x="158" y="226" width="36" height="2.5" rx="1.2" fill="#f3d58d" fill-opacity="0.45"/>',
+              '<rect x="166" y="238" width="22" height="2" rx="1" fill="#f3d58d" fill-opacity="0.28"/>',
+            '</svg>'
+          ].join('')
+        },
+        {
+          id: 'courtyard-atelier',
+          title: 'Courtyard Atelier',
+          subtitle: 'Porto Hills · $115 night',
+          art: [
+            '<svg class="swd-art" viewBox="0 0 240 320" xmlns="http://www.w3.org/2000/svg">',
+              '<rect width="240" height="320" fill="#efe4d3"/>',
+              '<polygon points="0,0 172,0 84,320 0,320" fill="#d97b52"/>',
+              '<path d="M26 250 V106 A42 42 0 0 1 110 106 V250 Z" fill="#fbf6ee"/>',
+              '<path d="M130 250 V106 A42 42 0 0 1 214 106 V250 Z" fill="#f4eadb"/>',
+              '<rect x="0" y="236" width="240" height="84" fill="#c25934"/>',
+              '<rect x="150" y="198" width="34" height="38" rx="4" fill="#9c4225"/>',
+              '<circle cx="167" cy="166" r="24" fill="#3d5a45"/>',
+              '<circle cx="152" cy="176" r="16" fill="#54765c"/>',
+              '<circle cx="182" cy="174" r="15" fill="#2f4736"/>',
+              '<rect x="36" y="216" width="92" height="8" rx="2" fill="#5c3d28"/>',
+              '<rect x="46" y="224" width="6" height="26" fill="#462d1d"/>',
+              '<rect x="112" y="224" width="6" height="26" fill="#462d1d"/>',
+            '</svg>'
+          ].join('')
+        },
+        {
+          id: 'monolith-house',
+          title: 'Monolith House',
+          subtitle: 'Almería Ridge · $240 night',
+          art: [
+            '<svg class="swd-art" viewBox="0 0 240 320" xmlns="http://www.w3.org/2000/svg">',
+              '<defs><linearGradient id="swd-g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1d4e89"/><stop offset="65%" stop-color="#487eb0"/></linearGradient></defs>',
+              '<rect width="240" height="214" fill="url(#swd-g3)"/>',
+              '<polygon points="0,214 96,174 176,196 240,168 240,320 0,320" fill="#d89b66"/>',
+              '<rect x="0" y="226" width="240" height="94" fill="#b86f43"/>',
+              '<rect x="30" y="136" width="152" height="44" fill="#eae2d6"/>',
+              '<polygon points="182,136 208,148 208,188 182,180" fill="#bfb5a4"/>',
+              '<rect x="58" y="180" width="98" height="46" fill="#cfc6b7"/>',
+              '<rect x="74" y="152" width="68" height="10" fill="#2c3e50"/>',
+              '<rect x="24" y="236" width="144" height="20" rx="2" fill="#487eb0" fill-opacity="0.72"/>',
+            '</svg>'
+          ].join('')
+        },
+        {
+          id: 'alpine-shelter',
+          title: 'Alpine Shelter',
+          subtitle: 'Engadin Pass · $160 night',
+          art: [
+            '<svg class="swd-art" viewBox="0 0 240 320" xmlns="http://www.w3.org/2000/svg">',
+              '<defs><linearGradient id="swd-g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#273646"/><stop offset="48%" stop-color="#5c6f7e"/><stop offset="76%" stop-color="#e8a87c"/></linearGradient></defs>',
+              '<rect width="240" height="240" fill="url(#swd-g4)"/>',
+              '<polygon points="0,210 68,112 132,184 192,102 240,164 240,250 0,250" fill="#4d6159"/>',
+              '<polygon points="68,112 88,136 56,142" fill="#edf2f4"/>',
+              '<polygon points="192,102 214,132 178,136" fill="#edf2f4"/>',
+              '<polygon points="0,236 92,174 176,214 240,186 240,320 0,320" fill="#253533"/>',
+              '<polygon points="120,174 86,232 154,232" fill="#3a2921"/>',
+              '<polygon points="120,188 104,226 136,226" fill="#f59e0b"/>',
+              '<line x1="120" y1="188" x2="120" y2="226" stroke="#3a2921" stroke-width="2.5"/>',
+            '</svg>'
+          ].join('')
+        }
+      ];
+
+      /* Physics Constants matching upstream SwipeDeck */
+      var THRESHOLD = 110;
+      var VISIBLE = 3;
+      var DEPTH_SCALE = 0.05;
+      var DEPTH_OFFSET = 12;
+      var ROTATE_PER_PX = 0.07;
+      var MAX_ROTATE = 20;
+      var FLICK_VELOCITY = 600;
+      var FLICK_DISTANCE = 30;
+      var OFFSCREEN = 1.4;
+      var SHEAR_SPEED = 1800;
+      var MAX_SHEAR = 7;
+      var MAX_LIFT = 90;
+
+      var WOBBLE = { stiffness: 260, damping: 12, mass: 0.6 };
+      var SPRING_BACK = { stiffness: 320, damping: 16, mass: 0.8 };
+      var SPRING_LAYOUT = { stiffness: 360, damping: 32, mass: 0.6 };
+      var FLING = { stiffness: 180, damping: 30, mass: 0.6 };
+
+      function clamp(v, lo, hi) {
+        return Math.min(hi, Math.max(lo, v));
+      }
+
+      function rubber(v) {
+        if (!v) return 0;
+        var s = v < 0 ? -1 : 1;
+        var a = Math.abs(v);
+        return s * MAX_LIFT * (1 - 1 / (1 + (a * 0.55) / MAX_LIFT));
+      }
+
+      function stepSpring(s, cfg, dt) {
+        var rem = Math.min(dt, 0.064);
+        var h = 0.004;
+        while (rem > 0) {
+          var step = rem < h ? rem : h;
+          var f = -cfg.stiffness * (s.pos - s.target) - cfg.damping * s.vel;
+          s.vel += (f / cfg.mass) * step;
+          s.pos += s.vel * step;
+          rem -= step;
+        }
+        if (Math.abs(s.target - s.pos) < 0.08 && Math.abs(s.vel) < 0.35) {
+          s.pos = s.target;
+          s.vel = 0;
+          return false;
+        }
+        return true;
+      }
+
+      /* Lazy Web Audio Swipe & Lift feedback */
+      var audioCtx = null;
+      function getAudio() {
+        if (isStatic || paused) return null;
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        try {
+          if (!audioCtx) audioCtx = new AC();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          return audioCtx;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function playSwipeSound() {
+        var ctx = getAudio();
+        if (!ctx) return;
+        try {
+          var now = ctx.currentTime;
+          var len = Math.ceil(ctx.sampleRate * 0.14);
+          var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          var d = buf.getChannelData(0);
+          for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+          var src = ctx.createBufferSource();
+          src.buffer = buf;
+          var bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.value = 0.8;
+          bp.frequency.setValueAtTime(1600, now);
+          bp.frequency.exponentialRampToValueAtTime(600, now + 0.11);
+          var g = ctx.createGain();
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.08, now + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+          src.connect(bp).connect(g).connect(ctx.destination);
+          src.start(now);
+          src.stop(now + 0.13);
+
+          var osc = ctx.createOscillator();
+          var og = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(360, now);
+          osc.frequency.exponentialRampToValueAtTime(160, now + 0.085);
+          og.gain.setValueAtTime(0.04, now);
+          og.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+          osc.connect(og).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.1);
+        } catch (_) {}
+      }
+
+      function playLiftSound() {
+        var ctx = getAudio();
+        if (!ctx) return;
+        try {
+          var now = ctx.currentTime;
+          var osc = ctx.createOscillator();
+          var og = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(180, now);
+          osc.frequency.exponentialRampToValueAtTime(340, now + 0.065);
+          og.gain.setValueAtTime(0.05, now);
+          og.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+          osc.connect(og).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } catch (_) {}
+      }
+
+      /* DOM & State */
+      var stackEl = document.getElementById('swd-stack');
+      var emptyEl = stackEl.querySelector('.swd-empty');
+      var passBtn = document.getElementById('swd-btn-pass');
+      var undoBtn = document.getElementById('swd-btn-undo');
+      var likeBtn = document.getElementById('swd-btn-like');
+      var liveEl = document.getElementById('swd-live');
+      var tooltipEl = document.getElementById('swd-tooltip');
+
+      var decisions = [];
+      var swipedParam = parseInt(params.get('swiped') || '0', 10);
+      if (!isNaN(swipedParam) && swipedParam > 0) {
+        for (var s = 0; s < Math.min(CARDS.length, swipedParam); s++) {
+          decisions.push({ id: CARDS[s].id, direction: s % 2 === 0 ? 'right' : 'left' });
+        }
+      }
+
+      var peekPx = parseFloat(params.get('peek') || '0');
+      if (isNaN(peekPx)) peekPx = 0;
+
+      var lean = 0;
+      var catchUp = { pos: 0, target: 0, vel: 0 };
+
+      /* Active card visual objects mapped by card id */
+      var cardViews = new Map();
+      var exitingCards = [];
+      var rafId = 0;
+      var lastTime = 0;
+
+      function createCardElement(card) {
+        var slot = document.createElement('div');
+        slot.className = 'swd-slot';
+        slot.innerHTML = [
+          '<div class="swd-card" role="group">',
+            card.art,
+            '<div class="swd-meta">',
+              '<p class="swd-title">' + card.title + '</p>',
+              '<p class="swd-sub">' + card.subtitle + '</p>',
+            '</div>',
+            '<span class="swd-stamp swd-stamp-like" aria-hidden="true">Like</span>',
+            '<span class="swd-stamp swd-stamp-pass" aria-hidden="true">Pass</span>',
+          '</div>'
+        ].join('');
+        stackEl.appendChild(slot);
+        return {
+          card: card,
+          slotEl: slot,
+          cardEl: slot.querySelector('.swd-card'),
+          likeEl: slot.querySelector('.swd-stamp-like'),
+          passEl: slot.querySelector('.swd-stamp-pass'),
+          x: { pos: 0, target: 0, vel: 0 },
+          y: { pos: 0, target: 0, vel: 0 },
+          rotate: { pos: 0, target: 0, vel: 0 },
+          skewX: { pos: 0, target: 0, vel: 0 },
+          opacity: 1,
+          fadeFrom: 1,
+          fadeTo: 1,
+          fadeStart: 0,
+          fadeDur: 0,
+          grab: 1,
+          dragging: false,
+          vx: 0,
+          vy: 0
+        };
+      }
+
+      function remainingCards() {
+        var decidedSet = new Set(decisions.map(function (d) { return d.id; }));
+        return CARDS.filter(function (c) { return !decidedSet.has(c.id); });
+      }
+
+      function syncDeckDOM(restoredDecision) {
+        var rem = remainingCards();
+        var shown = rem.slice(0, VISIBLE);
+        var shownIds = new Set(shown.map(function (c) { return c.id; }));
+
+        /* Remove non-shown, non-exiting views */
+        cardViews.forEach(function (view, id) {
+          if (!shownIds.has(id)) {
+            if (view.slotEl.parentNode) view.slotEl.remove();
+            cardViews.delete(id);
+          }
+        });
+
+        var deckW = stackEl.clientWidth || 240;
+
+        shown.forEach(function (card, depth) {
+          var isNew = !cardViews.has(card.id);
+          var view = isNew ? createCardElement(card) : cardViews.get(card.id);
+          if (isNew) {
+            cardViews.set(card.id, view);
+            if (restoredDecision && restoredDecision.id === card.id && !skipMotion()) {
+              var sign = restoredDecision.direction === 'right' ? 1 : -1;
+              view.x.pos = sign * deckW * OFFSCREEN;
+              view.x.target = 0;
+              view.x.vel = 0;
+              view.opacity = 0;
+              view.fadeFrom = 0;
+              view.fadeTo = 1;
+              view.fadeStart = performance.now();
+              view.fadeDur = 0.3;
+              if (depth === 0) lean = 1;
+            } else if (isNew && decisions.length > 0 && !skipMotion()) {
+              view.opacity = 0;
+              view.fadeFrom = 0;
+              view.fadeTo = 1;
+              view.fadeStart = performance.now();
+              view.fadeDur = 0.2;
+            }
+          }
+
+          var isTop = depth === 0;
+          view.depth = depth;
+          view.isTop = isTop;
+          view.slotEl.style.zIndex = String(VISIBLE + 2 - depth);
+          if (isTop) {
+            view.slotEl.removeAttribute('aria-hidden');
+            view.cardEl.setAttribute('data-top', 'true');
+            view.cardEl.setAttribute('aria-label', 'Card ' + (decisions.length + 1) + ' of ' + CARDS.length + ': ' + card.title);
+          } else {
+            view.slotEl.setAttribute('aria-hidden', 'true');
+            view.cardEl.removeAttribute('data-top');
+            view.cardEl.removeAttribute('aria-label');
+          }
+        });
+
+        passBtn.disabled = rem.length === 0;
+        likeBtn.disabled = rem.length === 0;
+        undoBtn.disabled = decisions.length === 0;
+        if (emptyEl) {
+          emptyEl.setAttribute('data-covered', shown.length >= 2 ? 'true' : 'false');
+        }
+      }
+
+      function applyVisuals() {
+        var reduce = reduceMql.matches;
+        var rem = remainingCards();
+        var topCard = rem[0] ? cardViews.get(rem[0].id) : null;
+        if (topCard) {
+          lean = Math.min(1, Math.abs(topCard.x.pos) / THRESHOLD);
+        } else {
+          lean = 0;
+        }
+
+        cardViews.forEach(function (v) {
+          var eff = Math.max(0, v.depth - lean - catchUp.pos);
+          var sc = 1 - eff * DEPTH_SCALE;
+          var oy = eff * DEPTH_OFFSET;
+          v.slotEl.style.transform = 'translate3d(0, ' + oy.toFixed(2) + 'px, 0) scale(' + sc.toFixed(4) + ')';
+
+          var drawY = reduce ? v.y.pos : rubber(v.y.pos);
+          var rot = reduce ? 0 : v.rotate.pos;
+          var sk = reduce ? 0 : v.skewX.pos;
+          v.cardEl.style.transform = 'translate3d(' + v.x.pos.toFixed(2) + 'px, ' + drawY.toFixed(2) + 'px, 0) rotate(' + rot.toFixed(2) + 'deg) skewX(' + sk.toFixed(2) + 'deg)';
+          v.cardEl.style.opacity = clamp(v.opacity, 0, 1).toFixed(3);
+
+          var likeOp = clamp((v.x.pos - THRESHOLD * 0.25) / (THRESHOLD * 0.75), 0, 1);
+          var passOp = clamp((-v.x.pos - THRESHOLD * 0.25) / (THRESHOLD * 0.75), 0, 1);
+          v.likeEl.style.opacity = likeOp.toFixed(3);
+          v.passEl.style.opacity = passOp.toFixed(3);
+        });
+
+        exitingCards.forEach(function (ex) {
+          var v = ex.view;
+          v.slotEl.style.zIndex = String(VISIBLE + 5);
+          v.slotEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
+          v.cardEl.style.transform = 'translate3d(' + v.x.pos.toFixed(2) + 'px, ' + v.y.pos.toFixed(2) + 'px, 0) rotate(' + v.rotate.pos.toFixed(2) + 'deg)';
+          v.cardEl.style.opacity = clamp(v.opacity, 0, 1).toFixed(3);
+        });
+      }
+
+      function tick(now) {
+        rafId = 0;
+        if (skipMotion()) {
+          exitingCards.forEach(function (ex) {
+            if (ex.view.slotEl.parentNode) ex.view.slotEl.remove();
+          });
+          exitingCards = [];
+          catchUp.pos = 0; catchUp.target = 0; catchUp.vel = 0;
+          cardViews.forEach(function (v) {
+            v.x.pos = v.x.target; v.x.vel = 0;
+            v.y.pos = v.y.target; v.y.vel = 0;
+            v.rotate.pos = v.rotate.target; v.rotate.vel = 0;
+            v.skewX.pos = 0; v.skewX.target = 0; v.skewX.vel = 0;
+            v.opacity = 1; v.fadeDur = 0;
+          });
+          applyVisuals();
+          lastTime = 0;
+          return;
+        }
+
+        var dt = lastTime ? (now - lastTime) / 1000 : 0.016;
+        lastTime = now;
+        var active = false;
+
+        if (stepSpring(catchUp, SPRING_LAYOUT, dt)) active = true;
+
+        cardViews.forEach(function (v) {
+          if (!v.dragging) {
+            if (stepSpring(v.x, SPRING_BACK, dt)) active = true;
+            if (stepSpring(v.y, SPRING_BACK, dt)) active = true;
+            v.vx = v.x.vel;
+          } else {
+            /* Velocity decays smoothly while pointer rests mid-drag */
+            v.vx *= Math.pow(0.001, dt);
+            if (Math.abs(v.vx) < 1) v.vx = 0;
+          }
+
+          v.rotate.target = clamp(v.x.pos * ROTATE_PER_PX * v.grab, -MAX_ROTATE, MAX_ROTATE);
+          v.skewX.target = -clamp(v.vx / SHEAR_SPEED, -1, 1) * MAX_SHEAR * v.grab;
+
+          if (stepSpring(v.rotate, WOBBLE, dt)) active = true;
+          if (stepSpring(v.skewX, WOBBLE, dt)) active = true;
+
+          if (v.fadeDur > 0) {
+            var fp = (now - v.fadeStart) / 1000 / v.fadeDur;
+            if (fp >= 1) {
+              v.opacity = v.fadeTo;
+              v.fadeDur = 0;
+            } else {
+              var ep = 1 - Math.pow(1 - Math.max(0, fp), 3);
+              v.opacity = v.fadeFrom + (v.fadeTo - v.fadeFrom) * ep;
+              active = true;
+            }
+          }
+        });
+
+        for (var i = exitingCards.length - 1; i >= 0; i--) {
+          var ex = exitingCards[i];
+          var ev = ex.view;
+          stepSpring(ev.x, FLING, dt);
+          stepSpring(ev.y, FLING, dt);
+          ev.rotate.target = clamp(ev.x.pos * ROTATE_PER_PX * ev.grab, -MAX_ROTATE, MAX_ROTATE);
+          stepSpring(ev.rotate, WOBBLE, dt);
+
+          var elapsed = (now - ex.start) / 1000;
+          if (elapsed >= 0.3) {
+            if (ev.slotEl.parentNode) ev.slotEl.remove();
+            exitingCards.splice(i, 1);
+          } else {
+            ev.opacity = elapsed < 0.15 ? 1 : (1 - (elapsed - 0.15) / 0.15);
+            active = true;
+          }
+        }
+
+        applyVisuals();
+
+        if (active) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          lastTime = 0;
+        }
+      }
+
+      function ensureLoop() {
+        if (rafId || skipMotion()) return;
+        lastTime = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+
+      /* Swipe & Undo actions */
+      function triggerSwipe(direction, relVx, relVy) {
+        var rem = remainingCards();
+        var top = rem[0];
+        if (!top) return;
+        hideTooltip();
+
+        var view = cardViews.get(top.id);
+        var prevLean = lean;
+        cardViews.delete(top.id);
+        decisions.push({ id: top.id, direction: direction });
+        playSwipeSound();
+        liveEl.textContent = (direction === 'right' ? 'Liked ' : 'Passed on ') + top.title;
+
+        var deckW = stackEl.clientWidth || 240;
+        var sign = direction === 'right' ? 1 : -1;
+
+        if (view) {
+          view.dragging = false;
+          view.cardEl.removeAttribute('data-dragging');
+          view.cardEl.removeAttribute('data-top');
+          if (skipMotion()) {
+            if (view.slotEl.parentNode) view.slotEl.remove();
+          } else {
+            view.x.target = sign * deckW * OFFSCREEN * 1.5;
+            view.x.vel = relVx != null ? relVx : (sign * 900);
+            view.y.pos = rubber(view.y.pos);
+            view.y.target = view.y.pos + (relVy ? relVy * 0.12 : (-deckW * 0.08));
+            view.y.vel = relVy || 0;
+            exitingCards.push({ view: view, start: performance.now() });
+          }
+        }
+
+        catchUp.pos = Math.max(catchUp.pos + prevLean - 1, -VISIBLE);
+        catchUp.target = 0;
+        lean = 0;
+        if (skipMotion()) {
+          catchUp.pos = 0;
+          catchUp.vel = 0;
+        }
+
+        syncDeckDOM(null);
+        applyVisuals();
+        ensureLoop();
+      }
+
+      function triggerUndo() {
+        if (!decisions.length) return;
+        hideTooltip();
+        var last = decisions.pop();
+        var item = CARDS.find(function (c) { return c.id === last.id; });
+
+        /* Cancel if still mid-exit */
+        for (var i = exitingCards.length - 1; i >= 0; i--) {
+          if (exitingCards[i].view.card.id === last.id) {
+            if (exitingCards[i].view.slotEl.parentNode) exitingCards[i].view.slotEl.remove();
+            exitingCards.splice(i, 1);
+          }
+        }
+
+        playLiftSound();
+        if (item) liveEl.textContent = 'Brought back ' + item.title;
+
+        syncDeckDOM(last);
+        applyVisuals();
+        ensureLoop();
+      }
+
+      /* Pointer drag on top card */
+      var dragCtx = null;
+
+      stackEl.addEventListener('pointerdown', function (e) {
+        var rem = remainingCards();
+        if (!rem.length) return;
+        var view = cardViews.get(rem[0].id);
+        if (!view || !view.cardEl.contains(e.target)) return;
+
+        e.preventDefault();
+        getAudio();
+        var rect = view.cardEl.getBoundingClientRect();
+        view.grab = e.clientY < (rect.top + rect.height / 2) ? 1 : -1;
+        view.dragging = true;
+        view.fadeDur = 0;
+        view.opacity = 1;
+        view.cardEl.setAttribute('data-dragging', 'true');
+
+        dragCtx = {
+          view: view,
+          pointerId: e.pointerId,
+          startX: e.clientX - view.x.pos,
+          startY: e.clientY - view.y.pos,
+          lastX: e.clientX,
+          lastY: e.clientY,
+          lastT: performance.now(),
+          vx: 0,
+          vy: 0
+        };
+
+        if (view.cardEl.setPointerCapture) {
+          try { view.cardEl.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        ensureLoop();
+      });
+
+      stackEl.addEventListener('pointermove', function (e) {
+        if (!dragCtx || e.pointerId !== dragCtx.pointerId) return;
+        var v = dragCtx.view;
+        var now = performance.now();
+        var dt = (now - dragCtx.lastT) / 1000;
+        if (dt > 0.001) {
+          var instVx = (e.clientX - dragCtx.lastX) / dt;
+          var instVy = (e.clientY - dragCtx.lastY) / dt;
+          dragCtx.vx = dragCtx.vx * 0.35 + instVx * 0.65;
+          dragCtx.vy = dragCtx.vy * 0.35 + instVy * 0.65;
+          dragCtx.lastX = e.clientX;
+          dragCtx.lastY = e.clientY;
+          dragCtx.lastT = now;
+        }
+
+        v.x.pos = e.clientX - dragCtx.startX;
+        v.x.target = v.x.pos;
+        v.y.pos = e.clientY - dragCtx.startY;
+        v.y.target = v.y.pos;
+        v.vx = dragCtx.vx;
+        v.vy = dragCtx.vy;
+
+        if (skipMotion()) {
+          v.rotate.pos = clamp(v.x.pos * ROTATE_PER_PX * v.grab, -MAX_ROTATE, MAX_ROTATE);
+          v.rotate.target = v.rotate.pos;
+          applyVisuals();
+        } else {
+          ensureLoop();
+        }
+      });
+
+      function finishCardDrag(e) {
+        if (!dragCtx || e.pointerId !== dragCtx.pointerId) return;
+        var v = dragCtx.view;
+        var vx = dragCtx.vx;
+        var vy = dragCtx.vy;
+        if (v.cardEl.releasePointerCapture) {
+          try { v.cardEl.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+        dragCtx = null;
+        v.dragging = false;
+        v.cardEl.removeAttribute('data-dragging');
+
+        var dx = v.x.pos;
+        var dir = null;
+        if (dx > THRESHOLD || (vx > FLICK_VELOCITY && dx > FLICK_DISTANCE)) dir = 'right';
+        else if (dx < -THRESHOLD || (vx < -FLICK_VELOCITY && dx < -FLICK_DISTANCE)) dir = 'left';
+
+        if (dir) {
+          triggerSwipe(dir, vx, vy);
+          return;
+        }
+
+        v.x.target = 0;
+        v.x.vel = vx;
+        v.y.target = 0;
+        v.y.vel = vy;
+        v.vx = 0;
+        if (skipMotion()) {
+          v.x.pos = 0; v.x.vel = 0;
+          v.y.pos = 0; v.y.vel = 0;
+          v.rotate.pos = 0; v.rotate.target = 0; v.rotate.vel = 0;
+          v.skewX.pos = 0; v.skewX.target = 0; v.skewX.vel = 0;
+          applyVisuals();
+        } else {
+          ensureLoop();
+        }
+      }
+
+      stackEl.addEventListener('pointerup', finishCardDrag);
+      stackEl.addEventListener('pointercancel', finishCardDrag);
+
+      /* Buttons & Keyboard */
+      passBtn.addEventListener('click', function () {
+        triggerSwipe('left');
+      });
+      likeBtn.addEventListener('click', function () {
+        triggerSwipe('right');
+      });
+      undoBtn.addEventListener('click', function () {
+        triggerUndo();
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key === 'ArrowLeft') {
+          if (remainingCards().length > 0) {
+            e.preventDefault();
+            triggerSwipe('left');
+          }
+        } else if (e.key === 'ArrowRight') {
+          if (remainingCards().length > 0) {
+            e.preventDefault();
+            triggerSwipe('right');
+          }
+        } else if (e.key === 'Backspace' || e.key === 'z' || e.key === 'Z') {
+          if (decisions.length > 0) {
+            e.preventDefault();
+            triggerUndo();
+          }
+        }
+      });
+
+      /* Bottom Tooltips on control buttons */
+      var tipTimer = 0;
+      function hideTooltip() {
+        if (tipTimer) { clearTimeout(tipTimer); tipTimer = 0; }
+        tooltipEl.setAttribute('data-open', 'false');
+        tooltipEl.hidden = true;
+      }
+
+      function showTooltip(btn) {
+        if (btn.disabled) return;
+        var label = btn.getAttribute('data-tip');
+        if (!label) return;
+        if (tipTimer) clearTimeout(tipTimer);
+        tipTimer = setTimeout(function () {
+          if (btn.disabled) return;
+          tooltipEl.textContent = label;
+          tooltipEl.hidden = false;
+          var r = btn.getBoundingClientRect();
+          tooltipEl.style.left = Math.round(r.left + r.width / 2) + 'px';
+          tooltipEl.style.top = Math.round(r.bottom + 8) + 'px';
+          tooltipEl.setAttribute('data-open', 'true');
+        }, 120);
+      }
+
+      [passBtn, undoBtn, likeBtn].forEach(function (btn) {
+        btn.addEventListener('pointerenter', function () {
+          if (hoverMql.matches) showTooltip(btn);
+        });
+        btn.addEventListener('pointerleave', hideTooltip);
+        btn.addEventListener('focus', function () {
+          if (btn.matches(':focus-visible')) showTooltip(btn);
+        });
+        btn.addEventListener('blur', hideTooltip);
+      });
+
+      function onThemeChange() {}
+      if (darkMql.addEventListener) darkMql.addEventListener('change', onThemeChange);
+      else if (darkMql.addListener) darkMql.addListener(onThemeChange);
+
+      if (reduceMql.addEventListener) {
+        reduceMql.addEventListener('change', function () {
+          if (reduceMql.matches && rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+          applyVisuals();
+        });
+      }
+
+      window.addEventListener('cui:pause', function () {
+        paused = true;
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      });
+
+      window.addEventListener('cui:resume', function () {
+        paused = false;
+      });
+
+      /* Bootstrap + apply ?peek=<px> settled pose with 0 idle rAF */
+      syncDeckDOM(null);
+      if (peekPx !== 0) {
+        var rem0 = remainingCards();
+        if (rem0[0] && cardViews.has(rem0[0].id)) {
+          var topV = cardViews.get(rem0[0].id);
+          topV.grab = 1;
+          topV.x.pos = peekPx;
+          topV.x.target = peekPx;
+          topV.x.vel = 0;
+          var settledRot = clamp(peekPx * ROTATE_PER_PX, -MAX_ROTATE, MAX_ROTATE);
+          topV.rotate.pos = settledRot;
+          topV.rotate.target = settledRot;
+          topV.rotate.vel = 0;
+        }
+      }
+      applyVisuals();
+    })();
+  </script>
+</body>
+</html>
