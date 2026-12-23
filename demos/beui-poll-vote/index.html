@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Poll Vote（https://beui.dev/micro-interactions/poll-vote · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Poll Vote (https://beui.dev/micro-interactions/poll-vote · https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Zero-dependency standalone vanilla HTML/CSS/JS rewrite.
+  -->
+  <title>Poll Vote — Staggered Wave Share &amp; Rolling Tally</title>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+      if (params.get('static') === '1') {
+        document.documentElement.setAttribute('data-static', '1');
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --card: #f7f7f7;
+      --muted: #f2f2f2;
+      --muted-60: rgba(242, 242, 242, 0.62);
+      --muted-fg: #6b6b6b;
+      --muted-fg-50: rgba(107, 107, 107, 0.5);
+      --border: rgba(23, 23, 23, 0.08);
+      --primary: #171717;
+      --primary-fg: #fafafa;
+      --primary-15: rgba(23, 23, 23, 0.12);
+      --primary-40: rgba(23, 23, 23, 0.4);
+      --focus-solid: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --card: #1c1c1c;
+        --muted: #222222;
+        --muted-60: rgba(34, 34, 34, 0.62);
+        --muted-fg: #949494;
+        --muted-fg-50: rgba(148, 148, 148, 0.55);
+        --border: rgba(255, 255, 255, 0.08);
+        --primary: #f5f5f5;
+        --primary-fg: #151515;
+        --primary-15: rgba(245, 245, 245, 0.15);
+        --primary-40: rgba(245, 245, 245, 0.42);
+        --focus-solid: #f2f2f2;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --card: #1c1c1c;
+      --muted: #222222;
+      --muted-60: rgba(34, 34, 34, 0.62);
+      --muted-fg: #949494;
+      --muted-fg-50: rgba(148, 148, 148, 0.55);
+      --border: rgba(255, 255, 255, 0.08);
+      --primary: #f5f5f5;
+      --primary-fg: #151515;
+      --primary-15: rgba(245, 245, 245, 0.15);
+      --primary-40: rgba(245, 245, 245, 0.42);
+      --focus-solid: #f2f2f2;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: clip;
+    }
+
+    .plv-sr-only,
+    .plv-font-warm {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+      pointer-events: none;
+    }
+
+    .plv-warm-400 { font-family: var(--font-sans); font-weight: 400; }
+    .plv-warm-500 { font-family: var(--font-sans); font-weight: 500; }
+
+    .plv-stage {
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px;
+      background: var(--bg);
+      color: var(--fg);
+      overflow-x: clip;
+    }
+
+    .plv-poll {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-inline-size: 0;
+      width: 100%;
+      max-width: 288px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .plv-option {
+      position: relative;
+      isolation: isolate;
+      display: flex;
+      height: 40px;
+      width: 100%;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      overflow: hidden;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      padding: 0 12px;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 400;
+      color: var(--fg);
+      text-align: left;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 200ms var(--ease-out), background-color 200ms var(--ease-out), transform 120ms var(--ease-out);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .plv-poll[data-voted="false"] .plv-option:hover {
+        background: var(--muted-60);
+      }
+    }
+
+    .plv-option[aria-pressed="false"]:active {
+      transform: scale(0.98);
+    }
+
+    .plv-option[aria-pressed="true"] {
+      border-color: var(--primary-40);
+      font-weight: 500;
+    }
+
+    .plv-option:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-solid);
+    }
+
+    .plv-bar {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      transform-origin: left center;
+      background: var(--muted);
+      pointer-events: none;
+      transform: scaleX(0);
+      transition: background-color 200ms var(--ease-out);
+      will-change: transform;
+    }
+
+    .plv-option[aria-pressed="true"] .plv-bar {
+      background: var(--primary-15);
+    }
+
+    .plv-lead {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .plv-mark {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      border-radius: 9999px;
+      border: 1px solid var(--muted-fg-50);
+      transition: border-color 200ms var(--ease-out);
+    }
+
+    .plv-option[aria-pressed="true"] .plv-mark {
+      border-color: var(--primary);
+    }
+
+    .plv-mark-fill {
+      position: absolute;
+      inset: -1px;
+      border-radius: 9999px;
+      background: var(--primary);
+      transform: scale(0);
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+
+    .plv-mark-svg {
+      position: relative;
+      width: 10px;
+      height: 10px;
+      color: var(--primary-fg);
+      pointer-events: none;
+    }
+
+    .plv-mark-path {
+      stroke-dasharray: 22;
+      stroke-dashoffset: 22;
+      opacity: 0;
+    }
+
+    .plv-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .plv-pct {
+      flex-shrink: 0;
+      font-size: 14px;
+      line-height: 20px;
+      color: var(--muted-fg);
+      opacity: 0;
+      transform: translate3d(6px, 0, 0);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+      will-change: transform, opacity;
+    }
+
+    .plv-option[aria-pressed="true"] .plv-pct {
+      color: var(--primary);
+    }
+
+    .plv-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+      min-height: 20px;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+    }
+
+    .plv-total {
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+    }
+
+    .plv-reset {
+      border: 0;
+      background: transparent;
+      padding: 2px 6px;
+      margin-right: -4px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+      cursor: pointer;
+      outline: none;
+      transition: color 150ms, background-color 150ms;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .plv-reset:hover {
+        color: var(--fg);
+        background: var(--muted);
+      }
+    }
+
+    .plv-reset:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-solid);
+      color: var(--fg);
+    }
+
+    html[data-static="1"] *,
+    html[data-static="1"] *::before,
+    html[data-static="1"] *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0ms !important;
+        animation-duration: 0ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="plv-font-warm" aria-hidden="true">
+    <span class="plv-warm-400">Easing curves 100 votes</span>
+    <span class="plv-warm-500">Springs 43%</span>
+  </div>
+
+  <main class="plv-stage">
+    <fieldset class="plv-poll" id="plv-poll" aria-label="Poll" data-voted="false">
+      <button type="button" class="plv-option" data-id="springs" aria-pressed="false" aria-label="Springs">
+        <span class="plv-bar" aria-hidden="true"></span>
+        <span class="plv-lead">
+          <span class="plv-mark" aria-hidden="true">
+            <span class="plv-mark-fill"></span>
+            <svg class="plv-mark-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+              <path class="plv-mark-path" d="M5 12.5l4.5 4.5L19 7.5"/>
+            </svg>
+          </span>
+          <span class="plv-label">Springs</span>
+        </span>
+        <span class="plv-pct" aria-hidden="true">0%</span>
+      </button>
+
+      <button type="button" class="plv-option" data-id="curves" aria-pressed="false" aria-label="Easing curves">
+        <span class="plv-bar" aria-hidden="true"></span>
+        <span class="plv-lead">
+          <span class="plv-mark" aria-hidden="true">
+            <span class="plv-mark-fill"></span>
+            <svg class="plv-mark-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+              <path class="plv-mark-path" d="M5 12.5l4.5 4.5L19 7.5"/>
+            </svg>
+          </span>
+          <span class="plv-label">Easing curves</span>
+        </span>
+        <span class="plv-pct" aria-hidden="true">0%</span>
+      </button>
+
+      <button type="button" class="plv-option" data-id="both" aria-pressed="false" aria-label="Both, it depends">
+        <span class="plv-bar" aria-hidden="true"></span>
+        <span class="plv-lead">
+          <span class="plv-mark" aria-hidden="true">
+            <span class="plv-mark-fill"></span>
+            <svg class="plv-mark-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+              <path class="plv-mark-path" d="M5 12.5l4.5 4.5L19 7.5"/>
+            </svg>
+          </span>
+          <span class="plv-label">Both, it depends</span>
+        </span>
+        <span class="plv-pct" aria-hidden="true">0%</span>
+      </button>
+
+      <div class="plv-footer">
+        <span class="plv-total" id="plv-total">100 votes</span>
+        <button type="button" class="plv-reset" id="plv-reset" hidden>Reset</button>
+      </div>
+
+      <span class="plv-sr-only" aria-live="polite" id="plv-live"></span>
+    </fieldset>
+  </main>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      var darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+      var reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var paused = false;
+
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('400 14px Inter');
+        document.fonts.load('500 14px Inter');
+      }
+
+      function skipMotion() {
+        return isStatic || reduceMql.matches || paused;
+      }
+
+      /* Lazy Web Audio crisp select detent sound */
+      var audioCtx = null;
+      function playSelectSound() {
+        if (isStatic || paused) return;
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        try {
+          if (!audioCtx) audioCtx = new AC();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          var now = audioCtx.currentTime;
+
+          /* High click */
+          var bufLen = Math.ceil(audioCtx.sampleRate * 0.015);
+          var buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+          var data = buf.getChannelData(0);
+          for (var i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+          var noise = audioCtx.createBufferSource();
+          noise.buffer = buf;
+          var bp = audioCtx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(4500, now);
+          bp.Q.value = 2.5;
+          var ng = audioCtx.createGain();
+          ng.gain.setValueAtTime(0.09, now);
+          ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.008);
+          noise.connect(bp).connect(ng).connect(audioCtx.destination);
+          noise.start(now);
+          noise.stop(now + 0.012);
+
+          /* Crisp woody/metal body */
+          var osc = audioCtx.createOscillator();
+          var og = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(590, now);
+          osc.frequency.exponentialRampToValueAtTime(520, now + 0.018);
+          og.gain.setValueAtTime(0.06, now);
+          og.gain.exponentialRampToValueAtTime(0.0001, now + 0.024);
+          osc.connect(og).connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.028);
+        } catch (_) {}
+      }
+
+      /* Easing & Springs */
+      var SPRING_LAYOUT = { stiffness: 360, damping: 32, mass: 0.6 };
+      var SPRING_PRESS = { stiffness: 500, damping: 30, mass: 0.6 };
+
+      function easeOut(t) {
+        /* cubic-bezier(0.16, 1, 0.3, 1) close approximation */
+        return 1 - Math.pow(1 - t, 3.4);
+      }
+
+      function easeIn(t) {
+        return t * t * t;
+      }
+
+      function stepSpring(s, cfg, dt) {
+        var rem = Math.min(dt, 0.064);
+        var h = 0.004;
+        while (rem > 0) {
+          var step = rem < h ? rem : h;
+          var f = -cfg.stiffness * (s.pos - s.target) - cfg.damping * s.vel;
+          s.vel += (f / cfg.mass) * step;
+          s.pos += s.vel * step;
+          rem -= step;
+        }
+        if (Math.abs(s.target - s.pos) < 0.001 && Math.abs(s.vel) < 0.005) {
+          s.pos = s.target;
+          s.vel = 0;
+          return false;
+        }
+        return true;
+      }
+
+      function makeTween(val) {
+        return { from: val, to: val, cur: val, start: 0, dur: 0, delay: 0, ease: easeOut, active: false };
+      }
+
+      function startTween(tw, to, dur, delay, easeFn, now) {
+        tw.from = tw.cur;
+        tw.to = to;
+        tw.start = now;
+        tw.dur = dur;
+        tw.delay = delay || 0;
+        tw.ease = easeFn || easeOut;
+        tw.active = Math.abs(tw.to - tw.from) > 0.0005 || tw.delay > 0;
+        if (!tw.active) tw.cur = to;
+      }
+
+      function stepTween(tw, now) {
+        if (!tw.active) return false;
+        var elapsed = (now - tw.start) / 1000 - tw.delay;
+        if (elapsed < 0) return true;
+        if (tw.dur <= 0 || elapsed >= tw.dur) {
+          tw.cur = tw.to;
+          tw.active = false;
+          return false;
+        }
+        var p = tw.ease(Math.max(0, Math.min(1, elapsed / tw.dur)));
+        tw.cur = tw.from + (tw.to - tw.from) * p;
+        return true;
+      }
+
+      /* Poll data & DOM */
+      var OPTIONS = [
+        { id: 'springs', label: 'Springs', votes: 42 },
+        { id: 'curves', label: 'Easing curves', votes: 27 },
+        { id: 'both', label: 'Both, it depends', votes: 31 }
+      ];
+      var BASE_TOTAL = 100;
+
+      var pollEl = document.getElementById('plv-poll');
+      var totalEl = document.getElementById('plv-total');
+      var resetBtn = document.getElementById('plv-reset');
+      var liveEl = document.getElementById('plv-live');
+
+      var rows = OPTIONS.map(function (opt) {
+        var btn = pollEl.querySelector('.plv-option[data-id="' + opt.id + '"]');
+        return {
+          opt: opt,
+          btn: btn,
+          barEl: btn.querySelector('.plv-bar'),
+          fillEl: btn.querySelector('.plv-mark-fill'),
+          pathEl: btn.querySelector('.plv-mark-path'),
+          pctEl: btn.querySelector('.plv-pct'),
+          barSpring: { pos: 0, target: 0, vel: 0, delayUntil: 0 },
+          barDrainTw: makeTween(0),
+          draining: false,
+          fillSpring: { pos: 0, target: 0, vel: 0 },
+          fillOpacityTw: makeTween(0),
+          checkTw: makeTween(0),
+          pctOpacityTw: makeTween(0),
+          pctXTw: makeTween(6),
+          countTw: makeTween(0)
+        };
+      });
+
+      var totalTw = makeTween(BASE_TOTAL);
+      var currentValue = null;
+      var rafId = 0;
+      var lastTime = 0;
+
+      function applyFrame() {
+        rows.forEach(function (r) {
+          var scaleX = r.draining ? r.barDrainTw.cur : r.barSpring.pos;
+          r.barEl.style.transform = 'scaleX(' + Math.max(0, Math.min(1, scaleX)).toFixed(4) + ')';
+
+          r.fillEl.style.transform = 'scale(' + Math.max(0, r.fillSpring.pos).toFixed(3) + ')';
+          r.fillEl.style.opacity = Math.max(0, Math.min(1, r.fillOpacityTw.cur)).toFixed(3);
+
+          var cp = Math.max(0, Math.min(1, r.checkTw.cur));
+          r.pathEl.style.strokeDashoffset = ((1 - cp) * 22).toFixed(2);
+          r.pathEl.style.opacity = cp > 0.01 ? '1' : '0';
+
+          r.pctEl.style.opacity = Math.max(0, Math.min(1, r.pctOpacityTw.cur)).toFixed(3);
+          r.pctEl.style.transform = 'translate3d(' + r.pctXTw.cur.toFixed(2) + 'px, 0, 0)';
+          r.pctEl.textContent = Math.round(r.countTw.cur) + '%';
+        });
+
+        totalEl.textContent = Math.round(totalTw.cur) + ' votes';
+      }
+
+      function tick(now) {
+        rafId = 0;
+        if (skipMotion()) {
+          snapToState();
+          return;
+        }
+        var dt = lastTime ? (now - lastTime) / 1000 : 0.016;
+        lastTime = now;
+        var active = false;
+
+        rows.forEach(function (r) {
+          if (r.draining) {
+            if (stepTween(r.barDrainTw, now)) active = true;
+            r.barSpring.pos = r.barDrainTw.cur;
+            r.barSpring.target = r.barDrainTw.to;
+            r.barSpring.vel = 0;
+          } else if (now < r.barSpring.delayUntil) {
+            active = true;
+          } else {
+            if (stepSpring(r.barSpring, SPRING_LAYOUT, dt)) active = true;
+          }
+
+          if (stepSpring(r.fillSpring, SPRING_PRESS, dt)) active = true;
+          if (stepTween(r.fillOpacityTw, now)) active = true;
+          if (stepTween(r.checkTw, now)) active = true;
+          if (stepTween(r.pctOpacityTw, now)) active = true;
+          if (stepTween(r.pctXTw, now)) active = true;
+          if (stepTween(r.countTw, now)) active = true;
+        });
+
+        if (stepTween(totalTw, now)) active = true;
+        applyFrame();
+
+        if (active) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          lastTime = 0;
+        }
+      }
+
+      function ensureLoop() {
+        if (rafId || skipMotion()) return;
+        lastTime = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function shareOf(opt, val) {
+        if (!val) return 0;
+        var total = BASE_TOTAL + 1;
+        return ((opt.votes + (opt.id === val ? 1 : 0)) / total) * 100;
+      }
+
+      function syncAria() {
+        var voted = currentValue !== null;
+        pollEl.setAttribute('data-voted', voted ? 'true' : 'false');
+        resetBtn.hidden = !voted;
+
+        rows.forEach(function (r) {
+          var mine = r.opt.id === currentValue;
+          var pct = Math.round(shareOf(r.opt, currentValue));
+          r.btn.setAttribute('aria-pressed', mine ? 'true' : 'false');
+          r.btn.setAttribute('aria-label', voted ? (r.opt.label + ', ' + pct + '%') : r.opt.label);
+        });
+      }
+
+      function snapToState() {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        lastTime = 0;
+        var voted = currentValue !== null;
+        rows.forEach(function (r) {
+          var mine = r.opt.id === currentValue;
+          var pct = voted ? shareOf(r.opt, currentValue) : 0;
+          r.draining = false;
+          r.barSpring.pos = pct / 100;
+          r.barSpring.target = pct / 100;
+          r.barSpring.vel = 0;
+          r.barSpring.delayUntil = 0;
+          r.barDrainTw.cur = pct / 100;
+          r.barDrainTw.active = false;
+
+          r.fillSpring.pos = mine ? 1 : 0;
+          r.fillSpring.target = mine ? 1 : 0;
+          r.fillSpring.vel = 0;
+          r.fillOpacityTw.cur = mine ? 1 : 0;
+          r.fillOpacityTw.active = false;
+
+          r.checkTw.cur = mine ? 1 : 0;
+          r.checkTw.active = false;
+
+          r.pctOpacityTw.cur = voted ? 1 : 0;
+          r.pctOpacityTw.active = false;
+          r.pctXTw.cur = voted ? 0 : 6;
+          r.pctXTw.active = false;
+          r.countTw.cur = pct;
+          r.countTw.active = false;
+        });
+
+        totalTw.cur = BASE_TOTAL + (voted ? 1 : 0);
+        totalTw.active = false;
+        syncAria();
+        applyFrame();
+      }
+
+      function setVote(nextVal, announce) {
+        if (nextVal === currentValue) return;
+        var prevVal = currentValue;
+        currentValue = nextVal;
+        syncAria();
+
+        if (announce) {
+          var chosen = OPTIONS.find(function (o) { return o.id === currentValue; });
+          liveEl.textContent = chosen ? ('You voted for ' + chosen.label) : 'Poll reset';
+        }
+
+        if (skipMotion()) {
+          snapToState();
+          return;
+        }
+
+        var now = performance.now();
+        var voted = currentValue !== null;
+        var moved = prevVal !== null && voted;
+        var chosenIdx = OPTIONS.findIndex(function (o) { return o.id === currentValue; });
+
+        rows.forEach(function (r, idx) {
+          var mine = r.opt.id === currentValue;
+          var pct = voted ? shareOf(r.opt, currentValue) : 0;
+          var order = mine ? 0 : (idx < chosenIdx ? idx + 1 : idx);
+          var delay = (!voted || moved) ? 0 : order * 0.06;
+
+          if (voted) {
+            r.draining = false;
+            r.barSpring.target = pct / 100;
+            r.barSpring.delayUntil = now + delay * 1000;
+            startTween(r.pctOpacityTw, 1, 0.2, delay, easeOut, now);
+            startTween(r.pctXTw, 0, 0.2, delay, easeOut, now);
+            startTween(r.countTw, pct, 0.7, delay, easeOut, now);
+          } else {
+            r.draining = true;
+            r.barDrainTw.cur = r.barSpring.pos;
+            startTween(r.barDrainTw, 0, 0.22, 0, easeIn, now);
+            startTween(r.pctOpacityTw, 0, 0.14, 0, easeIn, now);
+            startTween(r.pctXTw, 6, 0.14, 0, easeIn, now);
+            startTween(r.countTw, 0, 0.22, 0, easeIn, now);
+          }
+
+          if (mine) {
+            r.fillSpring.target = 1;
+            startTween(r.fillOpacityTw, 1, 0.2, 0, easeOut, now);
+            startTween(r.checkTw, 1, 0.26, 0.08, easeOut, now);
+          } else {
+            r.fillSpring.target = 0;
+            startTween(r.fillOpacityTw, 0, 0.14, 0, easeIn, now);
+            startTween(r.checkTw, 0, 0.1, 0, easeIn, now);
+          }
+        });
+
+        startTween(totalTw, BASE_TOTAL + (voted ? 1 : 0), voted ? 0.7 : 0.22, 0, voted ? easeOut : easeIn, now);
+        ensureLoop();
+      }
+
+      /* Interactions */
+      rows.forEach(function (r, idx) {
+        r.btn.addEventListener('click', function () {
+          if (currentValue === r.opt.id) return;
+          playSelectSound();
+          setVote(r.opt.id, true);
+        });
+
+        r.btn.addEventListener('keydown', function (e) {
+          var nextIdx = -1;
+          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') nextIdx = (idx + 1) % rows.length;
+          else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') nextIdx = (idx - 1 + rows.length) % rows.length;
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = rows.length - 1;
+          if (nextIdx >= 0) {
+            e.preventDefault();
+            rows[nextIdx].btn.focus();
+          }
+        });
+      });
+
+      resetBtn.addEventListener('click', function () {
+        var firstBtn = rows[0].btn;
+        setVote(null, true);
+        firstBtn.focus();
+      });
+
+      function onThemeChange() {}
+      if (darkMql.addEventListener) darkMql.addEventListener('change', onThemeChange);
+      else if (darkMql.addListener) darkMql.addListener(onThemeChange);
+
+      if (reduceMql.addEventListener) {
+        reduceMql.addEventListener('change', function () {
+          if (reduceMql.matches) snapToState();
+        });
+      }
+
+      window.addEventListener('cui:pause', function () {
+        paused = true;
+        snapToState();
+      });
+
+      window.addEventListener('cui:resume', function () {
+        paused = false;
+      });
+
+      /* Bootstrap from URL ?value= */
+      var initVal = params.get('value');
+      if (initVal === 'springs' || initVal === 'curves' || initVal === 'both') {
+        currentValue = initVal;
+      } else {
+        currentValue = null;
+      }
+      snapToState();
+    })();
+  </script>
+</body>
+</html>
