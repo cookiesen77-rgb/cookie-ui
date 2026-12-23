@@ -1,0 +1,1314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  技法复刻：参考 Open UI 条目 Cash Flow Graph Interaction（https://github.com/21ar/open-ui/blob/main/guides/shots/0888/DESIGN.md），仅观察公开视频与可见行为独立原创实现，零源码复用，MIT。
+  Technique study after Open UI: Cash Flow Graph Interaction (https://github.com/21ar/open-ui/blob/main/guides/shots/0888/DESIGN.md). Original implementation written from scratch based solely on public video observation and visible behavior, zero source code reuse, MIT.
+-->
+<title>Studio Cash Flow Graph</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    var t = params.get('theme');
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.dataset.theme = t;
+    }
+    if (params.get('static') === '1' || (params.has('static') && params.get('static') !== '0')) {
+      document.documentElement.dataset.static = '1';
+    }
+  })();
+</script>
+<style>
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --bg: #F3F4F8;
+    --surface: #FFFFFF;
+    --surface-sub: #F6F7FA;
+    --surface-hover: #F0F2F7;
+    --border: rgba(15, 23, 42, 0.08);
+    --grid-line: rgba(15, 23, 42, 0.06);
+    --fg: #111827;
+    --fg-muted: #6B7280;
+    --fg-subtle: #9CA3AF;
+    --guide: #94A3B8;
+    --guide-dot: #64748B;
+    --pill-tray: #E5E7EB;
+    --inc: #16A34A;
+    --inc-cap: #86EFAC;
+    --inc-cap-fg: #14532D;
+    --res: #3B82F6;
+    --res-cap: #93C5FD;
+    --res-cap-fg: #1E3A8A;
+    --exp: #EF4444;
+    --exp-cap: #FCA5A5;
+    --exp-cap-fg: #7F1D1D;
+    --focus-ring: rgba(59, 130, 246, 0.40);
+    --shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 14px 32px -10px rgba(15, 23, 42, 0.09);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0E1015;
+      --surface: #171A21;
+      --surface-sub: #1F232D;
+      --surface-hover: #242936;
+      --border: rgba(248, 250, 252, 0.09);
+      --grid-line: rgba(248, 250, 252, 0.06);
+      --fg: #F3F4F6;
+      --fg-muted: #9CA3AF;
+      --fg-subtle: #6B7280;
+      --guide: #64748B;
+      --guide-dot: #94A3B8;
+      --pill-tray: #262B36;
+      --inc: #22C55E;
+      --inc-cap: #166534;
+      --inc-cap-fg: #DCFCE7;
+      --res: #60A5FA;
+      --res-cap: #1E40AF;
+      --res-cap-fg: #DBEAFE;
+      --exp: #F87171;
+      --exp-cap: #991B1B;
+      --exp-cap-fg: #FEE2E2;
+      --focus-ring: rgba(96, 165, 250, 0.45);
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 18px 36px -12px rgba(0, 0, 0, 0.55);
+    }
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0E1015;
+    --surface: #171A21;
+    --surface-sub: #1F232D;
+    --surface-hover: #242936;
+    --border: rgba(248, 250, 252, 0.09);
+    --grid-line: rgba(248, 250, 252, 0.06);
+    --fg: #F3F4F6;
+    --fg-muted: #9CA3AF;
+    --fg-subtle: #6B7280;
+    --guide: #64748B;
+    --guide-dot: #94A3B8;
+    --pill-tray: #262B36;
+    --inc: #22C55E;
+    --inc-cap: #166534;
+    --inc-cap-fg: #DCFCE7;
+    --res: #60A5FA;
+    --res-cap: #1E40AF;
+    --res-cap-fg: #DBEAFE;
+    --exp: #F87171;
+    --exp-cap: #991B1B;
+    --exp-cap-fg: #FEE2E2;
+    --focus-ring: rgba(96, 165, 250, 0.45);
+    --shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 18px 36px -12px rgba(0, 0, 0, 0.55);
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .cfg-stage {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: var(--bg);
+    overflow-x: clip;
+  }
+
+  .cfg-shell {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .cfg-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 16px 18px 12px;
+    box-shadow: var(--shadow);
+  }
+
+  .cfg-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .cfg-title-wrap {
+    position: relative;
+    overflow: hidden;
+    min-height: 24px;
+    display: flex;
+    align-items: center;
+  }
+
+  .cfg-month-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--fg);
+    transition: opacity 150ms ease, transform 150ms ease;
+  }
+
+  .cfg-month-title[data-anim="next"] {
+    animation: cfgSlideUp 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .cfg-month-title[data-anim="prev"] {
+    animation: cfgSlideDown 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes cfgSlideUp {
+    from {
+      opacity: 0.25;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes cfgSlideDown {
+    from {
+      opacity: 0.25;
+      transform: translateY(-5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .cfg-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .cfg-nav-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    background: var(--surface-sub);
+    color: var(--fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    transition: background-color 140ms ease, opacity 140ms ease, transform 120ms ease;
+  }
+
+  .cfg-nav-btn:disabled {
+    opacity: 0.36;
+    cursor: default;
+  }
+
+  .cfg-nav-btn:not(:disabled):active {
+    transform: scale(0.93);
+  }
+
+  .cfg-nav-btn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .cfg-nav-btn:not(:disabled):hover {
+      background: var(--surface-hover);
+    }
+  }
+
+  .cfg-deltas {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 13px;
+    margin-top: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing in Inter */
+  }
+
+  .cfg-delta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .cfg-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+  }
+
+  .cfg-dot--inc {
+    background: var(--inc);
+  }
+
+  .cfg-dot--res {
+    background: var(--res);
+  }
+
+  .cfg-dot--exp {
+    background: var(--exp);
+  }
+
+  .cfg-subnote {
+    margin: 2px 0 0;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--fg-subtle);
+  }
+
+  .cfg-dock-wrap {
+    margin: 10px auto 0;
+    width: 100%;
+    max-width: 384px;
+    position: relative;
+  }
+
+  .cfg-dock {
+    background: var(--pill-tray);
+    border-radius: 14px;
+    padding: 4px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    width: 100%;
+  }
+
+  .cfg-pill {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    font-family: inherit;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 140ms ease, opacity 150ms ease;
+    text-align: center;
+  }
+
+  .cfg-pill:active {
+    transform: scale(0.97);
+  }
+
+  .cfg-pill:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .cfg-pill[data-dim="true"] {
+    opacity: 0.48;
+  }
+
+  .cfg-pill--inc {
+    background: var(--inc-cap);
+  }
+
+  .cfg-pill--res {
+    background: var(--res-cap);
+  }
+
+  .cfg-pill--exp {
+    background: var(--exp-cap);
+  }
+
+  .cfg-pill-cap {
+    display: block;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    padding: 3px 6px 2px;
+  }
+
+  .cfg-pill--inc .cfg-pill-cap {
+    color: var(--inc-cap-fg);
+  }
+
+  .cfg-pill--res .cfg-pill-cap {
+    color: var(--res-cap-fg);
+  }
+
+  .cfg-pill--exp .cfg-pill-cap {
+    color: var(--exp-cap-fg);
+  }
+
+  .cfg-pill-val {
+    display: block;
+    border-radius: 9px;
+    padding: 5px 6px;
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing in Inter */
+  }
+
+  .cfg-pill--inc .cfg-pill-val {
+    background: var(--inc);
+  }
+
+  .cfg-pill--res .cfg-pill-val {
+    background: var(--res);
+  }
+
+  .cfg-pill--exp .cfg-pill-val {
+    background: var(--exp);
+  }
+
+  .cfg-chart-wrap {
+    margin-top: 3px;
+    position: relative;
+    touch-action: pan-y;
+    cursor: ew-resize;
+    user-select: none;
+    -webkit-user-select: none;
+    border-radius: 12px;
+  }
+
+  .cfg-chart-wrap:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+
+  .cfg-svg {
+    display: block;
+    width: 100%;
+    height: 134px;
+    overflow: visible;
+  }
+
+  .cfg-series-line {
+    fill: none;
+    stroke-width: 2.4;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    transition: opacity 160ms ease;
+  }
+
+  .cfg-series-line[data-dim="true"],
+  .cfg-series-nodes[data-dim="true"] {
+    opacity: 0.24;
+  }
+
+  .cfg-series-nodes {
+    transition: opacity 160ms ease;
+  }
+
+  .cfg-months {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin-top: 2px;
+    padding: 0 2px;
+  }
+
+  .cfg-month-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--fg-muted);
+    padding: 3px 2px;
+    border-radius: 7px;
+    cursor: pointer;
+    text-align: center;
+    transition: color 140ms ease, background-color 140ms ease;
+  }
+
+  .cfg-month-btn[aria-selected="true"] {
+    font-weight: 700;
+    color: var(--fg);
+    background: var(--surface-sub);
+  }
+
+  .cfg-month-btn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .cfg-month-btn:hover {
+      color: var(--fg);
+    }
+  }
+
+  .cfg-ledger {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+
+  .cfg-ledger-item + .cfg-ledger-item {
+    border-top: 1px solid var(--border);
+  }
+
+  .cfg-ledger-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    width: 100%;
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: inherit;
+    text-align: left;
+    color: var(--fg);
+    cursor: pointer;
+    transition: background-color 140ms ease;
+  }
+
+  .cfg-ledger-btn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .cfg-ledger-btn:hover {
+      background: var(--surface-sub);
+    }
+  }
+
+  .cfg-ledger-btn[aria-expanded="true"] {
+    background: var(--surface-sub);
+  }
+
+  .cfg-ledger-left {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .cfg-ledger-name {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--fg);
+  }
+
+  .cfg-ledger-meta {
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.25;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing in Inter */
+  }
+
+  .cfg-ledger-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .cfg-ledger-amt {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing in Inter */
+  }
+
+  .cfg-ledger-amt--inc {
+    color: var(--inc);
+  }
+
+  .cfg-ledger-amt--exp {
+    color: var(--exp);
+  }
+
+  .cfg-chevron {
+    color: var(--fg-subtle);
+    transition: transform 160ms ease;
+    flex-shrink: 0;
+  }
+
+  .cfg-ledger-btn[aria-expanded="true"] .cfg-chevron {
+    transform: rotate(90deg);
+  }
+
+  .cfg-ledger-detail {
+    padding: 0 16px 8px;
+    background: var(--surface-sub);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--fg-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing in Inter */
+  }
+
+  .cfg-ledger-detail[hidden] {
+    display: none;
+  }
+
+  @media (max-width: 400px) {
+    .cfg-card {
+      padding: 14px 14px 11px;
+    }
+    .cfg-pill-val {
+      font-size: 12px;
+      padding: 5px 4px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cfg-month-title,
+    .cfg-month-title[data-anim="next"],
+    .cfg-month-title[data-anim="prev"],
+    .cfg-nav-btn,
+    .cfg-pill,
+    .cfg-series-line,
+    .cfg-series-nodes,
+    .cfg-chevron {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="sr-only" aria-hidden="true">
+  <span style="font-family:'Inter';font-weight:400">Inter400</span>
+  <span style="font-family:'Inter';font-weight:500">Inter500</span>
+  <span style="font-family:'Inter';font-weight:600">Inter600</span>
+  <span style="font-family:'Inter';font-weight:700">Inter700</span>
+</div>
+
+<main class="cfg-stage">
+  <div class="cfg-shell">
+    <section class="cfg-card" aria-label="Monthly studio cash flow">
+      <header class="cfg-head">
+        <div class="cfg-title-wrap">
+          <h1 class="cfg-month-title" id="cfg-month-title">February 2025</h1>
+        </div>
+        <div class="cfg-nav">
+          <button type="button" class="cfg-nav-btn" id="cfg-prev-btn" aria-label="Previous month">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M8.75 3.25L5 7L8.75 10.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button type="button" class="cfg-nav-btn" id="cfg-next-btn" aria-label="Next month">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M5.25 3.25L9 7L5.25 10.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="cfg-deltas" aria-label="Month over month changes">
+        <span class="cfg-delta-item"><span class="cfg-dot cfg-dot--inc" aria-hidden="true"></span><span id="cfg-delta-inc">162% more</span></span>
+        <span class="cfg-delta-item"><span class="cfg-dot cfg-dot--res" aria-hidden="true"></span><span id="cfg-delta-res">98% more</span></span>
+        <span class="cfg-delta-item"><span class="cfg-dot cfg-dot--exp" aria-hidden="true"></span><span id="cfg-delta-exp">117% more</span></span>
+      </div>
+      <p class="cfg-subnote">Compared to prior month</p>
+
+      <div class="cfg-dock-wrap">
+        <div class="cfg-dock" role="group" aria-label="Series values">
+          <button type="button" class="cfg-pill cfg-pill--inc" data-series="inc" aria-pressed="false">
+            <span class="cfg-pill-cap">Income</span>
+            <span class="cfg-pill-val" id="cfg-val-inc">+$48,260</span>
+          </button>
+          <button type="button" class="cfg-pill cfg-pill--res" data-series="res" aria-pressed="false">
+            <span class="cfg-pill-cap">Reserve</span>
+            <span class="cfg-pill-val" id="cfg-val-res">$6,420</span>
+          </button>
+          <button type="button" class="cfg-pill cfg-pill--exp" data-series="exp" aria-pressed="false">
+            <span class="cfg-pill-cap">Expenses</span>
+            <span class="cfg-pill-val" id="cfg-val-exp">-$31,840</span>
+          </button>
+        </div>
+      </div>
+
+      <div
+        class="cfg-chart-wrap"
+        id="cfg-chart"
+        role="slider"
+        tabindex="0"
+        aria-label="Select month on cash flow graph"
+        aria-valuemin="1"
+        aria-valuemax="6"
+        aria-valuenow="2"
+        aria-valuetext="February 2025"
+      >
+        <svg class="cfg-svg" id="cfg-svg" viewBox="0 0 396 134" aria-hidden="true">
+          <line x1="16" y1="24" x2="380" y2="24" stroke="var(--grid-line)" stroke-width="1" stroke-dasharray="3 3"/>
+          <line x1="16" y1="72" x2="380" y2="72" stroke="var(--grid-line)" stroke-width="1" stroke-dasharray="3 3"/>
+          <line x1="16" y1="120" x2="380" y2="120" stroke="var(--grid-line)" stroke-width="1"/>
+
+          <g id="cfg-guide-group">
+            <line id="cfg-guide-line" x1="99" y1="6" x2="99" y2="124" stroke="var(--guide)" stroke-width="1.5" stroke-linecap="round"/>
+            <circle id="cfg-guide-cap" cx="99" cy="6" r="4" fill="var(--guide-dot)" stroke="var(--surface)" stroke-width="2"/>
+          </g>
+
+          <polyline id="cfg-line-res" class="cfg-series-line" stroke="var(--res)" points=""/>
+          <polyline id="cfg-line-exp" class="cfg-series-line" stroke="var(--exp)" points=""/>
+          <polyline id="cfg-line-inc" class="cfg-series-line" stroke="var(--inc)" points=""/>
+
+          <g id="cfg-nodes-res" class="cfg-series-nodes"></g>
+          <g id="cfg-nodes-exp" class="cfg-series-nodes"></g>
+          <g id="cfg-nodes-inc" class="cfg-series-nodes"></g>
+        </svg>
+
+        <div class="cfg-months" role="tablist" aria-label="Months">
+          <button type="button" class="cfg-month-btn" role="tab" data-idx="0" aria-selected="false" tabindex="-1">Jan</button>
+          <button type="button" class="cfg-month-btn" role="tab" data-idx="1" aria-selected="true" tabindex="-1">Feb</button>
+          <button type="button" class="cfg-month-btn" role="tab" data-idx="2" aria-selected="false" tabindex="-1">Mar</button>
+          <button type="button" class="cfg-month-btn" role="tab" data-idx="3" aria-selected="false" tabindex="-1">Apr</button>
+          <button type="button" class="cfg-month-btn" role="tab" data-idx="4" aria-selected="false" tabindex="-1">May</button>
+          <button type="button" class="cfg-month-btn" role="tab" data-idx="5" aria-selected="false" tabindex="-1">Jun</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="cfg-ledger" aria-label="Monthly ledger summary">
+      <div class="cfg-ledger-item">
+        <button type="button" class="cfg-ledger-btn" id="cfg-row-inc" aria-expanded="false" aria-controls="cfg-detail-inc">
+          <span class="cfg-ledger-left">
+            <span class="cfg-ledger-name">Incoming invoices</span>
+            <span class="cfg-ledger-meta" id="cfg-meta-inc">February 2025 · 16 entries</span>
+          </span>
+          <span class="cfg-ledger-right">
+            <span class="cfg-ledger-amt cfg-ledger-amt--inc" id="cfg-ledger-inc">+$48,260</span>
+            <svg class="cfg-chevron" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M5.25 3.5L8.75 7L5.25 10.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+        </button>
+        <div class="cfg-ledger-detail" id="cfg-detail-inc" hidden>
+          <span id="cfg-breakdown-inc-a">Retainer contracts · $31,400</span>
+          <span id="cfg-breakdown-inc-b">Milestone billing · $16,860</span>
+        </div>
+      </div>
+
+      <div class="cfg-ledger-item">
+        <button type="button" class="cfg-ledger-btn" id="cfg-row-exp" aria-expanded="false" aria-controls="cfg-detail-exp">
+          <span class="cfg-ledger-left">
+            <span class="cfg-ledger-name">Operating expenses</span>
+            <span class="cfg-ledger-meta" id="cfg-meta-exp">February 2025 · 21 entries</span>
+          </span>
+          <span class="cfg-ledger-right">
+            <span class="cfg-ledger-amt cfg-ledger-amt--exp" id="cfg-ledger-exp">-$31,840</span>
+            <svg class="cfg-chevron" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M5.25 3.5L8.75 7L5.25 10.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+        </button>
+        <div class="cfg-ledger-detail" id="cfg-detail-exp" hidden>
+          <span id="cfg-breakdown-exp-a">Studio payroll &amp; contractors · $22,900</span>
+          <span id="cfg-breakdown-exp-b">Cloud &amp; tooling · $8,940</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="sr-only" aria-live="polite" id="cfg-live"></div>
+  </div>
+</main>
+
+<script>
+  (function () {
+    if (document.fonts && document.fonts.load) {
+      Promise.all([
+        document.fonts.load('400 16px Inter'),
+        document.fonts.load('500 16px Inter'),
+        document.fonts.load('600 16px Inter'),
+        document.fonts.load('700 16px Inter')
+      ]).catch(function () {});
+    }
+
+    var MONTHS = [
+      {
+        label: 'January 2025',
+        short: 'Jan',
+        inc: 18420,
+        res: 3240,
+        exp: 14680,
+        incDelta: '18% less',
+        resDelta: '24% less',
+        expDelta: '11% less',
+        incCount: 9,
+        expCount: 14,
+        incSplit: ['Retainer contracts · $12,200', 'Milestone billing · $6,220'],
+        expSplit: ['Studio payroll · $10,400', 'Cloud & tooling · $4,280']
+      },
+      {
+        label: 'February 2025',
+        short: 'Feb',
+        inc: 48260,
+        res: 6420,
+        exp: 31840,
+        incDelta: '162% more',
+        resDelta: '98% more',
+        expDelta: '117% more',
+        incCount: 16,
+        expCount: 21,
+        incSplit: ['Retainer contracts · $31,400', 'Milestone billing · $16,860'],
+        expSplit: ['Studio payroll · $22,900', 'Cloud & tooling · $8,940']
+      },
+      {
+        label: 'March 2025',
+        short: 'Mar',
+        inc: 29150,
+        res: 4890,
+        exp: 19400,
+        incDelta: '40% less',
+        resDelta: '24% less',
+        expDelta: '39% less',
+        incCount: 12,
+        expCount: 17,
+        incSplit: ['Retainer contracts · $19,600', 'Milestone billing · $9,550'],
+        expSplit: ['Studio payroll · $13,800', 'Cloud & tooling · $5,600']
+      },
+      {
+        label: 'April 2025',
+        short: 'Apr',
+        inc: 23800,
+        res: 5610,
+        exp: 28950,
+        incDelta: '18% less',
+        resDelta: '15% more',
+        expDelta: '49% more',
+        incCount: 11,
+        expCount: 19,
+        incSplit: ['Retainer contracts · $16,500', 'Milestone billing · $7,300'],
+        expSplit: ['Studio payroll · $20,150', 'Equipment refresh · $8,800']
+      },
+      {
+        label: 'May 2025',
+        short: 'May',
+        inc: 39640,
+        res: 7850,
+        exp: 33120,
+        incDelta: '67% more',
+        resDelta: '40% more',
+        expDelta: '14% more',
+        incCount: 15,
+        expCount: 22,
+        incSplit: ['Retainer contracts · $24,800', 'Milestone billing · $14,840'],
+        expSplit: ['Studio payroll · $23,700', 'Cloud & tooling · $9,420']
+      },
+      {
+        label: 'June 2025',
+        short: 'Jun',
+        inc: 44910,
+        res: 8940,
+        exp: 26780,
+        incDelta: '13% more',
+        resDelta: '14% more',
+        expDelta: '19% less',
+        incCount: 17,
+        expCount: 18,
+        incSplit: ['Retainer contracts · $28,900', 'Milestone billing · $16,010'],
+        expSplit: ['Studio payroll · $19,300', 'Cloud & tooling · $7,480']
+      }
+    ];
+
+    // 6 column centers aligned with 6-column CSS grid across viewBox 396
+    var COL_X = [34, 99, 165, 231, 297, 362];
+    var MAX_VAL = 52000;
+    var Y_TOP = 20;
+    var Y_BOT = 120;
+
+    function valToY(v) {
+      var ratio = Math.max(0, Math.min(1, v / MAX_VAL));
+      return Y_BOT - ratio * (Y_BOT - Y_TOP);
+    }
+
+    function fmtCurrency(n, sign) {
+      var str = '$' + n.toLocaleString('en-US');
+      if (sign === '+') return '+' + str;
+      if (sign === '-') return '-' + str;
+      return str;
+    }
+
+    var params = new URLSearchParams(window.location.search);
+    var isStatic = document.documentElement.dataset.static === '1';
+    var reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+
+    var initialIdx = 1;
+    if (params.has('month')) {
+      var parsed = parseInt(params.get('month'), 10);
+      if (!isNaN(parsed) && parsed >= 0 && parsed < MONTHS.length) {
+        initialIdx = parsed;
+      }
+    }
+
+    var activeIdx = initialIdx;
+    var focusSeries = null;
+    var dragOriginIdx = activeIdx;
+    var isDragging = false;
+
+    var titleEl = document.getElementById('cfg-month-title');
+    var prevBtn = document.getElementById('cfg-prev-btn');
+    var nextBtn = document.getElementById('cfg-next-btn');
+    var deltaIncEl = document.getElementById('cfg-delta-inc');
+    var deltaResEl = document.getElementById('cfg-delta-res');
+    var deltaExpEl = document.getElementById('cfg-delta-exp');
+    var valIncEl = document.getElementById('cfg-val-inc');
+    var valResEl = document.getElementById('cfg-val-res');
+    var valExpEl = document.getElementById('cfg-val-exp');
+    var chartEl = document.getElementById('cfg-chart');
+    var guideLineEl = document.getElementById('cfg-guide-line');
+    var guideCapEl = document.getElementById('cfg-guide-cap');
+    var lineIncEl = document.getElementById('cfg-line-inc');
+    var lineResEl = document.getElementById('cfg-line-res');
+    var lineExpEl = document.getElementById('cfg-line-exp');
+    var nodesIncGroup = document.getElementById('cfg-nodes-inc');
+    var nodesResGroup = document.getElementById('cfg-nodes-res');
+    var nodesExpGroup = document.getElementById('cfg-nodes-exp');
+    var monthBtns = Array.prototype.slice.call(document.querySelectorAll('.cfg-month-btn'));
+    var pillBtns = Array.prototype.slice.call(document.querySelectorAll('.cfg-pill'));
+
+    var metaIncEl = document.getElementById('cfg-meta-inc');
+    var metaExpEl = document.getElementById('cfg-meta-exp');
+    var ledgerIncEl = document.getElementById('cfg-ledger-inc');
+    var ledgerExpEl = document.getElementById('cfg-ledger-exp');
+    var rowIncBtn = document.getElementById('cfg-row-inc');
+    var rowExpBtn = document.getElementById('cfg-row-exp');
+    var detailIncEl = document.getElementById('cfg-detail-inc');
+    var detailExpEl = document.getElementById('cfg-detail-exp');
+    var breakIncA = document.getElementById('cfg-breakdown-inc-a');
+    var breakIncB = document.getElementById('cfg-breakdown-inc-b');
+    var breakExpA = document.getElementById('cfg-breakdown-exp-a');
+    var breakExpB = document.getElementById('cfg-breakdown-exp-b');
+    var liveEl = document.getElementById('cfg-live');
+
+    var SVG_NS = 'http://www.w3.org/2000/svg';
+    var nodeRefs = { inc: [], res: [], exp: [] };
+
+    function buildChartGeometry() {
+      var ptsInc = [];
+      var ptsRes = [];
+      var ptsExp = [];
+
+      for (var i = 0; i < MONTHS.length; i++) {
+        var x = COL_X[i];
+        var yInc = valToY(MONTHS[i].inc);
+        var yRes = valToY(MONTHS[i].res);
+        var yExp = valToY(MONTHS[i].exp);
+
+        ptsInc.push(x + ',' + yInc.toFixed(1));
+        ptsRes.push(x + ',' + yRes.toFixed(1));
+        ptsExp.push(x + ',' + yExp.toFixed(1));
+
+        nodeRefs.res.push(createDot(nodesResGroup, x, yRes, 'var(--res)'));
+        nodeRefs.exp.push(createDot(nodesExpGroup, x, yExp, 'var(--exp)'));
+        nodeRefs.inc.push(createDot(nodesIncGroup, x, yInc, 'var(--inc)'));
+      }
+
+      lineIncEl.setAttribute('points', ptsInc.join(' '));
+      lineResEl.setAttribute('points', ptsRes.join(' '));
+      lineExpEl.setAttribute('points', ptsExp.join(' '));
+    }
+
+    function createDot(parent, cx, cy, colorVar) {
+      var c = document.createElementNS(SVG_NS, 'circle');
+      c.setAttribute('cx', String(cx));
+      c.setAttribute('cy', cy.toFixed(1));
+      c.setAttribute('r', '4.2');
+      c.setAttribute('fill', 'var(--surface)');
+      c.setAttribute('stroke', colorVar);
+      c.setAttribute('stroke-width', '2.3');
+      c.dataset.color = colorVar;
+      parent.appendChild(c);
+      return c;
+    }
+
+    buildChartGeometry();
+
+    // Spring physics: k=360, d=28, m=0.8 (strict 0 idle rAF once converged)
+    var spring = {
+      x: COL_X[activeIdx],
+      vx: 0,
+      targetX: COL_X[activeIdx],
+      k: 360,
+      d: 28,
+      m: 0.8
+    };
+    var dotProgress = MONTHS.map(function (_, idx) {
+      return idx === activeIdx ? 1 : 0;
+    });
+    var rafId = null;
+    var lastTs = 0;
+
+    function renderSpringState() {
+      var gx = spring.x.toFixed(2);
+      guideLineEl.setAttribute('x1', gx);
+      guideLineEl.setAttribute('x2', gx);
+      guideCapEl.setAttribute('cx', gx);
+
+      for (var i = 0; i < MONTHS.length; i++) {
+        var p = dotProgress[i];
+        var r = (4.2 + p * 1.8).toFixed(2);
+        var isFilled = p > 0.52;
+        applyDotVisual(nodeRefs.inc[i], r, isFilled);
+        applyDotVisual(nodeRefs.res[i], r, isFilled);
+        applyDotVisual(nodeRefs.exp[i], r, isFilled);
+      }
+    }
+
+    function applyDotVisual(circle, rStr, isFilled) {
+      circle.setAttribute('r', rStr);
+      if (isFilled) {
+        circle.setAttribute('fill', circle.dataset.color);
+        circle.setAttribute('stroke', 'var(--surface)');
+        circle.setAttribute('stroke-width', '1.8');
+      } else {
+        circle.setAttribute('fill', 'var(--surface)');
+        circle.setAttribute('stroke', circle.dataset.color);
+        circle.setAttribute('stroke-width', '2.3');
+      }
+    }
+
+    function stepSpring(ts) {
+      if (!lastTs) lastTs = ts;
+      var dt = Math.min(0.032, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      // Sub-step twice for numerical stability with k=360, m=0.8
+      var subDt = dt / 2;
+      for (var s = 0; s < 2; s++) {
+        var force = -spring.k * (spring.x - spring.targetX) - spring.d * spring.vx;
+        var ax = force / spring.m;
+        spring.vx += ax * subDt;
+        spring.x += spring.vx * subDt;
+      }
+
+      var dotsSettled = true;
+      for (var i = 0; i < MONTHS.length; i++) {
+        var goal = i === activeIdx ? 1 : 0;
+        var diff = goal - dotProgress[i];
+        if (Math.abs(diff) > 0.01) {
+          dotProgress[i] += diff * Math.min(1, dt * 18);
+          dotsSettled = false;
+        } else {
+          dotProgress[i] = goal;
+        }
+      }
+
+      var xSettled = Math.abs(spring.x - spring.targetX) < 0.05 && Math.abs(spring.vx) < 0.05;
+      if (xSettled && dotsSettled) {
+        spring.x = spring.targetX;
+        spring.vx = 0;
+        for (var j = 0; j < MONTHS.length; j++) {
+          dotProgress[j] = j === activeIdx ? 1 : 0;
+        }
+        renderSpringState();
+        rafId = null;
+        lastTs = 0;
+        return;
+      }
+
+      renderSpringState();
+      rafId = window.requestAnimationFrame(stepSpring);
+    }
+
+    function scheduleSpring() {
+      if (isStatic || reducedMql.matches) {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        spring.x = spring.targetX;
+        spring.vx = 0;
+        for (var i = 0; i < MONTHS.length; i++) {
+          dotProgress[i] = i === activeIdx ? 1 : 0;
+        }
+        renderSpringState();
+        return;
+      }
+      if (rafId === null) {
+        lastTs = 0;
+        rafId = window.requestAnimationFrame(stepSpring);
+      }
+    }
+
+    function syncTextAndControls(prevIdx, announce) {
+      var m = MONTHS[activeIdx];
+
+      if (!isStatic && !reducedMql.matches && prevIdx !== activeIdx) {
+        titleEl.removeAttribute('data-anim');
+        void titleEl.offsetWidth;
+        titleEl.setAttribute('data-anim', activeIdx > prevIdx ? 'next' : 'prev');
+      }
+      titleEl.textContent = m.label;
+
+      prevBtn.disabled = activeIdx === 0;
+      nextBtn.disabled = activeIdx === MONTHS.length - 1;
+
+      deltaIncEl.textContent = m.incDelta;
+      deltaResEl.textContent = m.resDelta;
+      deltaExpEl.textContent = m.expDelta;
+
+      valIncEl.textContent = fmtCurrency(m.inc, '+');
+      valResEl.textContent = fmtCurrency(m.res, '');
+      valExpEl.textContent = fmtCurrency(m.exp, '-');
+
+      metaIncEl.textContent = m.label + ' · ' + m.incCount + ' entries';
+      metaExpEl.textContent = m.label + ' · ' + m.expCount + ' entries';
+      ledgerIncEl.textContent = fmtCurrency(m.inc, '+');
+      ledgerExpEl.textContent = fmtCurrency(m.exp, '-');
+
+      breakIncA.textContent = m.incSplit[0];
+      breakIncB.textContent = m.incSplit[1];
+      breakExpA.textContent = m.expSplit[0];
+      breakExpB.textContent = m.expSplit[1];
+
+      chartEl.setAttribute('aria-valuenow', String(activeIdx + 1));
+      chartEl.setAttribute('aria-valuetext', m.label + ', income ' + fmtCurrency(m.inc, '+'));
+
+      for (var i = 0; i < monthBtns.length; i++) {
+        monthBtns[i].setAttribute('aria-selected', i === activeIdx ? 'true' : 'false');
+      }
+
+      if (announce) {
+        liveEl.textContent = m.label + ': Income ' + fmtCurrency(m.inc, '+') + ', Reserve ' + fmtCurrency(m.res, '') + ', Expenses ' + fmtCurrency(m.exp, '-');
+      }
+    }
+
+    function setActiveMonth(nextIdx, announce) {
+      var clamped = Math.max(0, Math.min(MONTHS.length - 1, nextIdx));
+      if (clamped === activeIdx) return;
+      var prev = activeIdx;
+      activeIdx = clamped;
+      spring.targetX = COL_X[activeIdx];
+      syncTextAndControls(prev, announce);
+      scheduleSpring();
+    }
+
+    // Initial static paint: 0 idle rAF
+    syncTextAndControls(activeIdx, false);
+    renderSpringState();
+
+    // Optional ?ledger=income|expenses URL preview
+    var initLedger = params.get('ledger');
+    if (initLedger === 'income') {
+      rowIncBtn.setAttribute('aria-expanded', 'true');
+      detailIncEl.hidden = false;
+    } else if (initLedger === 'expenses') {
+      rowExpBtn.setAttribute('aria-expanded', 'true');
+      detailExpEl.hidden = false;
+    }
+
+    prevBtn.addEventListener('click', function () {
+      setActiveMonth(activeIdx - 1, true);
+    });
+
+    nextBtn.addEventListener('click', function () {
+      setActiveMonth(activeIdx + 1, true);
+    });
+
+    for (var b = 0; b < monthBtns.length; b++) {
+      monthBtns[b].addEventListener('click', function (e) {
+        e.stopPropagation();
+        var idx = parseInt(this.getAttribute('data-idx'), 10);
+        if (!isNaN(idx)) setActiveMonth(idx, true);
+      });
+    }
+
+    function clientXToMonthIndex(clientX) {
+      var rect = chartEl.getBoundingClientRect();
+      if (!rect.width) return activeIdx;
+      var relX = ((clientX - rect.left) / rect.width) * 396;
+      var bestIdx = 0;
+      var bestDist = Infinity;
+      for (var i = 0; i < COL_X.length; i++) {
+        var dist = Math.abs(relX - COL_X[i]);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+
+    chartEl.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('.cfg-month-btn')) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      isDragging = true;
+      dragOriginIdx = activeIdx;
+      if (chartEl.setPointerCapture) {
+        try {
+          chartEl.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+      setActiveMonth(clientXToMonthIndex(e.clientX), false);
+    });
+
+    chartEl.addEventListener('pointermove', function (e) {
+      if (!isDragging) return;
+      setActiveMonth(clientXToMonthIndex(e.clientX), false);
+    });
+
+    function finishDrag(announce) {
+      if (!isDragging) return;
+      isDragging = false;
+      if (announce) {
+        var m = MONTHS[activeIdx];
+        liveEl.textContent = m.label + ' selected';
+      }
+    }
+
+    chartEl.addEventListener('pointerup', function () {
+      finishDrag(true);
+    });
+
+    chartEl.addEventListener('pointercancel', function () {
+      finishDrag(false);
+    });
+
+    chartEl.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setActiveMonth(activeIdx - 1, true);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveMonth(activeIdx + 1, true);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        setActiveMonth(0, true);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        setActiveMonth(MONTHS.length - 1, true);
+      } else if (e.key === 'Escape' && isDragging) {
+        e.preventDefault();
+        isDragging = false;
+        setActiveMonth(dragOriginIdx, true);
+      }
+    });
+
+    // Series highlight toggle on metric pills
+    function applySeriesHighlight() {
+      var map = [
+        { key: 'inc', line: lineIncEl, nodes: nodesIncGroup },
+        { key: 'res', line: lineResEl, nodes: nodesResGroup },
+        { key: 'exp', line: lineExpEl, nodes: nodesExpGroup }
+      ];
+      for (var i = 0; i < pillBtns.length; i++) {
+        var key = pillBtns[i].getAttribute('data-series');
+        var isSelected = focusSeries === key;
+        var isDim = focusSeries !== null && !isSelected;
+        pillBtns[i].setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+        pillBtns[i].setAttribute('data-dim', isDim ? 'true' : 'false');
+      }
+      for (var j = 0; j < map.length; j++) {
+        var dim = focusSeries !== null && focusSeries !== map[j].key;
+        map[j].line.setAttribute('data-dim', dim ? 'true' : 'false');
+        map[j].nodes.setAttribute('data-dim', dim ? 'true' : 'false');
+      }
+    }
+
+    for (var p = 0; p < pillBtns.length; p++) {
+      pillBtns[p].addEventListener('click', function () {
+        var key = this.getAttribute('data-series');
+        focusSeries = focusSeries === key ? null : key;
+        applySeriesHighlight();
+      });
+    }
+
+    function toggleLedgerRow(btn, detail, otherBtn, otherDetail) {
+      var nextOpen = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      detail.hidden = !nextOpen;
+      if (nextOpen) {
+        otherBtn.setAttribute('aria-expanded', 'false');
+        otherDetail.hidden = true;
+      }
+    }
+
+    rowIncBtn.addEventListener('click', function () {
+      toggleLedgerRow(rowIncBtn, detailIncEl, rowExpBtn, detailExpEl);
+    });
+
+    rowExpBtn.addEventListener('click', function () {
+      toggleLedgerRow(rowExpBtn, detailExpEl, rowIncBtn, detailIncEl);
+    });
+
+    darkMql.addEventListener('change', function () {
+      renderSpringState();
+    });
+
+    reducedMql.addEventListener('change', function () {
+      if (reducedMql.matches && rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+        spring.x = spring.targetX;
+        spring.vx = 0;
+        for (var i = 0; i < MONTHS.length; i++) {
+          dotProgress[i] = i === activeIdx ? 1 : 0;
+        }
+        renderSpringState();
+      }
+    });
+  })();
+</script>
+</body>
+</html>
