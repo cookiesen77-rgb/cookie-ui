@@ -1,0 +1,1445 @@
+<!doctype html>
+<!-- 技法复刻：参考 Bencho Finds「AI autofill glow」（原设计 Noe，https://bencho.dev/finds/noechague-ai-autofill），仅观测量取公开视频的自下而上虹彩光波与同步柔边遮罩清晰化交互，程序化印象派油画背景、可交互预览组件与表单文案全部原创自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Autofill Glow Wave</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --afgl-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --afgl-modal: #FFFFFF;
+  --afgl-modal-border: rgba(255, 255, 255, 0.78);
+  --afgl-modal-shadow: 0 32px 80px rgba(15, 24, 18, 0.28), 0 6px 20px rgba(15, 24, 18, 0.14);
+  --afgl-fg: #151519;
+  --afgl-muted: #6C6C77;
+  --afgl-field: #ECECEF;
+  --afgl-field-hover: #E4E4E9;
+  --afgl-chip: #ECECEF;
+  --afgl-chip-x: #686873;
+  --afgl-corner-btn: #F1F1F4;
+  --afgl-corner-hover: #E4E4EA;
+  --afgl-cta-bg: #141417;
+  --afgl-cta-fg: #FFFFFF;
+  --afgl-cta-hover: #28282F;
+  --afgl-skel-bg: #FFFFFF;
+  --afgl-skel-bar: #E2E3E8;
+  --afgl-skel-soft: #ECEEF2;
+  --afgl-skel-cloud: rgba(145, 148, 158, 0.34);
+  --afgl-focus: #2563EB;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --afgl-modal: #17171C;
+    --afgl-modal-border: rgba(255, 255, 255, 0.11);
+    --afgl-modal-shadow: 0 36px 88px rgba(0, 0, 0, 0.68), 0 8px 24px rgba(0, 0, 0, 0.45);
+    --afgl-fg: #F3F3F7;
+    --afgl-muted: #9898A6;
+    --afgl-field: #24242C;
+    --afgl-field-hover: #2C2C36;
+    --afgl-chip: #25252E;
+    --afgl-chip-x: #A2A2B0;
+    --afgl-corner-btn: #25252E;
+    --afgl-corner-hover: #30303B;
+    --afgl-cta-bg: #F4F4F8;
+    --afgl-cta-fg: #121216;
+    --afgl-cta-hover: #E2E2EA;
+    --afgl-skel-bg: #17171C;
+    --afgl-skel-bar: #2B2B35;
+    --afgl-skel-soft: #22222A;
+    --afgl-skel-cloud: rgba(92, 96, 114, 0.32);
+    --afgl-focus: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --afgl-modal: #17171C;
+  --afgl-modal-border: rgba(255, 255, 255, 0.11);
+  --afgl-modal-shadow: 0 36px 88px rgba(0, 0, 0, 0.68), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --afgl-fg: #F3F3F7;
+  --afgl-muted: #9898A6;
+  --afgl-field: #24242C;
+  --afgl-field-hover: #2C2C36;
+  --afgl-chip: #25252E;
+  --afgl-chip-x: #A2A2B0;
+  --afgl-corner-btn: #25252E;
+  --afgl-corner-hover: #30303B;
+  --afgl-cta-bg: #F4F4F8;
+  --afgl-cta-fg: #121216;
+  --afgl-cta-hover: #E2E2EA;
+  --afgl-skel-bg: #17171C;
+  --afgl-skel-bar: #2B2B35;
+  --afgl-skel-soft: #22222A;
+  --afgl-skel-cloud: rgba(92, 96, 114, 0.32);
+  --afgl-focus: #60A5FA;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  font-family: var(--afgl-font);
+  color: var(--afgl-fg);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 18px;
+  background: #4C6B50;
+}
+
+.afgl-prewarm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.afgl-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.afgl-modal {
+  --afgl-front: -30%;
+  --afgl-wave-alpha: 0;
+  --afgl-btn-tint: 0;
+  position: relative;
+  z-index: 1;
+  width: min(1040px, calc(100vw - 36px));
+  min-height: 556px;
+  border-radius: 20px;
+  background: var(--afgl-modal);
+  border: 1px solid var(--afgl-modal-border);
+  box-shadow: var(--afgl-modal-shadow);
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+}
+
+.afgl-modal::before {
+  content: "";
+  position: absolute;
+  left: -60px;
+  top: -60px;
+  width: 340px;
+  height: 260px;
+  background: radial-gradient(circle, rgba(214, 178, 255, 0.16) 0%, rgba(255, 192, 224, 0.08) 48%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.afgl-corner {
+  position: absolute;
+  top: 18px;
+  z-index: 12;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--afgl-corner-btn);
+  color: var(--afgl-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.14s ease;
+}
+
+.afgl-corner:hover {
+  background: var(--afgl-corner-hover);
+}
+
+.afgl-corner:active {
+  transform: scale(0.94);
+}
+
+.afgl-corner-left {
+  left: 18px;
+}
+
+.afgl-corner-right {
+  right: 18px;
+}
+
+/* ---------- Filled Content Grid ---------- */
+.afgl-grid {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 46px 54px;
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  align-items: center;
+  gap: 44px;
+}
+
+.afgl-preview-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.afgl-artboard-wrap {
+  position: relative;
+  width: min(420px, 100%);
+  aspect-ratio: 420 / 344;
+  border-radius: 20px;
+}
+
+.afgl-artboard-aura {
+  position: absolute;
+  inset: -14px;
+  border-radius: 30px;
+  background:
+    radial-gradient(60% 60% at 22% 22%, rgba(164, 146, 132, 0.34), transparent 72%),
+    radial-gradient(60% 60% at 80% 78%, rgba(182, 165, 148, 0.28), transparent 72%);
+  filter: blur(16px);
+  pointer-events: none;
+}
+
+.afgl-artboard {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.14);
+}
+
+.afgl-art-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Interactive Mini Preview Surface inside Artboard */
+.afgl-mini-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+}
+
+.afgl-mini-panel {
+  position: relative;
+  width: 72%;
+  height: 79%;
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 0 26px 0 0;
+  box-shadow: 0 10px 32px rgba(34, 26, 20, 0.18), 0 0 0 8px rgba(255, 255, 255, 0.26);
+  padding: 20px;
+  color: #18181C;
+}
+
+:root[data-theme="dark"] .afgl-mini-panel {
+  background: rgba(28, 28, 35, 0.95);
+  color: #F3F3F7;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.48), 0 0 0 8px rgba(255, 255, 255, 0.09);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .afgl-mini-panel {
+    background: rgba(28, 28, 35, 0.95);
+    color: #F3F3F7;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.48), 0 0 0 8px rgba(255, 255, 255, 0.09);
+  }
+}
+
+.afgl-mini-caption {
+  position: absolute;
+  left: 18px;
+  bottom: 16px;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.46;
+  letter-spacing: -0.005em;
+}
+
+.afgl-mini-trigger {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  background: #FFFFFF;
+  color: #18181C;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.afgl-mini-trigger:hover {
+  transform: scale(1.06);
+}
+
+.afgl-mini-menu {
+  position: absolute;
+  top: 58px;
+  right: 18px;
+  width: 146px;
+  padding: 6px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  color: #18181C;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.16);
+  transform-origin: top right;
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.afgl-mini-menu[data-open="false"] {
+  opacity: 0;
+  transform: scale(0.84) translateY(-6px);
+  pointer-events: none;
+}
+
+.afgl-mini-item {
+  width: 100%;
+  height: 29px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--afgl-font);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.afgl-mini-item:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* ---------- Right Form Column ---------- */
+.afgl-form-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 356px;
+  width: 100%;
+  justify-self: center;
+}
+
+.afgl-author-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.afgl-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.afgl-author-name {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.afgl-verified {
+  display: inline-flex;
+  color: #2B95F6;
+}
+
+.afgl-replay-btn {
+  margin-left: auto;
+  height: 25px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 145, 0.22);
+  background: transparent;
+  color: var(--afgl-muted);
+  font-family: var(--afgl-font);
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.afgl-replay-btn:hover {
+  background: var(--afgl-field);
+  color: var(--afgl-fg);
+}
+
+.afgl-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.afgl-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.afgl-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--afgl-fg);
+}
+
+.afgl-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  background: linear-gradient(90deg, #1FB6A6 0%, #8A5CF5 52%, #D44499 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.afgl-input,
+.afgl-textarea,
+.afgl-select {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--afgl-field);
+  color: var(--afgl-fg);
+  font-family: var(--afgl-font);
+  font-size: 13px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.afgl-input {
+  height: 38px;
+  padding: 0 12px;
+  font-weight: 500;
+}
+
+.afgl-textarea {
+  min-height: 82px;
+  padding: 10px 12px;
+  line-height: 1.46;
+  resize: none;
+}
+
+.afgl-input:hover,
+.afgl-textarea:hover,
+.afgl-select:hover {
+  background: var(--afgl-field-hover);
+}
+
+.afgl-tags-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.afgl-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 8px 0 10px;
+  border-radius: 8px;
+  background: var(--afgl-chip);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.afgl-tag-del {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--afgl-chip-x);
+  color: var(--afgl-modal);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.afgl-tag-del:hover {
+  opacity: 1;
+}
+
+.afgl-add-tag-btn {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--afgl-chip);
+  color: var(--afgl-muted);
+  font-family: var(--afgl-font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.afgl-add-tag-btn:hover {
+  background: var(--afgl-field-hover);
+  color: var(--afgl-fg);
+}
+
+.afgl-tag-input {
+  width: 88px;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1.5px solid var(--afgl-focus);
+  background: var(--afgl-field);
+  color: var(--afgl-fg);
+  font-family: var(--afgl-font);
+  font-size: 12px;
+}
+
+.afgl-select-wrap {
+  position: relative;
+}
+
+.afgl-select {
+  height: 38px;
+  padding: 0 32px 0 12px;
+  font-weight: 500;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.afgl-select-chev {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--afgl-muted);
+  display: inline-flex;
+}
+
+.afgl-submit-btn {
+  position: relative;
+  overflow: hidden;
+  margin-top: 2px;
+  width: 100%;
+  height: 40px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--afgl-cta-bg);
+  color: var(--afgl-cta-fg);
+  font-family: var(--afgl-font);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.14s ease;
+}
+
+.afgl-submit-btn:hover {
+  background: var(--afgl-cta-hover);
+}
+
+.afgl-submit-btn:active {
+  transform: scale(0.985);
+}
+
+.afgl-submit-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #4AD886 0%, #72ED8E 52%, #59DA7C 100%);
+  opacity: var(--afgl-btn-tint);
+  pointer-events: none;
+}
+
+.afgl-submit-label {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- Dual-Layer Spatial Mask Skeleton Overlay ---------- */
+.afgl-skeleton-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: var(--afgl-skel-bg);
+  padding: 46px 54px;
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  align-items: center;
+  gap: 44px;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 calc(var(--afgl-front) - 6%),
+    rgba(0, 0, 0, 0.55) calc(var(--afgl-front) + 2%),
+    transparent calc(var(--afgl-front) + 12%)
+  );
+  mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 calc(var(--afgl-front) - 6%),
+    rgba(0, 0, 0, 0.55) calc(var(--afgl-front) + 2%),
+    transparent calc(var(--afgl-front) + 12%)
+  );
+}
+
+.afgl-skeleton-layer[data-done="true"] {
+  display: none;
+}
+
+.afgl-skel-art-wrap {
+  position: relative;
+  width: min(420px, 100%);
+  aspect-ratio: 420 / 344;
+  justify-self: center;
+  border-radius: 20px;
+  background: var(--afgl-skel-soft);
+}
+
+.afgl-skel-cloud {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--afgl-skel-cloud);
+  filter: blur(22px);
+}
+
+.afgl-skel-cloud-1 {
+  left: -18px;
+  top: -18px;
+  width: 210px;
+  height: 150px;
+}
+
+.afgl-skel-cloud-2 {
+  right: -12px;
+  top: -14px;
+  width: 128px;
+  height: 92px;
+}
+
+.afgl-skel-cloud-3 {
+  left: 90px;
+  bottom: -24px;
+  width: 220px;
+  height: 110px;
+}
+
+.afgl-skel-form {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  max-width: 356px;
+  width: 100%;
+  justify-self: center;
+  filter: blur(0.6px);
+}
+
+.afgl-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.afgl-skel-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--afgl-skel-bar);
+}
+
+.afgl-skel-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--afgl-skel-bar);
+}
+
+.afgl-skel-box {
+  border-radius: 10px;
+  background: var(--afgl-skel-soft);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.afgl-skel-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.afgl-skel-pill {
+  height: 26px;
+  border-radius: 9px;
+  background: var(--afgl-skel-bar);
+  opacity: 0.72;
+}
+
+/* ---------- Bottom-to-Top Iridescent Autofill Glow Wave ---------- */
+.afgl-wave-layer {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  top: calc(var(--afgl-front) - 18%);
+  height: 58%;
+  z-index: 8;
+  pointer-events: none;
+  opacity: var(--afgl-wave-alpha);
+  filter: blur(24px);
+  background:
+    radial-gradient(54% 72% at 22% 70%, rgba(72, 252, 232, 0.86) 0%, rgba(72, 252, 232, 0) 75%),
+    radial-gradient(58% 74% at 68% 64%, rgba(235, 255, 102, 0.90) 0%, rgba(126, 246, 158, 0.42) 52%, rgba(235, 255, 102, 0) 78%),
+    radial-gradient(62% 50% at 50% 22%, rgba(255, 162, 214, 0.62) 0%, rgba(182, 144, 255, 0.38) 54%, rgba(182, 144, 255, 0) 78%);
+}
+
+.afgl-corner:focus-visible,
+.afgl-replay-btn:focus-visible,
+.afgl-input:focus-visible,
+.afgl-textarea:focus-visible,
+.afgl-select:focus-visible,
+.afgl-tag-del:focus-visible,
+.afgl-add-tag-btn:focus-visible,
+.afgl-tag-input:focus-visible,
+.afgl-submit-btn:focus-visible,
+.afgl-mini-trigger:focus-visible,
+.afgl-mini-item:focus-visible {
+  outline: 2px solid var(--afgl-focus);
+  outline-offset: 2px;
+}
+
+.afgl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 840px) {
+  .afgl-grid,
+  .afgl-skeleton-layer {
+    grid-template-columns: 1fr;
+    padding: 52px 22px 28px;
+    gap: 26px;
+  }
+  .afgl-form-col,
+  .afgl-skel-form {
+    max-width: 420px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .afgl-corner,
+  .afgl-mini-trigger,
+  .afgl-mini-menu,
+  .afgl-submit-btn {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="afgl-prewarm" aria-hidden="true">
+  <span style="font-family:Inter;font-weight:400">Description</span>
+  <span style="font-family:Inter;font-weight:500">AI suggested</span>
+  <span style="font-family:Inter;font-weight:600">Maya Lin</span>
+</div>
+
+<canvas class="afgl-backdrop" id="afglBackdrop" aria-hidden="true"></canvas>
+
+<main class="afgl-modal" id="afglModal" aria-label="AI Autofill Reference Card">
+  <button type="button" class="afgl-corner afgl-corner-left" id="afglPrevBtn" aria-label="Previous reference preset and replay autofill">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.8 3.2L5 7l3.8 3.8"/></svg>
+  </button>
+  <button type="button" class="afgl-corner afgl-corner-right" id="afglResetBtn" aria-label="Replay AI autofill glow wave">
+    <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.2 3.2l7.6 7.6M10.8 3.2l-7.6 7.6"/></svg>
+  </button>
+
+  <!-- Layer A: Filled interactive reference content -->
+  <div class="afgl-grid">
+    <div class="afgl-preview-col">
+      <div class="afgl-artboard-wrap">
+        <div class="afgl-artboard-aura" aria-hidden="true"></div>
+        <div class="afgl-artboard">
+          <canvas class="afgl-art-canvas" id="afglArtCanvas" width="840" height="688" aria-hidden="true"></canvas>
+          <div class="afgl-mini-stage">
+            <div class="afgl-mini-panel">
+              <button type="button" class="afgl-mini-trigger" id="afglMiniBtn" aria-label="Toggle preview corner menu" aria-expanded="false">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <circle cx="3.8" cy="8" r="1.25"/>
+                  <circle cx="8" cy="8" r="1.25"/>
+                  <circle cx="12.2" cy="8" r="1.25"/>
+                </svg>
+              </button>
+              <div class="afgl-mini-menu" id="afglMiniMenu" data-open="false" role="menu">
+                <button type="button" class="afgl-mini-item" role="menuitem" data-action="Select clips"><span>Select clips</span><span>⌘A</span></button>
+                <button type="button" class="afgl-mini-item" role="menuitem" data-action="View grid"><span>View grid</span><span>G</span></button>
+                <button type="button" class="afgl-mini-item" role="menuitem" data-action="Pin board"><span>Pin board</span><span>P</span></button>
+                <button type="button" class="afgl-mini-item" role="menuitem" data-action="Share link"><span>Share link</span><span>↗</span></button>
+              </div>
+              <span class="afgl-mini-caption" id="afglMiniCaption">Corner menu · interactive preview</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="afgl-form-col">
+      <div class="afgl-author-row">
+        <span class="afgl-avatar" aria-hidden="true">
+          <svg viewBox="0 0 22 22" width="22" height="22">
+            <defs>
+              <linearGradient id="afglAvG" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#273248"/>
+                <stop offset="100%" stop-color="#121620"/>
+              </linearGradient>
+            </defs>
+            <circle cx="11" cy="11" r="11" fill="url(#afglAvG)"/>
+            <circle cx="11" cy="8.4" r="3.4" fill="#F2D4BA"/>
+            <path d="M5.2 19.2c1.1-3.3 3.4-4.8 5.8-4.8s4.7 1.5 5.8 4.8" fill="#5D8BF4"/>
+          </svg>
+        </span>
+        <span class="afgl-author-name">Maya Lin</span>
+        <span class="afgl-verified" aria-label="Verified curator">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <circle cx="8" cy="8" r="7"/>
+            <path d="M5.1 8.2l1.9 1.9 3.9-4.1" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <button type="button" class="afgl-replay-btn" id="afglReplayBtn">
+          <span>Replay</span>
+          <svg width="11" height="11" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7a4.5 4.5 0 1 0 1.2-3.1L2.2 5.2"/><path d="M2.2 2.4v2.8H5"/></svg>
+        </button>
+      </div>
+
+      <div class="afgl-field-group">
+        <div class="afgl-label-row">
+          <label class="afgl-label" for="afglTitleInput">Title</label>
+          <span class="afgl-ai-badge">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <circle cx="3.5" cy="6" r="1.5" fill="#20B8A6"/>
+              <circle cx="7.6" cy="3.4" r="1.4" fill="#8A5CF5"/>
+              <circle cx="7.6" cy="8.6" r="1.4" fill="#D44499"/>
+            </svg>
+            <span>AI suggested</span>
+          </span>
+        </div>
+        <input type="text" class="afgl-input" id="afglTitleInput" value="Spring-morphed corner menu">
+      </div>
+
+      <div class="afgl-field-group">
+        <div class="afgl-label-row">
+          <label class="afgl-label" for="afglDescInput">Description</label>
+          <span class="afgl-ai-badge">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <circle cx="3.5" cy="6" r="1.5" fill="#20B8A6"/>
+              <circle cx="7.6" cy="3.4" r="1.4" fill="#8A5CF5"/>
+              <circle cx="7.6" cy="8.6" r="1.4" fill="#D44499"/>
+            </svg>
+            <span>AI suggested</span>
+          </span>
+        </div>
+        <textarea class="afgl-textarea" id="afglDescInput" rows="3">A clean rounded surface over a painterly backdrop with a corner action button that unfolds smoothly into a contextual menu.</textarea>
+      </div>
+
+      <div class="afgl-field-group">
+        <span class="afgl-label">Tags</span>
+        <div class="afgl-tags-wrap" id="afglTagsWrap"></div>
+      </div>
+
+      <div class="afgl-field-group">
+        <label class="afgl-label" for="afglCollectionSelect">Collection</label>
+        <div class="afgl-select-wrap">
+          <select class="afgl-select" id="afglCollectionSelect">
+            <option value="Motion">Motion</option>
+            <option value="Navigation">Navigation</option>
+            <option value="Overlays">Overlays</option>
+          </select>
+          <span class="afgl-select-chev" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.3L7 8.8l3.5-3.5"/></svg>
+          </span>
+        </div>
+      </div>
+
+      <button type="button" class="afgl-submit-btn" id="afglSubmitBtn">
+        <span class="afgl-submit-sheen" aria-hidden="true"></span>
+        <span class="afgl-submit-label" id="afglSubmitLabel">Add ref</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Layer B: Blurry Skeleton Masked Overlay -->
+  <div class="afgl-skeleton-layer" id="afglSkeletonLayer" aria-hidden="true">
+    <div class="afgl-skel-art-wrap">
+      <span class="afgl-skel-cloud afgl-skel-cloud-1"></span>
+      <span class="afgl-skel-cloud afgl-skel-cloud-2"></span>
+      <span class="afgl-skel-cloud afgl-skel-cloud-3"></span>
+    </div>
+    <div class="afgl-skel-form">
+      <div class="afgl-skel-row">
+        <span class="afgl-skel-dot"></span>
+        <span class="afgl-skel-bar" style="width:88px"></span>
+      </div>
+      <div class="afgl-field-group">
+        <span class="afgl-skel-bar" style="width:36px"></span>
+        <div class="afgl-skel-box" style="height:38px;justify-content:center">
+          <span class="afgl-skel-bar" style="width:62%"></span>
+        </div>
+      </div>
+      <div class="afgl-field-group">
+        <span class="afgl-skel-bar" style="width:64px"></span>
+        <div class="afgl-skel-box" style="height:82px;justify-content:center">
+          <span class="afgl-skel-bar" style="width:92%"></span>
+          <span class="afgl-skel-bar" style="width:84%"></span>
+          <span class="afgl-skel-bar" style="width:54%"></span>
+        </div>
+      </div>
+      <div class="afgl-field-group">
+        <span class="afgl-skel-bar" style="width:34px"></span>
+        <div class="afgl-skel-pills">
+          <span class="afgl-skel-pill" style="width:64px"></span>
+          <span class="afgl-skel-pill" style="width:56px"></span>
+          <span class="afgl-skel-pill" style="width:60px"></span>
+          <span class="afgl-skel-pill" style="width:74px"></span>
+          <span class="afgl-skel-pill" style="width:62px"></span>
+        </div>
+      </div>
+      <div class="afgl-field-group">
+        <span class="afgl-skel-bar" style="width:58px"></span>
+        <div class="afgl-skel-box" style="height:38px;justify-content:center">
+          <span class="afgl-skel-bar" style="width:46%"></span>
+        </div>
+      </div>
+      <div class="afgl-skel-pill" style="width:100%;height:40px;border-radius:999px"></div>
+    </div>
+  </div>
+
+  <!-- Layer C: Iridescent Bottom-to-Top Glow Wave -->
+  <div class="afgl-wave-layer" id="afglWaveLayer" aria-hidden="true"></div>
+  <span class="afgl-sr" id="afglAnnounce" aria-live="polite"></span>
+</main>
+
+<script>
+(() => {
+  const PRESETS = [
+    {
+      title: 'Spring-morphed corner menu',
+      desc: 'A clean rounded surface over a painterly backdrop with a corner action button that unfolds smoothly into a contextual menu.',
+      tags: ['Motion', 'Menu', 'Morph', 'Glass'],
+      collection: 'Motion',
+      caption: 'Corner menu · interactive preview',
+      palette: ['#D7BA9E', '#C49A86', '#9CA78F', '#DFC6A6', '#B3897C'],
+    },
+    {
+      title: 'Tactile radial dial scrubber',
+      desc: 'Layered ceramic card surface pairing warm gallery tones with a snappy corner action trigger and spring-settled menu items.',
+      tags: ['Controls', 'Spring', 'Tactile', 'Dial'],
+      collection: 'Navigation',
+      caption: 'Radial detent · interactive preview',
+      palette: ['#9CB4C9', '#C8B89E', '#7B95AD', '#E2D3BC', '#688298'],
+    },
+    {
+      title: 'Translucent prism card stack',
+      desc: 'Frosted elevation layers over a textured canvas where contextual actions bloom from the top-right anchor without layout shift.',
+      tags: ['Overlays', 'Depth', 'Blur', 'Stack'],
+      collection: 'Overlays',
+      caption: 'Prism stack · interactive preview',
+      palette: ['#C6B3D6', '#E0B8A8', '#9EA6C8', '#E8CEBE', '#8E88B2'],
+    },
+  ];
+
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+  const reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const backdropCanvas = document.getElementById('afglBackdrop');
+  const modalEl = document.getElementById('afglModal');
+  const prevBtn = document.getElementById('afglPrevBtn');
+  const resetBtn = document.getElementById('afglResetBtn');
+  const replayBtn = document.getElementById('afglReplayBtn');
+  const artCanvas = document.getElementById('afglArtCanvas');
+  const miniBtn = document.getElementById('afglMiniBtn');
+  const miniMenu = document.getElementById('afglMiniMenu');
+  const miniCaption = document.getElementById('afglMiniCaption');
+  const titleInput = document.getElementById('afglTitleInput');
+  const descInput = document.getElementById('afglDescInput');
+  const tagsWrap = document.getElementById('afglTagsWrap');
+  const collectionSelect = document.getElementById('afglCollectionSelect');
+  const submitBtn = document.getElementById('afglSubmitBtn');
+  const submitLabel = document.getElementById('afglSubmitLabel');
+  const skeletonLayer = document.getElementById('afglSkeletonLayer');
+  const announceEl = document.getElementById('afglAnnounce');
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function isDark() {
+    const dt = document.documentElement.dataset.theme;
+    if (dt === 'dark') return true;
+    if (dt === 'light') return false;
+    return darkMql.matches;
+  }
+
+  function announce(msg) {
+    announceEl.textContent = msg;
+  }
+
+  // ---------- Procedural Impressionist Oil-Painting Backdrop (0 rAF) ----------
+  function paintBackdrop() {
+    const w = Math.max(640, Math.min(1600, window.innerWidth));
+    const h = Math.max(480, Math.min(1100, window.innerHeight));
+    backdropCanvas.width = w;
+    backdropCanvas.height = h;
+    const c = backdropCanvas.getContext('2d');
+    const rng = mulberry32(40917);
+    const dark = isDark();
+
+    // Base atmospheric wash
+    const sky = c.createLinearGradient(0, 0, 0, h);
+    if (dark) {
+      sky.addColorStop(0, '#142338');
+      sky.addColorStop(0.45, '#1F3349');
+      sky.addColorStop(0.75, '#162C27');
+      sky.addColorStop(1, '#10211B');
+    } else {
+      sky.addColorStop(0, '#9DB9CB');
+      sky.addColorStop(0.36, '#D9D8C7');
+      sky.addColorStop(0.68, '#4F744A');
+      sky.addColorStop(1, '#3D6235');
+    }
+    c.fillStyle = sky;
+    c.fillRect(0, 0, w, h);
+
+    const skyColors = dark
+      ? ['#1B304D', '#284569', '#395575', '#8C6B43', '#233A54']
+      : ['#88ACC4', '#B9CEDB', '#EAE4CE', '#F0D596', '#A7C1D1'];
+
+    const treeColors = dark
+      ? ['#0F261F', '#18382D', '#224737', '#11221D', '#2D523A']
+      : ['#1E452A', '#2E5B36', '#447441', '#658D48', '#254D32'];
+
+    const meadowColors = dark
+      ? ['#1B3627', '#294B34', '#4B5B35', '#152B20']
+      : ['#547D3B', '#769B46', '#A3AE52', '#3B6432', '#C5BE68'];
+
+    const hexAlpha = (hex, a) => {
+      const n = parseInt(hex.slice(1), 16);
+      return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+    };
+
+    // Soft Impressionist underpainting + fine impasto bristle dabs (same-RGB zero-alpha outer stop avoids dark halos)
+    const dab = (x, y, rw, rh, ang, col, alpha) => {
+      c.save();
+      c.translate(x, y);
+      c.rotate(ang);
+      const g = c.createRadialGradient(0, 0, Math.min(rw, rh) * 0.12, 0, 0, rw);
+      g.addColorStop(0, hexAlpha(col, alpha));
+      g.addColorStop(0.62, hexAlpha(col, alpha * 0.82));
+      g.addColorStop(1, hexAlpha(col, 0));
+      c.fillStyle = g;
+      c.scale(1, rh / Math.max(1, rw));
+      c.beginPath();
+      c.arc(0, 0, rw, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    };
+
+    // Sky & cloud brushwork
+    for (let i = 0; i < 340; i++) {
+      const x = rng() * w;
+      const y = rng() * h * 0.54;
+      const rw = 16 + rng() * 58;
+      const rh = 6 + rng() * 18;
+      const ang = (rng() - 0.5) * 0.42;
+      dab(x, y, rw, rh, ang, skyColors[Math.floor(rng() * skyColors.length)], 0.30 + rng() * 0.32);
+    }
+
+    // Left & right framing trees brushwork
+    for (let i = 0; i < 360; i++) {
+      const leftSide = i % 2 === 0;
+      const x = leftSide ? rng() * w * 0.21 : w - rng() * w * 0.21;
+      const y = h * 0.14 + rng() * h * 0.78;
+      const rw = 8 + rng() * 26;
+      const rh = 14 + rng() * 42;
+      const ang = (rng() - 0.5) * 1.15;
+      dab(x, y, rw, rh, ang, treeColors[Math.floor(rng() * treeColors.length)], 0.42 + rng() * 0.38);
+    }
+
+    // Foreground sunlit meadow dabs
+    for (let i = 0; i < 420; i++) {
+      const x = rng() * w;
+      const y = h * 0.76 + rng() * h * 0.26;
+      const rw = 9 + rng() * 32;
+      const rh = 4 + rng() * 10;
+      const ang = (rng() - 0.5) * 0.38;
+      dab(x, y, rw, rh, ang, meadowColors[Math.floor(rng() * meadowColors.length)], 0.42 + rng() * 0.38);
+    }
+  }
+
+  function paintPreviewArtboard(presetIdx) {
+    const preset = PRESETS[presetIdx];
+    const c = artCanvas.getContext('2d');
+    const w = artCanvas.width;
+    const h = artCanvas.height;
+    const rng = mulberry32(8123 + presetIdx * 977);
+    const cols = preset.palette;
+
+    const g = c.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, cols[0]);
+    g.addColorStop(0.5, cols[1]);
+    g.addColorStop(1, cols[2]);
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+
+    for (let i = 0; i < 160; i++) {
+      const x = rng() * w;
+      const y = rng() * h;
+      const rw = 24 + rng() * 96;
+      const rh = 18 + rng() * 64;
+      c.save();
+      c.translate(x, y);
+      c.rotate((rng() - 0.5) * 1.1);
+      c.globalAlpha = 0.18 + rng() * 0.28;
+      c.fillStyle = cols[Math.floor(rng() * cols.length)];
+      c.beginPath();
+      c.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+  }
+
+  // ---------- Form State & Tags ----------
+  let presetIndex = parseInt(params.get('preset') ?? '0', 10);
+  if (!Number.isFinite(presetIndex) || presetIndex < 0 || presetIndex >= PRESETS.length) {
+    presetIndex = 0;
+  }
+
+  let currentTags = PRESETS[presetIndex].tags.slice();
+  let addingTag = false;
+  let miniOpen = false;
+  let saveTimer = 0;
+
+  function applyPresetData(idx) {
+    const p = PRESETS[idx];
+    titleInput.value = p.title;
+    descInput.value = p.desc;
+    currentTags = p.tags.slice();
+    collectionSelect.value = p.collection;
+    miniCaption.textContent = p.caption;
+    paintPreviewArtboard(idx);
+    renderTags();
+  }
+
+  function renderTags() {
+    tagsWrap.innerHTML = '';
+    currentTags.forEach((tag, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'afgl-tag';
+      const txt = document.createElement('span');
+      txt.textContent = tag;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'afgl-tag-del';
+      del.setAttribute('aria-label', `Remove tag ${tag}`);
+      del.innerHTML = '<svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.6 2.6l4.8 4.8M7.4 2.6l-4.8 4.8"/></svg>';
+      del.addEventListener('click', () => {
+        currentTags.splice(idx, 1);
+        renderTags();
+        const nextBtn = tagsWrap.querySelector('button');
+        if (nextBtn) nextBtn.focus();
+      });
+      chip.append(txt, del);
+      tagsWrap.appendChild(chip);
+    });
+
+    if (addingTag) {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'afgl-tag-input';
+      inp.maxLength = 18;
+      inp.placeholder = 'New tag';
+      inp.setAttribute('aria-label', 'New tag name');
+      const finish = (commit) => {
+        if (!addingTag) return;
+        const val = inp.value.trim();
+        addingTag = false;
+        if (commit && val && !currentTags.includes(val)) {
+          currentTags.push(val);
+        }
+        renderTags();
+        const addBtn = tagsWrap.querySelector('.afgl-add-tag-btn');
+        if (addBtn) addBtn.focus();
+      };
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          finish(true);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(false);
+        }
+      });
+      inp.addEventListener('blur', () => finish(true));
+      tagsWrap.appendChild(inp);
+      requestAnimationFrame(() => inp.focus());
+    } else {
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'afgl-add-tag-btn';
+      addBtn.textContent = 'Add tag';
+      addBtn.addEventListener('click', () => {
+        addingTag = true;
+        renderTags();
+      });
+      tagsWrap.appendChild(addBtn);
+    }
+  }
+
+  // Interactive corner menu inside left preview card
+  function setMiniMenu(open) {
+    miniOpen = open;
+    miniMenu.dataset.open = open ? 'true' : 'false';
+    miniBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  miniBtn.addEventListener('click', () => {
+    setMiniMenu(!miniOpen);
+  });
+
+  miniMenu.querySelectorAll('.afgl-mini-item').forEach((item) => {
+    item.addEventListener('click', () => {
+      miniCaption.textContent = `${item.dataset.action} · triggered`;
+      setMiniMenu(false);
+      miniBtn.focus();
+    });
+  });
+
+  // ---------- Iridescent Autofill Glow Wave Progress Engine ----------
+  let wavePhase = 'done'; // 'skeleton' | 'wave' | 'done'
+  let waveProgress = 1;
+  let rafId = 0;
+  let animStart = null;
+
+  function stopLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    animStart = null;
+  }
+
+  function applyWaveProgress(prog) {
+    const p = Math.max(0, Math.min(1, prog));
+    waveProgress = p;
+
+    if (p <= 0.001) {
+      skeletonLayer.dataset.done = 'false';
+      modalEl.style.setProperty('--afgl-front', '118%');
+      modalEl.style.setProperty('--afgl-wave-alpha', '0');
+      modalEl.style.setProperty('--afgl-btn-tint', '0');
+      return;
+    }
+
+    if (p >= 0.999) {
+      skeletonLayer.dataset.done = 'true';
+      modalEl.style.setProperty('--afgl-front', '-32%');
+      modalEl.style.setProperty('--afgl-wave-alpha', '0');
+      modalEl.style.setProperty('--afgl-btn-tint', '0');
+      return;
+    }
+
+    skeletonLayer.dataset.done = 'false';
+    // Wave front sweeps bottom (114%) to top (-26%)
+    const frontPct = 114 - p * 140;
+    // Smooth fade-in (0..0.12) and fade-out (0.78..1.0)
+    const fadeIn = Math.min(1, p / 0.12);
+    const fadeOut = p > 0.76 ? Math.max(0, 1 - (p - 0.76) / 0.24) : 1;
+    const waveAlpha = fadeIn * fadeOut;
+
+    // Transient emerald-lime glow tint when wave sweeps over bottom Add ref CTA (p ~ 0.15..0.58)
+    const btnBell = Math.max(0, Math.sin(Math.max(0, Math.min(1, (p - 0.10) / 0.50)) * Math.PI));
+
+    modalEl.style.setProperty('--afgl-front', `${frontPct.toFixed(2)}%`);
+    modalEl.style.setProperty('--afgl-wave-alpha', waveAlpha.toFixed(3));
+    modalEl.style.setProperty('--afgl-btn-tint', (btnBell * 0.88).toFixed(3));
+  }
+
+  function playAutofillWave() {
+    stopLoop();
+    setMiniMenu(false);
+
+    if (isStatic || reduceMql.matches) {
+      wavePhase = 'done';
+      applyWaveProgress(1);
+      announce(`AI autofill completed: ${titleInput.value}`);
+      return;
+    }
+
+    wavePhase = 'wave';
+    applyWaveProgress(0);
+    const DURATION = 1480;
+
+    const tick = (now) => {
+      if (animStart === null) animStart = now;
+      const raw = Math.min(1, (now - animStart) / DURATION);
+      // Gentle easeInOutSine for fluid organic sweep
+      const eased = -(Math.cos(Math.PI * raw) - 1) / 2;
+      applyWaveProgress(eased);
+      if (raw < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+        animStart = null;
+        wavePhase = 'done';
+        applyWaveProgress(1);
+        announce(`AI suggested metadata filled: ${titleInput.value}`);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  replayBtn.addEventListener('click', () => {
+    playAutofillWave();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    playAutofillWave();
+  });
+
+  prevBtn.addEventListener('click', () => {
+    presetIndex = (presetIndex + 1) % PRESETS.length;
+    applyPresetData(presetIndex);
+    playAutofillWave();
+  });
+
+  submitBtn.addEventListener('click', () => {
+    clearTimeout(saveTimer);
+    submitLabel.textContent = `Saved to ${collectionSelect.value}`;
+    announce(`Reference saved to ${collectionSelect.value}`);
+    if (!isStatic) {
+      saveTimer = window.setTimeout(() => {
+        submitLabel.textContent = 'Add ref';
+      }, 1700);
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && miniOpen) {
+      setMiniMenu(false);
+      miniBtn.focus();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    paintBackdrop();
+  });
+
+  darkMql.addEventListener('change', () => {
+    if (!document.documentElement.dataset.theme) {
+      paintBackdrop();
+    }
+  });
+
+  window.addEventListener('cui:pause', () => {
+    clearTimeout(saveTimer);
+    stopLoop();
+  });
+
+  // ---------- Deterministic Initialization (0 idle rAF) ----------
+  paintBackdrop();
+  applyPresetData(presetIndex);
+
+  const qPhase = params.get('phase') || 'done';
+  if (qPhase === 'skeleton') {
+    wavePhase = 'skeleton';
+    applyWaveProgress(0);
+  } else if (qPhase === 'wave') {
+    wavePhase = 'wave';
+    const rawP = parseFloat(params.get('progress') ?? '0.48');
+    const p = Number.isFinite(rawP) ? Math.max(0.01, Math.min(0.99, rawP)) : 0.48;
+    applyWaveProgress(p);
+  } else {
+    wavePhase = 'done';
+    applyWaveProgress(1);
+  }
+  stopLoop();
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 13px Inter'),
+      document.fonts.load('500 13px Inter'),
+      document.fonts.load('600 13px Inter'),
+    ]).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
