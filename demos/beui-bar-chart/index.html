@@ -1,0 +1,2093 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Bar Chart（https://beui.dev/charts/bar-chart · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写，示例区域营收数据已中性虚构化。
+    Adapted from beUI Bar Chart (https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite with neutral illustrative regional revenue data.
+  -->
+  <title>Bar Chart — Revenue by Region</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --card: #f7f7f7;
+      --muted: #f2f2f2;
+      --muted-fg: #6b6b6b;
+      --border: rgba(23, 23, 23, 0.08);
+      --border-strong: rgba(23, 23, 23, 0.14);
+      --seg-thumb: #ffffff;
+      --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      --tooltip-bg: #fcfcfc;
+      --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.16);
+      --focus-ring: #171717;
+      --pill-bg: rgba(252, 252, 252, 0.85);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --card: #1c1c1c;
+        --muted: #1e1e1e;
+        --muted-fg: #949494;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.15);
+        --seg-thumb: #2a2a2a;
+        --seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+        --tooltip-bg: #1c1c1c;
+        --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+        --focus-ring: #f2f2f2;
+        --pill-bg: rgba(21, 21, 21, 0.85);
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --card: #1c1c1c;
+      --muted: #1e1e1e;
+      --muted-fg: #949494;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --seg-thumb: #2a2a2a;
+      --seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --tooltip-bg: #1c1c1c;
+      --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+      --focus-ring: #f2f2f2;
+      --pill-bg: rgba(21, 21, 21, 0.85);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .brc-sr-only {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .brc-font-warm {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .brc-warm-s400 { font-family: var(--font-sans); font-weight: 400; }
+    .brc-warm-s500 { font-family: var(--font-sans); font-weight: 500; }
+    .brc-warm-m400 { font-family: var(--font-mono); font-weight: 400; }
+    .brc-warm-m500 { font-family: var(--font-mono); font-weight: 500; }
+
+    .brc-stage {
+      min-height: 100vh;
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px;
+      background: var(--bg);
+      color: var(--fg);
+      overflow-x: clip;
+    }
+
+    @media (max-width: 479px) {
+      .brc-stage {
+        padding: 24px 12px;
+      }
+    }
+
+    .brc-shell {
+      width: 100%;
+      max-width: 768px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .brc-header {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brc-titles {
+      min-width: 0;
+    }
+
+    .brc-title {
+      margin: 0;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .brc-subtitle {
+      margin: 4px 0 0;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--muted-fg);
+    }
+
+    .brc-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brc-tabs {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 9999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .brc-tabs-thumb {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 0;
+      border-radius: 9999px;
+      background: var(--seg-thumb);
+      box-shadow: var(--seg-shadow);
+      pointer-events: none;
+      will-change: transform, width;
+    }
+
+    .brc-tab {
+      appearance: none;
+      position: relative;
+      z-index: 1;
+      height: 28px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      color: var(--muted-fg);
+      cursor: pointer;
+      outline: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .brc-tab:hover {
+        color: var(--fg);
+      }
+    }
+
+    .brc-tab:focus-visible {
+      outline: 2px solid var(--muted-fg);
+      outline-offset: -2px;
+    }
+
+    .brc-tab-overlay {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 12px;
+      color: var(--fg);
+      white-space: nowrap;
+    }
+
+    .brc-btn {
+      appearance: none;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--muted-fg);
+      cursor: pointer;
+      outline: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      user-select: none;
+      transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+                  color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+                  border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .brc-btn:hover {
+        color: var(--fg);
+        background: var(--muted);
+      }
+    }
+
+    .brc-btn:active {
+      transform: scale(0.98);
+    }
+
+    .brc-btn[aria-pressed="true"] {
+      background: var(--muted);
+      color: var(--fg);
+      border-color: var(--border);
+    }
+
+    .brc-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .brc-chart {
+      position: relative;
+      width: 100%;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      user-select: none;
+    }
+
+    .brc-plot-outer {
+      width: 100%;
+      min-width: 0;
+      overflow-x: clip;
+    }
+
+    .brc-plot-stage {
+      position: relative;
+      width: 100%;
+    }
+
+    .brc-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+
+    .brc-grid-group {
+      color: var(--muted-fg);
+    }
+
+    .brc-active-band {
+      color: var(--fg);
+    }
+
+    .brc-ticks-layer,
+    .brc-cats-y-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .brc-tick-y {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 36px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--muted-fg);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+
+    .brc-tick-y-inner {
+      display: block;
+      text-align: right;
+      transform: translateY(-50%);
+    }
+
+    .brc-cat-y {
+      position: absolute;
+      top: 0;
+      left: 0;
+      padding-right: 12px;
+      font-size: 12px;
+      color: var(--muted-fg);
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .brc-bottom-axis {
+      position: relative;
+      margin-top: 8px;
+      height: 16px;
+      width: 100%;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .brc-cat-x {
+      position: absolute;
+      top: 0;
+      left: 0;
+      padding: 0 2px;
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--muted-fg);
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .brc-tick-x {
+      position: absolute;
+      top: 0;
+      left: 0;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--muted-fg);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .brc-tick-x-inner {
+      display: block;
+      transform: translateX(-50%);
+    }
+
+    .brc-is-hidden-stride {
+      display: none;
+    }
+
+    .brc-inspector-box {
+      position: absolute;
+      border-radius: 4px;
+    }
+
+    .brc-inspector-box:has(.brc-inspector-range:focus-visible),
+    .brc-inspector-box.is-focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 4px;
+    }
+
+    .brc-inspector-range {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: crosshair;
+      touch-action: pan-y;
+    }
+
+    .brc-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .brc-legend-btn {
+      appearance: none;
+      min-height: 36px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+      cursor: pointer;
+      outline: none;
+      transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+                  opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .brc-legend-btn:hover {
+        color: var(--fg);
+      }
+    }
+
+    .brc-legend-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .brc-legend-btn[aria-pressed="false"] {
+      opacity: 0.5;
+    }
+
+    .brc-legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      flex-shrink: 0;
+      transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .brc-legend-btn[aria-pressed="false"] .brc-legend-name {
+      text-decoration: line-through;
+      text-decoration-color: var(--muted-fg);
+    }
+
+    .brc-tooltip {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 40;
+      pointer-events: none;
+      min-width: 144px;
+      max-width: min(256px, calc(100vw - 16px));
+      border-radius: 13px;
+      border: 1px solid var(--border-strong);
+      background: var(--tooltip-bg);
+      color: var(--fg);
+      padding: 8px 12px;
+      box-shadow: var(--tooltip-shadow);
+      opacity: 0;
+      visibility: hidden;
+      will-change: transform, opacity;
+      transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+                  visibility 180ms;
+    }
+
+    .brc-tooltip.is-open {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .brc-tooltip.is-static {
+      transition: none;
+    }
+
+    .brc-tt-title {
+      display: block;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--fg);
+      margin-bottom: 6px;
+    }
+
+    .brc-tt-rows {
+      display: grid;
+      gap: 4px;
+    }
+
+    .brc-tt-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      line-height: 16px;
+    }
+
+    .brc-tt-bar {
+      width: 4px;
+      height: 10px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+    }
+
+    .brc-tt-name {
+      min-width: 0;
+      flex: 1;
+      padding-right: 12px;
+      color: var(--muted-fg);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .brc-tt-val {
+      flex-shrink: 0;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--fg);
+    }
+
+    .brc-tt-total {
+      margin-top: 2px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      line-height: 16px;
+    }
+
+    .brc-tt-total-label {
+      flex: 1;
+      color: var(--muted-fg);
+    }
+
+    .brc-tt-total-val {
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      color: var(--fg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .brc-tab,
+      .brc-btn,
+      .brc-legend-btn,
+      .brc-legend-dot,
+      .brc-tooltip {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="brc-font-warm" aria-hidden="true">
+    <span class="brc-warm-s400">Revenue 123</span>
+    <span class="brc-warm-s500">Grouped 456</span>
+    <span class="brc-warm-m400">$102K</span>
+    <span class="brc-warm-m500">$199K</span>
+  </div>
+
+  <main class="brc-stage">
+    <div class="brc-shell">
+      <header class="brc-header">
+        <div class="brc-titles">
+          <h1 class="brc-title">Revenue by region</h1>
+          <p class="brc-subtitle">Demo data, in thousands of dollars</p>
+        </div>
+        <div class="brc-controls">
+          <div class="brc-tabs" role="tablist" aria-label="Layout" id="brc-tabs-layout">
+            <span class="brc-tabs-thumb" aria-hidden="true"></span>
+            <button type="button" role="tab" class="brc-tab" data-value="grouped" aria-selected="true" tabindex="0">
+              Grouped
+              <span class="brc-tab-overlay" aria-hidden="true">Grouped</span>
+            </button>
+            <button type="button" role="tab" class="brc-tab" data-value="stacked" aria-selected="false" tabindex="-1">
+              Stacked
+              <span class="brc-tab-overlay" aria-hidden="true">Stacked</span>
+            </button>
+          </div>
+
+          <div class="brc-tabs" role="tablist" aria-label="Orientation" id="brc-tabs-orient">
+            <span class="brc-tabs-thumb" aria-hidden="true"></span>
+            <button type="button" role="tab" class="brc-tab" data-value="vertical" aria-selected="true" tabindex="0">
+              Vertical
+              <span class="brc-tab-overlay" aria-hidden="true">Vertical</span>
+            </button>
+            <button type="button" role="tab" class="brc-tab" data-value="horizontal" aria-selected="false" tabindex="-1">
+              Horizontal
+              <span class="brc-tab-overlay" aria-hidden="true">Horizontal</span>
+            </button>
+          </div>
+
+          <button type="button" class="brc-btn" id="brc-sort-btn" aria-pressed="false">Sort by total</button>
+          <button type="button" class="brc-btn" id="brc-data-btn">New data</button>
+        </div>
+      </header>
+
+      <section class="brc-chart" aria-label="Illustrative revenue by region">
+        <div class="brc-plot-outer" id="brc-plot-outer">
+          <div class="brc-plot-stage" id="brc-plot-stage">
+            <svg class="brc-svg" id="brc-svg" aria-hidden="true">
+              <defs>
+                <clipPath id="brc-plot-clip">
+                  <rect id="brc-clip-rect" x="0" y="-16" width="720" height="304"></rect>
+                </clipPath>
+              </defs>
+              <g class="brc-grid-group" id="brc-grid-group"></g>
+              <rect class="brc-active-band" id="brc-active-band" x="0" y="12" width="0" height="276" rx="4" fill="currentColor" opacity="0"></rect>
+              <g clip-path="url(#brc-plot-clip)" id="brc-bars-group"></g>
+            </svg>
+            <div class="brc-ticks-layer" id="brc-ticks-y-layer" aria-hidden="true"></div>
+            <div class="brc-cats-y-layer" id="brc-cats-y-layer" aria-hidden="true"></div>
+            <div class="brc-inspector-box" id="brc-inspector-box">
+              <input
+                type="range"
+                class="brc-inspector-range"
+                id="brc-inspector"
+                aria-label="Inspect Illustrative revenue by region"
+                aria-orientation="horizontal"
+                min="0"
+                max="5"
+                step="1"
+                value="0"
+              >
+            </div>
+          </div>
+          <div class="brc-bottom-axis" id="brc-bottom-axis" aria-hidden="true"></div>
+        </div>
+
+        <ul class="brc-legend" id="brc-legend" aria-label="Series"></ul>
+
+        <div class="brc-sr-only">
+          <table id="brc-data-table">
+            <caption>Illustrative revenue by region</caption>
+            <thead id="brc-table-head"></thead>
+            <tbody id="brc-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="brc-tooltip" id="brc-tooltip" role="tooltip">
+    <span class="brc-tt-title" id="brc-tt-title"></span>
+    <div class="brc-tt-rows" id="brc-tt-rows"></div>
+    <div class="brc-tt-total" id="brc-tt-total" hidden>
+      <span class="brc-tt-total-label">Total</span>
+      <span class="brc-tt-total-val" id="brc-tt-total-val"></span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load('400 14px "Inter"'),
+          document.fonts.load('500 14px "Inter"'),
+          document.fonts.load('400 12px "JetBrains Mono"'),
+          document.fonts.load('500 12px "JetBrains Mono"')
+        ]).catch(function () {});
+      }
+
+      var SVG_NS = 'http://www.w3.org/2000/svg';
+      var REGIONS = ['North America', 'Europe', 'Asia Pacific', 'Latin America', 'Middle East', 'Africa'];
+      var VALUE_AXIS = 44;
+      var PAD_TOP = 12;
+      var PAD_RIGHT = 12;
+      var FILL = 0.7;
+      var GAP = 3;
+      var MAX_BAR = 32;
+      var MAX_STACK = 56;
+      var RADIUS = 4;
+      var NONE = 0.0001;
+
+      var SPRING_LAYOUT = { k: 360, d: 32, m: 0.6 };
+      var SPRING_TABS = { k: 245, d: 36, m: 1.2 };
+
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+
+      var reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var hoverMql = window.matchMedia('(hover: hover) and (pointer: fine)');
+      var darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+
+      function shouldSkipMotion() {
+        return isStatic || reducedMql.matches;
+      }
+
+      function easeOut(t) {
+        if (t <= 0) return 0;
+        if (t >= 1) return 1;
+        return 1 - Math.pow(1 - t, 3.4);
+      }
+
+      function makeSeries(seed) {
+        var state = seed;
+        function random() {
+          state = (state * 16807) % 2147483647;
+          return state / 2147483647;
+        }
+        var scale = [1, 0.85, 0.7, 0.4, 0.3, 0.2];
+        function row(base) {
+          return REGIONS.map(function (_, i) {
+            return Math.round(base * scale[i] * (0.55 + random()));
+          });
+        }
+        return [
+          { id: 'subscriptions', name: 'Subscriptions', color: '#2563eb', values: row(120) },
+          { id: 'services', name: 'Services', color: '#38bdf8', values: row(70) },
+          { id: 'marketplace', name: 'Marketplace', color: '#0d9488', values: row(45) }
+        ];
+      }
+
+      function tidy(value) {
+        return Number(value.toPrecision(12));
+      }
+
+      function niceStep(raw) {
+        if (raw <= 0 || !Number.isFinite(raw)) return 1;
+        var power = Math.pow(10, Math.floor(Math.log10(raw)));
+        var fraction = raw / power;
+        var mult = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
+        return mult * power;
+      }
+
+      function niceDomain(values) {
+        var min = values.length ? Math.min.apply(null, values) : 0;
+        var max = values.length ? Math.max.apply(null, values) : 1;
+        min = Math.min(0, min);
+        max = Math.max(0, max);
+        if (min === max) {
+          max = min === 0 ? 1 : max * 1.1;
+        }
+        var step = niceStep((max - min) / 4);
+        var lo = tidy(Math.floor(min / step) * step);
+        var hi = tidy(Math.ceil(max / step) * step);
+        var ticks = [];
+        for (var tick = Math.ceil(lo / step) * step; tick <= hi + step / 1e6; tick += step) {
+          ticks.push(tidy(tick));
+        }
+        return { min: lo, max: hi, ticks: ticks };
+      }
+
+      function labelStride(count, length, minGap) {
+        if (count <= 1 || length <= 0) return 1;
+        return Math.max(1, Math.ceil((count * minGap) / length));
+      }
+
+      function formatValue(v) {
+        return '$' + v + 'K';
+      }
+
+      function formatTick(v) {
+        return v === 0 ? '$0' : '$' + v + 'K';
+      }
+
+      // Parse initial URL state
+      var initLayout = params.get('layout') === 'stacked' ? 'stacked' : 'grouped';
+      var initOrient = params.get('orientation') === 'horizontal' ? 'horizontal' : 'vertical';
+      var initSort = params.get('sort') === 'descending' ? 'descending' : 'none';
+      var seedParam = parseInt(params.get('seed') || '11', 10);
+      var initSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : 11;
+      var hideParam = params.get('hide');
+      var initHidden = hideParam ? hideParam.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+
+      var activeParam = params.get('active');
+      var initActiveIndex = -1;
+      if (activeParam !== null && activeParam !== '') {
+        var asIdx = parseInt(activeParam, 10);
+        if (String(asIdx) === activeParam && asIdx >= 0 && asIdx < REGIONS.length) {
+          initActiveIndex = asIdx;
+        } else {
+          var lower = activeParam.toLowerCase();
+          for (var r = 0; r < REGIONS.length; r++) {
+            if (REGIONS[r].toLowerCase() === lower) {
+              initActiveIndex = r;
+              break;
+            }
+          }
+        }
+      }
+      var initTooltipOpen = params.get('tooltip') === '1' && initActiveIndex >= 0;
+
+      var state = {
+        layout: initLayout,
+        orientation: initOrient,
+        sort: initSort,
+        seed: initSeed,
+        rows: makeSeries(initSeed),
+        hidden: initHidden,
+        highlight: null,
+        activeIndex: initActiveIndex,
+        open: initTooltipOpen,
+        pointerMode: false,
+        pointerX: 0,
+        pointerY: 0,
+        touching: false,
+        width: 0
+      };
+
+      // DOM elements
+      var plotOuter = document.getElementById('brc-plot-outer');
+      var plotStage = document.getElementById('brc-plot-stage');
+      var svgEl = document.getElementById('brc-svg');
+      var clipRect = document.getElementById('brc-clip-rect');
+      var gridGroup = document.getElementById('brc-grid-group');
+      var activeBand = document.getElementById('brc-active-band');
+      var barsGroup = document.getElementById('brc-bars-group');
+      var ticksYLayer = document.getElementById('brc-ticks-y-layer');
+      var catsYLayer = document.getElementById('brc-cats-y-layer');
+      var bottomAxis = document.getElementById('brc-bottom-axis');
+      var inspectorBox = document.getElementById('brc-inspector-box');
+      var inspectorInput = document.getElementById('brc-inspector');
+      var legendList = document.getElementById('brc-legend');
+      var sortBtn = document.getElementById('brc-sort-btn');
+      var dataBtn = document.getElementById('brc-data-btn');
+      var tooltipEl = document.getElementById('brc-tooltip');
+      var ttTitleEl = document.getElementById('brc-tt-title');
+      var ttRowsEl = document.getElementById('brc-tt-rows');
+      var ttTotalWrap = document.getElementById('brc-tt-total');
+      var ttTotalVal = document.getElementById('brc-tt-total-val');
+      var tableHead = document.getElementById('brc-table-head');
+      var tableBody = document.getElementById('brc-table-body');
+
+      if (isStatic) {
+        tooltipEl.classList.add('is-static');
+      }
+
+      // Unified Spring / Tween Engine (0 idle rAF)
+      var springs = new Map();
+      var tweens = new Map();
+      var rafId = 0;
+      var lastFrameTime = 0;
+
+      function setSpring(key, target, cfg, onUpdate, delayMs, jump) {
+        var existing = springs.get(key);
+        if (jump || shouldSkipMotion()) {
+          var s = existing || { pos: target, vel: 0, target: target, cfg: cfg, onUpdate: onUpdate, delay: 0, settled: true };
+          s.pos = target;
+          s.vel = 0;
+          s.target = target;
+          s.cfg = cfg;
+          s.onUpdate = onUpdate;
+          s.delay = 0;
+          s.settled = true;
+          springs.set(key, s);
+          onUpdate(target);
+          return;
+        }
+        if (!existing) {
+          springs.set(key, {
+            pos: target,
+            vel: 0,
+            target: target,
+            cfg: cfg,
+            onUpdate: onUpdate,
+            delay: delayMs || 0,
+            settled: true
+          });
+          onUpdate(target);
+          return;
+        }
+        existing.cfg = cfg;
+        existing.onUpdate = onUpdate;
+        if (Math.abs(existing.target - target) < 0.001 && existing.settled) {
+          return;
+        }
+        existing.target = target;
+        existing.delay = delayMs || 0;
+        existing.settled = false;
+        ensureLoop();
+      }
+
+      function setSpringFrom(key, fromVal, target, cfg, onUpdate, delayMs, jump) {
+        springs.set(key, {
+          pos: jump || shouldSkipMotion() ? target : fromVal,
+          vel: 0,
+          target: target,
+          cfg: cfg,
+          onUpdate: onUpdate,
+          delay: jump || shouldSkipMotion() ? 0 : (delayMs || 0),
+          settled: jump || shouldSkipMotion() || Math.abs(target - fromVal) < 0.001
+        });
+        onUpdate(jump || shouldSkipMotion() ? target : fromVal);
+        if (!springs.get(key).settled) {
+          ensureLoop();
+        }
+      }
+
+      function setTween(key, fromVal, toVal, durationMs, onUpdate, onDone, jump) {
+        if (jump || shouldSkipMotion() || durationMs <= 0 || Math.abs(toVal - fromVal) < 0.001) {
+          tweens.delete(key);
+          onUpdate(toVal);
+          if (onDone) onDone();
+          return;
+        }
+        tweens.set(key, {
+          from: fromVal,
+          to: toVal,
+          elapsed: 0,
+          duration: durationMs,
+          onUpdate: onUpdate,
+          onDone: onDone
+        });
+        ensureLoop();
+      }
+
+      function ensureLoop() {
+        if (rafId || isStatic) return;
+        lastFrameTime = performance.now();
+        rafId = requestAnimationFrame(tickLoop);
+      }
+
+      function tickLoop(now) {
+        rafId = 0;
+        var dtMs = Math.min(64, Math.max(1, now - lastFrameTime));
+        lastFrameTime = now;
+        var dt = dtMs / 1000;
+        var activeCount = 0;
+
+        springs.forEach(function (s) {
+          if (s.settled) return;
+          if (s.delay > 0) {
+            s.delay -= dtMs;
+            activeCount++;
+            return;
+          }
+          var steps = 4;
+          var subDt = dt / steps;
+          for (var i = 0; i < steps; i++) {
+            var force = -s.cfg.k * (s.pos - s.target) - s.cfg.d * s.vel;
+            var acc = force / s.cfg.m;
+            s.vel += acc * subDt;
+            s.pos += s.vel * subDt;
+          }
+          if (Math.abs(s.target - s.pos) < 0.01 && Math.abs(s.vel) < 0.01) {
+            s.pos = s.target;
+            s.vel = 0;
+            s.settled = true;
+          } else {
+            activeCount++;
+          }
+          s.onUpdate(s.pos);
+        });
+
+        var doneTweens = [];
+        tweens.forEach(function (tw, key) {
+          tw.elapsed += dtMs;
+          var t = Math.min(1, tw.elapsed / tw.duration);
+          var v = tw.from + (tw.to - tw.from) * easeOut(t);
+          tw.onUpdate(v);
+          if (t >= 1) {
+            doneTweens.push(key);
+          } else {
+            activeCount++;
+          }
+        });
+        for (var d = 0; d < doneTweens.length; d++) {
+          var twDone = tweens.get(doneTweens[d]);
+          tweens.delete(doneTweens[d]);
+          if (twDone && twDone.onDone) twDone.onDone();
+        }
+
+        if (activeCount > 0) {
+          rafId = requestAnimationFrame(tickLoop);
+        }
+      }
+
+      // Pill Tabs controller with SPRING_TABS + clipped dual-layer labels
+      function setupTabs(rootId, initialValue, onChange) {
+        var root = document.getElementById(rootId);
+        var thumb = root.querySelector('.brc-tabs-thumb');
+        var buttons = Array.prototype.slice.call(root.querySelectorAll('.brc-tab'));
+        var overlays = buttons.map(function (btn) { return btn.querySelector('.brc-tab-overlay'); });
+        var currentVal = initialValue;
+
+        function syncClips(pillLeft, pillWidth) {
+          var rootRect = root.getBoundingClientRect();
+          var absPillLeft = rootRect.left + pillLeft;
+          var absPillRight = absPillLeft + pillWidth;
+          for (var i = 0; i < buttons.length; i++) {
+            var bRect = buttons[i].getBoundingClientRect();
+            var left = Math.max(0, Math.min(bRect.width, absPillLeft - bRect.left));
+            var right = Math.max(0, Math.min(bRect.width, bRect.right - absPillRight));
+            var clip = left + right >= bRect.width - 0.2 ? 'inset(0 100% 0 0)' : 'inset(0 ' + right.toFixed(2) + 'px 0 ' + left.toFixed(2) + 'px)';
+            overlays[i].style.clipPath = clip;
+          }
+        }
+
+        var thumbPos = { x: 0, w: 0 };
+
+        function applyThumb() {
+          thumb.style.transform = 'translate3d(' + thumbPos.x.toFixed(2) + 'px, 0, 0)';
+          thumb.style.width = thumbPos.w.toFixed(2) + 'px';
+          syncClips(thumbPos.x, thumbPos.w);
+        }
+
+        function updateTabsUI(jump) {
+          var targetBtn = buttons[0];
+          for (var i = 0; i < buttons.length; i++) {
+            var active = buttons[i].getAttribute('data-value') === currentVal;
+            buttons[i].setAttribute('aria-selected', active ? 'true' : 'false');
+            buttons[i].setAttribute('tabindex', active ? '0' : '-1');
+            if (active) targetBtn = buttons[i];
+          }
+          var targetX = targetBtn.offsetLeft;
+          var targetW = targetBtn.getBoundingClientRect().width || targetBtn.offsetWidth;
+          setSpring(rootId + ':x', targetX, SPRING_TABS, function (v) {
+            thumbPos.x = v;
+            applyThumb();
+          }, 0, jump);
+          setSpring(rootId + ':w', targetW, SPRING_TABS, function (v) {
+            thumbPos.w = v;
+            applyThumb();
+          }, 0, jump);
+        }
+
+        buttons.forEach(function (btn, idx) {
+          btn.addEventListener('click', function () {
+            var nextVal = btn.getAttribute('data-value');
+            if (nextVal === currentVal) return;
+            currentVal = nextVal;
+            updateTabsUI(false);
+            onChange(nextVal);
+          });
+          btn.addEventListener('keydown', function (e) {
+            var nextIdx = -1;
+            if (e.key === 'ArrowRight') nextIdx = (idx + 1) % buttons.length;
+            else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + buttons.length) % buttons.length;
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = buttons.length - 1;
+            if (nextIdx >= 0) {
+              e.preventDefault();
+              buttons[nextIdx].focus();
+              buttons[nextIdx].click();
+            }
+          });
+        });
+
+        return {
+          sync: function (jump) { updateTabsUI(jump); },
+          setValue: function (val, jump) {
+            currentVal = val;
+            updateTabsUI(jump);
+          }
+        };
+      }
+
+      // Build Chart Model
+      function computeModel() {
+        var visibleRows = state.rows.filter(function (row) {
+          return state.hidden.indexOf(row.id) === -1;
+        });
+        var totals = REGIONS.map(function (_, i) {
+          var sum = 0;
+          for (var r = 0; r < visibleRows.length; r++) {
+            sum += visibleRows[r].values[i] || 0;
+          }
+          return sum;
+        });
+        var order = REGIONS.map(function (_, i) { return i; });
+        if (state.sort === 'descending') {
+          order.sort(function (a, b) {
+            return (totals[b] - totals[a]) || (a - b);
+          });
+        }
+        var domainVals = [];
+        if (state.layout === 'stacked') {
+          domainVals = totals.slice();
+        } else {
+          for (var vr = 0; vr < visibleRows.length; vr++) {
+            for (var c = 0; c < REGIONS.length; c++) {
+              domainVals.push(visibleRows[vr].values[c] || 0);
+            }
+          }
+        }
+        var domain = niceDomain(domainVals);
+        return {
+          visibleRows: visibleRows,
+          totals: totals,
+          order: order,
+          domain: domain
+        };
+      }
+
+      // Create persistent bar DOM nodes per category & series
+      var catNodes = [];
+      var gridNodes = new Map();
+      var tickNodes = new Map();
+      var catLabelXNodes = [];
+      var catLabelYNodes = [];
+
+      function buildStaticPlotDOM() {
+        barsGroup.innerHTML = '';
+        catsYLayer.innerHTML = '';
+        catNodes = [];
+        catLabelXNodes = [];
+        catLabelYNodes = [];
+
+        for (var i = 0; i < REGIONS.length; i++) {
+          var gCat = document.createElementNS(SVG_NS, 'g');
+          var seriesMap = {};
+          for (var s = 0; s < state.rows.length; s++) {
+            var row = state.rows[s];
+            var gBar = document.createElementNS(SVG_NS, 'g');
+            gBar.setAttribute('fill', row.color);
+
+            var bodyRect = document.createElementNS(SVG_NS, 'rect');
+            bodyRect.setAttribute('x', '0');
+            bodyRect.setAttribute('y', '0');
+
+            var capRect = document.createElementNS(SVG_NS, 'rect');
+            capRect.setAttribute('x', '0');
+            capRect.setAttribute('y', '0');
+
+            gBar.appendChild(bodyRect);
+            gBar.appendChild(capRect);
+            gCat.appendChild(gBar);
+            seriesMap[row.id] = {
+              group: gBar,
+              body: bodyRect,
+              cap: capRect,
+              state: { x: 0, y: 0, len: NONE, capX: 0, capY: 0, opacity: 1, capped: true }
+            };
+          }
+          barsGroup.appendChild(gCat);
+          catNodes.push({ group: gCat, pos: 0, series: seriesMap });
+
+          var spanY = document.createElement('span');
+          spanY.className = 'brc-cat-y';
+          spanY.textContent = REGIONS[i];
+          catsYLayer.appendChild(spanY);
+          catLabelYNodes.push(spanY);
+
+          var spanX = document.createElement('span');
+          spanX.className = 'brc-cat-x';
+          spanX.textContent = REGIONS[i];
+          catLabelXNodes.push(spanX);
+        }
+      }
+
+      function renderAccessibilityTable() {
+        var headRow = '<tr><th scope="col">Category</th>' +
+          state.rows.map(function (r) { return '<th scope="col">' + r.name + '</th>'; }).join('') +
+          '</tr>';
+        tableHead.innerHTML = headRow;
+        tableBody.innerHTML = REGIONS.map(function (reg, i) {
+          return '<tr><th scope="row">' + reg + '</th>' +
+            state.rows.map(function (r) { return '<td>' + formatValue(r.values[i]) + '</td>'; }).join('') +
+            '</tr>';
+        }).join('');
+      }
+
+      function renderLegend() {
+        legendList.innerHTML = '';
+        state.rows.forEach(function (row) {
+          var shown = state.hidden.indexOf(row.id) === -1;
+          var li = document.createElement('li');
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'brc-legend-btn';
+          btn.setAttribute('aria-pressed', shown ? 'true' : 'false');
+          btn.setAttribute('data-series-id', row.id);
+
+          var dot = document.createElement('span');
+          dot.className = 'brc-legend-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          dot.style.borderColor = row.color;
+          dot.style.backgroundColor = shown ? row.color : 'transparent';
+
+          var nameSpan = document.createElement('span');
+          nameSpan.className = 'brc-legend-name';
+          nameSpan.textContent = row.name;
+
+          btn.appendChild(dot);
+          btn.appendChild(nameSpan);
+
+          btn.addEventListener('click', function () {
+            var idx = state.hidden.indexOf(row.id);
+            if (idx >= 0) {
+              state.hidden.splice(idx, 1);
+            } else {
+              state.hidden.push(row.id);
+              if (state.highlight === row.id) state.highlight = null;
+            }
+            syncLegendButtons();
+            updateChart({ jump: false, intro: false });
+          });
+
+          btn.addEventListener('pointerenter', function () {
+            if (hoverMql.matches && state.hidden.indexOf(row.id) === -1) {
+              state.highlight = row.id;
+              updateBarOpacities(false);
+            }
+          });
+
+          btn.addEventListener('pointerleave', function () {
+            if (state.highlight !== null) {
+              state.highlight = null;
+              updateBarOpacities(false);
+            }
+          });
+
+          btn.addEventListener('focus', function () {
+            if (state.hidden.indexOf(row.id) === -1) {
+              state.highlight = row.id;
+              updateBarOpacities(false);
+            }
+          });
+
+          btn.addEventListener('blur', function () {
+            if (state.highlight !== null) {
+              state.highlight = null;
+              updateBarOpacities(false);
+            }
+          });
+
+          li.appendChild(btn);
+          legendList.appendChild(li);
+        });
+      }
+
+      function syncLegendButtons() {
+        var btns = legendList.querySelectorAll('.brc-legend-btn');
+        for (var i = 0; i < btns.length; i++) {
+          var id = btns[i].getAttribute('data-series-id');
+          var row = state.rows[i];
+          var shown = state.hidden.indexOf(id) === -1;
+          btns[i].setAttribute('aria-pressed', shown ? 'true' : 'false');
+          var dot = btns[i].querySelector('.brc-legend-dot');
+          dot.style.backgroundColor = shown ? row.color : 'transparent';
+        }
+      }
+
+      function getGeometry(model) {
+        var n = REGIONS.length;
+        var vertical = state.orientation === 'vertical';
+        var width = state.width || plotOuter.clientWidth || 720;
+        var labelWidth = width < 440 ? 84 : 96;
+        var height = vertical ? 288 : Math.max(160, n * 36);
+        var bandStart = vertical ? VALUE_AXIS : 0;
+        var bandLength = vertical ? Math.max(0, width - VALUE_AXIS - PAD_RIGHT) : height;
+        var valueStart = vertical ? height : labelWidth;
+        var valueLength = vertical
+          ? height - PAD_TOP
+          : Math.max(0, width - labelWidth - PAD_RIGHT * 2);
+        var slot = bandLength / n;
+        var k = Math.max(1, model.visibleRows.length);
+        var grouped = state.layout === 'grouped';
+        var thickness = grouped
+          ? Math.max(1, Math.min(MAX_BAR, (slot * FILL - (k - 1) * GAP) / k))
+          : Math.max(1, Math.min(MAX_STACK, slot * FILL));
+        var groupThickness = grouped ? k * thickness + (k - 1) * GAP : thickness;
+        var radius = Math.min(RADIUS, thickness / 2);
+
+        function scale(v) {
+          return (v / (model.domain.max || 1)) * valueLength;
+        }
+        function valueAt(v) {
+          return vertical ? valueStart - scale(v) : valueStart + scale(v);
+        }
+
+        return {
+          n: n,
+          vertical: vertical,
+          width: width,
+          height: height,
+          labelWidth: labelWidth,
+          bandStart: bandStart,
+          bandLength: bandLength,
+          valueStart: valueStart,
+          valueLength: valueLength,
+          slot: slot,
+          k: k,
+          grouped: grouped,
+          thickness: thickness,
+          groupThickness: groupThickness,
+          radius: radius,
+          scale: scale,
+          valueAt: valueAt
+        };
+      }
+
+      var lastOrientation = state.orientation;
+      var currentModel = computeModel();
+      var currentGeom = null;
+
+      function clearGridAndTicks() {
+        gridNodes.forEach(function (entry, key) {
+          springs.delete('grid:' + key);
+          tweens.delete('grid-op:' + key);
+        });
+        tickNodes.forEach(function (entry, key) {
+          springs.delete('tick:' + key);
+          tweens.delete('tick-op:' + key);
+        });
+        gridNodes.clear();
+        tickNodes.clear();
+        gridGroup.innerHTML = '';
+        ticksYLayer.innerHTML = '';
+        bottomAxis.innerHTML = '';
+      }
+
+      function updateBarOpacities(jump) {
+        for (var c = 0; c < REGIONS.length; c++) {
+          for (var s = 0; s < state.rows.length; s++) {
+            var row = state.rows[s];
+            var isHidden = state.hidden.indexOf(row.id) !== -1;
+            var val = isHidden ? 0 : (row.values[c] || 0);
+            var shown = val > 0 && !isHidden;
+            var targetOp = !shown ? 0 : (state.highlight !== null && state.highlight !== row.id ? 0.25 : 1);
+            var item = catNodes[c].series[row.id];
+            (function (it, key) {
+              setTween(key, it.state.opacity, targetOp, 150, function (v) {
+                it.state.opacity = v;
+                it.group.setAttribute('opacity', v.toFixed(3));
+              }, null, jump);
+            })(item, 'op:' + c + ':' + row.id);
+          }
+        }
+      }
+
+      function updateActiveBand(jump) {
+        if (!currentGeom) return;
+        var g = currentGeom;
+        var activeRank = state.activeIndex >= 0 ? currentModel.order.indexOf(state.activeIndex) : -1;
+        var bandRank = Math.max(0, activeRank);
+        var targetX = g.vertical ? g.bandStart + bandRank * g.slot : g.valueStart;
+        var targetY = g.vertical ? PAD_TOP : bandRank * g.slot;
+        var targetW = g.vertical ? g.slot : g.valueLength + PAD_RIGHT;
+        var targetH = g.vertical ? g.valueLength : g.slot;
+        var targetOp = state.open && activeRank >= 0 ? 0.05 : 0;
+
+        activeBand.setAttribute('width', Math.max(0, targetW).toFixed(2));
+        activeBand.setAttribute('height', Math.max(0, targetH).toFixed(2));
+
+        var immediatePos = jump || state.touching || parseFloat(activeBand.getAttribute('opacity') || '0') < 0.002;
+        setSpring('band:x', targetX, SPRING_LAYOUT, function (v) {
+          activeBand.setAttribute('x', v.toFixed(2));
+        }, 0, immediatePos);
+        setSpring('band:y', targetY, SPRING_LAYOUT, function (v) {
+          activeBand.setAttribute('y', v.toFixed(2));
+        }, 0, immediatePos);
+
+        var curOp = parseFloat(activeBand.getAttribute('opacity') || '0');
+        setTween('band:op', curOp, targetOp, 100, function (v) {
+          activeBand.setAttribute('opacity', v.toFixed(4));
+        }, null, jump);
+      }
+
+      // Tooltip NumberTicker state
+      var ttDisplayedValues = {};
+
+      function updateTooltip(jump) {
+        if (!state.open || state.activeIndex < 0 || !currentGeom) {
+          tooltipEl.classList.remove('is-open');
+          inspectorInput.removeAttribute('aria-describedby');
+          return;
+        }
+        var idx = state.activeIndex;
+        var category = REGIONS[idx];
+        ttTitleEl.textContent = category;
+        inspectorInput.setAttribute('aria-describedby', 'brc-tooltip');
+
+        var visRows = currentModel.visibleRows;
+        var existingRows = ttRowsEl.querySelectorAll('.brc-tt-row');
+        var sameStructure = existingRows.length === visRows.length;
+        if (sameStructure) {
+          for (var i = 0; i < visRows.length; i++) {
+            if (existingRows[i].getAttribute('data-id') !== visRows[i].id) {
+              sameStructure = false;
+              break;
+            }
+          }
+        }
+
+        if (!sameStructure) {
+          ttRowsEl.innerHTML = '';
+          visRows.forEach(function (row) {
+            var rowEl = document.createElement('div');
+            rowEl.className = 'brc-tt-row';
+            rowEl.setAttribute('data-id', row.id);
+
+            var barEl = document.createElement('span');
+            barEl.className = 'brc-tt-bar';
+            barEl.style.backgroundColor = row.color;
+
+            var nameEl = document.createElement('span');
+            nameEl.className = 'brc-tt-name';
+            nameEl.textContent = row.name;
+
+            var valEl = document.createElement('span');
+            valEl.className = 'brc-tt-val';
+            var v = row.values[idx] || 0;
+            ttDisplayedValues[row.id] = v;
+            valEl.textContent = formatValue(v);
+
+            rowEl.appendChild(barEl);
+            rowEl.appendChild(nameEl);
+            rowEl.appendChild(valEl);
+            ttRowsEl.appendChild(rowEl);
+          });
+        } else {
+          visRows.forEach(function (row, rIdx) {
+            var valEl = existingRows[rIdx].querySelector('.brc-tt-val');
+            var targetVal = row.values[idx] || 0;
+            var prevVal = ttDisplayedValues[row.id];
+            if (prevVal === undefined || jump || shouldSkipMotion()) {
+              ttDisplayedValues[row.id] = targetVal;
+              valEl.textContent = formatValue(targetVal);
+            } else if (prevVal !== targetVal) {
+              (function (id, el, fromV, toV) {
+                setTween('tt-val:' + id, fromV, toV, 200, function (cur) {
+                  var rounded = Math.round(cur);
+                  ttDisplayedValues[id] = rounded;
+                  el.textContent = formatValue(rounded);
+                }, null, false);
+              })(row.id, valEl, prevVal, targetVal);
+            }
+          });
+        }
+
+        if (state.layout === 'stacked' && visRows.length > 1) {
+          ttTotalWrap.hidden = false;
+          var targetTotal = currentModel.totals[idx] || 0;
+          var prevTotal = ttDisplayedValues.__total;
+          if (prevTotal === undefined || jump || shouldSkipMotion()) {
+            ttDisplayedValues.__total = targetTotal;
+            ttTotalVal.textContent = formatValue(targetTotal);
+          } else if (prevTotal !== targetTotal) {
+            setTween('tt-val:__total', prevTotal, targetTotal, 200, function (cur) {
+              var rounded = Math.round(cur);
+              ttDisplayedValues.__total = rounded;
+              ttTotalVal.textContent = formatValue(rounded);
+            }, null, false);
+          }
+        } else {
+          ttTotalWrap.hidden = true;
+        }
+
+        tooltipEl.classList.add('is-open');
+        positionTooltip();
+      }
+
+      function positionTooltip() {
+        if (!state.open || state.activeIndex < 0 || !currentGeom) return;
+        var g = currentGeom;
+        var idx = state.activeIndex;
+        var ttRect = tooltipEl.getBoundingClientRect();
+        var ttW = ttRect.width || 168;
+        var ttH = ttRect.height || 92;
+        var vw = document.documentElement.clientWidth || window.innerWidth;
+        var vh = document.documentElement.clientHeight || window.innerHeight;
+
+        var x = 0;
+        var y = 0;
+
+        if (state.pointerMode) {
+          x = state.pointerX - ttW / 2;
+          y = state.pointerY - ttH - 14;
+          if (y < 8) {
+            y = state.pointerY + 18;
+          }
+        } else {
+          var stageRect = plotStage.getBoundingClientRect();
+          var rank = Math.max(0, currentModel.order.indexOf(idx));
+          var visRows = currentModel.visibleRows;
+          var reach = state.layout === 'stacked'
+            ? (currentModel.totals[idx] || 0)
+            : Math.max.apply(null, [0].concat(visRows.map(function (r) { return r.values[idx] || 0; })));
+          var reachPx = Math.min(g.valueLength, g.scale(reach));
+
+          if (g.vertical) {
+            var anchorX = stageRect.left + g.bandStart + (rank + 0.5) * g.slot;
+            var anchorY = stageRect.top + g.valueStart - reachPx;
+            x = anchorX - ttW / 2;
+            y = anchorY - ttH - 10;
+            if (y < 8) {
+              y = Math.min(vh - ttH - 8, anchorY + 10);
+            }
+          } else {
+            var hAnchorX = stageRect.left + g.valueStart + reachPx;
+            var hAnchorY = stageRect.top + (rank + 0.5) * g.slot;
+            x = hAnchorX - ttW / 2;
+            y = hAnchorY - ttH - 12;
+            if (y < 8) {
+              y = hAnchorY + 12;
+            }
+          }
+        }
+
+        x = Math.max(8, Math.min(vw - ttW - 8, x));
+        y = Math.max(8, Math.min(vh - ttH - 8, y));
+        tooltipEl.style.transform = 'translate3d(' + Math.round(x) + 'px, ' + Math.round(y) + 'px, 0)';
+      }
+
+      function updateInspectorAttributes() {
+        if (!currentGeom) return;
+        var g = currentGeom;
+        if (g.vertical) {
+          inspectorBox.style.left = g.bandStart + 'px';
+          inspectorBox.style.width = g.bandLength + 'px';
+          inspectorBox.style.top = PAD_TOP + 'px';
+          inspectorBox.style.height = (g.height - PAD_TOP) + 'px';
+          inspectorInput.setAttribute('aria-orientation', 'horizontal');
+        } else {
+          inspectorBox.style.left = g.valueStart + 'px';
+          inspectorBox.style.width = g.valueLength + 'px';
+          inspectorBox.style.top = '0px';
+          inspectorBox.style.height = g.bandLength + 'px';
+          inspectorInput.setAttribute('aria-orientation', 'vertical');
+        }
+        var activeRank = state.activeIndex >= 0 ? currentModel.order.indexOf(state.activeIndex) : REGIONS.length - 1;
+        inspectorInput.value = String(Math.max(0, activeRank));
+        var valIdx = currentModel.order[Math.max(0, activeRank)];
+        var parts = [REGIONS[valIdx]];
+        currentModel.visibleRows.forEach(function (r) {
+          parts.push(r.name + ': ' + formatValue(r.values[valIdx]));
+        });
+        if (state.layout === 'stacked' && currentModel.visibleRows.length > 1) {
+          parts.push('Total: ' + formatValue(currentModel.totals[valIdx]));
+        }
+        inspectorInput.setAttribute('aria-valuetext', parts.join('. '));
+      }
+
+      function updateChart(opts) {
+        var jump = Boolean(opts && opts.jump);
+        var intro = Boolean(opts && opts.intro) && !shouldSkipMotion();
+        var orientChanged = state.orientation !== lastOrientation;
+        if (orientChanged) {
+          lastOrientation = state.orientation;
+          clearGridAndTicks();
+        }
+
+        currentModel = computeModel();
+        var g = getGeometry(currentModel);
+        currentGeom = g;
+
+        plotStage.style.height = g.height + 'px';
+        svgEl.setAttribute('width', String(g.width));
+        svgEl.setAttribute('height', String(g.height));
+
+        if (g.vertical) {
+          clipRect.setAttribute('x', '0');
+          clipRect.setAttribute('y', '-16');
+          clipRect.setAttribute('width', String(g.width));
+          clipRect.setAttribute('height', String(g.valueStart + 16));
+        } else {
+          clipRect.setAttribute('x', String(g.valueStart));
+          clipRect.setAttribute('y', '0');
+          clipRect.setAttribute('width', String(g.width));
+          clipRect.setAttribute('height', String(g.height));
+        }
+
+        // 1. Grid lines (keyed by tick value)
+        var nextTickSet = new Set(currentModel.domain.ticks);
+        gridNodes.forEach(function (entry, tickVal) {
+          if (!nextTickSet.has(tickVal)) {
+            gridNodes.delete(tickVal);
+            springs.delete('grid:' + tickVal);
+            setTween('grid-op:' + tickVal, entry.opacity, 0, 100, function (v) {
+              entry.el.setAttribute('opacity', v.toFixed(3));
+            }, function () {
+              if (entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
+            }, jump);
+          }
+        });
+
+        currentModel.domain.ticks.forEach(function (tickVal) {
+          var pos = g.valueAt(tickVal);
+          var entry = gridNodes.get(tickVal);
+          var isNew = !entry;
+          if (!entry) {
+            var line = document.createElementNS(SVG_NS, 'line');
+            line.setAttribute('stroke', 'currentColor');
+            line.setAttribute('stroke-width', '1');
+            line.setAttribute('stroke-opacity', tickVal === 0 ? '0.3' : '0.12');
+            gridGroup.appendChild(line);
+            entry = { el: line, opacity: jump ? 1 : 0 };
+            gridNodes.set(tickVal, entry);
+          }
+          if (g.vertical) {
+            entry.el.setAttribute('x1', g.bandStart.toFixed(2));
+            entry.el.setAttribute('x2', (g.bandStart + g.bandLength).toFixed(2));
+            entry.el.setAttribute('y1', '0');
+            entry.el.setAttribute('y2', '0');
+            setSpring('grid:' + tickVal, pos, SPRING_LAYOUT, function (v) {
+              entry.el.setAttribute('transform', 'translate(0, ' + v.toFixed(2) + ')');
+            }, 0, jump || isNew);
+          } else {
+            entry.el.setAttribute('y1', '0');
+            entry.el.setAttribute('y2', g.height.toFixed(2));
+            entry.el.setAttribute('x1', '0');
+            entry.el.setAttribute('x2', '0');
+            setSpring('grid:' + tickVal, pos, SPRING_LAYOUT, function (v) {
+              entry.el.setAttribute('transform', 'translate(' + v.toFixed(2) + ', 0)');
+            }, 0, jump || isNew);
+          }
+          setTween('grid-op:' + tickVal, entry.opacity, 1, 160, function (v) {
+            entry.opacity = v;
+            entry.el.setAttribute('opacity', v.toFixed(3));
+          }, null, jump);
+        });
+
+        // 2. Tick labels & Category labels
+        var tickParent = g.vertical ? ticksYLayer : bottomAxis;
+        tickNodes.forEach(function (entry, tickVal) {
+          if (!nextTickSet.has(tickVal)) {
+            tickNodes.delete(tickVal);
+            springs.delete('tick:' + tickVal);
+            setTween('tick-op:' + tickVal, entry.opacity, 0, 100, function (v) {
+              entry.el.style.opacity = v.toFixed(3);
+            }, function () {
+              if (entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
+            }, jump);
+          }
+        });
+
+        currentModel.domain.ticks.forEach(function (tickVal) {
+          var pos = g.valueAt(tickVal);
+          var entry = tickNodes.get(tickVal);
+          var isNew = !entry;
+          if (!entry) {
+            var wrap = document.createElement('span');
+            var inner = document.createElement('span');
+            inner.textContent = formatTick(tickVal);
+            wrap.appendChild(inner);
+            entry = { el: wrap, inner: inner, opacity: jump ? 1 : 0 };
+            tickNodes.set(tickVal, entry);
+          }
+          entry.el.className = g.vertical ? 'brc-tick-y' : 'brc-tick-x';
+          entry.inner.className = g.vertical ? 'brc-tick-y-inner' : 'brc-tick-x-inner';
+          if (entry.el.parentNode !== tickParent) {
+            tickParent.appendChild(entry.el);
+          }
+          setSpring('tick:' + tickVal, pos, SPRING_LAYOUT, function (v) {
+            if (g.vertical) {
+              entry.el.style.transform = 'translate3d(0, ' + v.toFixed(2) + 'px, 0)';
+            } else {
+              entry.el.style.transform = 'translate3d(' + v.toFixed(2) + 'px, 0, 0)';
+            }
+          }, 0, jump || isNew);
+          setTween('tick-op:' + tickVal, entry.opacity, 1, 160, function (v) {
+            entry.opacity = v;
+            entry.el.style.opacity = v.toFixed(3);
+          }, null, jump);
+        });
+
+        var stride = labelStride(g.n, g.bandLength, g.vertical ? 56 : 18);
+        if (g.vertical) {
+          catsYLayer.style.display = 'none';
+          catLabelXNodes.forEach(function (el) {
+            if (el.parentNode !== bottomAxis) bottomAxis.appendChild(el);
+          });
+        } else {
+          catsYLayer.style.display = 'block';
+          catLabelXNodes.forEach(function (el) {
+            if (el.parentNode === bottomAxis) bottomAxis.removeChild(el);
+          });
+        }
+
+        // 3. Bars & Category Rank Springs
+        currentModel.order.forEach(function (categoryIndex, rank) {
+          var delay = (intro || orientChanged) && !shouldSkipMotion() ? Math.min(rank * 35, 400) : 0;
+          var position = g.bandStart + rank * g.slot;
+          var catNode = catNodes[categoryIndex];
+
+          setSpring('cat:' + categoryIndex, position, SPRING_LAYOUT, function (v) {
+            catNode.pos = v;
+            if (g.vertical) {
+              catNode.group.setAttribute('transform', 'translate(' + v.toFixed(2) + ', 0)');
+            } else {
+              catNode.group.setAttribute('transform', 'translate(0, ' + v.toFixed(2) + ')');
+            }
+          }, 0, jump || orientChanged);
+
+          if (g.vertical) {
+            var spanX = catLabelXNodes[categoryIndex];
+            var boxW = g.slot * stride;
+            spanX.style.width = boxW.toFixed(2) + 'px';
+            spanX.classList.toggle('brc-is-hidden-stride', rank % stride !== 0);
+            var targetLabelX = g.bandStart + (rank + 0.5) * g.slot - boxW / 2;
+            setSpring('catlblX:' + categoryIndex, targetLabelX, SPRING_LAYOUT, function (v) {
+              spanX.style.transform = 'translate3d(' + v.toFixed(2) + 'px, 0, 0)';
+            }, 0, jump || orientChanged);
+          } else {
+            var spanY = catLabelYNodes[categoryIndex];
+            spanY.style.width = g.labelWidth + 'px';
+            spanY.style.lineHeight = g.slot.toFixed(2) + 'px';
+            spanY.classList.toggle('brc-is-hidden-stride', rank % stride !== 0);
+            var targetLabelY = rank * g.slot;
+            setSpring('catlblY:' + categoryIndex, targetLabelY, SPRING_LAYOUT, function (v) {
+              spanY.style.transform = 'translate3d(0, ' + v.toFixed(2) + 'px, 0)';
+            }, 0, jump || orientChanged);
+          }
+
+          var stack = 0;
+          var visibleSlot = 0;
+          var topRowId = null;
+          for (var tr = currentModel.visibleRows.length - 1; tr >= 0; tr--) {
+            if ((currentModel.visibleRows[tr].values[categoryIndex] || 0) > 0) {
+              topRowId = currentModel.visibleRows[tr].id;
+              break;
+            }
+          }
+
+          state.rows.forEach(function (row) {
+            var isHidden = state.hidden.indexOf(row.id) !== -1;
+            var value = isHidden ? 0 : (row.values[categoryIndex] || 0);
+            var length = g.scale(value);
+            var start = g.grouped ? 0 : g.scale(stack);
+            var offset = (g.slot - g.groupThickness) / 2 +
+              (g.grouped ? (isHidden ? (g.k - 1) / 2 : visibleSlot) * (g.thickness + GAP) : 0);
+
+            if (!isHidden) {
+              stack += value;
+              visibleSlot++;
+            }
+
+            var capped = g.grouped || row.id === topRowId;
+            var inset = capped ? g.radius : 0;
+            var bodyLength = Math.max(NONE, length - inset);
+            var end = start + length;
+            var shown = value > 0 && !isHidden;
+            var targetOpacity = !shown ? 0 : (state.highlight !== null && state.highlight !== row.id ? 0.25 : 1);
+
+            var item = catNode.series[row.id];
+            item.state.capped = capped;
+            item.cap.style.display = capped ? '' : 'none';
+
+            if (g.vertical) {
+              item.body.setAttribute('width', g.thickness.toFixed(2));
+              item.body.setAttribute('height', '1');
+              item.cap.setAttribute('width', g.thickness.toFixed(2));
+              item.cap.setAttribute('height', (g.radius * 2).toFixed(2));
+              item.cap.setAttribute('rx', g.radius.toFixed(2));
+              item.cap.setAttribute('ry', g.radius.toFixed(2));
+            } else {
+              item.body.setAttribute('width', '1');
+              item.body.setAttribute('height', g.thickness.toFixed(2));
+              item.cap.setAttribute('width', (g.radius * 2).toFixed(2));
+              item.cap.setAttribute('height', g.thickness.toFixed(2));
+              item.cap.setAttribute('rx', g.radius.toFixed(2));
+              item.cap.setAttribute('ry', g.radius.toFixed(2));
+            }
+
+            var targetBodyX = g.vertical ? offset : g.valueStart + start;
+            var targetBodyY = g.vertical ? g.valueStart - end + inset : offset;
+            var targetCapX = g.vertical ? offset : g.valueStart + end - g.radius * 2;
+            var targetCapY = g.vertical ? g.valueStart - end : offset;
+
+            function applyBarTransform() {
+              if (g.vertical) {
+                item.body.setAttribute(
+                  'transform',
+                  'translate(' + item.state.x.toFixed(2) + ', ' + item.state.y.toFixed(2) + ') scale(1, ' + Math.max(NONE, item.state.len).toFixed(4) + ')'
+                );
+              } else {
+                item.body.setAttribute(
+                  'transform',
+                  'translate(' + item.state.x.toFixed(2) + ', ' + item.state.y.toFixed(2) + ') scale(' + Math.max(NONE, item.state.len).toFixed(4) + ', 1)'
+                );
+              }
+              item.cap.setAttribute(
+                'transform',
+                'translate(' + item.state.capX.toFixed(2) + ', ' + item.state.capY.toFixed(2) + ')'
+              );
+            }
+
+            var kPrefix = 'bar:' + categoryIndex + ':' + row.id;
+            if ((intro || orientChanged) && !jump && !shouldSkipMotion()) {
+              var startBodyX = g.vertical ? offset : g.valueStart;
+              var startBodyY = g.vertical ? g.valueStart : offset;
+              var startCapX = g.vertical ? offset : g.valueStart - g.radius * 2;
+              var startCapY = g.vertical ? g.valueStart : offset;
+
+              setSpringFrom(kPrefix + ':bx', startBodyX, targetBodyX, SPRING_LAYOUT, function (v) { item.state.x = v; applyBarTransform(); }, delay, false);
+              setSpringFrom(kPrefix + ':by', startBodyY, targetBodyY, SPRING_LAYOUT, function (v) { item.state.y = v; applyBarTransform(); }, delay, false);
+              setSpringFrom(kPrefix + ':len', NONE, bodyLength, SPRING_LAYOUT, function (v) { item.state.len = v; applyBarTransform(); }, delay, false);
+              setSpringFrom(kPrefix + ':cx', startCapX, targetCapX, SPRING_LAYOUT, function (v) { item.state.capX = v; applyBarTransform(); }, delay, false);
+              setSpringFrom(kPrefix + ':cy', startCapY, targetCapY, SPRING_LAYOUT, function (v) { item.state.capY = v; applyBarTransform(); }, delay, false);
+            } else {
+              setSpring(kPrefix + ':bx', targetBodyX, SPRING_LAYOUT, function (v) { item.state.x = v; applyBarTransform(); }, delay, jump);
+              setSpring(kPrefix + ':by', targetBodyY, SPRING_LAYOUT, function (v) { item.state.y = v; applyBarTransform(); }, delay, jump);
+              setSpring(kPrefix + ':len', bodyLength, SPRING_LAYOUT, function (v) { item.state.len = v; applyBarTransform(); }, delay, jump);
+              setSpring(kPrefix + ':cx', targetCapX, SPRING_LAYOUT, function (v) { item.state.capX = v; applyBarTransform(); }, delay, jump);
+              setSpring(kPrefix + ':cy', targetCapY, SPRING_LAYOUT, function (v) { item.state.capY = v; applyBarTransform(); }, delay, jump);
+            }
+
+            setTween('op:' + categoryIndex + ':' + row.id, item.state.opacity, targetOpacity, 150, function (v) {
+              item.state.opacity = v;
+              item.group.setAttribute('opacity', v.toFixed(3));
+            }, null, jump);
+          });
+        });
+
+        updateActiveBand(jump || orientChanged);
+        updateInspectorAttributes();
+        updateTooltip(jump);
+      }
+
+      // Inspector interaction (pointer, touch, keyboard)
+      var pointerDriven = false;
+      var inputFocused = false;
+      var mouseFocus = false;
+
+      function inspectPointer(e) {
+        if (!currentGeom) return;
+        var bounds = inspectorInput.getBoundingClientRect();
+        var verticalBar = currentGeom.vertical;
+        var length = verticalBar ? bounds.width : bounds.height;
+        if (length <= 0) return;
+        var offset = verticalBar ? (e.clientX - bounds.left) : (e.clientY - bounds.top);
+        var fraction = Math.min(1, Math.max(0, offset / length));
+        var rank = Math.min(REGIONS.length - 1, Math.floor(fraction * REGIONS.length));
+        var nextCatIdx = currentModel.order[rank];
+        state.pointerMode = true;
+        state.pointerX = e.clientX;
+        state.pointerY = e.clientY;
+        var changed = state.activeIndex !== nextCatIdx || !state.open;
+        state.activeIndex = nextCatIdx;
+        state.open = true;
+        if (changed) {
+          updateActiveBand(false);
+          updateInspectorAttributes();
+          updateTooltip(false);
+        } else {
+          positionTooltip();
+        }
+      }
+
+      function stepRank(nextRank) {
+        var clamped = Math.min(REGIONS.length - 1, Math.max(0, nextRank));
+        state.pointerMode = false;
+        state.activeIndex = currentModel.order[clamped];
+        state.open = true;
+        updateActiveBand(false);
+        updateInspectorAttributes();
+        updateTooltip(false);
+      }
+
+      inspectorInput.addEventListener('focus', function () {
+        inputFocused = true;
+        if (!pointerDriven) {
+          var currentRank = state.activeIndex >= 0 ? currentModel.order.indexOf(state.activeIndex) : REGIONS.length - 1;
+          stepRank(currentRank >= 0 ? currentRank : 0);
+        }
+      });
+
+      inspectorInput.addEventListener('blur', function () {
+        inputFocused = false;
+        mouseFocus = false;
+        pointerDriven = false;
+        state.open = false;
+        updateActiveBand(false);
+        updateTooltip(false);
+      });
+
+      inspectorInput.addEventListener('pointerenter', function (e) {
+        if (hoverMql.matches && e.pointerType !== 'touch') {
+          inspectPointer(e);
+        }
+      });
+
+      inspectorInput.addEventListener('pointermove', function (e) {
+        if (e.pointerType === 'touch' ? e.buttons === 1 : (hoverMql.matches || e.buttons === 1)) {
+          inspectPointer(e);
+        }
+      });
+
+      inspectorInput.addEventListener('pointerleave', function (e) {
+        var isMouse = e.pointerType !== 'touch' && mouseFocus;
+        if (!inputFocused || pointerDriven || isMouse) {
+          state.open = false;
+          updateActiveBand(false);
+          updateTooltip(false);
+        }
+      });
+
+      inspectorInput.addEventListener('pointerdown', function (e) {
+        pointerDriven = true;
+        if (e.pointerType === 'touch') {
+          state.touching = true;
+        } else {
+          mouseFocus = true;
+        }
+        inspectPointer(e);
+      });
+
+      inspectorInput.addEventListener('pointerup', function (e) {
+        if (e.pointerType === 'touch') {
+          state.touching = false;
+        }
+      });
+
+      inspectorInput.addEventListener('pointercancel', function (e) {
+        pointerDriven = false;
+        if (e.pointerType === 'touch') state.touching = false;
+        state.open = false;
+        updateActiveBand(false);
+        updateTooltip(false);
+      });
+
+      inspectorInput.addEventListener('click', function () {
+        pointerDriven = false;
+      });
+
+      inspectorInput.addEventListener('keydown', function (e) {
+        pointerDriven = false;
+        mouseFocus = false;
+        var curRank = state.activeIndex >= 0 ? currentModel.order.indexOf(state.activeIndex) : 0;
+        if (e.key === 'Escape') {
+          state.open = false;
+          updateActiveBand(false);
+          updateTooltip(false);
+          return;
+        }
+        if (state.orientation === 'horizontal' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          e.preventDefault();
+          stepRank(curRank + (e.key === 'ArrowDown' ? 1 : -1));
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          stepRank(curRank - 1);
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          stepRank(curRank + 1);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          stepRank(0);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          stepRank(REGIONS.length - 1);
+        }
+      });
+
+      inspectorInput.addEventListener('input', function () {
+        if (pointerDriven) return;
+        stepRank(Number(inspectorInput.value));
+      });
+
+      document.addEventListener('pointerdown', function (e) {
+        if (state.open && !plotStage.contains(e.target)) {
+          state.open = false;
+          updateActiveBand(false);
+          updateTooltip(false);
+        }
+      });
+
+      // Controls wiring
+      var layoutTabs = setupTabs('brc-tabs-layout', state.layout, function (val) {
+        state.layout = val;
+        updateChart({ jump: false, intro: false });
+      });
+
+      var orientTabs = setupTabs('brc-tabs-orient', state.orientation, function (val) {
+        state.orientation = val;
+        updateChart({ jump: false, intro: true });
+      });
+
+      sortBtn.setAttribute('aria-pressed', state.sort === 'descending' ? 'true' : 'false');
+      sortBtn.addEventListener('click', function () {
+        state.sort = state.sort === 'descending' ? 'none' : 'descending';
+        sortBtn.setAttribute('aria-pressed', state.sort === 'descending' ? 'true' : 'false');
+        updateChart({ jump: false, intro: false });
+      });
+
+      dataBtn.addEventListener('click', function () {
+        state.seed = (state.seed * 48271) % 2147483647;
+        state.rows = makeSeries(state.seed);
+        renderAccessibilityTable();
+        updateChart({ jump: false, intro: false });
+      });
+
+      darkMql.addEventListener('change', function () {
+        if (state.open) positionTooltip();
+      });
+
+      window.addEventListener('scroll', function () {
+        if (state.open && !state.pointerMode) positionTooltip();
+      }, { passive: true });
+
+      // Initial render
+      state.width = plotOuter.clientWidth || 720;
+      buildStaticPlotDOM();
+      renderLegend();
+      renderAccessibilityTable();
+      layoutTabs.sync(true);
+      orientTabs.sync(true);
+
+      if (shouldSkipMotion()) {
+        updateChart({ jump: true, intro: false });
+      } else {
+        updateChart({ jump: false, intro: true });
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          layoutTabs.sync(true);
+          orientTabs.sync(true);
+          if (state.open) positionTooltip();
+        }).catch(function () {});
+      }
+
+      var ro = new ResizeObserver(function (entries) {
+        var entry = entries[0];
+        if (!entry) return;
+        var nextW = Math.round(entry.contentRect.width);
+        if (nextW > 0 && Math.abs(nextW - state.width) >= 1) {
+          state.width = nextW;
+          layoutTabs.sync(true);
+          orientTabs.sync(true);
+          updateChart({ jump: true, intro: false });
+        }
+      });
+      ro.observe(plotOuter);
+    })();
+  </script>
+</body>
+</html>
