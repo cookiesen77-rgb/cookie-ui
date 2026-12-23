@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  技法复刻自 Cue · Cloth Card（https://www.cuedesign.space/?c=cue389），代码、文案与图形全部原创自写，MIT
+  Technique study after Cue · Cloth Card (https://www.cuedesign.space/?c=cue389), code, copy, and artwork written from scratch, MIT.
+-->
+<title>Draped Poster — Cloth Card</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500&display=swap">
+<script>
+(function () {
+  var p = new URLSearchParams(location.search);
+  var t = p.get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+  if (p.get('static') === '1') {
+    document.documentElement.dataset.static = '1';
+  }
+})();
+</script>
+<style>
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --clc-font: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --clc-bg: #ffffff;
+  --clc-hint: #6b6b68;
+  --clc-hint-hover: #1d1d1f;
+  --clc-pin: #1d1d1f;
+  --clc-pin-rim: #525258;
+  --clc-shadow: rgba(0, 0, 0, 0.13);
+  --clc-ring: rgba(29, 29, 31, 0.52);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --clc-bg: #0c0c0f;
+    --clc-hint: #9a9aa2;
+    --clc-hint-hover: #f2f2f7;
+    --clc-pin: #e8e8ed;
+    --clc-pin-rim: #9a9aa2;
+    --clc-shadow: rgba(0, 0, 0, 0.48);
+    --clc-ring: rgba(232, 232, 237, 0.65);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --clc-bg: #0c0c0f;
+  --clc-hint: #9a9aa2;
+  --clc-hint-hover: #f2f2f7;
+  --clc-pin: #e8e8ed;
+  --clc-pin-rim: #9a9aa2;
+  --clc-shadow: rgba(0, 0, 0, 0.48);
+  --clc-ring: rgba(232, 232, 237, 0.65);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--clc-bg);
+  font-family: var(--clc-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.clc-sr {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.clc-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--clc-bg);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.clc-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.clc-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.clc-hint {
+  position: fixed;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--clc-font);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: -0.065px;
+  color: var(--clc-hint);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.2s ease;
+  z-index: 5;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .clc-hint:hover {
+    color: var(--clc-hint-hover);
+  }
+}
+
+.clc-hint:focus-visible {
+  outline: 2px solid var(--clc-ring);
+  outline-offset: 2px;
+  color: var(--clc-hint-hover);
+}
+</style>
+</head>
+<body>
+<div class="clc-sr" aria-hidden="true">
+  <span style="font-weight:500">SOLIS NOCTURNE SOLSTICE Tap</span>
+</div>
+<div class="clc-sr" id="clc-live" aria-live="polite"></div>
+
+<main class="clc-stage" id="clc-stage" aria-label="Interactive draped fabric poster">
+  <canvas class="clc-canvas" id="clc-canvas"></canvas>
+  <button class="clc-hint" id="clc-hint" type="button" aria-label="Release pins and hang next studio poster">Tap</button>
+</main>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var isStatic = params.get('static') === '1';
+  var mqReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var mqDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+  var posterParam = Number(params.get('poster'));
+  var currentPoster = [0, 1, 2].indexOf(posterParam) !== -1 ? posterParam : 0;
+  var initialPhase = params.get('phase') === 'drop' ? 'drop' : 'hang';
+
+  var POSTER_NAMES = ['SOLIS', 'NOCTURNE', 'SOLSTICE'];
+
+  var elStage = document.getElementById('clc-stage');
+  var canvas = document.getElementById('clc-canvas');
+  var elHint = document.getElementById('clc-hint');
+  var elLive = document.getElementById('clc-live');
+
+  function isDark() {
+    var explicit = document.documentElement.dataset.theme;
+    if (explicit === 'dark') return true;
+    if (explicit === 'light') return false;
+    return mqDark.matches;
+  }
+
+  /* ---------- Procedural Offscreen Studio Posters (Zero External Images) ---------- */
+  var posterCanvases = [null, null, null];
+
+  function createPosterCanvas(index) {
+    var c = document.createElement('canvas');
+    c.width = 720;
+    c.height = 1080;
+    var g = c.getContext('2d');
+    var W = c.width;
+    var H = c.height;
+
+    if (index === 0) {
+      /* Poster 0: SOLIS — Terracotta sunset monolithic vessel */
+      var bg0 = g.createLinearGradient(0, 0, 0, H);
+      bg0.addColorStop(0, '#3D130E');
+      bg0.addColorStop(0.28, '#9A2516');
+      bg0.addColorStop(0.54, '#F04A23');
+      bg0.addColorStop(0.76, '#FBE6C9');
+      bg0.addColorStop(0.84, '#FFF6E6');
+      bg0.addColorStop(0.86, '#7C2015');
+      bg0.addColorStop(1, '#39120E');
+      g.fillStyle = bg0;
+      g.fillRect(0, 0, W, H);
+
+      var glow0 = g.createRadialGradient(W * 0.48, H * 0.77, 24, W * 0.48, H * 0.62, W * 0.66);
+      glow0.addColorStop(0, 'rgba(255, 250, 236, 0.96)');
+      glow0.addColorStop(0.36, 'rgba(255, 132, 68, 0.56)');
+      glow0.addColorStop(0.75, 'rgba(130, 28, 18, 0.14)');
+      glow0.addColorStop(1, 'rgba(48, 12, 9, 0)');
+      g.fillStyle = glow0;
+      g.fillRect(0, 0, W, H);
+
+      /* Foreground dune horizon */
+      g.beginPath();
+      g.moveTo(0, H * 0.84);
+      g.bezierCurveTo(W * 0.22, H * 0.89, W * 0.44, H * 0.87, W * 0.65, H * 0.83);
+      g.bezierCurveTo(W * 0.82, H * 0.80, W * 0.93, H * 0.83, W, H * 0.86);
+      g.lineTo(W, H);
+      g.lineTo(0, H);
+      g.closePath();
+      var duneG = g.createLinearGradient(0, H * 0.8, 0, H);
+      duneG.addColorStop(0, '#9E2918');
+      duneG.addColorStop(0.35, '#5E1810');
+      duneG.addColorStop(1, '#2D0C09');
+      g.fillStyle = duneG;
+      g.fill();
+
+      /* Sculptural Vessel Monolith */
+      g.save();
+      g.translate(W * 0.5, H * 0.55);
+      g.rotate(0.025);
+      var vw = 166;
+      var vh = 520;
+      var bodyG = g.createLinearGradient(-vw * 0.5, 0, vw * 0.5, 0);
+      bodyG.addColorStop(0, '#D94325');
+      bodyG.addColorStop(0.24, '#C4381E');
+      bodyG.addColorStop(0.56, '#7E2115');
+      bodyG.addColorStop(0.84, '#36100C');
+      bodyG.addColorStop(1, '#8C2819');
+
+      g.beginPath();
+      g.roundRect(-vw * 0.5, -vh * 0.5, vw, vh, [36, 36, 42, 42]);
+      g.fillStyle = bodyG;
+      g.fill();
+
+      /* Cap seam */
+      g.strokeStyle = 'rgba(28, 6, 4, 0.42)';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(-vw * 0.49, -vh * 0.16);
+      g.quadraticCurveTo(0, -vh * 0.18, vw * 0.49, -vh * 0.16);
+      g.stroke();
+
+      /* Vertical spaced lettering S O L I S */
+      g.fillStyle = 'rgba(38, 10, 8, 0.68)';
+      g.font = '500 28px Inter, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      var letters = ['S', 'O', 'L', 'I', 'S'];
+      for (var li = 0; li < letters.length; li++) {
+        g.save();
+        g.translate(4, 152 - li * 48);
+        g.rotate(-Math.PI / 2);
+        g.fillText(letters[li], 0, 0);
+        g.restore();
+      }
+      g.restore();
+    } else if (index === 1) {
+      /* Poster 1: NOCTURNE — Obsidian & electric cobalt light prism */
+      var bg1 = g.createLinearGradient(0, 0, 0, H);
+      bg1.addColorStop(0, '#070A13');
+      bg1.addColorStop(0.35, '#0F256E');
+      bg1.addColorStop(0.68, '#1E5BFF');
+      bg1.addColorStop(0.86, '#CFE6FF');
+      bg1.addColorStop(1, '#0B1226');
+      g.fillStyle = bg1;
+      g.fillRect(0, 0, W, H);
+
+      var orb1 = g.createRadialGradient(W * 0.52, H * 0.54, 18, W * 0.52, H * 0.54, W * 0.58);
+      orb1.addColorStop(0, 'rgba(230, 245, 255, 0.92)');
+      orb1.addColorStop(0.32, 'rgba(72, 148, 255, 0.52)');
+      orb1.addColorStop(1, 'rgba(8, 14, 34, 0)');
+      g.fillStyle = orb1;
+      g.fillRect(0, 0, W, H);
+
+      /* Orbital arcs */
+      g.strokeStyle = 'rgba(220, 238, 255, 0.36)';
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.ellipse(W * 0.5, H * 0.54, 246, 84, -0.28, 0, Math.PI * 2);
+      g.stroke();
+
+      g.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.ellipse(W * 0.5, H * 0.54, 294, 108, -0.28, 0, Math.PI * 2);
+      g.stroke();
+
+      /* Suspended Silver-Blue Obelisk */
+      g.save();
+      g.translate(W * 0.5, H * 0.51);
+      g.rotate(0.22);
+      var colG = g.createLinearGradient(-74, -240, 74, 240);
+      colG.addColorStop(0, '#F2F7FF');
+      colG.addColorStop(0.36, '#7FA9F5');
+      colG.addColorStop(0.72, '#1A3478');
+      colG.addColorStop(1, '#0B1536');
+      g.beginPath();
+      g.roundRect(-72, -245, 144, 490, 24);
+      g.fillStyle = colG;
+      g.fill();
+      g.restore();
+
+      g.fillStyle = 'rgba(236, 245, 255, 0.86)';
+      g.font = '500 22px Inter, sans-serif';
+      g.textAlign = 'left';
+      g.fillText('N° 02', 58, 82);
+      g.textAlign = 'right';
+      g.fillText('NOCTURNE', W - 58, H - 64);
+    } else {
+      /* Poster 2: SOLSTICE — Moss & sandstone architectural colonnade */
+      var bg2 = g.createLinearGradient(0, 0, 0, H);
+      bg2.addColorStop(0, '#12261E');
+      bg2.addColorStop(0.42, '#3D5D4D');
+      bg2.addColorStop(0.76, '#E8D5B0');
+      bg2.addColorStop(1, '#B88958');
+      g.fillStyle = bg2;
+      g.fillRect(0, 0, W, H);
+
+      /* Warm sun disc */
+      var sun2 = g.createRadialGradient(W * 0.5, H * 0.44, 10, W * 0.5, H * 0.44, 155);
+      sun2.addColorStop(0, '#FFF7DF');
+      sun2.addColorStop(0.55, '#F5B851');
+      sun2.addColorStop(1, 'rgba(245, 184, 81, 0)');
+      g.fillStyle = sun2;
+      g.beginPath();
+      g.arc(W * 0.5, H * 0.44, 155, 0, Math.PI * 2);
+      g.fill();
+
+      /* Layered Sandstone Arches */
+      var archColors = ['#D6B486', '#AE8254', '#24382F'];
+      var insets = [150, 96, 38];
+      for (var ai = 0; ai < 3; ai++) {
+        var ins = insets[ai];
+        var archW = W - ins * 2;
+        var topArch = 160 + (2 - ai) * 68;
+        g.fillStyle = archColors[ai];
+        g.beginPath();
+        g.rect(0, 0, W, H);
+        g.moveTo(ins, H);
+        g.lineTo(ins, topArch + archW * 0.5);
+        g.arc(W * 0.5, topArch + archW * 0.5, archW * 0.5, Math.PI, 0, false);
+        g.lineTo(W - ins, H);
+        g.closePath();
+        if (ai === 2) {
+          g.fill('evenodd');
+        }
+      }
+
+      /* Inner sandstone plinth */
+      g.fillStyle = '#C69766';
+      g.fillRect(W * 0.34, H * 0.68, W * 0.32, H * 0.24);
+      g.fillStyle = '#8F6339';
+      g.fillRect(W * 0.34, H * 0.68, W * 0.11, H * 0.24);
+
+      g.fillStyle = 'rgba(244, 233, 210, 0.88)';
+      g.font = '500 21px Inter, sans-serif';
+      g.textAlign = 'left';
+      g.fillText('ATELIER 03', 58, H - 62);
+      g.textAlign = 'right';
+      g.fillText('SOLSTICE', W - 58, H - 62);
+    }
+
+    /* Subtle paper border vignette */
+    var vig = g.createRadialGradient(W * 0.5, H * 0.5, W * 0.25, W * 0.5, H * 0.5, H * 0.68);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.18)');
+    g.fillStyle = vig;
+    g.fillRect(0, 0, W, H);
+
+    return c;
+  }
+
+  function buildAllPosters() {
+    for (var i = 0; i < 3; i++) {
+      posterCanvases[i] = createPosterCanvas(i);
+    }
+  }
+
+  /* ---------- Verlet Cloth Simulation (19 x 27 grid in 3D) ---------- */
+  var COLS = 19;
+  var ROWS = 27;
+  var NUM = COLS * ROWS;
+
+  function makeCloth(posterIdx, vw, vh, yOffset, pinned) {
+    var clothH = Math.min(540, vh * 0.615);
+    var clothW = Math.min(clothH * 0.675, vw * 0.68);
+    var pinSpan = clothW * 0.865;
+    var pinTopY = -vh * 0.5 + vh * 0.148;
+
+    var px = new Float32Array(NUM);
+    var py = new Float32Array(NUM);
+    var pz = new Float32Array(NUM);
+    var ox = new Float32Array(NUM);
+    var oy = new Float32Array(NUM);
+    var oz = new Float32Array(NUM);
+
+    var dx = clothW / (COLS - 1);
+    var dy = clothH / (ROWS - 1);
+
+    for (var r = 0; r < ROWS; r++) {
+      var v = r / (ROWS - 1);
+      for (var c = 0; c < COLS; c++) {
+        var u = c / (COLS - 1);
+        var idx = r * COLS + c;
+        var spanAtRow = pinSpan + (clothW * 0.95 - pinSpan) * Math.min(1, v * 1.25);
+        var x = (u - 0.5) * spanAtRow;
+        var sag = Math.sin(u * Math.PI) * clothW * 0.17 * (1 - v * 0.38);
+        var y = pinTopY + yOffset + r * dy + sag;
+        var z = Math.sin(u * Math.PI) * 34 * (1 - v * 0.32) + Math.sin(u * Math.PI * 2.6 - 0.25) * 19 * (0.2 + v * 0.8);
+        px[idx] = ox[idx] = x;
+        py[idx] = oy[idx] = y;
+        pz[idx] = oz[idx] = z;
+      }
+    }
+
+    var constraints = [];
+    function addLink(a, b, stiffness) {
+      var ax = (a % COLS) * dx;
+      var ay = Math.floor(a / COLS) * dy;
+      var bx = (b % COLS) * dx;
+      var by = Math.floor(b / COLS) * dy;
+      var rest = Math.hypot(bx - ax, by - ay);
+      constraints.push(a, b, rest, stiffness);
+    }
+
+    for (var r2 = 0; r2 < ROWS; r2++) {
+      for (var c2 = 0; c2 < COLS; c2++) {
+        var id = r2 * COLS + c2;
+        if (c2 + 1 < COLS) addLink(id, id + 1, 1.0);
+        if (r2 + 1 < ROWS) addLink(id, id + COLS, 1.0);
+        if (c2 + 1 < COLS && r2 + 1 < ROWS) {
+          addLink(id, id + COLS + 1, 0.78);
+          addLink(id + 1, id + COLS, 0.78);
+        }
+        if (c2 + 2 < COLS) addLink(id, id + 2, 0.16);
+        if (r2 + 2 < ROWS) addLink(id, id + COLS * 2, 0.38);
+      }
+    }
+
+    return {
+      posterIdx: posterIdx,
+      px: px,
+      py: py,
+      pz: pz,
+      ox: ox,
+      oy: oy,
+      oz: oz,
+      constraints: constraints,
+      pinned: pinned,
+      pinLeftX: -pinSpan * 0.5,
+      pinRightX: pinSpan * 0.5,
+      pinY: pinTopY,
+      clothW: clothW,
+      clothH: clothH,
+      age: 0,
+      windAmp: 0
+    };
+  }
+
+  function stepCloth(cloth, damping, dragInfo) {
+    var px = cloth.px, py = cloth.py, pz = cloth.pz;
+    var ox = cloth.ox, oy = cloth.oy, oz = cloth.oz;
+    var gravity = cloth.pinned ? 0.52 : 0.78;
+    cloth.age += 1;
+    if (cloth.windAmp > 0.001) cloth.windAmp *= 0.94;
+    else cloth.windAmp = 0;
+
+    var maxV = 0;
+    for (var i = 0; i < NUM; i++) {
+      var vx = (px[i] - ox[i]) * damping;
+      var vy = (py[i] - oy[i]) * damping;
+      var vz = (pz[i] - oz[i]) * damping;
+      ox[i] = px[i];
+      oy[i] = py[i];
+      oz[i] = pz[i];
+
+      var wz = cloth.windAmp > 0 ? Math.sin(cloth.age * 0.14 + (i % COLS) * 0.45) * cloth.windAmp : 0;
+      px[i] += vx;
+      py[i] += vy + gravity;
+      pz[i] += vz + wz;
+
+      if (dragInfo && dragInfo.active) {
+        var ddx = px[i] - dragInfo.startX;
+        var ddy = py[i] - dragInfo.startY;
+        var dist2 = ddx * ddx + ddy * ddy;
+        var rad = 110;
+        if (dist2 < rad * rad) {
+          var w = Math.exp(-dist2 / (2 * 48 * 48));
+          px[i] += dragInfo.dx * w * 0.46;
+          py[i] += dragInfo.dy * w * 0.46;
+          pz[i] += 1.9 * w;
+        }
+      }
+    }
+
+    var cons = cloth.constraints;
+    var nCons = cons.length;
+    for (var iter = 0; iter < 6; iter++) {
+      if (cloth.pinned) {
+        px[0] = cloth.pinLeftX;
+        py[0] = cloth.pinY;
+        pz[0] = 0;
+        var tr = COLS - 1;
+        px[tr] = cloth.pinRightX;
+        py[tr] = cloth.pinY;
+        pz[tr] = 0;
+      }
+
+      for (var k = 0; k < nCons; k += 4) {
+        var a = cons[k];
+        var b = cons[k + 1];
+        var rest = cons[k + 2];
+        var stiff = cons[k + 3];
+        var rx = px[b] - px[a];
+        var ry = py[b] - py[a];
+        var rz = pz[b] - pz[a];
+        var d = Math.sqrt(rx * rx + ry * ry + rz * rz) || 0.0001;
+        var diff = ((d - rest) / d) * 0.5 * stiff;
+        var cx = rx * diff;
+        var cy = ry * diff;
+        var cz = rz * diff;
+        px[a] += cx;
+        py[a] += cy;
+        pz[a] += cz;
+        px[b] -= cx;
+        py[b] -= cy;
+        pz[b] -= cz;
+      }
+    }
+
+    if (cloth.pinned) {
+      px[0] = ox[0] = cloth.pinLeftX;
+      py[0] = oy[0] = cloth.pinY;
+      pz[0] = oz[0] = 0;
+      var tr2 = COLS - 1;
+      px[tr2] = ox[tr2] = cloth.pinRightX;
+      py[tr2] = oy[tr2] = cloth.pinY;
+      pz[tr2] = oz[tr2] = 0;
+    }
+
+    for (var m = 0; m < NUM; m++) {
+      var sx = px[m] - ox[m];
+      var sy = py[m] - oy[m];
+      var sz = pz[m] - oz[m];
+      var sp = Math.sqrt(sx * sx + sy * sy + sz * sz);
+      if (sp > maxV) maxV = sp;
+    }
+    return maxV;
+  }
+
+  function releasePins(cloth) {
+    cloth.pinned = false;
+    cloth.windAmp = 0.42;
+    /* Subtle natural inward fold impulse at unpinned corners */
+    cloth.ox[0] -= 2.4;
+    cloth.oz[0] -= 3.2;
+    cloth.ox[COLS - 1] += 2.1;
+    cloth.oz[COLS - 1] += 2.8;
+  }
+
+  /* ---------- WebGL1 Renderer with Canvas 2D Fallback ---------- */
+  var gl = null;
+  var ctx2d = null;
+  var glProg = null;
+  var glShadowProg = null;
+  var glTextures = [null, null, null];
+  var glPosBuf = null;
+  var glNormBuf = null;
+  var glUvBuf = null;
+  var glIdxBuf = null;
+  var indexCount = 0;
+  var posData = new Float32Array(NUM * 3);
+  var normData = new Float32Array(NUM * 3);
+
+  function initRenderer() {
+    gl = canvas.getContext('webgl', { antialias: true, alpha: false }) ||
+         canvas.getContext('experimental-webgl', { antialias: true, alpha: false });
+    if (!gl) {
+      ctx2d = canvas.getContext('2d');
+      return;
+    }
+
+    var vsSrc = [
+      'attribute vec3 aPos;',
+      'attribute vec3 aNorm;',
+      'attribute vec2 aUv;',
+      'uniform vec2 uView;',
+      'uniform vec2 uOffset;',
+      'varying vec3 vNorm;',
+      'varying vec2 vUv;',
+      'varying float vDepth;',
+      'void main() {',
+      '  float fov = 1100.0;',
+      '  float s = fov / max(220.0, fov - aPos.z);',
+      '  vec2 p = (aPos.xy * s + uOffset) / (uView * 0.5);',
+      '  gl_Position = vec4(p.x, -p.y, clamp(-aPos.z / 600.0, -0.95, 0.95), 1.0);',
+      '  vNorm = aNorm;',
+      '  vUv = aUv;',
+      '  vDepth = aPos.z;',
+      '}'
+    ].join('\n');
+
+    var fsSrc = [
+      'precision mediump float;',
+      'varying vec3 vNorm;',
+      'varying vec2 vUv;',
+      'varying float vDepth;',
+      'uniform sampler2D uTex;',
+      'void main() {',
+      '  vec3 N = normalize(vNorm);',
+      '  if (N.z < 0.0) N = -N;',
+      '  float warp = sin(vUv.x * 460.0);',
+      '  float weft = sin(vUv.y * 690.0);',
+      '  N = normalize(N + vec3(warp * 0.03, weft * 0.03, 0.0));',
+      '  vec3 L1 = normalize(vec3(-0.36, -0.38, 0.85));',
+      '  vec3 L2 = normalize(vec3(0.45, 0.18, 0.87));',
+      '  float d1 = max(dot(N, L1), 0.0);',
+      '  float d2 = max(dot(N, L2), 0.0);',
+      '  float valleyAO = clamp(0.92 + vDepth * 0.0034, 0.76, 1.05);',
+      '  float sheen = pow(1.0 - abs(N.z), 2.1) * 0.22;',
+      '  vec3 H = normalize(L1 + vec3(0.0, 0.0, 1.0));',
+      '  float spec = pow(max(dot(N, H), 0.0), 20.0) * 0.12;',
+      '  float weave = (warp * weft) * 0.016;',
+      '  vec3 base = texture2D(uTex, vUv).rgb;',
+      '  float light = (0.72 + d1 * 0.28 + d2 * 0.12) * valleyAO + weave;',
+      '  vec3 col = clamp(base * light + vec3(sheen + spec), 0.0, 1.0);',
+      '  gl_FragColor = vec4(col, 1.0);',
+      '}'
+    ].join('\n');
+
+    var fsShadowSrc = [
+      'precision mediump float;',
+      'uniform vec4 uShadowCol;',
+      'void main() {',
+      '  gl_FragColor = uShadowCol;',
+      '}'
+    ].join('\n');
+
+    function compile(type, src) {
+      var sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      return sh;
+    }
+
+    function link(vs, fs) {
+      var pr = gl.createProgram();
+      gl.attachShader(pr, compile(gl.VERTEX_SHADER, vs));
+      gl.attachShader(pr, compile(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(pr);
+      return pr;
+    }
+
+    glProg = link(vsSrc, fsSrc);
+    glShadowProg = link(vsSrc, fsShadowSrc);
+
+    var uvs = new Float32Array(NUM * 2);
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        var idx = (r * COLS + c) * 2;
+        uvs[idx] = c / (COLS - 1);
+        uvs[idx + 1] = r / (ROWS - 1);
+      }
+    }
+
+    var indices = [];
+    for (var r2 = 0; r2 < ROWS - 1; r2++) {
+      for (var c2 = 0; c2 < COLS - 1; c2++) {
+        var i0 = r2 * COLS + c2;
+        var i1 = i0 + 1;
+        var i2 = i0 + COLS;
+        var i3 = i2 + 1;
+        indices.push(i0, i2, i1, i1, i2, i3);
+      }
+    }
+    indexCount = indices.length;
+
+    glPosBuf = gl.createBuffer();
+    glNormBuf = gl.createBuffer();
+    glUvBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, glUvBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+
+    glIdxBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, glIdxBuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+
+    uploadTextures();
+  }
+
+  function uploadTextures() {
+    if (!gl) return;
+    for (var i = 0; i < 3; i++) {
+      if (!glTextures[i]) glTextures[i] = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, glTextures[i]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, posterCanvases[i]);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    }
+  }
+
+  function computeNormals(cloth) {
+    var px = cloth.px, py = cloth.py, pz = cloth.pz;
+    normData.fill(0);
+    for (var i = 0; i < NUM; i++) {
+      posData[i * 3] = px[i];
+      posData[i * 3 + 1] = py[i];
+      posData[i * 3 + 2] = pz[i];
+    }
+
+    for (var r = 0; r < ROWS - 1; r++) {
+      for (var c = 0; c < COLS - 1; c++) {
+        var i0 = r * COLS + c;
+        var i1 = i0 + 1;
+        var i2 = i0 + COLS;
+        var ax = px[i1] - px[i0], ay = py[i1] - py[i0], az = pz[i1] - pz[i0];
+        var bx = px[i2] - px[i0], by = py[i2] - py[i0], bz = pz[i2] - pz[i0];
+        /* Note: y points downward on screen, so (b x a) points +Z toward viewer */
+        var nx = by * az - bz * ay;
+        var ny = bz * ax - bx * az;
+        var nz = bx * ay - by * ax;
+        var verts = [i0, i1, i2, i2 + 1];
+        for (var q = 0; q < 4; q++) {
+          var vi = verts[q] * 3;
+          normData[vi] += nx;
+          normData[vi + 1] += ny;
+          normData[vi + 2] += nz;
+        }
+      }
+    }
+
+    for (var k = 0; k < NUM; k++) {
+      var j = k * 3;
+      var len = Math.hypot(normData[j], normData[j + 1], normData[j + 2]) || 1;
+      normData[j] /= len;
+      normData[j + 1] /= len;
+      normData[j + 2] /= len;
+    }
+  }
+
+  /* Overlay 2D pin heads via tiny WebGL quad or synced pin divs? Let's draw 2 crisp SVG/DOM pin heads positioned directly at pin coordinates when pinned! */
+  var pinLeftEl = document.createElement('span');
+  var pinRightEl = document.createElement('span');
+  [pinLeftEl, pinRightEl].forEach(function (el) {
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = 'position:absolute;width:9px;height:9px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;background:radial-gradient(circle at 32% 30%, var(--clc-pin-rim), var(--clc-pin) 68%);box-shadow:0 2px 4px var(--clc-shadow);z-index:3;';
+    elStage.appendChild(el);
+  });
+
+  var viewW = window.innerWidth;
+  var viewH = window.innerHeight;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  function syncCanvasSize() {
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(viewW * dpr);
+    canvas.height = Math.round(viewH * dpr);
+  }
+
+  var activeCloth = null;
+  var outgoingCloth = null;
+
+  function drawClothGL(cloth, dark) {
+    computeNormals(cloth);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, glPosBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posData, gl.DYNAMIC_DRAW);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, glNormBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, normData, gl.DYNAMIC_DRAW);
+
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(glProg);
+
+    var aPos = gl.getAttribLocation(glProg, 'aPos');
+    var aNorm = gl.getAttribLocation(glProg, 'aNorm');
+    var aUv = gl.getAttribLocation(glProg, 'aUv');
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, glPosBuf);
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, glNormBuf);
+    gl.enableVertexAttribArray(aNorm);
+    gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, glUvBuf);
+    gl.enableVertexAttribArray(aUv);
+    gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
+
+    gl.uniform2f(gl.getUniformLocation(glProg, 'uView'), viewW, viewH);
+    gl.uniform2f(gl.getUniformLocation(glProg, 'uOffset'), 0, 0);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, glTextures[cloth.posterIdx]);
+    gl.uniform1i(gl.getUniformLocation(glProg, 'uTex'), 0);
+
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, glIdxBuf);
+    gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
+  }
+
+  function drawCloth2DFallback(cloth) {
+    var g = ctx2d;
+    var px = cloth.px, py = cloth.py, pz = cloth.pz;
+    var poster = posterCanvases[cloth.posterIdx];
+    var pw = poster.width / (COLS - 1);
+    var ph = poster.height / (ROWS - 1);
+
+    for (var r = 0; r < ROWS - 1; r++) {
+      for (var c = 0; c < COLS - 1; c++) {
+        var i0 = r * COLS + c;
+        var i1 = i0 + 1;
+        var i2 = i0 + COLS;
+        var x0 = viewW * 0.5 + px[i0], y0 = viewH * 0.5 + py[i0];
+        var x1 = viewW * 0.5 + px[i1], y1 = viewH * 0.5 + py[i1];
+        var x2 = viewW * 0.5 + px[i2], y2 = viewH * 0.5 + py[i2];
+        g.save();
+        g.beginPath();
+        g.moveTo(x0, y0);
+        g.lineTo(x1 + 0.6, y1);
+        g.lineTo(x2, y2 + 0.6);
+        g.closePath();
+        g.clip();
+        var sx = c * pw, sy = r * ph;
+        var denom = pw * ph;
+        var m11 = (x1 - x0) / pw;
+        var m12 = (y1 - y0) / pw;
+        var m21 = (x2 - x0) / ph;
+        var m22 = (y2 - y0) / ph;
+        var dx = x0 - m11 * sx - m21 * sy;
+        var dy = y0 - m12 * sx - m22 * sy;
+        if (denom > 0) {
+          g.transform(m11, m12, m21, m22, dx, dy);
+          g.drawImage(poster, 0, 0);
+        }
+        var shade = (pz[i1] - pz[i0]) * 0.015;
+        if (shade < 0) {
+          g.resetTransform();
+          g.scale(dpr, dpr);
+          g.fillStyle = 'rgba(0,0,0,' + Math.min(0.28, -shade) + ')';
+          g.fillRect(Math.min(x0, x1, x2), Math.min(y0, y1, y2), 40, 40);
+        }
+        g.restore();
+      }
+    }
+  }
+
+  function renderFrame() {
+    var dark = isDark();
+    if (gl) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      if (dark) gl.clearColor(0.047, 0.047, 0.059, 1.0);
+      else gl.clearColor(1.0, 1.0, 1.0, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      if (outgoingCloth) drawClothGL(outgoingCloth, dark);
+      if (activeCloth) drawClothGL(activeCloth, dark);
+    } else if (ctx2d) {
+      ctx2d.save();
+      ctx2d.scale(dpr, dpr);
+      ctx2d.fillStyle = dark ? '#0c0c0f' : '#ffffff';
+      ctx2d.fillRect(0, 0, viewW, viewH);
+      if (outgoingCloth) drawCloth2DFallback(outgoingCloth);
+      if (activeCloth) drawCloth2DFallback(activeCloth);
+      ctx2d.restore();
+    }
+
+    if (activeCloth && activeCloth.pinned) {
+      pinLeftEl.style.display = 'block';
+      pinRightEl.style.display = 'block';
+      pinLeftEl.style.left = (viewW * 0.5 + activeCloth.pinLeftX) + 'px';
+      pinLeftEl.style.top = (viewH * 0.5 + activeCloth.pinY) + 'px';
+      pinRightEl.style.left = (viewW * 0.5 + activeCloth.pinRightX) + 'px';
+      pinRightEl.style.top = (viewH * 0.5 + activeCloth.pinY) + 'px';
+    } else {
+      pinLeftEl.style.display = 'none';
+      pinRightEl.style.display = 'none';
+    }
+  }
+
+  /* ---------- Simulation Loop & Zero-Idle-rAF Convergence ---------- */
+  var rafId = 0;
+  var quietFrames = 0;
+  var drag = { active: false, pointerId: -1, downX: 0, downY: 0, startX: 0, startY: 0, dx: 0, dy: 0, moved: false };
+  var pendingSpawnTimer = 0;
+
+  function stopLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function tick() {
+    rafId = 0;
+    var maxV = 0;
+
+    if (outgoingCloth) {
+      stepCloth(outgoingCloth, 0.992, null);
+      var minY = 1e9;
+      for (var i = 0; i < NUM; i++) {
+        if (outgoingCloth.py[i] < minY) minY = outgoingCloth.py[i];
+      }
+      if (minY > viewH * 0.62) {
+        outgoingCloth = null;
+      } else {
+        maxV = 1;
+      }
+    }
+
+    if (activeCloth) {
+      var settleDamp = drag.active
+        ? 0.962
+        : (activeCloth.age > 65 ? 0.92 : 0.968);
+      /* Run 2 substeps during incoming settle for 2x faster, rock-solid catenary convergence */
+      var substeps = (!drag.active && activeCloth.age < 95) ? 2 : 1;
+      var v = 0;
+      for (var ss = 0; ss < substeps; ss++) {
+        v = stepCloth(activeCloth, settleDamp, ss === 0 ? drag : null);
+      }
+      if (!drag.active && activeCloth.age > 95 && v < 0.16) {
+        for (var dIdx = 0; dIdx < NUM; dIdx++) {
+          activeCloth.ox[dIdx] = activeCloth.px[dIdx] - (activeCloth.px[dIdx] - activeCloth.ox[dIdx]) * 0.65;
+          activeCloth.oy[dIdx] = activeCloth.py[dIdx] - (activeCloth.py[dIdx] - activeCloth.oy[dIdx]) * 0.65;
+          activeCloth.oz[dIdx] = activeCloth.pz[dIdx] - (activeCloth.pz[dIdx] - activeCloth.oz[dIdx]) * 0.65;
+        }
+      }
+      if (v > maxV) maxV = v;
+    }
+
+    drag.dx *= 0.25;
+    drag.dy *= 0.25;
+
+    renderFrame();
+
+    if (!drag.active && !outgoingCloth && !pendingSpawnTimer && maxV < 0.035) {
+      quietFrames += 1;
+    } else {
+      quietFrames = 0;
+    }
+
+    if (quietFrames >= 8) {
+      if (activeCloth) {
+        for (var j = 0; j < NUM; j++) {
+          activeCloth.ox[j] = activeCloth.px[j];
+          activeCloth.oy[j] = activeCloth.py[j];
+          activeCloth.oz[j] = activeCloth.pz[j];
+        }
+      }
+      return;
+    }
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function wakeLoop() {
+    if (isStatic || mqReduce.matches) {
+      renderFrame();
+      return;
+    }
+    quietFrames = 0;
+    if (!rafId) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function preSettleHangingCloth(posterIdx) {
+    var cl = makeCloth(posterIdx, viewW, viewH, 0, true);
+    for (var s = 0; s < 175; s++) {
+      stepCloth(cl, s > 130 ? 0.9 : 0.978, null);
+    }
+    for (var k = 0; k < NUM; k++) {
+      cl.ox[k] = cl.px[k];
+      cl.oy[k] = cl.py[k];
+      cl.oz[k] = cl.pz[k];
+    }
+    return cl;
+  }
+
+  function cyclePoster() {
+    var nextIdx = (currentPoster + 1) % 3;
+    currentPoster = nextIdx;
+    elLive.textContent = 'Poster ' + POSTER_NAMES[currentPoster];
+
+    if (isStatic || mqReduce.matches) {
+      outgoingCloth = null;
+      activeCloth = preSettleHangingCloth(currentPoster);
+      renderFrame();
+      return;
+    }
+
+    if (pendingSpawnTimer) {
+      clearTimeout(pendingSpawnTimer);
+      pendingSpawnTimer = 0;
+    }
+
+    if (activeCloth) {
+      releasePins(activeCloth);
+      outgoingCloth = activeCloth;
+      activeCloth = null;
+    }
+
+    pendingSpawnTimer = setTimeout(function () {
+      pendingSpawnTimer = 0;
+      var incoming = preSettleHangingCloth(currentPoster);
+      for (var k = 0; k < NUM; k++) {
+        incoming.py[k] -= 64;
+        incoming.oy[k] = incoming.py[k] - 3.2;
+        incoming.oz[k] = incoming.pz[k] - Math.sin((k % COLS) * 0.4) * 1.4;
+      }
+      incoming.age = 0;
+      incoming.windAmp = 0.48;
+      incoming.pinned = true;
+      activeCloth = incoming;
+      wakeLoop();
+    }, 170);
+
+    wakeLoop();
+  }
+
+  /* ---------- Pointer & Keyboard Interaction ---------- */
+  canvas.addEventListener('pointerdown', function (e) {
+    var rect = canvas.getBoundingClientRect();
+    var x = (e.clientX - rect.left) - viewW * 0.5;
+    var y = (e.clientY - rect.top) - viewH * 0.5;
+    drag.active = true;
+    drag.pointerId = e.pointerId;
+    drag.downX = e.clientX;
+    drag.downY = e.clientY;
+    drag.startX = x;
+    drag.startY = y;
+    drag.dx = 0;
+    drag.dy = 0;
+    drag.moved = false;
+    elStage.classList.add('is-dragging');
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    wakeLoop();
+  });
+
+  canvas.addEventListener('pointermove', function (e) {
+    if (!drag.active || e.pointerId !== drag.pointerId) return;
+    var rect = canvas.getBoundingClientRect();
+    var x = (e.clientX - rect.left) - viewW * 0.5;
+    var y = (e.clientY - rect.top) - viewH * 0.5;
+    if (Math.hypot(e.clientX - drag.downX, e.clientY - drag.downY) > 6) {
+      drag.moved = true;
+    }
+    drag.dx = x - drag.startX;
+    drag.dy = y - drag.startY;
+    drag.startX = x;
+    drag.startY = y;
+    wakeLoop();
+  });
+
+  function endPointer(e) {
+    if (!drag.active || (e && e.pointerId !== drag.pointerId)) return;
+    var wasTap = !drag.moved;
+    drag.active = false;
+    drag.dx = 0;
+    drag.dy = 0;
+    elStage.classList.remove('is-dragging');
+    if (wasTap) {
+      cyclePoster();
+    } else {
+      wakeLoop();
+    }
+  }
+
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  elHint.addEventListener('click', function () {
+    cyclePoster();
+  });
+
+  window.addEventListener('keydown', function (e) {
+    if (e.target === elHint && (e.key === 'Enter' || e.key === ' ')) return;
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      cyclePoster();
+    }
+  });
+
+  mqDark.addEventListener('change', function () {
+    renderFrame();
+  });
+
+  window.addEventListener('resize', function () {
+    stopLoop();
+    syncCanvasSize();
+    outgoingCloth = null;
+    activeCloth = preSettleHangingCloth(currentPoster);
+    renderFrame();
+  });
+
+  /* ---------- Initial Deterministic Mount (Zero Idle rAF) ---------- */
+  syncCanvasSize();
+  buildAllPosters();
+  initRenderer();
+
+  activeCloth = preSettleHangingCloth(currentPoster);
+
+  if (initialPhase === 'drop') {
+    releasePins(activeCloth);
+    for (var d = 0; d < 25; d++) {
+      stepCloth(activeCloth, 0.99, null);
+    }
+    renderFrame();
+    if (!isStatic && !mqReduce.matches) {
+      outgoingCloth = activeCloth;
+      activeCloth = null;
+      pendingSpawnTimer = setTimeout(function () {
+        pendingSpawnTimer = 0;
+        var nextP = (currentPoster + 1) % 3;
+        currentPoster = nextP;
+        var inc = makeCloth(currentPoster, viewW, viewH, -180, true);
+        activeCloth = inc;
+        wakeLoop();
+      }, 280);
+      wakeLoop();
+    }
+  } else {
+    renderFrame();
+  }
+
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load('500 22px Inter').then(function () {
+      buildAllPosters();
+      uploadTextures();
+      renderFrame();
+    }).catch(function () {});
+  }
+})();
+</script>
+</body>
+</html>
