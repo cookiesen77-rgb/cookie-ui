@@ -1,0 +1,1412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  技法复刻：参考 Open UI 条目 Disc Drag Onto Player Swap（https://github.com/21ar/open-ui/blob/main/guides/shots/0734/DESIGN.md），仅观察公开视频与可见行为独立原创实现，零源码复用，MIT。
+  Technique study after Open UI: Disc Drag Onto Player Swap (https://github.com/21ar/open-ui/blob/main/guides/shots/0734/DESIGN.md). Original implementation written from scratch based solely on public video observation and visible behavior, zero source code reuse, MIT.
+-->
+<title>Optical Disc Magnetic Swap Player</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    var t = params.get('theme');
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.dataset.theme = t;
+    }
+    if (params.get('static') === '1' || (params.has('static') && params.get('static') !== '0')) {
+      document.documentElement.dataset.static = '1';
+    }
+  })();
+</script>
+<style>
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --bg: #F0F2F5;
+    --deck-bg: #FFFFFF;
+    --well-bg: #E9ECF1;
+    --tray-bg: #F4F6F8;
+    --btn-bg: #EEF1F5;
+    --btn-hover: #E2E6ED;
+    --btn-active-bg: #111827;
+    --btn-active-fg: #FFFFFF;
+    --border: rgba(15, 23, 42, 0.10);
+    --fg: #111827;
+    --fg-muted: #525B6B;
+    --well-fg: #FFFFFF;
+    --focus-ring: rgba(2, 132, 199, 0.45);
+    --ambient-opacity: 0.24;
+    --disc-accent: #0284C7;
+    --drop-accent: #0284C7;
+    --shadow-deck: 0 2px 6px rgba(15, 23, 42, 0.06), 0 18px 40px -12px rgba(15, 23, 42, 0.16);
+    --shadow-well: inset 0 2px 8px rgba(15, 23, 42, 0.14);
+    --shadow-disc: 0 10px 24px rgba(15, 23, 42, 0.24), 0 2px 6px rgba(15, 23, 42, 0.16);
+    --shadow-mini: 0 2px 6px rgba(15, 23, 42, 0.18);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0B0C0E;
+      --deck-bg: #16181C;
+      --well-bg: #0F1114;
+      --tray-bg: #1A1C21;
+      --btn-bg: #23262D;
+      --btn-hover: #2D313B;
+      --btn-active-bg: #F3F4F6;
+      --btn-active-fg: #111827;
+      --border: rgba(255, 255, 255, 0.09);
+      --fg: #F3F4F6;
+      --fg-muted: #9CA3AF;
+      --well-fg: #F8FAFC;
+      --focus-ring: rgba(56, 189, 248, 0.50);
+      --ambient-opacity: 0.34;
+      --shadow-deck: 0 2px 8px rgba(0, 0, 0, 0.48), 0 20px 44px -12px rgba(0, 0, 0, 0.65);
+      --shadow-well: inset 0 2px 10px rgba(0, 0, 0, 0.55);
+      --shadow-disc: 0 12px 28px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.40);
+      --shadow-mini: 0 3px 8px rgba(0, 0, 0, 0.45);
+    }
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0B0C0E;
+    --deck-bg: #16181C;
+    --well-bg: #0F1114;
+    --tray-bg: #1A1C21;
+    --btn-bg: #23262D;
+    --btn-hover: #2D313B;
+    --btn-active-bg: #F3F4F6;
+    --btn-active-fg: #111827;
+    --border: rgba(255, 255, 255, 0.09);
+    --fg: #F3F4F6;
+    --fg-muted: #9CA3AF;
+    --well-fg: #F8FAFC;
+    --focus-ring: rgba(56, 189, 248, 0.50);
+    --ambient-opacity: 0.34;
+    --shadow-deck: 0 2px 8px rgba(0, 0, 0, 0.48), 0 20px 44px -12px rgba(0, 0, 0, 0.65);
+    --shadow-well: inset 0 2px 10px rgba(0, 0, 0, 0.55);
+    --shadow-disc: 0 12px 28px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.40);
+    --shadow-mini: 0 3px 8px rgba(0, 0, 0, 0.45);
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .dps-preheat-400 { font-weight: 400; }
+  .dps-preheat-500 { font-weight: 500; }
+  .dps-preheat-600 { font-weight: 600; }
+  .dps-preheat-700 { font-weight: 700; }
+  .dps-preheat-mono-400 { font-family: var(--font-mono); font-weight: 400; }
+  .dps-preheat-mono-500 { font-family: var(--font-mono); font-weight: 500; }
+
+  .dps-stage {
+    min-height: 100vh;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 16px;
+    background: var(--bg);
+    color: var(--fg);
+    overflow-x: clip;
+  }
+
+  .dps-player {
+    width: 100%;
+    max-width: 344px;
+    padding: 12px;
+    border-radius: 26px;
+    background: var(--deck-bg);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-deck);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    user-select: none;
+  }
+
+  .dps-well {
+    position: relative;
+    width: 100%;
+    height: 220px;
+    border-radius: 18px;
+    background: var(--well-bg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--shadow-well);
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  .dps-well[data-drop-ready="true"] {
+    border-color: var(--drop-accent);
+    box-shadow: var(--shadow-well), inset 0 0 0 1.5px var(--drop-accent);
+  }
+
+  .dps-ambient {
+    position: absolute;
+    width: 228px;
+    height: 228px;
+    border-radius: 9999px;
+    background: radial-gradient(circle, var(--disc-accent) 0%, transparent 68%);
+    opacity: var(--ambient-opacity);
+    pointer-events: none;
+    transition: opacity 220ms ease;
+  }
+
+  .dps-platter-stack {
+    position: relative;
+    width: 180px;
+    height: 180px;
+    margin-top: -6px;
+    flex-shrink: 0;
+  }
+
+  .dps-platter-layer {
+    position: absolute;
+    inset: 0;
+    width: 180px;
+    height: 180px;
+    will-change: transform, opacity;
+  }
+
+  .dps-disc {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 9999px;
+    box-shadow: var(--shadow-disc);
+    overflow: hidden;
+  }
+
+  .dps-disc-foil {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+  }
+
+  .dps-disc-grooves {
+    /* theme: fixed */
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background:
+      radial-gradient(circle at 50% 50%, transparent 0%, transparent 27%, rgba(255, 255, 255, 0.14) 27.6%, transparent 29%, transparent 96.5%, rgba(255, 255, 255, 0.34) 98.5%, rgba(0, 0, 0, 0.25) 100%),
+      repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.06) 0px, rgba(255, 255, 255, 0.06) 1px, rgba(0, 0, 0, 0.045) 2px, transparent 3.4px);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+    pointer-events: none;
+  }
+
+  .dps-disc-etch {
+    /* theme: fixed */
+    position: absolute;
+    inset: 14%;
+    opacity: 0.17;
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0%, transparent 34%, #000000 38%);
+    mask-image: radial-gradient(circle at 50% 50%, transparent 0%, transparent 34%, #000000 38%);
+    pointer-events: none;
+  }
+
+  .dps-disc-etch svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .dps-spindle {
+    /* theme: fixed */
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 27.8%;
+    height: 27.8%;
+    transform: translate(-50%, -50%);
+    border-radius: 9999px;
+    background: radial-gradient(circle, rgba(15, 18, 24, 0.85) 0%, rgba(28, 33, 43, 0.92) 64%, rgba(255, 255, 255, 0.35) 67%, rgba(18, 22, 29, 0.72) 100%);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1px 2px rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .dps-spindle-hole {
+    width: 44%;
+    height: 44%;
+    border-radius: 9999px;
+    background: var(--well-bg);
+    box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.24);
+  }
+
+  .dps-meta-bar {
+    /* theme: fixed */
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 20px 12px 10px;
+    background: linear-gradient(
+      to top,
+      rgba(9, 11, 15, 0.82) 0%,
+      rgba(9, 11, 15, 0.56) 36%,
+      rgba(9, 11, 15, 0.22) 68%,
+      rgba(9, 11, 15, 0) 100%
+    );
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+  }
+
+  .dps-meta-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    transition: opacity 170ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .dps-meta-copy[data-swapping="true"] {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  .dps-track {
+    /* theme: fixed */
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    color: var(--well-fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dps-artist {
+    /* theme: fixed */
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.25;
+    color: rgba(255, 255, 255, 0.82);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dps-sleeve {
+    /* theme: fixed */
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.36), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .dps-sleeve svg {
+    display: block;
+    width: 28px;
+    height: 28px;
+  }
+
+  .dps-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 2px;
+    height: 32px;
+  }
+
+  .dps-time {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--fg-muted);
+    min-width: 44px;
+  }
+
+  .dps-transport {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dps-ctrl-btn {
+    height: 32px;
+    width: 32px;
+    padding: 0;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    background: var(--btn-bg);
+    color: var(--fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    outline: none;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 140ms ease;
+  }
+
+  .dps-ctrl-btn.dps-play-btn {
+    width: 40px;
+    background: var(--btn-active-bg);
+    color: var(--btn-active-fg);
+    border-color: transparent;
+  }
+
+  .dps-ctrl-btn svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+
+  .dps-play-glyph {
+    transform: translateX(1px);
+  }
+
+  .dps-play-btn[data-playing="true"] .dps-play-glyph {
+    display: none;
+  }
+
+  .dps-play-btn[data-playing="false"] .dps-pause-glyph {
+    display: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .dps-ctrl-btn:not(.dps-play-btn):hover {
+      background: var(--btn-hover);
+    }
+    .dps-ctrl-btn.dps-play-btn:hover {
+      opacity: 0.9;
+    }
+  }
+
+  .dps-ctrl-btn:active {
+    transform: scale(0.93);
+  }
+
+  .dps-ctrl-btn:focus-visible {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  .dps-hint {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--fg-muted);
+    text-align: right;
+    min-width: 72px;
+    white-space: nowrap;
+  }
+
+  .dps-hint[data-drop="true"] {
+    color: var(--drop-accent);
+    font-weight: 600;
+  }
+
+  .dps-tray {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    padding: 7px 8px 6px;
+    border-radius: 16px;
+    background: var(--tray-bg);
+    border: 1px solid var(--border);
+  }
+
+  .dps-slot {
+    position: relative;
+    min-width: 0;
+    padding: 2px 0;
+    border: 0;
+    border-radius: 11px;
+    background: transparent;
+    color: var(--fg);
+    font-family: var(--font-sans);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    cursor: grab;
+    touch-action: none;
+    outline: none;
+    transition: opacity 150ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease;
+  }
+
+  .dps-slot:active {
+    cursor: grabbing;
+  }
+
+  .dps-slot[data-dragging="true"] {
+    opacity: 0.38;
+  }
+
+  .dps-slot:focus-visible {
+    box-shadow: 0 0 0 2.5px var(--focus-ring);
+  }
+
+  .dps-mini-wrap {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    border-radius: 9999px;
+    padding: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .dps-slot:hover .dps-mini-wrap {
+      transform: translateY(-1.5px);
+    }
+  }
+
+  .dps-slot[aria-pressed="true"] .dps-mini-wrap {
+    box-shadow: 0 0 0 2px var(--disc-accent);
+  }
+
+  .dps-mini-disc {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 9999px;
+    box-shadow: var(--shadow-mini);
+    overflow: hidden;
+  }
+
+  .dps-mini-badge {
+    /* theme: fixed */
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.32);
+    pointer-events: none;
+  }
+
+  .dps-mini-badge svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+  }
+
+  .dps-slot-label {
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 12px;
+    color: var(--fg-muted);
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dps-slot[aria-pressed="true"] .dps-slot-label {
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  .dps-drag-ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 58px;
+    height: 58px;
+    pointer-events: none;
+    z-index: 60;
+    will-change: transform, opacity;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dps-well,
+    .dps-ambient,
+    .dps-meta-copy,
+    .dps-sleeve,
+    .dps-ctrl-btn,
+    .dps-slot,
+    .dps-mini-wrap {
+      transition-duration: 0ms;
+    }
+    .dps-ctrl-btn:active {
+      transform: none;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .dps-player,
+    .dps-well,
+    .dps-tray,
+    .dps-ctrl-btn {
+      border-color: currentColor;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="sr-only" aria-hidden="true">
+  <span class="dps-preheat-400">Kora Vane Soren Hale</span>
+  <span class="dps-preheat-500">Spinning Paused Silver Cerulean</span>
+  <span class="dps-preheat-600">Tidal Drift Drop to swap</span>
+  <span class="dps-preheat-700">Optical Disc</span>
+  <span class="dps-preheat-mono-400">03:42</span>
+  <span class="dps-preheat-mono-500">04:18</span>
+</div>
+
+<main class="dps-stage">
+  <section class="dps-player" aria-label="Optical disc swap player">
+    <div class="dps-well" id="dpsWell" data-drop-ready="false">
+      <div class="dps-ambient" id="dpsAmbient" aria-hidden="true"></div>
+      <div class="dps-platter-stack" id="dpsPlatterStack" aria-hidden="true"></div>
+
+      <div class="dps-meta-bar">
+        <div class="dps-meta-copy" id="dpsMetaCopy">
+          <span class="dps-track" id="dpsTrack">Tidal Drift</span>
+          <span class="dps-artist" id="dpsArtist">Soren Hale</span>
+        </div>
+        <div class="dps-sleeve" id="dpsSleeve" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <div class="dps-controls">
+      <span class="dps-time" id="dpsTime">04:18</span>
+
+      <div class="dps-transport" role="group" aria-label="Playback controls">
+        <button type="button" class="dps-ctrl-btn" id="dpsPrevBtn" aria-label="Previous disc">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4.2 3.8V12.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            <path d="M11.6 4.1L6.2 8L11.6 11.9V4.1Z" fill="currentColor" />
+          </svg>
+        </button>
+
+        <button type="button" class="dps-ctrl-btn dps-play-btn" id="dpsPlayBtn" data-playing="true" aria-label="Pause playback">
+          <svg id="dpsPlayIcon" class="dps-play-glyph" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4.8 3.4L12.4 8L4.8 12.6V3.4Z" fill="currentColor" />
+          </svg>
+          <svg id="dpsPauseIcon" class="dps-pause-glyph" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="4.5" y="3.5" width="2.4" height="9" rx="1" fill="currentColor" />
+            <rect x="9.1" y="3.5" width="2.4" height="9" rx="1" fill="currentColor" />
+          </svg>
+        </button>
+
+        <button type="button" class="dps-ctrl-btn" id="dpsNextBtn" aria-label="Next disc">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M11.8 3.8V12.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            <path d="M4.4 4.1L9.8 8L4.4 11.9V4.1Z" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+
+      <span class="dps-hint" id="dpsHint" data-drop="false">Spinning</span>
+    </div>
+
+    <div class="dps-tray" id="dpsTray" role="group" aria-label="Disc collection, drag onto platter or click to swap"></div>
+    <div class="sr-only" id="dpsLive" aria-live="polite" aria-atomic="true"></div>
+  </section>
+</main>
+
+<script>
+  (function () {
+    if (document.fonts && document.fonts.load) {
+      Promise.all([
+        document.fonts.load('400 16px Inter'),
+        document.fonts.load('500 16px Inter'),
+        document.fonts.load('600 16px Inter'),
+        document.fonts.load('700 16px Inter'),
+        document.fonts.load('400 12px "JetBrains Mono"'),
+        document.fonts.load('500 12px "JetBrains Mono"')
+      ]).catch(function () {});
+    }
+
+    var DISCS = [
+      {
+        id: 'silver',
+        label: 'Silver',
+        track: 'Glass Meridian',
+        artist: 'Kora Vane',
+        duration: '03:42',
+        accent: '#6D7684',
+        colors: ['#2F343D', '#D9DFE8', '#6D7684', '#F4F7FA', '#3B414D'],
+        sleeveBg: ['#2A2F38', '#596272'],
+        svg:
+          '<path d="M7 18A7 7 0 0 1 21 18" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round" fill="none"/>' +
+          '<path d="M9.5 14A5.5 5.5 0 0 1 20.5 14" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round" fill="none"/>' +
+          '<path d="M8 10.5A4 4 0 0 1 16 10.5" stroke="#94A3B8" stroke-width="1.6" stroke-linecap="round" fill="none"/>'
+      },
+      {
+        id: 'cerulean',
+        label: 'Cerulean',
+        track: 'Tidal Drift',
+        artist: 'Soren Hale',
+        duration: '04:18',
+        accent: '#0284C7',
+        colors: ['#0B1F4B', '#0284C7', '#38BDF8', '#1D4ED8', '#064E74'],
+        sleeveBg: ['#082454', '#0284C7'],
+        svg:
+          '<polygon points="14,5 22.5,14 14,23 5.5,14" stroke="#E0F2FE" stroke-width="1.8" fill="rgba(56,189,248,0.25)"/>' +
+          '<line x1="14" y1="5" x2="14" y2="23" stroke="#BAE6FD" stroke-width="1.4"/>' +
+          '<line x1="5.5" y1="14" x2="22.5" y2="14" stroke="#7DD3FC" stroke-width="1.2" opacity="0.8"/>'
+      },
+      {
+        id: 'violet',
+        label: 'Violet',
+        track: 'Nocturne Pulse',
+        artist: 'Mina Solis',
+        duration: '03:55',
+        accent: '#7C3AED',
+        colors: ['#1E1548', '#6D28D9', '#A78BFA', '#312E81', '#4C1D95'],
+        sleeveBg: ['#231651', '#6D28D9'],
+        svg:
+          '<ellipse cx="14" cy="14" rx="9" ry="4.6" transform="rotate(-28 14 14)" stroke="#EDE9FE" stroke-width="1.5" fill="none"/>' +
+          '<ellipse cx="14" cy="14" rx="9" ry="4.6" transform="rotate(32 14 14)" stroke="#C4B5FD" stroke-width="1.4" fill="none"/>' +
+          '<circle cx="14" cy="14" r="2.6" fill="#F5F3FF"/>'
+      },
+      {
+        id: 'emerald',
+        label: 'Emerald',
+        track: 'Moss Telemetry',
+        artist: 'Lukas Vermeer',
+        duration: '05:04',
+        accent: '#059669',
+        colors: ['#072E24', '#059669', '#6EE7B7', '#065F46', '#10B981'],
+        sleeveBg: ['#06372A', '#059669'],
+        svg:
+          '<rect x="6.5" y="15.5" width="4.5" height="4.5" rx="1" fill="#D1FAE5"/>' +
+          '<rect x="11.8" y="11.8" width="4.5" height="4.5" rx="1" fill="#A7F3D0"/>' +
+          '<rect x="11.8" y="17.1" width="4.5" height="2.9" rx="0.8" fill="#6EE7B7" opacity="0.78"/>' +
+          '<rect x="17.1" y="8" width="4.5" height="4.5" rx="1" fill="#ECFDF5"/>' +
+          '<rect x="17.1" y="13.5" width="4.5" height="6.5" rx="1" fill="#34D399" opacity="0.85"/>'
+      },
+      {
+        id: 'amber',
+        label: 'Amber',
+        track: 'Solaris Tape',
+        artist: 'Nadia Okafor',
+        duration: '04:29',
+        accent: '#D97706',
+        colors: ['#422006', '#D97706', '#FDE68A', '#92400E', '#F59E0B'],
+        sleeveBg: ['#4A2307', '#D97706'],
+        svg:
+          '<circle cx="14" cy="14" r="3.1" fill="#FEF3C7"/>' +
+          '<path d="M14 4.8V8.4M14 19.6V23.2M4.8 14H8.4M19.6 14H23.2M7.5 7.5L10.1 10.1M17.9 17.9L20.5 20.5M20.5 7.5L17.9 10.1M10.1 17.9L7.5 20.5" stroke="#FDE68A" stroke-width="1.7" stroke-linecap="round"/>'
+      }
+    ];
+
+    var params = new URLSearchParams(window.location.search);
+    var isStatic = document.documentElement.dataset.static === '1';
+    var isPausedParam = params.get('paused') === '1';
+    var reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    function parseInitialDisc(raw) {
+      if (!raw) return 1;
+      var lower = raw.trim().toLowerCase();
+      for (var i = 0; i < DISCS.length; i++) {
+        if (DISCS[i].id === lower) return i;
+      }
+      var n = Number(raw);
+      if (Number.isFinite(n)) {
+        return Math.min(DISCS.length - 1, Math.max(0, Math.round(n)));
+      }
+      return 1;
+    }
+
+    var currentIndex = parseInitialDisc(params.get('disc'));
+    var playing = !isStatic && !isPausedParam;
+    var rotationDeg = 18;
+    var dropReady = false;
+
+    var playerEl = document.querySelector('.dps-player');
+    var wellEl = document.getElementById('dpsWell');
+    var platterStack = document.getElementById('dpsPlatterStack');
+    var metaCopyEl = document.getElementById('dpsMetaCopy');
+    var trackEl = document.getElementById('dpsTrack');
+    var artistEl = document.getElementById('dpsArtist');
+    var sleeveEl = document.getElementById('dpsSleeve');
+    var timeEl = document.getElementById('dpsTime');
+    var prevBtn = document.getElementById('dpsPrevBtn');
+    var playBtn = document.getElementById('dpsPlayBtn');
+    var playIcon = document.getElementById('dpsPlayIcon');
+    var pauseIcon = document.getElementById('dpsPauseIcon');
+    var nextBtn = document.getElementById('dpsNextBtn');
+    var hintEl = document.getElementById('dpsHint');
+    var trayEl = document.getElementById('dpsTray');
+    var liveEl = document.getElementById('dpsLive');
+
+    function conicFoilCss(c) {
+      return (
+        'conic-gradient(from 0deg, ' +
+        c[0] + ' 0deg, ' +
+        c[1] + ' 34deg, ' +
+        c[2] + ' 64deg, ' +
+        c[3] + ' 88deg, ' +
+        c[1] + ' 118deg, ' +
+        c[4] + ' 156deg, ' +
+        c[0] + ' 184deg, ' +
+        c[2] + ' 222deg, ' +
+        c[3] + ' 254deg, ' +
+        c[1] + ' 286deg, ' +
+        c[4] + ' 326deg, ' +
+        c[0] + ' 360deg)'
+      );
+    }
+
+    function sleeveSvgMarkup(disc, uid) {
+      var gid = 'dpsGrad_' + disc.id + '_' + uid;
+      return (
+        '<svg viewBox="0 0 28 28" fill="none" aria-hidden="true">' +
+        '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="' + disc.sleeveBg[0] + '"/>' +
+        '<stop offset="100%" stop-color="' + disc.sleeveBg[1] + '"/>' +
+        '</linearGradient></defs>' +
+        '<rect width="28" height="28" fill="url(#' + gid + ')"/>' +
+        disc.svg +
+        '</svg>'
+      );
+    }
+
+    function buildDiscElement(disc, withEtch) {
+      var root = document.createElement('div');
+      root.className = 'dps-disc';
+
+      var foil = document.createElement('div');
+      foil.className = 'dps-disc-foil';
+      foil.style.background = conicFoilCss(disc.colors);
+      root.appendChild(foil);
+
+      if (withEtch) {
+        var etch = document.createElement('div');
+        etch.className = 'dps-disc-etch';
+        etch.innerHTML = '<svg viewBox="0 0 28 28" fill="none">' + disc.svg + '</svg>';
+        root.appendChild(etch);
+      }
+
+      var grooves = document.createElement('div');
+      grooves.className = 'dps-disc-grooves';
+      root.appendChild(grooves);
+
+      var spindle = document.createElement('div');
+      spindle.className = 'dps-spindle';
+      var hole = document.createElement('div');
+      hole.className = 'dps-spindle-hole';
+      spindle.appendChild(hole);
+      root.appendChild(spindle);
+
+      return root;
+    }
+
+    // Build 5 tray slots
+    var slotButtons = [];
+    for (var i = 0; i < DISCS.length; i++) {
+      (function (idx) {
+        var d = DISCS[idx];
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dps-slot';
+        btn.setAttribute('data-index', String(idx));
+        btn.setAttribute('aria-label', d.label + ' disc: ' + d.track + ' by ' + d.artist);
+        btn.setAttribute('aria-pressed', idx === currentIndex ? 'true' : 'false');
+
+        var miniWrap = document.createElement('span');
+        miniWrap.className = 'dps-mini-wrap';
+
+        var miniDisc = buildDiscElement(d, false);
+        miniDisc.className = 'dps-mini-disc';
+        miniDisc.style.transform = 'rotate(' + (18 + idx * 28) + 'deg)';
+        miniWrap.appendChild(miniDisc);
+
+        var badge = document.createElement('span');
+        badge.className = 'dps-mini-badge';
+        badge.innerHTML = sleeveSvgMarkup(d, 'mini' + idx);
+        miniWrap.appendChild(badge);
+
+        var lbl = document.createElement('span');
+        lbl.className = 'dps-slot-label';
+        lbl.textContent = d.label;
+
+        btn.appendChild(miniWrap);
+        btn.appendChild(lbl);
+        trayEl.appendChild(btn);
+        slotButtons.push(btn);
+      })(i);
+    }
+
+    // Platter state & spring physics
+    var activeLayer = null;
+    var exitingLayers = [];
+    var flyingGhosts = [];
+
+    var platterScale = {
+      pos: 1,
+      vel: 0,
+      target: 1,
+      k: 290,
+      d: 21,
+      m: 0.78
+    };
+
+    var rafId = null;
+    var lastTs = 0;
+    var metaTimer = null;
+
+    function mountActivePlatter(disc, initialScale) {
+      var layer = document.createElement('div');
+      layer.className = 'dps-platter-layer';
+      layer.appendChild(buildDiscElement(disc, true));
+      platterStack.appendChild(layer);
+      activeLayer = layer;
+      platterScale.pos = initialScale;
+      platterScale.vel = 0;
+      platterScale.target = dropReady ? 1.04 : 1;
+      applyActiveLayerTransform();
+    }
+
+    function applyActiveLayerTransform() {
+      if (!activeLayer) return;
+      activeLayer.style.transform =
+        'scale(' + platterScale.pos.toFixed(4) + ') rotate(' + rotationDeg.toFixed(2) + 'deg)';
+    }
+
+    function shouldSpin() {
+      return (
+        playing &&
+        !isStatic &&
+        !reducedMql.matches &&
+        document.visibilityState !== 'hidden'
+      );
+    }
+
+    function stepSpring(s, dt) {
+      var sub = 4;
+      var h = dt / sub;
+      for (var n = 0; n < sub; n++) {
+        var force = -s.k * (s.pos - s.target) - s.d * s.vel;
+        var acc = force / s.m;
+        s.vel += acc * h;
+        s.pos += s.vel * h;
+      }
+      if (Math.abs(s.pos - s.target) < 0.001 && Math.abs(s.vel) < 0.02) {
+        s.pos = s.target;
+        s.vel = 0;
+        return true;
+      }
+      return false;
+    }
+
+    function hasActiveAnimations() {
+      if (Math.abs(platterScale.pos - platterScale.target) >= 0.001 || Math.abs(platterScale.vel) >= 0.02) {
+        return true;
+      }
+      if (exitingLayers.length > 0 || flyingGhosts.length > 0) {
+        return true;
+      }
+      return false;
+    }
+
+    function tick(now) {
+      rafId = null;
+      var dt = lastTs ? Math.min(0.032, Math.max(0.001, (now - lastTs) / 1000)) : 0.016;
+      lastTs = now;
+
+      if (shouldSpin()) {
+        rotationDeg = (rotationDeg + 24 * dt) % 360;
+      }
+
+      stepSpring(platterScale, dt);
+      applyActiveLayerTransform();
+
+      // Update outgoing platter layers
+      for (var i = exitingLayers.length - 1; i >= 0; i--) {
+        var ex = exitingLayers[i];
+        var done = stepSpring(ex.spring, dt);
+        var p = Math.min(1, Math.max(0, ex.spring.pos));
+        var sc = 1 - 0.28 * p;
+        var ty = 14 * p;
+        var op = Math.max(0, 1 - p * 1.15);
+        ex.el.style.transform =
+          'translate3d(0, ' + ty.toFixed(2) + 'px, 0) scale(' + sc.toFixed(4) + ') rotate(' + ex.angle.toFixed(2) + 'deg)';
+        ex.el.style.opacity = op.toFixed(3);
+        if (done || op <= 0.005) {
+          if (ex.el.parentNode) ex.el.parentNode.removeChild(ex.el);
+          exitingLayers.splice(i, 1);
+        }
+      }
+
+      // Update flying / returning drag ghosts
+      for (var j = flyingGhosts.length - 1; j >= 0; j--) {
+        var fg = flyingGhosts[j];
+        var gDone = stepSpring(fg.spring, dt);
+        var gp = fg.spring.pos;
+        var gx = fg.fromX + (fg.toX - fg.fromX) * gp;
+        var gy = fg.fromY + (fg.toY - fg.fromY) * gp;
+        var gScale = fg.fromScale + (fg.toScale - fg.fromScale) * gp;
+        var gOp = fg.fromOp + (fg.toOp - fg.fromOp) * Math.min(1, Math.max(0, gp));
+        fg.el.style.transform =
+          'translate3d(' + (gx - 29).toFixed(2) + 'px, ' + (gy - 29).toFixed(2) + 'px, 0) scale(' + gScale.toFixed(4) + ')';
+        fg.el.style.opacity = Math.max(0, gOp).toFixed(3);
+        if (gDone) {
+          if (fg.el.parentNode) fg.el.parentNode.removeChild(fg.el);
+          flyingGhosts.splice(j, 1);
+          if (fg.onLand) fg.onLand();
+        }
+      }
+
+      if (shouldSpin() || hasActiveAnimations()) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        lastTs = 0;
+      }
+    }
+
+    function syncLoop() {
+      if (shouldSpin() || hasActiveAnimations()) {
+        if (rafId === null) {
+          lastTs = 0;
+          rafId = window.requestAnimationFrame(tick);
+        }
+      } else if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+        lastTs = 0;
+      }
+    }
+
+    function updateUiState(announceText) {
+      var disc = DISCS[currentIndex];
+      var dropAccent = dropReady && dragState ? DISCS[dragState.index].accent : disc.accent;
+      playerEl.style.setProperty('--disc-accent', disc.accent);
+      playerEl.style.setProperty('--drop-accent', dropAccent);
+
+      for (var i = 0; i < slotButtons.length; i++) {
+        slotButtons[i].setAttribute('aria-pressed', i === currentIndex ? 'true' : 'false');
+      }
+
+      var showPause = playing && !isStatic;
+      playBtn.dataset.playing = showPause ? 'true' : 'false';
+      playBtn.setAttribute('aria-label', showPause ? 'Pause playback' : 'Play disc');
+
+      if (dropReady) {
+        hintEl.textContent = 'Drop to swap';
+        hintEl.dataset.drop = 'true';
+      } else {
+        hintEl.dataset.drop = 'false';
+        if (!playing || isStatic) {
+          hintEl.textContent = 'Paused';
+        } else if (reducedMql.matches) {
+          hintEl.textContent = 'Playing';
+        } else {
+          hintEl.textContent = 'Spinning';
+        }
+      }
+
+      if (announceText) {
+        liveEl.textContent = announceText;
+      }
+    }
+
+    function applyMetadata(disc, animated) {
+      if (metaTimer) {
+        clearTimeout(metaTimer);
+        metaTimer = null;
+      }
+      if (!animated || isStatic || reducedMql.matches) {
+        metaCopyEl.dataset.swapping = 'false';
+        trackEl.textContent = disc.track;
+        artistEl.textContent = disc.artist;
+        timeEl.textContent = disc.duration;
+        sleeveEl.innerHTML = sleeveSvgMarkup(disc, 'main');
+        return;
+      }
+      metaCopyEl.dataset.swapping = 'true';
+      sleeveEl.style.transform = 'scale(0.88)';
+      metaTimer = setTimeout(function () {
+        trackEl.textContent = disc.track;
+        artistEl.textContent = disc.artist;
+        timeEl.textContent = disc.duration;
+        sleeveEl.innerHTML = sleeveSvgMarkup(disc, 'main');
+        metaCopyEl.dataset.swapping = 'false';
+        sleeveEl.style.transform = 'scale(1)';
+        metaTimer = null;
+      }, 120);
+    }
+
+    function commitDiscSwap(nextIndex, announce) {
+      var clamped = (nextIndex + DISCS.length) % DISCS.length;
+      if (clamped === currentIndex) {
+        if (!isStatic && !reducedMql.matches) {
+          platterScale.pos = 1.06;
+          platterScale.target = 1;
+        }
+        if (!playing && !isStatic) {
+          playing = true;
+        }
+        updateUiState(announce ? 'Playing ' + DISCS[currentIndex].track : '');
+        syncLoop();
+        return;
+      }
+
+      var nextDisc = DISCS[clamped];
+      currentIndex = clamped;
+      if (!isStatic) {
+        playing = true;
+      }
+
+      if (isStatic || reducedMql.matches) {
+        while (platterStack.firstChild) {
+          platterStack.removeChild(platterStack.firstChild);
+        }
+        exitingLayers.length = 0;
+        mountActivePlatter(nextDisc, 1);
+        applyMetadata(nextDisc, false);
+        updateUiState(announce ? 'Loaded ' + nextDisc.track + ' by ' + nextDisc.artist : '');
+        syncLoop();
+        return;
+      }
+
+      if (activeLayer) {
+        while (exitingLayers.length > 0) {
+          var old = exitingLayers.shift();
+          if (old.el.parentNode) old.el.parentNode.removeChild(old.el);
+        }
+        exitingLayers.push({
+          el: activeLayer,
+          angle: rotationDeg,
+          spring: { pos: 0, vel: 0, target: 1, k: 340, d: 28, m: 0.75 }
+        });
+        activeLayer = null;
+      }
+
+      mountActivePlatter(nextDisc, 0.68);
+      applyMetadata(nextDisc, true);
+      updateUiState(announce ? 'Loaded ' + nextDisc.track + ' by ' + nextDisc.artist : '');
+      syncLoop();
+    }
+
+    function spawnGhostFlight(disc, fromX, fromY, toX, toY, fromScale, toScale, fromOp, toOp, onLand) {
+      var ghost = document.createElement('div');
+      ghost.className = 'dps-drag-ghost';
+      ghost.appendChild(buildDiscElement(disc, false));
+      ghost.style.transform =
+        'translate3d(' + (fromX - 29).toFixed(2) + 'px, ' + (fromY - 29).toFixed(2) + 'px, 0) scale(' + fromScale + ')';
+      ghost.style.opacity = String(fromOp);
+      document.body.appendChild(ghost);
+
+      flyingGhosts.push({
+        el: ghost,
+        fromX: fromX,
+        fromY: fromY,
+        toX: toX,
+        toY: toY,
+        fromScale: fromScale,
+        toScale: toScale,
+        fromOp: fromOp,
+        toOp: toOp,
+        onLand: onLand || null,
+        spring: { pos: 0, vel: 0, target: 1, k: 360, d: 28, m: 0.75 }
+      });
+      syncLoop();
+    }
+
+    function triggerClickSwap(idx) {
+      if (idx === currentIndex || isStatic || reducedMql.matches) {
+        commitDiscSwap(idx, true);
+        return;
+      }
+      var slotRect = slotButtons[idx].querySelector('.dps-mini-wrap').getBoundingClientRect();
+      var platterRect = platterStack.getBoundingClientRect();
+      var sx = slotRect.left + slotRect.width / 2;
+      var sy = slotRect.top + slotRect.height / 2;
+      var tx = platterRect.left + platterRect.width / 2;
+      var ty = platterRect.top + platterRect.height / 2;
+
+      spawnGhostFlight(DISCS[idx], sx, sy, tx, ty, 0.74, 0.52, 1, 0, null);
+      commitDiscSwap(idx, true);
+    }
+
+    // Pointer drag-and-drop state machine
+    var dragState = null;
+
+    function isInsideMagneticZone(clientX, clientY) {
+      var rect = wellEl.getBoundingClientRect();
+      var pad = 12;
+      if (
+        clientX >= rect.left - pad &&
+        clientX <= rect.right + pad &&
+        clientY >= rect.top - pad &&
+        clientY <= rect.bottom + pad
+      ) {
+        return true;
+      }
+      return false;
+    }
+
+    function setDropReadyState(ready) {
+      if (dropReady === ready) return;
+      dropReady = ready;
+      wellEl.dataset.dropReady = ready ? 'true' : 'false';
+      platterScale.target = ready ? 1.04 : 1;
+      updateUiState('');
+      syncLoop();
+    }
+
+    function endDrag(commitAllowed) {
+      if (!dragState) return;
+      var st = dragState;
+      dragState = null;
+
+      if (st.slotEl) {
+        st.slotEl.dataset.dragging = 'false';
+        try {
+          if (st.slotEl.hasPointerCapture(st.pointerId)) {
+            st.slotEl.releasePointerCapture(st.pointerId);
+          }
+        } catch (err) {}
+      }
+
+      var wasDropReady = dropReady;
+      setDropReadyState(false);
+
+      if (!st.started) {
+        if (commitAllowed) {
+          triggerClickSwap(st.index);
+        }
+        return;
+      }
+
+      var ghostEl = st.ghostEl;
+      if (commitAllowed && wasDropReady) {
+        var platterRect = platterStack.getBoundingClientRect();
+        var tx = platterRect.left + platterRect.width / 2;
+        var ty = platterRect.top + platterRect.height / 2;
+
+        if (ghostEl && !isStatic && !reducedMql.matches) {
+          flyingGhosts.push({
+            el: ghostEl,
+            fromX: st.x,
+            fromY: st.y,
+            toX: tx,
+            toY: ty,
+            fromScale: 1.12,
+            toScale: 0.45,
+            fromOp: 1,
+            toOp: 0,
+            onLand: null,
+            spring: { pos: 0, vel: 0, target: 1, k: 380, d: 28, m: 0.7 }
+          });
+        } else if (ghostEl && ghostEl.parentNode) {
+          ghostEl.parentNode.removeChild(ghostEl);
+        }
+        commitDiscSwap(st.index, true);
+      } else {
+        var slotRect = st.slotEl.querySelector('.dps-mini-wrap').getBoundingClientRect();
+        var rx = slotRect.left + slotRect.width / 2;
+        var ry = slotRect.top + slotRect.height / 2;
+        if (ghostEl && !isStatic && !reducedMql.matches) {
+          flyingGhosts.push({
+            el: ghostEl,
+            fromX: st.x,
+            fromY: st.y,
+            toX: rx,
+            toY: ry,
+            fromScale: 1.12,
+            toScale: 0.66,
+            fromOp: 1,
+            toOp: 0.15,
+            onLand: null,
+            spring: { pos: 0, vel: 0, target: 1, k: 340, d: 28, m: 0.75 }
+          });
+          syncLoop();
+        } else if (ghostEl && ghostEl.parentNode) {
+          ghostEl.parentNode.removeChild(ghostEl);
+        }
+      }
+    }
+
+    for (var s = 0; s < slotButtons.length; s++) {
+      (function (idx, slotBtn) {
+        slotBtn.addEventListener('pointerdown', function (e) {
+          if (e.button !== 0 || dragState) return;
+          dragState = {
+            pointerId: e.pointerId,
+            index: idx,
+            slotEl: slotBtn,
+            startX: e.clientX,
+            startY: e.clientY,
+            x: e.clientX,
+            y: e.clientY,
+            started: false,
+            ghostEl: null
+          };
+          try {
+            slotBtn.setPointerCapture(e.pointerId);
+          } catch (err) {}
+        });
+
+        slotBtn.addEventListener('pointermove', function (e) {
+          if (!dragState || dragState.pointerId !== e.pointerId) return;
+          dragState.x = e.clientX;
+          dragState.y = e.clientY;
+          var dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
+
+          if (!dragState.started && dist > 5) {
+            dragState.started = true;
+            slotBtn.dataset.dragging = 'true';
+            var ghost = document.createElement('div');
+            ghost.className = 'dps-drag-ghost';
+            ghost.appendChild(buildDiscElement(DISCS[idx], false));
+            document.body.appendChild(ghost);
+            dragState.ghostEl = ghost;
+          }
+
+          if (dragState.started && dragState.ghostEl) {
+            dragState.ghostEl.style.transform =
+              'translate3d(' +
+              (e.clientX - 29).toFixed(2) +
+              'px, ' +
+              (e.clientY - 29).toFixed(2) +
+              'px, 0) scale(1.12)';
+            setDropReadyState(isInsideMagneticZone(e.clientX, e.clientY));
+          }
+        });
+
+        slotBtn.addEventListener('pointerup', function (e) {
+          if (!dragState || dragState.pointerId !== e.pointerId) return;
+          endDrag(true);
+        });
+
+        slotBtn.addEventListener('pointercancel', function (e) {
+          if (!dragState || dragState.pointerId !== e.pointerId) return;
+          endDrag(false);
+        });
+
+        slotBtn.addEventListener('lostpointercapture', function () {
+          if (dragState && dragState.slotEl === slotBtn) {
+            endDrag(false);
+          }
+        });
+
+        slotBtn.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            triggerClickSwap(idx);
+          }
+        });
+      })(s, slotButtons[s]);
+    }
+
+    window.addEventListener('blur', function () {
+      if (dragState) endDrag(false);
+    });
+
+    function togglePlay() {
+      if (isStatic) {
+        isStatic = false;
+        delete document.documentElement.dataset.static;
+      }
+      playing = !playing;
+      updateUiState(playing ? 'Playing ' + DISCS[currentIndex].track : 'Playback paused');
+      syncLoop();
+    }
+
+    playBtn.addEventListener('click', togglePlay);
+    prevBtn.addEventListener('click', function () {
+      commitDiscSwap(currentIndex - 1, true);
+    });
+    nextBtn.addEventListener('click', function () {
+      commitDiscSwap(currentIndex + 1, true);
+    });
+
+    window.addEventListener('keydown', function (e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      var activeTag = document.activeElement ? document.activeElement.tagName : '';
+      if (e.key === ' ' && activeTag !== 'BUTTON') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        commitDiscSwap(currentIndex - 1, true);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        commitDiscSwap(currentIndex + 1, true);
+      } else if (e.key >= '1' && e.key <= '5') {
+        e.preventDefault();
+        triggerClickSwap(Number(e.key) - 1);
+      }
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      syncLoop();
+    });
+
+    reducedMql.addEventListener('change', function () {
+      updateUiState('');
+      syncLoop();
+    });
+
+    // Initial mount (strictly 0 idle rAF in ?static=1, ?paused=1, or reduced-motion)
+    mountActivePlatter(DISCS[currentIndex], 1);
+    applyMetadata(DISCS[currentIndex], false);
+    updateUiState('');
+    syncLoop();
+  })();
+</script>
+</body>
+</html>
