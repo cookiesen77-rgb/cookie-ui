@@ -1,0 +1,980 @@
+<!doctype html>
+<!-- 技法复刻：参考 Bencho Finds「Agent toasts」（原设计 Phil Pitus，https://bencho.dev/finds/pitus-agent-toasts），仅观测量取公开视频的叠卡弹簧展开、高密度微型数据可视化与就地动作时序，文案、图形与代码全部原创自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Telemetry Stack</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --agnt-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --agnt-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --agnt-bg: #EAEAEA;
+  --agnt-card: #FFFFFF;
+  --agnt-card-border: rgba(0, 0, 0, 0.055);
+  --agnt-card-shadow: 0 3px 12px rgba(0, 0, 0, 0.055), 0 1px 2px rgba(0, 0, 0, 0.03);
+  --agnt-fg: #161618;
+  --agnt-fg-sub: #6E6E77;
+  --agnt-dismiss: #9898A2;
+  --agnt-dismiss-hover: rgba(0, 0, 0, 0.06);
+  --agnt-pill-bg: #EEF2FF;
+  --agnt-pill-bg-hover: #E0E7FF;
+  --agnt-pill-fg: #3142A8;
+  --agnt-cell-empty: #E0E0E5;
+  --agnt-green: #2BD968;
+  --agnt-green-text: #1E8E4A;
+  --agnt-purple: #8B3DFF;
+  --agnt-purple-arc: rgba(139, 61, 255, 0.42);
+  --agnt-red: #DC2645;
+  --agnt-red-text: #B51F3A;
+  --agnt-amber: #E0A10B;
+  --agnt-blue: #3B82F6;
+  --agnt-blue-halo: rgba(59, 130, 246, 0.22);
+  --agnt-focus: #2563EB;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --agnt-bg: #121214;
+    --agnt-card: #1C1C20;
+    --agnt-card-border: rgba(255, 255, 255, 0.08);
+    --agnt-card-shadow: 0 6px 18px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.28);
+    --agnt-fg: #F3F3F6;
+    --agnt-fg-sub: #9A9AA5;
+    --agnt-dismiss: #74747F;
+    --agnt-dismiss-hover: rgba(255, 255, 255, 0.08);
+    --agnt-pill-bg: #232746;
+    --agnt-pill-bg-hover: #2E3461;
+    --agnt-pill-fg: #A5B4FC;
+    --agnt-cell-empty: #2E2E35;
+    --agnt-green: #34D399;
+    --agnt-green-text: #4ADE80;
+    --agnt-purple: #A78BFA;
+    --agnt-purple-arc: rgba(167, 139, 250, 0.45);
+    --agnt-red: #F43F5E;
+    --agnt-red-text: #FB7185;
+    --agnt-amber: #F5B727;
+    --agnt-blue: #60A5FA;
+    --agnt-blue-halo: rgba(96, 165, 250, 0.28);
+    --agnt-focus: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --agnt-bg: #121214;
+  --agnt-card: #1C1C20;
+  --agnt-card-border: rgba(255, 255, 255, 0.08);
+  --agnt-card-shadow: 0 6px 18px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --agnt-fg: #F3F3F6;
+  --agnt-fg-sub: #9A9AA5;
+  --agnt-dismiss: #74747F;
+  --agnt-dismiss-hover: rgba(255, 255, 255, 0.08);
+  --agnt-pill-bg: #232746;
+  --agnt-pill-bg-hover: #2E3461;
+  --agnt-pill-fg: #A5B4FC;
+  --agnt-cell-empty: #2E2E35;
+  --agnt-green: #34D399;
+  --agnt-green-text: #4ADE80;
+  --agnt-purple: #A78BFA;
+  --agnt-purple-arc: rgba(167, 139, 250, 0.45);
+  --agnt-red: #F43F5E;
+  --agnt-red-text: #FB7185;
+  --agnt-amber: #F5B727;
+  --agnt-blue: #60A5FA;
+  --agnt-blue-halo: rgba(96, 165, 250, 0.28);
+  --agnt-focus: #60A5FA;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  font-family: var(--agnt-font);
+  background: var(--agnt-bg);
+  color: var(--agnt-fg);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.agnt-font-prewarm {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.agnt-stage {
+  min-height: 100svh;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  padding: 16px 12px;
+  background: var(--agnt-bg);
+  overflow-x: clip;
+}
+
+.agnt-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.agnt-stack {
+  position: relative;
+  width: min(388px, calc(100vw - 24px));
+  height: 359px;
+  pointer-events: none;
+}
+
+.agnt-stack[data-expanded="true"] {
+  pointer-events: auto;
+}
+
+.agnt-stack:focus-visible {
+  outline: 2px solid var(--agnt-focus);
+  outline-offset: 6px;
+  border-radius: 18px;
+}
+
+.agnt-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 54px;
+  border-radius: 15px;
+  background: var(--agnt-card);
+  border: 1px solid var(--agnt-card-border);
+  box-shadow: var(--agnt-card-shadow);
+  padding: 0 10px 0 13px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transform-origin: 50% 0%;
+  will-change: transform, opacity;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.agnt-card[data-hidden-card="true"] {
+  pointer-events: none;
+}
+
+.agnt-card > .agnt-viz,
+.agnt-card > .agnt-copy,
+.agnt-card > .agnt-action {
+  transition: opacity 160ms ease;
+}
+
+.agnt-card[data-back="true"] > .agnt-viz,
+.agnt-card[data-back="true"] > .agnt-copy,
+.agnt-card[data-back="true"] > .agnt-action {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.agnt-viz {
+  width: 82px;
+  height: 24px;
+  flex: 0 0 82px;
+  display: flex;
+  align-items: center;
+}
+
+.agnt-viz svg {
+  width: 82px;
+  height: 24px;
+  display: block;
+  overflow: visible;
+}
+
+.agnt-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agnt-title {
+  font: 500 13px/1.2 var(--agnt-font);
+  letter-spacing: -0.01em;
+  color: var(--agnt-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agnt-sub {
+  font: 400 11.5px/1.2 var(--agnt-font);
+  color: var(--agnt-fg-sub);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter metrics without colon */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agnt-sub--mono {
+  font-family: var(--agnt-mono);
+  font-size: 11px;
+  letter-spacing: -0.01em;
+}
+
+.agnt-diff-pos {
+  color: var(--agnt-green-text);
+  font-weight: 500;
+}
+
+.agnt-diff-neg {
+  color: var(--agnt-red-text);
+  font-weight: 500;
+}
+
+.agnt-action {
+  appearance: none;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--agnt-pill-bg);
+  color: var(--agnt-pill-fg);
+  font: 500 11.5px/1 var(--agnt-font);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, transform 140ms ease, opacity 140ms ease;
+}
+
+.agnt-action:hover {
+  background: var(--agnt-pill-bg-hover);
+}
+
+.agnt-action:active {
+  transform: scale(0.96);
+}
+
+.agnt-close {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--agnt-dismiss);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, opacity 150ms ease;
+}
+
+.agnt-close:hover {
+  background: var(--agnt-dismiss-hover);
+  color: var(--agnt-fg);
+}
+
+.agnt-stack[data-expanded="false"] .agnt-close {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.agnt-restore {
+  appearance: none;
+  height: 28px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--agnt-card-border);
+  background: var(--agnt-card);
+  box-shadow: var(--agnt-card-shadow);
+  color: var(--agnt-fg-sub);
+  font: 500 11.5px/1 var(--agnt-font);
+  cursor: pointer;
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.agnt-restore:hover {
+  color: var(--agnt-fg);
+}
+
+.agnt-restore:active {
+  transform: scale(0.97);
+}
+
+.agnt-action:focus-visible,
+.agnt-close:focus-visible,
+.agnt-restore:focus-visible {
+  outline: 2px solid var(--agnt-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 420px) {
+  .agnt-card {
+    padding: 0 8px 0 11px;
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agnt-card > .agnt-viz,
+  .agnt-card > .agnt-copy,
+  .agnt-card > .agnt-action,
+  .agnt-action,
+  .agnt-close,
+  .agnt-restore {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="agnt-font-prewarm" aria-hidden="true">
+  <span style="font-family:Inter,sans-serif;font-weight:400">64 in 1m 08s</span>
+  <span style="font-family:Inter,sans-serif;font-weight:500">Checks passed</span>
+  <span style="font-family:Inter,sans-serif;font-weight:600">Agent</span>
+  <span style="font-family:'JetBrains Mono',monospace;font-weight:400">fix/cache-race</span>
+  <span style="font-family:'JetBrains Mono',monospace;font-weight:500">main</span>
+</div>
+
+<main class="agnt-stage">
+  <div class="agnt-wrap">
+    <section
+      class="agnt-stack"
+      id="agntStack"
+      tabindex="0"
+      role="region"
+      aria-label="Agent task notifications"
+      data-expanded="false"
+    ></section>
+    <button type="button" class="agnt-restore" id="agntRestore" hidden>Restore all</button>
+  </div>
+</main>
+
+<script>
+(() => {
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 12px Inter'),
+      document.fonts.load('500 13px Inter'),
+      document.fonts.load('600 13px Inter'),
+      document.fonts.load('400 11px "JetBrains Mono"'),
+      document.fonts.load('500 11px "JetBrains Mono"'),
+    ]).catch(() => {});
+  }
+
+  const stackEl = document.getElementById('agntStack');
+  const restoreBtn = document.getElementById('agntRestore');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
+
+  const params = new URLSearchParams(window.location.search);
+  const initExpanded = params.get('expanded') === '1';
+  const initDeploy = ['failed', 'deploying', 'live'].includes(params.get('deploy'))
+    ? params.get('deploy')
+    : 'failed';
+  const initContext = ['full', 'compacting', 'compacted'].includes(params.get('context'))
+    ? params.get('context')
+    : 'full';
+  const isStatic = params.get('static') === '1';
+
+  let expanded = initExpanded;
+  let deployState = initDeploy;
+  let contextState = initContext;
+  let deployTimer = 0;
+  let contextTimer = 0;
+
+  // 弹簧物理量：k = 360, c = 32, dt = 1/240
+  const K = 360;
+  const C = 32;
+  const DT = 1 / 240;
+  const CARD_H = 54;
+  const CARD_GAP = 7;
+
+  // 6 枚微图表 SVG 生成器（统一 viewBox="0 0 82 24"）
+  function svgChecks() {
+    let rects = '';
+    for (let col = 0; col < 16; col++) {
+      for (let row = 0; row < 4; row++) {
+        const x = (1 + col * 5.0).toFixed(1);
+        const y = (2.5 + row * 5.0).toFixed(1);
+        rects += `<rect x="${x}" y="${y}" width="3.8" height="3.8" rx="1" fill="var(--agnt-green)"/>`;
+      }
+    }
+    return `<svg viewBox="0 0 82 24" aria-hidden="true">${rects}</svg>`;
+  }
+
+  function svgMerge() {
+    return `<svg viewBox="0 0 82 24" aria-hidden="true">
+      <path d="M6 17 H76" stroke="var(--agnt-cell-empty)" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M16 17 C24 17 25 7 34 7 H46 C55 7 56 17 64 17" stroke="var(--agnt-purple-arc)" stroke-width="1.5" fill="none"/>
+      <circle cx="6" cy="17" r="3.5" fill="var(--agnt-cell-empty)"/>
+      <circle cx="35" cy="7" r="2.8" fill="var(--agnt-purple)"/>
+      <circle cx="45" cy="7" r="2.8" fill="var(--agnt-purple)"/>
+      <circle cx="64" cy="17" r="5" fill="var(--agnt-purple)"/>
+    </svg>`;
+  }
+
+  function svgDeploy(mode) {
+    if (mode === 'deploying') {
+      return `<svg viewBox="0 0 82 24" aria-hidden="true">
+        <path d="M8 12 H41" stroke="var(--agnt-green)" stroke-width="1.6"/>
+        <path d="M41 12 H53" stroke="var(--agnt-blue)" stroke-width="1.6"/>
+        <path d="M63 12 H74" stroke="var(--agnt-cell-empty)" stroke-width="1.6"/>
+        <circle cx="8" cy="12" r="3.6" fill="var(--agnt-green)"/>
+        <circle cx="24" cy="12" r="3.6" fill="var(--agnt-green)"/>
+        <circle cx="41" cy="12" r="3.6" fill="var(--agnt-green)"/>
+        <circle cx="58" cy="12" r="6.8" fill="var(--agnt-blue-halo)"/>
+        <circle cx="58" cy="12" r="4.6" fill="var(--agnt-card)" stroke="var(--agnt-blue)" stroke-width="1.8"/>
+        <circle cx="74" cy="12" r="3.4" fill="var(--agnt-card)" stroke="var(--agnt-cell-empty)" stroke-width="1.5"/>
+      </svg>`;
+    }
+    if (mode === 'live') {
+      return `<svg viewBox="0 0 82 24" aria-hidden="true">
+        <path d="M8 12 H74" stroke="var(--agnt-green)" stroke-width="1.6"/>
+        <circle cx="8" cy="12" r="3.6" fill="var(--agnt-green)"/>
+        <circle cx="24" cy="12" r="3.6" fill="var(--agnt-green)"/>
+        <circle cx="41" cy="12" r="3.6" fill="var(--agnt-green)"/>
+        <circle cx="58" cy="12" r="3.6" fill="var(--agnt-green)"/>
+        <circle cx="74" cy="12" r="6.8" fill="var(--agnt-green)"/>
+        <path d="M71.1 12.2l2 2 3.8-4.1" fill="none" stroke="#FFFFFF" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    }
+    return `<svg viewBox="0 0 82 24" aria-hidden="true">
+      <path d="M8 12 H34" stroke="var(--agnt-green)" stroke-width="1.6"/>
+      <path d="M48 12 H74" stroke="var(--agnt-cell-empty)" stroke-width="1.6"/>
+      <circle cx="8" cy="12" r="3.6" fill="var(--agnt-green)"/>
+      <circle cx="24" cy="12" r="3.6" fill="var(--agnt-green)"/>
+      <circle cx="41" cy="12" r="6.8" fill="var(--agnt-red)"/>
+      <path d="M38.7 9.7l4.6 4.6M43.3 9.7l-4.6 4.6" stroke="#FFFFFF" stroke-width="1.65" stroke-linecap="round"/>
+      <circle cx="58" cy="12" r="3.4" fill="var(--agnt-card)" stroke="var(--agnt-cell-empty)" stroke-width="1.5"/>
+      <circle cx="74" cy="12" r="3.4" fill="var(--agnt-card)" stroke="var(--agnt-cell-empty)" stroke-width="1.5"/>
+    </svg>`;
+  }
+
+  function svgBars() {
+    const heights = [17, 18.5, 16.5, 18, 19.5, 17.5, 18, 10.5];
+    let bars = '';
+    heights.forEach((h, i) => {
+      const x = (2 + i * 9.8).toFixed(1);
+      const y = (22 - h).toFixed(1);
+      const fill = i === 7 ? 'var(--agnt-green)' : 'var(--agnt-cell-empty)';
+      bars += `<rect x="${x}" y="${y}" width="6.2" height="${h}" rx="2" fill="${fill}"/>`;
+    });
+    return `<svg viewBox="0 0 82 24" aria-hidden="true">${bars}</svg>`;
+  }
+
+  function svgContext(mode) {
+    let rects = '';
+    for (let col = 0; col < 10; col++) {
+      for (let row = 0; row < 3; row++) {
+        const idx = col * 3 + row; // 按列自左向右填充：前9列27格 + 第10列顶格 = 28格
+        let fill = 'var(--agnt-cell-empty)';
+        if (mode === 'full') {
+          if (idx < 28) fill = 'var(--agnt-amber)';
+        } else if (mode === 'compacting') {
+          if (idx < 12) fill = 'var(--agnt-amber)';
+        } else if (mode === 'compacted') {
+          if (idx < 9) fill = 'var(--agnt-blue)';
+        }
+        const x = (1 + col * 8.1).toFixed(1);
+        const y = (1 + row * 7.8).toFixed(1);
+        rects += `<rect x="${x}" y="${y}" width="6.2" height="6.2" rx="1.4" fill="${fill}"/>`;
+      }
+    }
+    return `<svg viewBox="0 0 82 24" aria-hidden="true">${rects}</svg>`;
+  }
+
+  function svgSession() {
+    let rects = '';
+    for (let col = 0; col < 9; col++) {
+      for (let row = 0; row < 3; row++) {
+        const idx = col * 3 + row;
+        let fill = 'var(--agnt-cell-empty)';
+        if (idx < 14) fill = 'var(--agnt-green)';
+        else if (idx < 18) fill = 'var(--agnt-red)';
+        const x = (1 + col * 8.9).toFixed(1);
+        const y = (1 + row * 7.8).toFixed(1);
+        rects += `<rect x="${x}" y="${y}" width="7.0" height="6.2" rx="1.4" fill="${fill}"/>`;
+      }
+    }
+    return `<svg viewBox="0 0 82 24" aria-hidden="true">${rects}</svg>`;
+  }
+
+  const CLOSE_SVG = '<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg>';
+
+  function getCardSpec(id) {
+    switch (id) {
+      case 'checks':
+        return {
+          title: 'Checks passed',
+          subHtml: '64 in 1m 08s',
+          mono: false,
+          viz: svgChecks(),
+          action: null,
+        };
+      case 'merge':
+        return {
+          title: 'PR #519 merged',
+          subHtml: 'fix/cache-race &rarr; main',
+          mono: true,
+          viz: svgMerge(),
+          action: null,
+        };
+      case 'deploy':
+        if (deployState === 'deploying') {
+          return {
+            title: 'Deploying',
+            subHtml: 'Resuming from schema',
+            mono: false,
+            viz: svgDeploy('deploying'),
+            action: null,
+          };
+        }
+        if (deployState === 'live') {
+          return {
+            title: 'Release live',
+            subHtml: 'orbit-edge &middot; 1m 54s',
+            mono: false,
+            viz: svgDeploy('live'),
+            action: null,
+          };
+        }
+        return {
+          title: 'Release failed',
+          subHtml: 'Schema step timed out',
+          mono: false,
+          viz: svgDeploy('failed'),
+          action: 'Retry',
+        };
+      case 'build':
+        return {
+          title: 'Build 38% faster',
+          subHtml: '48s, usually 1m 18s',
+          mono: false,
+          viz: svgBars(),
+          action: null,
+        };
+      case 'context':
+        if (contextState === 'compacting') {
+          return {
+            title: 'Compacting',
+            subHtml: 'Summarizing 38 turns',
+            mono: false,
+            viz: svgContext('compacting'),
+            action: null,
+          };
+        }
+        if (contextState === 'compacted') {
+          return {
+            title: 'Context compacted',
+            subHtml: '182k &rarr; 58k tokens',
+            mono: false,
+            viz: svgContext('compacted'),
+            action: null,
+          };
+        }
+        return {
+          title: 'Context near limit',
+          subHtml: '182k of 200k',
+          mono: false,
+          viz: svgContext('full'),
+          action: 'Compact',
+        };
+      case 'session':
+        return {
+          title: 'Session finished',
+          subHtml: 'Token refactor &middot; <span class="agnt-diff-pos">+148</span> <span class="agnt-diff-neg">&minus;34</span>',
+          mono: false,
+          viz: svgSession(),
+          action: null,
+        };
+      default:
+        return null;
+    }
+  }
+
+  const ALL_IDS = ['checks', 'merge', 'deploy', 'build', 'context', 'session'];
+  let cards = [];
+
+  function stackBoxHeight(count) {
+    if (count <= 0) return 70;
+    const expH = count * CARD_H + (count - 1) * CARD_GAP;
+    return Math.max(70, expH);
+  }
+
+  function targetForIndex(i, count) {
+    const boxH = stackBoxHeight(count);
+    if (expanded) {
+      return {
+        y: i * (CARD_H + CARD_GAP),
+        s: 1,
+        op: 1,
+      };
+    }
+    const baseCenterY = Math.round((boxH - CARD_H) / 2) + 4;
+    if (i === 0) return { y: baseCenterY, s: 1, op: 1 };
+    if (i === 1) return { y: baseCenterY - 7, s: 0.96, op: 1 };
+    if (i === 2) return { y: baseCenterY - 13, s: 0.92, op: 0.88 };
+    return { y: baseCenterY - 13, s: 0.90, op: 0 };
+  }
+
+  function createCardItem(id) {
+    const el = document.createElement('article');
+    el.className = 'agnt-card';
+    el.dataset.id = id;
+    const item = { id, el, y: 0, vy: 0, s: 1, vs: 0, op: 1, vop: 0, leaving: false };
+    updateCardDOM(item);
+    return item;
+  }
+
+  function updateCardDOM(item) {
+    const spec = getCardSpec(item.id);
+    if (!spec) return;
+    item.el.innerHTML = `
+      <div class="agnt-viz">${spec.viz}</div>
+      <div class="agnt-copy">
+        <div class="agnt-title"></div>
+        <div class="agnt-sub${spec.mono ? ' agnt-sub--mono' : ''}">${spec.subHtml}</div>
+      </div>
+      ${spec.action ? `<button type="button" class="agnt-action">${spec.action}</button>` : ''}
+      <button type="button" class="agnt-close" aria-label="Dismiss ${spec.title}">${CLOSE_SVG}</button>
+    `;
+    item.el.querySelector('.agnt-title').textContent = spec.title;
+
+    const actBtn = item.el.querySelector('.agnt-action');
+    if (actBtn) {
+      actBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (item.id === 'deploy') triggerRetry(item);
+        else if (item.id === 'context') triggerCompact(item);
+      });
+    }
+
+    const closeBtn = item.el.querySelector('.agnt-close');
+    closeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dismissCard(item);
+    });
+  }
+
+  function triggerRetry(item) {
+    if (deployState !== 'failed') return;
+    clearTimeout(deployTimer);
+    if (reducedMotion.matches || isStatic) {
+      deployState = 'live';
+      updateCardDOM(item);
+      syncCardAttributes();
+      return;
+    }
+    deployState = 'deploying';
+    updateCardDOM(item);
+    syncCardAttributes();
+    deployTimer = window.setTimeout(() => {
+      deployState = 'live';
+      updateCardDOM(item);
+      syncCardAttributes();
+    }, 1200);
+  }
+
+  function triggerCompact(item) {
+    if (contextState !== 'full') return;
+    clearTimeout(contextTimer);
+    if (reducedMotion.matches || isStatic) {
+      contextState = 'compacted';
+      updateCardDOM(item);
+      syncCardAttributes();
+      return;
+    }
+    contextState = 'compacting';
+    updateCardDOM(item);
+    syncCardAttributes();
+    contextTimer = window.setTimeout(() => {
+      contextState = 'compacted';
+      updateCardDOM(item);
+      syncCardAttributes();
+    }, 1000);
+  }
+
+  function dismissCard(item) {
+    if (item.leaving) return;
+    item.leaving = true;
+    const hadFocus = item.el.contains(document.activeElement);
+
+    const finalize = () => {
+      const idx = cards.indexOf(item);
+      if (idx >= 0) cards.splice(idx, 1);
+      item.el.remove();
+      restoreBtn.hidden = cards.length === ALL_IDS.length;
+      if (cards.length === 0) {
+        expanded = false;
+      }
+      syncLayout(false);
+      if (hadFocus) {
+        const nextCard = cards[0];
+        if (nextCard && expanded) {
+          const focusTarget = nextCard.el.querySelector('.agnt-action, .agnt-close');
+          if (focusTarget) focusTarget.focus();
+          else stackEl.focus();
+        } else {
+          restoreBtn.focus();
+        }
+      }
+    };
+
+    if (reducedMotion.matches || isStatic) {
+      finalize();
+      return;
+    }
+
+    item.el.style.pointerEvents = 'none';
+    const anim = item.el.animate(
+      [
+        { transform: `translate3d(0px, ${item.y.toFixed(2)}px, 0) scale(${item.s.toFixed(4)})`, opacity: item.op },
+        { transform: `translate3d(40px, ${item.y.toFixed(2)}px, 0) scale(${item.s.toFixed(4)})`, opacity: 0 },
+      ],
+      { duration: 200, easing: 'ease-in', fill: 'forwards' }
+    );
+    anim.finished.then(finalize).catch(finalize);
+  }
+
+  function paintCard(item) {
+    item.el.style.transform = `translate3d(0px, ${item.y.toFixed(2)}px, 0) scale(${item.s.toFixed(4)})`;
+    item.el.style.opacity = Math.max(0, Math.min(1, item.op)).toFixed(3);
+  }
+
+  function syncCardAttributes() {
+    stackEl.dataset.expanded = expanded ? 'true' : 'false';
+    stackEl.style.height = `${stackBoxHeight(cards.length)}px`;
+    cards.forEach((c, i) => {
+      c.el.style.zIndex = String(cards.length - i);
+      c.el.dataset.back = !expanded && i > 0 ? 'true' : 'false';
+      c.el.dataset.hiddenCard = !expanded && i >= 3 ? 'true' : 'false';
+      const btns = c.el.querySelectorAll('button');
+      btns.forEach((b) => {
+        b.tabIndex = expanded ? 0 : -1;
+      });
+    });
+  }
+
+  let rafId = 0;
+  let lastNow = 0;
+  let accum = 0;
+
+  function stopLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function snapAll() {
+    stopLoop();
+    const n = cards.length;
+    cards.forEach((c, i) => {
+      const g = targetForIndex(i, n);
+      c.y = g.y;
+      c.vy = 0;
+      c.s = g.s;
+      c.vs = 0;
+      c.op = g.op;
+      c.vop = 0;
+      paintCard(c);
+    });
+  }
+
+  function stepPhysics() {
+    const n = cards.length;
+    cards.forEach((c, i) => {
+      if (c.leaving) return;
+      const g = targetForIndex(i, n);
+      c.vy += (K * (g.y - c.y) - C * c.vy) * DT;
+      c.y += c.vy * DT;
+
+      c.vs += (K * (g.s - c.s) - C * c.vs) * DT;
+      c.s += c.vs * DT;
+
+      c.vop += (K * (g.op - c.op) - C * c.vop) * DT;
+      c.op += c.vop * DT;
+    });
+  }
+
+  function allConverged() {
+    const n = cards.length;
+    for (let i = 0; i < n; i++) {
+      const c = cards[i];
+      if (c.leaving) continue;
+      const g = targetForIndex(i, n);
+      if (
+        Math.abs(c.y - g.y) >= 0.001 ||
+        Math.abs(c.vy) >= 0.001 ||
+        Math.abs(c.s - g.s) >= 0.0005 ||
+        Math.abs(c.vs) >= 0.001 ||
+        Math.abs(c.op - g.op) >= 0.001 ||
+        Math.abs(c.vop) >= 0.001
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function tick(now) {
+    rafId = 0;
+    const elapsed = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
+    lastNow = now;
+    accum += elapsed;
+
+    while (accum >= DT) {
+      stepPhysics();
+      accum -= DT;
+    }
+
+    if (allConverged()) {
+      snapAll();
+      return;
+    }
+
+    cards.forEach((c) => { if (!c.leaving) paintCard(c); });
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function syncLayout(immediate) {
+    syncCardAttributes();
+    if (immediate || reducedMotion.matches || isStatic) {
+      snapAll();
+      return;
+    }
+    if (allConverged()) {
+      snapAll();
+      return;
+    }
+    if (!rafId) {
+      lastNow = performance.now();
+      accum = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function setExpanded(next) {
+    if (cards.length === 0) next = false;
+    if (expanded === next) return;
+    expanded = next;
+    syncLayout(false);
+  }
+
+  function initCards(immediate) {
+    clearTimeout(deployTimer);
+    clearTimeout(contextTimer);
+    stackEl.innerHTML = '';
+    cards = ALL_IDS.map((id) => {
+      const item = createCardItem(id);
+      stackEl.appendChild(item.el);
+      return item;
+    });
+    restoreBtn.hidden = true;
+    syncLayout(immediate);
+  }
+
+  restoreBtn.addEventListener('click', () => {
+    deployState = initDeploy;
+    contextState = initContext;
+    expanded = true;
+    initCards(false);
+    stackEl.focus();
+  });
+
+  // 鼠标悬停展开 / 离开收起；点击与键盘完整支持
+  stackEl.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'mouse') setExpanded(true);
+  });
+
+  stackEl.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && !stackEl.querySelector(':focus-visible')) {
+      setExpanded(false);
+    }
+  });
+
+  stackEl.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    if (!expanded) setExpanded(true);
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' && !stackEl.contains(e.target) && e.target !== restoreBtn) {
+      setExpanded(false);
+    }
+  });
+
+  stackEl.addEventListener('focusin', () => {
+    setExpanded(true);
+  });
+
+  stackEl.addEventListener('focusout', (e) => {
+    if (!stackEl.contains(e.relatedTarget) && !stackEl.matches(':hover')) {
+      setExpanded(false);
+    }
+  });
+
+  stackEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (document.activeElement && stackEl.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
+      setExpanded(false);
+    } else if ((e.key === 'Enter' || e.key === ' ') && e.target === stackEl) {
+      e.preventDefault();
+      setExpanded(!expanded);
+    }
+  });
+
+  darkScheme.addEventListener('change', () => {
+    cards.forEach((c) => paintCard(c));
+  });
+
+  window.addEventListener('cui:pause', () => {
+    clearTimeout(deployTimer);
+    clearTimeout(contextTimer);
+    snapAll();
+  });
+
+  // 首帧直接定格在目标状态，零入场延迟、零空转 rAF
+  initCards(true);
+})();
+</script>
+</body>
+</html>
