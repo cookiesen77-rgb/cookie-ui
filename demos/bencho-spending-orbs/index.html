@@ -1,0 +1,1434 @@
+<!doctype html>
+<!-- 技法复刻：参考 Bencho Finds「Spending orbs」（原设计 Charles Postiaux，https://bencho.dev/finds/postiaux-spending-orbs），仅观测量取公开视频的日食晶球预算轮播、偏心暗核消耗可视化、大球沉浸视察放大与进度填充胶囊交互，企业部门预算数据与文案全部原创自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Department Spending Orbs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --sorb-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --sorb-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --sorb-stage: #ECECF0;
+  --sorb-card: #FFFFFF;
+  --sorb-card-border: rgba(18, 18, 24, 0.08);
+  --sorb-card-shadow: 0 24px 60px rgba(16, 16, 26, 0.10), 0 4px 14px rgba(16, 16, 26, 0.05);
+  --sorb-pill: #F3F3F7;
+  --sorb-pill-hover: #EAEAF1;
+  --sorb-pill-fill: #DFDFE8;
+  --sorb-pill-border: rgba(18, 18, 24, 0.06);
+  --sorb-fg: #141418;
+  --sorb-muted: #626270;
+  --sorb-action-hover: rgba(20, 20, 24, 0.06);
+  --sorb-focus: #2563EB;
+  --sorb-orb-shadow: drop-shadow(0 16px 26px rgba(16, 14, 24, 0.22));
+  --sorb-ledger-divider: rgba(20, 20, 28, 0.07);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --sorb-stage: #111114;
+    --sorb-card: #060608;
+    --sorb-card-border: rgba(255, 255, 255, 0.08);
+    --sorb-card-shadow: 0 28px 70px rgba(0, 0, 0, 0.62), 0 4px 16px rgba(0, 0, 0, 0.42);
+    --sorb-pill: #131317;
+    --sorb-pill-hover: #1A1A20;
+    --sorb-pill-fill: #24242A;
+    --sorb-pill-border: rgba(255, 255, 255, 0.05);
+    --sorb-fg: #F5F5F7;
+    --sorb-muted: #8A8A98;
+    --sorb-action-hover: rgba(255, 255, 255, 0.08);
+    --sorb-focus: #60A5FA;
+    --sorb-orb-shadow: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.55));
+    --sorb-ledger-divider: rgba(255, 255, 255, 0.07);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sorb-stage: #111114;
+  --sorb-card: #060608;
+  --sorb-card-border: rgba(255, 255, 255, 0.08);
+  --sorb-card-shadow: 0 28px 70px rgba(0, 0, 0, 0.62), 0 4px 16px rgba(0, 0, 0, 0.42);
+  --sorb-pill: #131317;
+  --sorb-pill-hover: #1A1A20;
+  --sorb-pill-fill: #24242A;
+  --sorb-pill-border: rgba(255, 255, 255, 0.05);
+  --sorb-fg: #F5F5F7;
+  --sorb-muted: #8A8A98;
+  --sorb-action-hover: rgba(255, 255, 255, 0.08);
+  --sorb-focus: #60A5FA;
+  --sorb-orb-shadow: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.55));
+  --sorb-ledger-divider: rgba(255, 255, 255, 0.07);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--sorb-stage);
+  color: var(--sorb-fg);
+  font-family: var(--sorb-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 12px;
+}
+
+.sorb-prewarm {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  left: 0;
+  top: 0;
+}
+
+.sorb-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sorb-card {
+  position: relative;
+  width: min(412px, calc(100vw - 24px));
+  background: var(--sorb-card);
+  border: 1px solid var(--sorb-card-border);
+  border-radius: 28px;
+  box-shadow: var(--sorb-card-shadow);
+  padding: 22px 20px 20px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.sorb-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sorb-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--sorb-fg);
+}
+
+.sorb-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--sorb-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: account suffix digits verified in Inter */
+}
+
+.sorb-header-right {
+  text-align: right;
+}
+
+.sorb-total {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--sorb-fg);
+  font-variant-numeric: tabular-nums; /* tnum-checked: currency comma and decimal verified in Inter */
+}
+
+.sorb-carousel {
+  position: relative;
+  margin: 14px -20px 10px;
+  height: 254px;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+  outline: none;
+}
+
+.sorb-carousel:active {
+  cursor: grabbing;
+}
+
+.sorb-carousel:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--sorb-focus);
+  border-radius: 16px;
+}
+
+.sorb-orb-slot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 236px;
+  height: 236px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  will-change: transform;
+  filter: var(--sorb-orb-shadow);
+}
+
+.sorb-orb-hit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+}
+
+.sorb-orb-hit:focus-visible {
+  outline: 2px solid var(--sorb-focus);
+  outline-offset: 4px;
+}
+
+.sorb-orb-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.sorb-orb-overlay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -56%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 184px;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sorb-emblem {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.sorb-emblem-disc {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+}
+
+.sorb-emblem-disc--left {
+  background: radial-gradient(circle at 32% 30%, rgba(120, 120, 132, 0.55), rgba(24, 24, 30, 0.82));
+}
+
+.sorb-emblem-disc--right {
+  margin-left: -6px;
+  background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.88), rgba(160, 162, 176, 0.58));
+  backdrop-filter: blur(4px);
+}
+
+.sorb-orb-name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  color: #FFFFFF;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.72);
+  font-variant-numeric: tabular-nums; /* tnum-checked: card digits verified in Inter */
+}
+
+.sorb-cred-btn {
+  margin-top: 3px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.74);
+  font-family: var(--sorb-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.sorb-cred-btn:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.sorb-cred-btn:focus-visible {
+  outline: 2px solid #FFFFFF;
+  outline-offset: 2px;
+}
+
+.sorb-frozen-tag {
+  margin-top: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(186, 220, 255, 0.16);
+  border: 1px solid rgba(200, 228, 255, 0.34);
+  color: #E6F2FF;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.sorb-orb-slot[data-frozen="true"] .sorb-frozen-tag {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Orb inspect return chip */
+.sorb-orb-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  height: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.sorb-orb-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--sorb-pill-border);
+  border-radius: 999px;
+  background: var(--sorb-pill);
+  color: var(--sorb-fg);
+  font-family: var(--sorb-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sorb-orb-return:hover {
+  background: var(--sorb-pill-hover);
+}
+
+.sorb-orb-return:focus-visible {
+  outline: 2px solid var(--sorb-focus);
+  outline-offset: 2px;
+}
+
+.sorb-orb-caption {
+  font-size: 12.5px;
+  color: var(--sorb-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: card digits verified in Inter */
+}
+
+/* Quick actions */
+.sorb-details {
+  transition: opacity 0.24s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sorb-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin: 4px 0 16px;
+}
+
+.sorb-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sorb-fg);
+  font-family: var(--sorb-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sorb-action-btn:hover {
+  background: var(--sorb-action-hover);
+}
+
+.sorb-action-btn[aria-pressed="true"],
+.sorb-action-btn[aria-expanded="true"] {
+  background: var(--sorb-pill);
+}
+
+.sorb-action-btn:focus-visible {
+  outline: 2px solid var(--sorb-focus);
+  outline-offset: 2px;
+}
+
+.sorb-action-btn svg {
+  flex-shrink: 0;
+  color: var(--sorb-muted);
+}
+
+/* Collapsible ledger */
+.sorb-ledger-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, margin-bottom 0.26s ease;
+  margin-bottom: 0;
+}
+
+.sorb-ledger-wrap[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-bottom: 10px;
+}
+
+.sorb-ledger-inner {
+  overflow: hidden;
+}
+
+.sorb-ledger-box {
+  background: var(--sorb-pill);
+  border: 1px solid var(--sorb-pill-border);
+  border-radius: 20px;
+  padding: 8px 14px;
+}
+
+.sorb-ledger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  font-size: 12.5px;
+}
+
+.sorb-ledger-row + .sorb-ledger-row {
+  border-top: 1px solid var(--sorb-ledger-divider);
+}
+
+.sorb-ledger-vendor {
+  font-weight: 500;
+  color: var(--sorb-fg);
+}
+
+.sorb-ledger-time {
+  margin-left: 6px;
+  color: var(--sorb-muted);
+  font-size: 11.5px;
+}
+
+.sorb-ledger-amt {
+  font-family: var(--sorb-mono);
+  font-size: 12px;
+  color: var(--sorb-fg);
+}
+
+/* 2x2 pills + billing bar */
+.sorb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sorb-pill {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--sorb-pill);
+  border: 1px solid var(--sorb-pill-border);
+  padding: 13px 16px;
+}
+
+.sorb-pill-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35.4%;
+  background: var(--sorb-pill-fill);
+  pointer-events: none;
+}
+
+.sorb-pill-content {
+  position: relative;
+  z-index: 1;
+}
+
+.sorb-pill-val {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  color: var(--sorb-fg);
+  font-variant-numeric: tabular-nums; /* tnum-checked: currency comma and decimal verified in Inter */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sorb-pill-lbl {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--sorb-muted);
+}
+
+.sorb-office {
+  margin-top: 10px;
+  border-radius: 22px;
+  background: var(--sorb-pill);
+  border: 1px solid var(--sorb-pill-border);
+  padding: 12px 14px 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sorb-copy-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sorb-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.sorb-copy-btn:hover {
+  color: var(--sorb-fg);
+  background: var(--sorb-action-hover);
+}
+
+.sorb-copy-btn:focus-visible {
+  outline: 2px solid var(--sorb-focus);
+  outline-offset: 2px;
+}
+
+/* Immersive orb view (view=orb) */
+.sorb-card[data-view="orb"] .sorb-header {
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  height: 0;
+  overflow: hidden;
+}
+
+.sorb-card[data-view="orb"] .sorb-details {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  height: 0;
+  overflow: hidden;
+}
+
+.sorb-card[data-view="orb"] .sorb-carousel {
+  height: 382px;
+  margin: 6px -20px 10px;
+}
+
+.sorb-card[data-view="orb"] .sorb-orb-overlay {
+  opacity: 0;
+  transform: translate(-50%, -26%) scale(0.94);
+  pointer-events: none;
+}
+
+.sorb-card[data-view="orb"] .sorb-orb-bar {
+  height: 34px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (max-width: 410px) {
+  .sorb-card {
+    padding: 18px 16px 16px;
+  }
+  .sorb-carousel {
+    margin-left: -16px;
+    margin-right: -16px;
+    height: 226px;
+  }
+  .sorb-card[data-view="orb"] .sorb-carousel {
+    margin-left: -16px;
+    margin-right: -16px;
+    height: 326px;
+  }
+  .sorb-actions {
+    gap: 10px;
+  }
+  .sorb-pill {
+    padding: 11px 13px;
+  }
+}
+
+@media (max-height: 640px) {
+  body {
+    padding: 10px;
+  }
+  .sorb-card {
+    padding: 16px 18px 14px;
+  }
+  .sorb-carousel {
+    height: 214px;
+    margin-top: 8px;
+    margin-bottom: 6px;
+  }
+  .sorb-actions {
+    margin: 2px 0 10px;
+  }
+  .sorb-pill {
+    padding: 10px 14px;
+  }
+  .sorb-office {
+    margin-top: 8px;
+    padding: 10px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sorb-header,
+  .sorb-orb-overlay,
+  .sorb-details,
+  .sorb-ledger-wrap,
+  .sorb-frozen-tag {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="sorb-prewarm" aria-hidden="true">
+  <span style="font-family:Inter;font-weight:400">Operating</span>
+  <span style="font-family:Inter;font-weight:500">Compute</span>
+  <span style="font-family:Inter;font-weight:600">Budgets</span>
+  <span style="font-family:'JetBrains Mono';font-weight:400">Exp 09/28</span>
+  <span style="font-family:'JetBrains Mono';font-weight:500">CVC 412</span>
+</div>
+
+<main class="sorb-card" id="sorbCard" data-view="card" aria-label="Department spending orbs">
+  <header class="sorb-header">
+    <div>
+      <h1 class="sorb-title">Budgets</h1>
+      <p class="sorb-sub">Operating Pool &middot;&middot; 6190</p>
+    </div>
+    <div class="sorb-header-right">
+      <p class="sorb-total" id="sorbTotalUsed">$5,241.30</p>
+      <p class="sorb-sub">Used in October</p>
+    </div>
+  </header>
+
+  <section class="sorb-carousel" id="sorbCarousel" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Department orbs. Use Left and Right arrow keys to switch budgets, Enter to inspect orb.">
+    <div class="sorb-orb-slot" data-idx="0" data-frozen="false">
+      <button type="button" class="sorb-orb-hit" aria-label="Compute 4820 budget orb"></button>
+      <canvas class="sorb-orb-canvas" width="680" height="680"></canvas>
+      <div class="sorb-orb-overlay">
+        <span class="sorb-emblem" aria-hidden="true">
+          <span class="sorb-emblem-disc sorb-emblem-disc--left"></span>
+          <span class="sorb-emblem-disc sorb-emblem-disc--right"></span>
+        </span>
+        <span class="sorb-orb-name">Compute &middot;&middot; 4820</span>
+        <button type="button" class="sorb-cred-btn" data-cred="0" aria-pressed="false" aria-label="Toggle credentials for Compute 4820">Exp &middot;&middot;/&middot;&middot; &nbsp; CVC &middot;&middot;&middot;</button>
+        <span class="sorb-frozen-tag">Frozen</span>
+      </div>
+    </div>
+
+    <div class="sorb-orb-slot" data-idx="1" data-frozen="false">
+      <button type="button" class="sorb-orb-hit" aria-label="Design 7315 budget orb"></button>
+      <canvas class="sorb-orb-canvas" width="680" height="680"></canvas>
+      <div class="sorb-orb-overlay">
+        <span class="sorb-emblem" aria-hidden="true">
+          <span class="sorb-emblem-disc sorb-emblem-disc--left"></span>
+          <span class="sorb-emblem-disc sorb-emblem-disc--right"></span>
+        </span>
+        <span class="sorb-orb-name">Design &middot;&middot; 7315</span>
+        <button type="button" class="sorb-cred-btn" data-cred="1" aria-pressed="false" aria-label="Toggle credentials for Design 7315">Exp &middot;&middot;/&middot;&middot; &nbsp; CVC &middot;&middot;&middot;</button>
+        <span class="sorb-frozen-tag">Frozen</span>
+      </div>
+    </div>
+
+    <div class="sorb-orb-slot" data-idx="2" data-frozen="false">
+      <button type="button" class="sorb-orb-hit" aria-label="Cloud 2904 budget orb"></button>
+      <canvas class="sorb-orb-canvas" width="680" height="680"></canvas>
+      <div class="sorb-orb-overlay">
+        <span class="sorb-emblem" aria-hidden="true">
+          <span class="sorb-emblem-disc sorb-emblem-disc--left"></span>
+          <span class="sorb-emblem-disc sorb-emblem-disc--right"></span>
+        </span>
+        <span class="sorb-orb-name">Cloud &middot;&middot; 2904</span>
+        <button type="button" class="sorb-cred-btn" data-cred="2" aria-pressed="false" aria-label="Toggle credentials for Cloud 2904">Exp &middot;&middot;/&middot;&middot; &nbsp; CVC &middot;&middot;&middot;</button>
+        <span class="sorb-frozen-tag">Frozen</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="sorb-orb-bar" id="sorbOrbBar">
+    <span class="sorb-orb-caption" id="sorbOrbCaption">Compute &middot;&middot; 4820 &mdash; $779.50 left</span>
+    <button type="button" class="sorb-orb-return" id="sorbReturnBtn">
+      <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 8.5L7 6l-2.5 2.5"/></svg>
+      <span>Details</span>
+    </button>
+  </div>
+
+  <div class="sorb-details" id="sorbDetails">
+    <div class="sorb-actions">
+      <button type="button" class="sorb-action-btn" id="sorbFreezeBtn" aria-pressed="false">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <path d="M8 2v12M2.8 5l10.4 6M13.2 5L2.8 11"/>
+        </svg>
+        <span id="sorbFreezeLabel">Freeze</span>
+      </button>
+
+      <button type="button" class="sorb-action-btn" id="sorbLedgerBtn" aria-expanded="false" aria-controls="sorbLedgerWrap">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <path d="M5.5 4.5h7.5M5.5 8h7.5M5.5 11.5h7.5M2.8 4.5h.01M2.8 8h.01M2.8 11.5h.01"/>
+        </svg>
+        <span>Ledger</span>
+      </button>
+
+      <button type="button" class="sorb-action-btn" id="sorbInspectBtn" aria-expanded="false">
+        <span>Inspect</span>
+        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.2 5.4L7 8.2l2.8-2.8"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="sorb-ledger-wrap" id="sorbLedgerWrap" data-open="false">
+      <div class="sorb-ledger-inner">
+        <div class="sorb-ledger-box" id="sorbLedgerBox" aria-label="Recent department entries"></div>
+      </div>
+    </div>
+
+    <div class="sorb-grid">
+      <div class="sorb-pill">
+        <div class="sorb-pill-bar" id="sorbLeftBar"></div>
+        <div class="sorb-pill-content">
+          <p class="sorb-pill-val" id="sorbValLeft">$779.50</p>
+          <p class="sorb-pill-lbl">Left this cycle</p>
+        </div>
+      </div>
+      <div class="sorb-pill">
+        <div class="sorb-pill-content">
+          <p class="sorb-pill-val" id="sorbValCap">$2,200.00</p>
+          <p class="sorb-pill-lbl">Cycle cap</p>
+        </div>
+      </div>
+      <div class="sorb-pill">
+        <div class="sorb-pill-content">
+          <p class="sorb-pill-val" id="sorbValReset">Thu, Nov 1</p>
+          <p class="sorb-pill-lbl">Cap resets</p>
+        </div>
+      </div>
+      <div class="sorb-pill">
+        <div class="sorb-pill-content">
+          <p class="sorb-pill-val" id="sorbValFund">Treasury &middot;&middot; 8041</p>
+          <p class="sorb-pill-lbl">Funded by</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="sorb-office">
+      <div>
+        <p class="sorb-pill-val">410 Harbor Lane, Northport</p>
+        <p class="sorb-pill-lbl" id="sorbOfficeSub">Billing office</p>
+      </div>
+      <button type="button" class="sorb-copy-btn" id="sorbCopyBtn" aria-label="Copy billing office address">
+        <svg id="sorbCopyIcon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.8"/>
+          <path d="M10.5 5.5V4.2A1.7 1.7 0 0 0 8.8 2.5H4.2A1.7 1.7 0 0 0 2.5 4.2v4.6a1.7 1.7 0 0 0 1.7 1.7h1.3"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="sorb-sr" id="sorbLive" aria-live="polite"></div>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+
+  const BUDGETS = [
+    {
+      name: 'Compute \u00b7\u00b7 4820',
+      spent: 1420.50,
+      left: 779.50,
+      leftPct: 35.4,
+      cap: 2200.00,
+      reset: 'Thu, Nov 1',
+      fund: 'Treasury \u00b7\u00b7 8041',
+      cred: 'Exp 09/28   CVC 412',
+      palette: {
+        topCrown: '#7A4A30',
+        belly: '#100B08',
+        domeOuter: '#7A3514',
+        domeMid: '#E9AE7E',
+        arcCore: '#FFF5DC',
+        arcHot: '#F5A623',
+        arcHalo: '#7A1606',
+        darkCore: '#080403',
+        rimTop: 'rgba(218, 168, 134, 0.56)',
+        rimBottom: 'rgba(244, 128, 66, 0.48)'
+      },
+      ledger: [
+        { vendor: 'Tensor Cluster North', time: 'Oct 21', amt: '-$615.50' },
+        { vendor: 'Inference Mesh Tier', time: 'Oct 18', amt: '-$480.00' },
+        { vendor: 'Vector Store Nodes', time: 'Oct 14', amt: '-$325.00' }
+      ]
+    },
+    {
+      name: 'Design \u00b7\u00b7 7315',
+      spent: 3180.00,
+      left: 1620.00,
+      leftPct: 33.8,
+      cap: 4800.00,
+      reset: 'Thu, Nov 1',
+      fund: 'Treasury \u00b7\u00b7 8041',
+      cred: 'Exp 11/28   CVC 839',
+      palette: {
+        topCrown: '#6E3880',
+        belly: '#100914',
+        domeOuter: '#541478',
+        domeMid: '#D99EF2',
+        arcCore: '#FCEBFF',
+        arcHot: '#C43AF5',
+        arcHalo: '#3C086B',
+        darkCore: '#07030B',
+        rimTop: 'rgba(205, 152, 232, 0.54)',
+        rimBottom: 'rgba(208, 78, 255, 0.52)'
+      },
+      ledger: [
+        { vendor: 'Type Foundry License', time: 'Oct 22', amt: '-$1,240.00' },
+        { vendor: 'Shader Render Farm', time: 'Oct 17', amt: '-$1,120.00' },
+        { vendor: 'Prototype Motion Suite', time: 'Oct 11', amt: '-$820.00' }
+      ]
+    },
+    {
+      name: 'Cloud \u00b7\u00b7 2904',
+      spent: 640.80,
+      left: 959.20,
+      leftPct: 59.9,
+      cap: 1600.00,
+      reset: 'Thu, Nov 1',
+      fund: 'Treasury \u00b7\u00b7 8041',
+      cred: 'Exp 04/29   CVC 207',
+      palette: {
+        topCrown: '#3A588A',
+        belly: '#090D16',
+        domeOuter: '#12337A',
+        domeMid: '#8EC0FA',
+        arcCore: '#EAF6FF',
+        arcHot: '#2D7BFF',
+        arcHalo: '#091C5E',
+        darkCore: '#030612',
+        rimTop: 'rgba(148, 186, 238, 0.54)',
+        rimBottom: 'rgba(72, 148, 255, 0.52)'
+      },
+      ledger: [
+        { vendor: 'Edge Transit Gateways', time: 'Oct 20', amt: '-$264.80' },
+        { vendor: 'Object Vault Snapshots', time: 'Oct 15', amt: '-$216.00' },
+        { vendor: 'DNS Anycast Routing', time: 'Oct 08', amt: '-$160.00' }
+      ]
+    }
+  ];
+
+  const FROZEN_PALETTE = {
+    topCrown: '#5D6B7D',
+    belly: '#10141B',
+    domeOuter: '#2F3E52',
+    domeMid: '#9EB2C8',
+    arcCore: '#EEF5FC',
+    arcHot: '#7193B8',
+    arcHalo: '#1D2938',
+    darkCore: '#0A0D12',
+    rimTop: 'rgba(196, 214, 235, 0.56)',
+    rimBottom: 'rgba(142, 174, 206, 0.44)'
+  };
+
+  const cardEl = document.getElementById('sorbCard');
+  const carouselEl = document.getElementById('sorbCarousel');
+  const slotEls = Array.from(document.querySelectorAll('.sorb-orb-slot'));
+  const hitBtns = slotEls.map((el) => el.querySelector('.sorb-orb-hit'));
+  const credBtns = slotEls.map((el) => el.querySelector('.sorb-cred-btn'));
+  const canvases = slotEls.map((el) => el.querySelector('.sorb-orb-canvas'));
+
+  const freezeBtn = document.getElementById('sorbFreezeBtn');
+  const freezeLabel = document.getElementById('sorbFreezeLabel');
+  const ledgerBtn = document.getElementById('sorbLedgerBtn');
+  const ledgerWrap = document.getElementById('sorbLedgerWrap');
+  const ledgerBox = document.getElementById('sorbLedgerBox');
+  const inspectBtn = document.getElementById('sorbInspectBtn');
+  const returnBtn = document.getElementById('sorbReturnBtn');
+  const orbCaption = document.getElementById('sorbOrbCaption');
+
+  const leftBar = document.getElementById('sorbLeftBar');
+  const valLeft = document.getElementById('sorbValLeft');
+  const valCap = document.getElementById('sorbValCap');
+  const valReset = document.getElementById('sorbValReset');
+  const valFund = document.getElementById('sorbValFund');
+  const copyBtn = document.getElementById('sorbCopyBtn');
+  const copyIcon = document.getElementById('sorbCopyIcon');
+  const officeSub = document.getElementById('sorbOfficeSub');
+  const liveEl = document.getElementById('sorbLive');
+
+  // State
+  const initIdxRaw = parseInt(params.get('card') ?? '0', 10);
+  let activeIdx = Number.isFinite(initIdxRaw) ? ((initIdxRaw % 3) + 3) % 3 : 0;
+  let viewMode = params.get('view') === 'orb' ? 'orb' : 'card';
+  let ledgerOpen = params.get('ledger') === '1';
+  const frozenState = [false, false, false];
+  if (params.get('frozen') === '1') {
+    frozenState[activeIdx] = true;
+  }
+  const revealedState = [false, false, false];
+
+  // Spring physics variables (strictly 0 rAF when settled)
+  let trackPos = activeIdx;
+  let trackVel = 0;
+  let trackTarget = activeIdx;
+
+  let sizeScale = viewMode === 'orb' ? 1 : 0;
+  let sizeVel = 0;
+  let sizeTarget = sizeScale;
+
+  let barWidth = BUDGETS[activeIdx].leftPct;
+  let barVel = 0;
+  let barTarget = barWidth;
+
+  let rafId = 0;
+  let lastTime = 0;
+  let isDragging = false;
+  let dragStartX = 0;
+  let dragStartPos = 0;
+  let dragMoved = false;
+  let copyTimer = 0;
+
+  // Deterministic subtle grain tile for glass orb realism
+  const grainCanvas = document.createElement('canvas');
+  grainCanvas.width = 96;
+  grainCanvas.height = 96;
+  (() => {
+    const gctx = grainCanvas.getContext('2d');
+    const img = gctx.createImageData(96, 96);
+    let seed = 0x51f2a9;
+    for (let i = 0; i < img.data.length; i += 4) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const v = (seed >>> 24) & 255;
+      img.data[i] = v;
+      img.data[i + 1] = v;
+      img.data[i + 2] = v;
+      img.data[i + 3] = 10;
+    }
+    gctx.putImageData(img, 0, 0);
+  })();
+
+  function fmtMoney(n) {
+    return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function drawOrb(idx) {
+    const canvas = canvases[idx];
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    const R = W * 0.5 - 2;
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+
+    const item = BUDGETS[idx];
+    const pal = frozenState[idx] ? FROZEN_PALETTE : item.palette;
+    const spentRatio = item.spent / item.cap; // 0.40 .. 0.66
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.clip();
+
+    // 1. Deep dark sphere belly
+    ctx.fillStyle = pal.belly;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Wide curved top crown reflection (matching f_05 / f_01 horizon sheen)
+    ctx.save();
+    ctx.translate(cx, cy - R * 0.78);
+    ctx.scale(1.65, 0.52);
+    const topGrad = ctx.createRadialGradient(0, 0, R * 0.04, 0, 0, R * 0.68);
+    topGrad.addColorStop(0, pal.topCrown);
+    topGrad.addColorStop(0.52, pal.belly + '66');
+    topGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = topGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 3. Lower atmospheric luminous dome (peach / violet / ice-blue)
+    const domeY = cy + R * (0.56 - spentRatio * 0.14);
+    ctx.save();
+    ctx.translate(cx, domeY);
+    ctx.scale(1.22, 0.80);
+    const domeGrad = ctx.createRadialGradient(0, 0, R * 0.06, 0, 0, R * 0.92);
+    domeGrad.addColorStop(0, pal.arcCore);
+    domeGrad.addColorStop(0.36, pal.domeMid);
+    domeGrad.addColorStop(0.74, pal.domeOuter);
+    domeGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = domeGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.96, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 4. Single velvety pitch-black eclipse core + incandescent accretion corona
+    const coreY = cy + R * (0.81 - spentRatio * 0.17);
+    const coreRx = R * 0.58;
+    const coreRy = R * (0.23 + spentRatio * 0.14);
+
+    ctx.save();
+    ctx.translate(cx, coreY);
+    ctx.scale(1, coreRy / coreRx);
+    const ringGrad = ctx.createRadialGradient(0, 0, coreRx * 0.10, 0, 0, coreRx * 1.18);
+    ringGrad.addColorStop(0, pal.darkCore);
+    ringGrad.addColorStop(0.74, pal.darkCore);
+    ringGrad.addColorStop(0.83, pal.arcHalo);
+    ringGrad.addColorStop(0.905, pal.arcHot);
+    ringGrad.addColorStop(0.955, pal.arcCore);
+    ringGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = ringGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreRx * 1.20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 5. Frozen frost mist sheen when frozen
+    if (frozenState[idx]) {
+      const frost = ctx.createLinearGradient(0, 0, W, H);
+      frost.addColorStop(0, 'rgba(210, 232, 255, 0.16)');
+      frost.addColorStop(0.5, 'rgba(150, 180, 210, 0.06)');
+      frost.addColorStop(1, 'rgba(210, 232, 255, 0.18)');
+      ctx.fillStyle = frost;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 6. Subtle glass grain
+    const pat = ctx.createPattern(grainCanvas, 'repeat');
+    if (pat) {
+      ctx.fillStyle = pat;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 7. Inner fresnel shadow & crisp glass specular rim
+    const rimGrad = ctx.createLinearGradient(0, cy - R, 0, cy + R);
+    rimGrad.addColorStop(0, pal.rimTop);
+    rimGrad.addColorStop(0.35, 'rgba(255, 255, 255, 0.14)');
+    rimGrad.addColorStop(0.7, 'rgba(255, 255, 255, 0.16)');
+    rimGrad.addColorStop(1, pal.rimBottom);
+    ctx.strokeStyle = rimGrad;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawAllOrbs() {
+    for (let i = 0; i < 3; i++) drawOrb(i);
+  }
+
+  function getBaseOrbDiameter() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let base = 236;
+    if (vw <= 410) base = 204;
+    else if (vh <= 640) base = 198;
+
+    const inspectSize = Math.min(308, vw - 70, vh - 180);
+    return base + (inspectSize - base) * sizeScale;
+  }
+
+  function shortestWrappedDelta(index, centerPos) {
+    // Wrap 3 cards seamlessly in [-1.5, 1.5) so left and right neighbors always peek at card edges
+    let d = (index - centerPos) % 3;
+    if (d > 1.5) d -= 3;
+    if (d < -1.5) d += 3;
+    return d;
+  }
+
+  function applyLayout() {
+    const d = getBaseOrbDiameter();
+    const gap = 22 - sizeScale * 8;
+    const pitch = d + gap;
+
+    for (let i = 0; i < 3; i++) {
+      const slot = slotEls[i];
+      const overlay = slot.querySelector('.sorb-orb-overlay');
+      const delta = shortestWrappedDelta(i, trackPos);
+      const x = delta * pitch;
+      const dist = Math.min(1, Math.abs(delta));
+      const scale = 1 - dist * 0.04;
+      slot.style.width = `${d.toFixed(1)}px`;
+      slot.style.height = `${d.toFixed(1)}px`;
+      slot.style.transform = `translate(calc(-50% + ${x.toFixed(2)}px), -50%) scale(${scale.toFixed(4)})`;
+      slot.style.zIndex = dist < 0.45 ? '3' : '1';
+      if (overlay) {
+        const vis = (1 - sizeScale) * Math.max(0, 1 - Math.abs(delta) * 2.2);
+        overlay.style.opacity = vis.toFixed(3);
+      }
+    }
+
+    leftBar.style.width = `${Math.max(0, Math.min(100, barWidth)).toFixed(2)}%`;
+  }
+
+  function renderLedger(idx) {
+    const rows = BUDGETS[idx].ledger;
+    ledgerBox.innerHTML = rows.map((r) => (
+      `<div class="sorb-ledger-row">` +
+        `<div><span class="sorb-ledger-vendor">${r.vendor}</span><span class="sorb-ledger-time">${r.time}</span></div>` +
+        `<span class="sorb-ledger-amt">${r.amt}</span>` +
+      `</div>`
+    )).join('');
+  }
+
+  function syncDomData(announce) {
+    const b = BUDGETS[activeIdx];
+    valLeft.textContent = fmtMoney(b.left);
+    valCap.textContent = fmtMoney(b.cap);
+    valReset.textContent = b.reset;
+    valFund.textContent = b.fund;
+    orbCaption.textContent = `${b.name} \u2014 ${fmtMoney(b.left)} left`;
+
+    const isFrozen = frozenState[activeIdx];
+    freezeBtn.setAttribute('aria-pressed', isFrozen ? 'true' : 'false');
+    freezeLabel.textContent = isFrozen ? 'Unfreeze' : 'Freeze';
+
+    for (let i = 0; i < 3; i++) {
+      slotEls[i].dataset.frozen = frozenState[i] ? 'true' : 'false';
+      credBtns[i].setAttribute('aria-pressed', revealedState[i] ? 'true' : 'false');
+      credBtns[i].textContent = revealedState[i]
+        ? BUDGETS[i].cred
+        : 'Exp \u00b7\u00b7/\u00b7\u00b7   CVC \u00b7\u00b7\u00b7';
+    }
+
+    cardEl.dataset.view = viewMode;
+    inspectBtn.setAttribute('aria-expanded', viewMode === 'orb' ? 'true' : 'false');
+    ledgerBtn.setAttribute('aria-expanded', ledgerOpen ? 'true' : 'false');
+    ledgerWrap.dataset.open = ledgerOpen ? 'true' : 'false';
+
+    renderLedger(activeIdx);
+
+    if (announce) {
+      liveEl.textContent = `${b.name}, ${fmtMoney(b.left)} left this cycle${isFrozen ? ', frozen' : ''}.`;
+    }
+  }
+
+  function stopLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    lastTime = 0;
+  }
+
+  function stepPhysics(now) {
+    rafId = 0;
+    if (!lastTime) lastTime = now;
+    const elapsed = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+
+    const dt = 1 / 240;
+    const k = 240;
+    const c = 26;
+    let acc = elapsed;
+
+    while (acc > 0) {
+      const h = Math.min(dt, acc);
+      if (!isDragging) {
+        const fTrack = -k * (trackPos - trackTarget) - c * trackVel;
+        trackVel += fTrack * h;
+        trackPos += trackVel * h;
+      }
+      const fSize = -k * (sizeScale - sizeTarget) - c * sizeVel;
+      sizeVel += fSize * h;
+      sizeScale += sizeVel * h;
+
+      const fBar = -210 * (barWidth - barTarget) - 25 * barVel;
+      barVel += fBar * h;
+      barWidth += barVel * h;
+
+      acc -= h;
+    }
+
+    const trackDone = !isDragging && Math.abs(trackPos - trackTarget) < 0.0008 && Math.abs(trackVel) < 0.002;
+    const sizeDone = Math.abs(sizeScale - sizeTarget) < 0.0008 && Math.abs(sizeVel) < 0.002;
+    const barDone = Math.abs(barWidth - barTarget) < 0.03 && Math.abs(barVel) < 0.05;
+
+    if (trackDone) {
+      trackPos = ((trackTarget % 3) + 3) % 3;
+      trackTarget = trackPos;
+      trackVel = 0;
+    }
+    if (sizeDone) {
+      sizeScale = sizeTarget;
+      sizeVel = 0;
+    }
+    if (barDone) {
+      barWidth = barTarget;
+      barVel = 0;
+    }
+
+    applyLayout();
+
+    if (!isDragging && trackDone && sizeDone && barDone) {
+      lastTime = 0;
+      return; // Strictly 0 idle rAF once converged
+    }
+    rafId = requestAnimationFrame(stepPhysics);
+  }
+
+  function ensureMotion() {
+    if (isStatic || reducedMql.matches) {
+      trackPos = ((trackTarget % 3) + 3) % 3;
+      trackTarget = trackPos;
+      trackVel = 0;
+      sizeScale = sizeTarget;
+      sizeVel = 0;
+      barWidth = barTarget;
+      barVel = 0;
+      stopLoop();
+      applyLayout();
+      return;
+    }
+    if (!rafId) {
+      lastTime = 0;
+      rafId = requestAnimationFrame(stepPhysics);
+    }
+  }
+
+  function selectCardByDelta(stepDelta, announce = true) {
+    trackTarget = Math.round(trackTarget) + stepDelta;
+    activeIdx = ((Math.round(trackTarget) % 3) + 3) % 3;
+    barTarget = BUDGETS[activeIdx].leftPct;
+    syncDomData(announce);
+    ensureMotion();
+  }
+
+  function setViewMode(nextMode, focusTarget) {
+    if (viewMode === nextMode) return;
+    viewMode = nextMode;
+    sizeTarget = viewMode === 'orb' ? 1 : 0;
+    syncDomData(false);
+    ensureMotion();
+    if (focusTarget) {
+      focusTarget.focus({ preventScroll: true });
+    }
+  }
+
+  // Credential mask toggle
+  credBtns.forEach((btn, idx) => {
+    btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      revealedState[idx] = !revealedState[idx];
+      syncDomData(false);
+      liveEl.textContent = revealedState[idx] ? `Showing card details for ${BUDGETS[idx].name}` : 'Card details hidden';
+    });
+  });
+
+  // Clicking orb: neighbor selects that neighbor; center orb toggles immersive orb view
+  hitBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      if (dragMoved) return;
+      const delta = shortestWrappedDelta(idx, activeIdx);
+      if (Math.abs(delta) > 0.3) {
+        selectCardByDelta(Math.round(delta), true);
+      } else {
+        setViewMode(viewMode === 'orb' ? 'card' : 'orb', hitBtns[activeIdx]);
+      }
+    });
+  });
+
+  // Pointer drag on carousel
+  carouselEl.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.sorb-cred-btn')) return;
+    isDragging = true;
+    dragMoved = false;
+    dragStartX = e.clientX;
+    dragStartPos = trackPos;
+    trackVel = 0;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - dragStartX;
+    if (Math.abs(dx) > 6) dragMoved = true;
+    const pitch = getBaseOrbDiameter() + 22;
+    trackPos = dragStartPos - dx / pitch;
+    applyLayout();
+  });
+
+  function finishDrag() {
+    if (!isDragging) return;
+    isDragging = false;
+    trackTarget = Math.round(trackPos);
+    activeIdx = ((trackTarget % 3) + 3) % 3;
+    barTarget = BUDGETS[activeIdx].leftPct;
+    syncDomData(dragMoved);
+    ensureMotion();
+    setTimeout(() => { dragMoved = false; }, 0);
+  }
+
+  window.addEventListener('pointerup', finishDrag);
+  window.addEventListener('pointercancel', finishDrag);
+
+  // Action buttons
+  freezeBtn.addEventListener('click', () => {
+    frozenState[activeIdx] = !frozenState[activeIdx];
+    drawOrb(activeIdx);
+    syncDomData(true);
+  });
+
+  ledgerBtn.addEventListener('click', () => {
+    ledgerOpen = !ledgerOpen;
+    syncDomData(false);
+  });
+
+  inspectBtn.addEventListener('click', () => {
+    setViewMode('orb', returnBtn);
+  });
+
+  returnBtn.addEventListener('click', () => {
+    setViewMode('card', inspectBtn);
+  });
+
+  copyBtn.addEventListener('click', () => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText('410 Harbor Lane, Northport').catch(() => {});
+    }
+    clearTimeout(copyTimer);
+    officeSub.textContent = 'Copied to clipboard';
+    copyIcon.innerHTML = '<path d="M3.5 8.5l3 3 6-6.5"/>';
+    liveEl.textContent = 'Billing office address copied';
+    copyTimer = window.setTimeout(() => {
+      officeSub.textContent = 'Billing office';
+      copyIcon.innerHTML = '<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.8"/><path d="M10.5 5.5V4.2A1.7 1.7 0 0 0 8.8 2.5H4.2A1.7 1.7 0 0 0 2.5 4.2v4.6a1.7 1.7 0 0 0 1.7 1.7h1.3"/>';
+    }, 1500);
+  });
+
+  // Keyboard accessibility
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      selectCardByDelta(1, true);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      selectCardByDelta(-1, true);
+    } else if (e.key === 'Escape' && viewMode === 'orb') {
+      e.preventDefault();
+      setViewMode('card', inspectBtn);
+    } else if ((e.key === 'v' || e.key === 'V') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      revealedState[activeIdx] = !revealedState[activeIdx];
+      syncDomData(false);
+    } else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement === carouselEl) {
+      e.preventDefault();
+      setViewMode(viewMode === 'orb' ? 'card' : 'orb', carouselEl);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    applyLayout();
+  });
+
+  darkMql.addEventListener('change', () => {
+    if (!params.get('theme')) {
+      drawAllOrbs();
+      applyLayout();
+    }
+  });
+
+  window.addEventListener('cui:pause', () => {
+    stopLoop();
+  });
+
+  // Deterministic initialization (0 idle rAF)
+  drawAllOrbs();
+  syncDomData(false);
+  applyLayout();
+
+  if (document.fonts && document.fonts.load) {
+    const loadAllFaces = () => Promise.all([...document.fonts].map((f) => f.load().catch(() => {})));
+    Promise.all([
+      document.fonts.load('400 13px Inter'),
+      document.fonts.load('500 14px Inter'),
+      document.fonts.load('600 16px Inter'),
+      document.fonts.load('400 11px "JetBrains Mono"'),
+      document.fonts.load('500 12px "JetBrains Mono"')
+    ]).then(loadAllFaces).then(() => {
+      applyLayout();
+    }).catch(() => {});
+    window.addEventListener('load', () => { loadAllFaces(); }, { once: true });
+  }
+})();
+</script>
+</body>
+</html>
