@@ -1,0 +1,2529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<title>Cedargrid Mail — Three-Pane Workspace Inbox</title>
+<!--
+  技法复刻：参考 Cue · Three-Pane Mailbox Inbox（https://www.cuedesign.space/?c=cue407），代码、文案、人物与公司设定、单线手绘肖像及内联 SVG 图标全部原创自写，MIT License。
+  核心技法：三栏邮件工作台（左文件夹与彩色标签栏 + 中分段筛选邮件列表与悬停快捷归档/删除折叠 + 右阅读面板、PDF 附件卡、竖线连接互动轨迹与聚焦平滑展开的内联回复框），配右下角弹簧浮出式写信卡。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --mx-font: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --mx-stage: #f7f7f8;
+  --mx-surface: #ffffff;
+  --mx-pill: #f4f4f6;
+  --mx-hover: #f7f7f9;
+  --mx-border: #ebebef;
+  --mx-border-strong: #e2e2e8;
+  --mx-fg: #1b1b1f;
+  --mx-muted: #6b6b73;
+  --mx-subtle: #9a9aa2;
+  --mx-accent: #0071e3;
+  --mx-accent-hover: #0066cc;
+  --mx-accent-fg: #ffffff;
+  --mx-star: #f59e0b;
+  --mx-tag-accounts: #2563eb;
+  --mx-tag-roadmap: #0f8a7e;
+  --mx-tag-invoices: #e0662e;
+  --mx-ring: rgba(0, 113, 227, 0.45);
+  --mx-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+  --mx-theme-bg: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --mx-stage: #0c0c0d;
+    --mx-surface: #151517;
+    --mx-pill: #1d1d20;
+    --mx-hover: #1f1f24;
+    --mx-border: #242428;
+    --mx-border-strong: #2e2e33;
+    --mx-fg: #f3f3f5;
+    --mx-muted: #9898a2;
+    --mx-subtle: #6c6c74;
+    --mx-accent: #0a84ff;
+    --mx-accent-hover: #2191ff;
+    --mx-accent-fg: #ffffff;
+    --mx-star: #fbbf24;
+    --mx-tag-accounts: #60a5fa;
+    --mx-tag-roadmap: #2dd4bf;
+    --mx-tag-invoices: #fb923c;
+    --mx-ring: rgba(10, 132, 255, 0.55);
+    --mx-shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
+    --mx-theme-bg: #1d1d20;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --mx-stage: #0c0c0d;
+  --mx-surface: #151517;
+  --mx-pill: #1d1d20;
+  --mx-hover: #1f1f24;
+  --mx-border: #242428;
+  --mx-border-strong: #2e2e33;
+  --mx-fg: #f3f3f5;
+  --mx-muted: #9898a2;
+  --mx-subtle: #6c6c74;
+  --mx-accent: #0a84ff;
+  --mx-accent-hover: #2191ff;
+  --mx-accent-fg: #ffffff;
+  --mx-star: #fbbf24;
+  --mx-tag-accounts: #60a5fa;
+  --mx-tag-roadmap: #2dd4bf;
+  --mx-tag-invoices: #fb923c;
+  --mx-ring: rgba(10, 132, 255, 0.55);
+  --mx-shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
+  --mx-theme-bg: #1d1d20;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--mx-stage);
+  color: var(--mx-fg);
+  font-family: var(--mx-font);
+  font-size: 14px;
+  line-height: 19.6px;
+  font-weight: 400;
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+button, input, textarea, select {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+.mx-row:focus-visible {
+  outline: 2px solid var(--mx-ring);
+  outline-offset: 2px;
+}
+
+h1, h2, p, b, small {
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.mx-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mx-fw400 { font-weight: 400; }
+.mx-fw500 { font-weight: 500; }
+.mx-fw600 { font-weight: 600; }
+
+/* Stage & Main Shell */
+.mx-stage {
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 20px;
+  display: grid;
+  place-items: center;
+  background: var(--mx-stage);
+}
+
+.mx-app {
+  width: 100%;
+  max-width: 1180px;
+  height: min(760px, calc(100vh - 40px));
+  border-radius: 20px;
+  border: 1px solid var(--mx-border);
+  background: var(--mx-surface);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Top Bar */
+.mx-top {
+  height: 48px;
+  padding: 0 14px;
+  gap: 8px;
+  border-bottom: 1px solid var(--mx-border);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.mx-search {
+  width: 300px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  gap: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--mx-border-strong);
+  display: flex;
+  align-items: center;
+  color: var(--mx-subtle);
+  transition: border-color 0.2s ease;
+}
+
+.mx-search:focus-within {
+  border-color: var(--mx-accent);
+}
+
+.mx-search svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mx-search:focus-within svg {
+  transform: scale(1.08);
+}
+
+.mx-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--mx-fg);
+  font-size: 13px;
+  line-height: 18.2px;
+}
+
+.mx-search input::placeholder {
+  color: var(--mx-subtle);
+}
+
+.mx-search input:focus {
+  outline: none;
+}
+
+.mx-kbd {
+  height: 16px;
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--mx-border-strong);
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--mx-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Tablet compact controls (only shown 641px..960px) */
+.mx-compact-bar {
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.mx-compact-select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--mx-border-strong);
+  background: var(--mx-surface);
+  font-size: 13px;
+}
+
+.mx-compact-new {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--mx-border-strong);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.mx-theme-btn {
+  margin-left: auto;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 14px;
+  line-height: 19.6px;
+  background: var(--mx-theme-bg);
+  color: var(--mx-fg);
+  flex-shrink: 0;
+  transition: background-color 0.18s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-theme-btn:hover {
+    background: var(--mx-pill);
+  }
+}
+
+/* Three-Pane Columns */
+.mx-cols {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 212px 368px minmax(0, 1fr);
+}
+
+/* Left Folder Navigation */
+.mx-nav {
+  padding: 12px 10px;
+  border-right: 1px solid var(--mx-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.mx-new-btn {
+  height: 32px;
+  margin: 0 2px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--mx-border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--mx-fg);
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+.mx-new-btn svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-new-btn:hover {
+    background: var(--mx-hover);
+  }
+  .mx-new-btn:hover svg {
+    transform: scale(1.1);
+  }
+}
+
+.mx-new-btn:active {
+  transform: scale(0.985);
+}
+
+.mx-f-btn {
+  height: 32px;
+  padding: 0 10px;
+  gap: 9px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  color: var(--mx-fg);
+  text-align: left;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease;
+}
+
+.mx-f-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-f-btn:hover {
+    background: var(--mx-hover);
+  }
+  .mx-f-btn:hover svg {
+    transform: scale(1.08);
+  }
+}
+
+.mx-f-btn.is-active {
+  background: var(--mx-pill);
+}
+
+.mx-f-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-f-cnt {
+  font-size: 12px;
+  line-height: 16.8px;
+  font-weight: 400;
+  color: var(--mx-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular numerals verified without widened separators */
+}
+
+.mx-f-cnt.is-bold {
+  font-weight: 500;
+  color: var(--mx-fg);
+}
+
+.mx-nav-group {
+  padding: 14px 10px 6px;
+  font-size: 12px;
+  line-height: 16.8px;
+  color: var(--mx-muted);
+}
+
+.mx-tag-accounts { color: var(--mx-tag-accounts); }
+.mx-tag-roadmap { color: var(--mx-tag-roadmap); }
+.mx-tag-invoices { color: var(--mx-tag-invoices); }
+
+/* Middle Message List */
+.mx-list {
+  border-right: 1px solid var(--mx-border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.mx-lh {
+  height: 48px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--mx-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mx-lh h1 {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--mx-fg);
+}
+
+.mx-seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mx-seg-btn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 18.2px;
+  color: var(--mx-muted);
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-seg-btn:hover {
+    color: var(--mx-fg);
+  }
+}
+
+.mx-seg-btn.is-active {
+  background: var(--mx-pill);
+  color: var(--mx-fg);
+}
+
+.mx-rows {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.mx-row-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.35s cubic-bezier(0.2, 0.9, 0.25, 1),
+    opacity 0.22s ease;
+}
+
+.mx-row-fold.is-collapsing {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.mx-row-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mx-row {
+  padding: 11px 14px 11px 12px;
+  border-bottom: 1px solid var(--mx-border);
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-row:hover {
+    background: var(--mx-hover);
+  }
+}
+
+.mx-row.is-selected {
+  background: var(--mx-pill);
+}
+
+.mx-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.mx-av {
+  width: 26px;
+  height: 26px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: #ffffff; /* theme: fixed */
+  box-shadow: 0 0 0 1px var(--mx-border-strong);
+  overflow: hidden;
+  grid-row: 1 / 4;
+  flex-shrink: 0;
+}
+
+.mx-av svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mx-av-lg {
+  width: 36px;
+  height: 36px;
+  margin-top: 0;
+}
+
+.mx-row-sender {
+  font-size: 14px;
+  line-height: 19.6px;
+  font-weight: 400;
+  color: var(--mx-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-row.is-unread .mx-row-sender {
+  font-weight: 500;
+}
+
+.mx-row-time {
+  font-size: 12px;
+  line-height: 19.6px;
+  color: var(--mx-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular numerals verified without widened separators */
+}
+
+.mx-row-sub {
+  grid-column: 2 / 4;
+  font-size: 13px;
+  line-height: 18.2px;
+  color: var(--mx-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-row-subj {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--mx-fg);
+}
+
+.mx-row.is-unread .mx-row-subj {
+  font-weight: 500;
+}
+
+.mx-row-tags {
+  grid-column: 2 / 4;
+  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 16.8px;
+  color: var(--mx-muted);
+}
+
+.mx-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mx-tag-pill svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+/* Hover / focus-within row quick actions */
+.mx-row-acts {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding-left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0), var(--mx-hover) 24%);
+  transition: opacity 0.15s ease;
+}
+
+.mx-row.is-selected .mx-row-acts {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0), var(--mx-pill) 24%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-row:hover .mx-row-acts {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.mx-row:focus-within .mx-row-acts {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mx-row-act-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: var(--mx-pill);
+  color: var(--mx-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-row-act-btn:hover {
+    background: var(--mx-border);
+  }
+}
+
+.mx-row-act-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mx-list-empty {
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--mx-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.mx-empty-reset {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--mx-border-strong);
+  font-size: 13px;
+  color: var(--mx-fg);
+}
+
+/* Right Reading & Reply Pane */
+.mx-rd {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+
+.mx-rt {
+  height: 48px;
+  padding: 0 14px;
+  gap: 6px;
+  border-bottom: 1px solid var(--mx-border);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.mx-back-btn {
+  display: none;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--mx-border-strong);
+  font-size: 13px;
+  font-weight: 500;
+  align-items: center;
+  gap: 5px;
+  margin-right: 2px;
+}
+
+.mx-sq-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--mx-border-strong);
+  color: var(--mx-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, opacity 0.16s ease, color 0.16s ease;
+}
+
+.mx-sq-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-sq-btn:not(:disabled):hover {
+    background: var(--mx-hover);
+  }
+}
+
+.mx-sq-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.mx-sq-btn.is-starred {
+  color: var(--mx-star);
+}
+
+.mx-more-wrap {
+  position: relative;
+}
+
+.mx-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 192px;
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid var(--mx-border-strong);
+  background: var(--mx-surface);
+  box-shadow: var(--mx-shadow);
+  z-index: 22;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity 0.16s ease, transform 0.18s ease, visibility 0s linear 0.18s;
+}
+
+.mx-more-menu.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+  transition: opacity 0.16s ease, transform 0.18s ease, visibility 0s;
+}
+
+.mx-more-item {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-more-item:hover {
+    background: var(--mx-hover);
+  }
+}
+
+.mx-pos {
+  margin-left: auto;
+  margin-right: 4px;
+  font-size: 13px;
+  color: var(--mx-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular numerals verified without widened separators */
+}
+
+/* Reading Content */
+.mx-read {
+  flex: 1;
+  overflow-y: auto;
+  padding: 22px 28px 20px;
+  scrollbar-width: thin;
+}
+
+.mx-read-subject {
+  font-size: 21px;
+  line-height: 26.25px;
+  font-weight: 500;
+  letter-spacing: -0.021em;
+  color: var(--mx-fg);
+}
+
+.mx-read-chips {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 18.2px;
+  color: var(--mx-muted);
+}
+
+.mx-read-chips svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mx-from {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mx-from-tx {
+  flex: 1;
+  min-width: 0;
+}
+
+.mx-from-name {
+  display: block;
+  font-size: 14px;
+  line-height: 19.6px;
+  font-weight: 500;
+  color: var(--mx-fg);
+}
+
+.mx-from-email {
+  display: block;
+  font-size: 13px;
+  line-height: 18.2px;
+  color: var(--mx-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-from-time {
+  font-size: 12px;
+  line-height: 16.8px;
+  color: var(--mx-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular numerals verified without widened separators */
+}
+
+.mx-body {
+  margin-top: 18px;
+  font-size: 14px;
+  line-height: 22.4px;
+  color: var(--mx-fg);
+}
+
+.mx-body p + p {
+  margin-top: 12px;
+}
+
+.mx-att {
+  margin-top: 20px;
+  width: 260px;
+  max-width: 100%;
+  height: 60px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--mx-border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-att:hover {
+    background: var(--mx-hover);
+    border-color: var(--mx-border-strong);
+  }
+}
+
+.mx-att-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--mx-pill);
+  color: var(--mx-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mx-att-ic svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mx-att-meta {
+  min-width: 0;
+}
+
+.mx-att-name {
+  display: block;
+  font-size: 13px;
+  line-height: 18.2px;
+  font-weight: 500;
+  color: var(--mx-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-att-size {
+  display: block;
+  font-size: 12px;
+  line-height: 16.8px;
+  color: var(--mx-muted);
+}
+
+.mx-thread {
+  margin-top: 22px;
+  border-radius: 12px;
+  border: 1px solid var(--mx-border);
+  padding: 6px 14px;
+  position: relative;
+}
+
+.mx-thread::before {
+  content: "";
+  position: absolute;
+  left: 27px;
+  top: 24px;
+  bottom: 24px;
+  width: 1px;
+  background: var(--mx-border-strong);
+}
+
+.mx-ev {
+  min-height: 42px;
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 18.2px;
+  color: var(--mx-muted);
+  position: relative;
+  z-index: 1;
+}
+
+.mx-ev b {
+  font-weight: 500;
+  color: var(--mx-fg);
+}
+
+.mx-ev-tx {
+  flex: 1;
+  min-width: 0;
+}
+
+.mx-ev-time {
+  font-size: 12px;
+  line-height: 16.8px;
+  color: var(--mx-muted);
+  white-space: nowrap;
+}
+
+/* Inline Reply Box */
+.mx-reply {
+  margin: 0 28px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--mx-border-strong);
+  padding: 10px 12px;
+  background: var(--mx-surface);
+  flex-shrink: 0;
+  transition: border-color 0.2s ease;
+}
+
+.mx-reply:focus-within {
+  border-color: var(--mx-accent);
+}
+
+.mx-reply textarea {
+  width: 100%;
+  height: 40px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  resize: none;
+  background: transparent;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--mx-fg);
+  display: block;
+  transition: height 0.35s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.mx-reply textarea::placeholder {
+  color: var(--mx-subtle);
+}
+
+.mx-reply textarea:focus {
+  outline: none;
+}
+
+.mx-reply:focus-within textarea,
+.mx-reply.has-text textarea {
+  height: 96px;
+}
+
+.mx-reply-ft {
+  margin-top: 6px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mx-hint {
+  font-size: 12px;
+  line-height: 16.8px;
+  color: var(--mx-muted);
+}
+
+.mx-send-btn {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 980px;
+  background: var(--mx-accent);
+  color: var(--mx-accent-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 14px;
+  transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.12s ease;
+}
+
+.mx-send-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mx-send-btn.is-empty {
+  opacity: 0.4;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-send-btn:not(.is-empty):hover {
+    background: var(--mx-accent-hover);
+  }
+}
+
+.mx-send-btn:active {
+  transform: scale(0.97);
+}
+
+/* Floating New Message Composer Dialog — zero flow footprint when hidden */
+.mx-comp {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: min(431px, calc(100% - 32px));
+  border-radius: 14px;
+  border: 1px solid var(--mx-border-strong);
+  background: var(--mx-surface);
+  padding: 12px 14px;
+  box-shadow: var(--mx-shadow);
+  z-index: 28;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(14px) scale(0.98);
+  transition:
+    transform 0.4s cubic-bezier(0.2, 0.9, 0.25, 1),
+    opacity 0.3s ease,
+    visibility 0s linear 0.4s;
+}
+
+.mx-comp.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    transform 0.4s cubic-bezier(0.2, 0.9, 0.25, 1),
+    opacity 0.3s ease,
+    visibility 0s;
+}
+
+.mx-comp-row {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--mx-border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18.2px;
+  color: var(--mx-muted);
+}
+
+.mx-comp-row label {
+  flex-shrink: 0;
+}
+
+.mx-comp-row input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 14px;
+  line-height: 19.6px;
+  color: var(--mx-fg);
+}
+
+.mx-comp-row input::placeholder,
+.mx-comp-body::placeholder {
+  color: var(--mx-subtle);
+}
+
+.mx-comp-row input:focus,
+.mx-comp-body:focus {
+  outline: none;
+}
+
+.mx-comp-body {
+  width: 100%;
+  height: 108px;
+  margin-top: 10px;
+  border: 0;
+  padding: 0;
+  resize: none;
+  background: transparent;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--mx-fg);
+  display: block;
+}
+
+.mx-comp-ft {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mx-discard-btn {
+  font-size: 14px;
+  color: var(--mx-fg);
+  padding: 4px 2px;
+  border-radius: 6px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mx-discard-btn:hover {
+    color: var(--mx-muted);
+  }
+}
+
+/* Status Pill Feedback */
+.mx-status {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%) translateY(8px);
+  padding: 6px 12px;
+  border-radius: 980px;
+  background: var(--mx-fg);
+  color: var(--mx-surface);
+  font-size: 12.5px;
+  z-index: 30;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.25s ease;
+}
+
+.mx-status.is-on {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Tablet layout <= 960px (covers 800x600 cleanly with zero horizontal overflow) */
+@media (max-width: 960px) and (min-width: 641px) {
+  .mx-stage {
+    padding: 16px;
+  }
+  .mx-app {
+    height: min(760px, calc(100vh - 32px));
+  }
+  .mx-search {
+    width: 220px;
+  }
+  .mx-compact-bar {
+    display: flex;
+  }
+  .mx-nav {
+    display: none;
+  }
+  .mx-cols {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  .mx-read {
+    padding: 18px 20px 16px;
+  }
+  .mx-reply {
+    margin: 0 20px 14px;
+  }
+}
+
+/* Mobile layout <= 640px (390x844 exact single-column default + smooth read view) */
+@media (max-width: 640px) {
+  .mx-stage {
+    padding: 20px;
+  }
+  .mx-app {
+    height: min(760px, calc(100vh - 40px));
+  }
+  .mx-search {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  .mx-nav {
+    display: none;
+  }
+  .mx-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mx-list {
+    border-right: 0;
+  }
+  .mx-rd {
+    display: none;
+  }
+  .mx-app.is-mobile-reading .mx-list {
+    display: none;
+  }
+  .mx-app.is-mobile-reading .mx-rd {
+    display: flex;
+  }
+  .mx-back-btn {
+    display: inline-flex;
+  }
+  .mx-read {
+    padding: 18px 16px 16px;
+  }
+  .mx-reply {
+    margin: 0 16px 14px;
+  }
+}
+
+/* Static mode (?static=1) & Reduced motion */
+.mx-app.is-static *,
+.mx-app.is-static *::before,
+.mx-app.is-static *::after {
+  transition-duration: 0s !important;
+  animation-duration: 0s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="mx-sr-only" aria-hidden="true">
+  <span class="mx-fw400">Mail 400</span>
+  <span class="mx-fw500">Mail 500</span>
+  <span class="mx-fw600">Mail 600</span>
+</div>
+<div class="mx-sr-only" id="mx-live" role="status" aria-live="polite"></div>
+
+<div class="mx-stage">
+  <main class="mx-app" id="mx-app" aria-label="Mailbox workspace">
+    <!-- Top Bar -->
+    <header class="mx-top">
+      <label class="mx-search">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="7.1" cy="7.1" r="4.6" stroke="currentColor" stroke-width="1.35"/>
+          <path d="M10.6 10.6L13.6 13.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+        </svg>
+        <input type="text" id="mx-search-input" placeholder="Search mail" aria-label="Search mail" autocomplete="off">
+        <kbd class="mx-kbd" aria-hidden="true">/</kbd>
+      </label>
+
+      <div class="mx-compact-bar">
+        <select class="mx-compact-select" id="mx-compact-folder" aria-label="Select folder">
+          <option value="inbox">Inbox</option>
+          <option value="starred">Starred</option>
+          <option value="sent">Sent</option>
+          <option value="drafts">Drafts</option>
+          <option value="archive">Archive</option>
+          <option value="label:Accounts">Accounts</option>
+          <option value="label:Roadmap">Roadmap</option>
+          <option value="label:Invoices">Invoices</option>
+        </select>
+        <button type="button" class="mx-compact-new" id="mx-compact-new-btn">New</button>
+      </div>
+
+      <button type="button" class="mx-theme-btn" id="mx-theme-btn">Dark</button>
+    </header>
+
+    <!-- Three-Pane Columns -->
+    <div class="mx-cols">
+      <!-- Column 1: Left Navigation -->
+      <nav class="mx-nav" aria-label="Folders and labels">
+        <button type="button" class="mx-new-btn" id="mx-new-btn">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M10.9 2.5L13.5 5.1L5.6 13H3V10.4L10.9 2.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+            <path d="M9.5 3.9L12.1 6.5" stroke="currentColor" stroke-width="1.3"/>
+          </svg>
+          <span>New message</span>
+        </button>
+
+        <button type="button" class="mx-f-btn is-active" data-view="inbox">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.5 9.2L4.1 3.6H11.9L13.5 9.2V12.4C13.5 12.84 13.14 13.2 12.7 13.2H3.3C2.86 13.2 2.5 12.84 2.5 12.4V9.2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+            <path d="M2.7 9.3H5.7C5.9 10.2 6.8 10.8 8 10.8C9.2 10.8 10.1 10.2 10.3 9.3H13.3" stroke="currentColor" stroke-width="1.3"/>
+          </svg>
+          <span class="mx-f-name">Inbox</span>
+          <span class="mx-f-cnt is-bold" id="mx-cnt-inbox">3</span>
+        </button>
+
+        <button type="button" class="mx-f-btn" data-view="starred">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 2.4L9.7 5.85L13.5 6.4L10.75 9.08L11.4 12.86L8 11.08L4.6 12.86L5.25 9.08L2.5 6.4L6.3 5.85L8 2.4Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+          </svg>
+          <span class="mx-f-name">Starred</span>
+          <span class="mx-f-cnt" id="mx-cnt-starred"></span>
+        </button>
+
+        <button type="button" class="mx-f-btn" data-view="sent">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M13.5 2.5L7.2 8.8M13.5 2.5L9.4 13.5L7.2 8.8L2.5 6.6L13.5 2.5Z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="mx-f-name">Sent</span>
+          <span class="mx-f-cnt" id="mx-cnt-sent"></span>
+        </button>
+
+        <button type="button" class="mx-f-btn" data-view="drafts">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4 2.4H9.8L12.5 5.1V13.1C12.5 13.43 12.23 13.7 11.9 13.7H4C3.67 13.7 3.4 13.43 3.4 13.1V3C3.4 2.67 3.67 2.4 4 2.4Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+            <path d="M5.6 8.2H10.3M5.6 10.6H8.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+          <span class="mx-f-name">Drafts</span>
+          <span class="mx-f-cnt" id="mx-cnt-drafts">1</span>
+        </button>
+
+        <button type="button" class="mx-f-btn" data-view="archive">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="2.3" y="3" width="11.4" height="2.7" rx="0.8" stroke="currentColor" stroke-width="1.3"/>
+            <path d="M3.3 5.7V12.3C3.3 12.8 3.7 13.2 4.2 13.2H11.8C12.3 13.2 12.7 12.8 12.7 12.3V5.7" stroke="currentColor" stroke-width="1.3"/>
+            <path d="M6.4 8.4H9.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+          <span class="mx-f-name">Archive</span>
+          <span class="mx-f-cnt" id="mx-cnt-archive"></span>
+        </button>
+
+        <div class="mx-nav-group">Labels</div>
+
+        <button type="button" class="mx-f-btn" data-view="label:Accounts">
+          <svg class="mx-tag-accounts" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.6 8.4V3.4C2.6 2.96 2.96 2.6 3.4 2.6H8.4L13.4 7.6L8.4 12.6L2.6 8.4Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+            <circle cx="5.6" cy="5.6" r="1" fill="currentColor"/>
+          </svg>
+          <span class="mx-f-name">Accounts</span>
+          <span class="mx-f-cnt" id="mx-cnt-accounts">4</span>
+        </button>
+
+        <button type="button" class="mx-f-btn" data-view="label:Roadmap">
+          <svg class="mx-tag-roadmap" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.6 8.4V3.4C2.6 2.96 2.96 2.6 3.4 2.6H8.4L13.4 7.6L8.4 12.6L2.6 8.4Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+            <circle cx="5.6" cy="5.6" r="1" fill="currentColor"/>
+          </svg>
+          <span class="mx-f-name">Roadmap</span>
+          <span class="mx-f-cnt" id="mx-cnt-roadmap">1</span>
+        </button>
+
+        <button type="button" class="mx-f-btn" data-view="label:Invoices">
+          <svg class="mx-tag-invoices" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.6 8.4V3.4C2.6 2.96 2.96 2.6 3.4 2.6H8.4L13.4 7.6L8.4 12.6L2.6 8.4Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+            <circle cx="5.6" cy="5.6" r="1" fill="currentColor"/>
+          </svg>
+          <span class="mx-f-name">Invoices</span>
+          <span class="mx-f-cnt" id="mx-cnt-invoices">1</span>
+        </button>
+      </nav>
+
+      <!-- Column 2: Message List -->
+      <section class="mx-list" aria-label="Message list">
+        <div class="mx-lh">
+          <h1 id="mx-list-title">Inbox</h1>
+          <div class="mx-seg" role="group" aria-label="Filter messages">
+            <button type="button" class="mx-seg-btn is-active" id="mx-filter-all" data-filter="all">All</button>
+            <button type="button" class="mx-seg-btn" id="mx-filter-unread" data-filter="unread">Unread</button>
+          </div>
+        </div>
+        <div class="mx-rows" id="mx-rows" role="listbox" aria-label="Messages"></div>
+      </section>
+
+      <!-- Column 3: Reading & Reply Pane -->
+      <section class="mx-rd" aria-label="Message reader">
+        <div class="mx-rt">
+          <button type="button" class="mx-back-btn" id="mx-back-btn">
+            <span aria-hidden="true">←</span>
+            <span id="mx-back-label">Inbox</span>
+          </button>
+
+          <button type="button" class="mx-sq-btn" id="mx-act-archive" aria-label="Archive message" title="Archive">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="2.3" y="3" width="11.4" height="2.7" rx="0.8" stroke="currentColor" stroke-width="1.3"/>
+              <path d="M3.3 5.7V12.3C3.3 12.8 3.7 13.2 4.2 13.2H11.8C12.3 13.2 12.7 12.8 12.7 12.3V5.7" stroke="currentColor" stroke-width="1.3"/>
+              <path d="M6.4 8.4H9.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+          </button>
+
+          <button type="button" class="mx-sq-btn" id="mx-act-delete" aria-label="Delete message" title="Delete">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.2 4.4H12.8M6.2 4.4V3.1C6.2 2.77 6.47 2.5 6.8 2.5H9.2C9.53 2.5 9.8 2.77 9.8 3.1V4.4M4.5 4.4L5.1 12.6C5.14 13.05 5.51 13.4 5.96 13.4H10.04C10.49 13.4 10.86 13.05 10.9 12.6L11.5 4.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+
+          <button type="button" class="mx-sq-btn" id="mx-act-star" aria-label="Star message" aria-pressed="false" title="Star">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path id="mx-star-path" d="M8 2.4L9.7 5.85L13.5 6.4L10.75 9.08L11.4 12.86L8 11.08L4.6 12.86L5.25 9.08L2.5 6.4L6.3 5.85L8 2.4Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+            </svg>
+          </button>
+
+          <div class="mx-more-wrap">
+            <button type="button" class="mx-sq-btn" id="mx-act-more" aria-label="More actions" aria-expanded="false" aria-controls="mx-more-menu" title="More">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="4.2" cy="8" r="1.05" fill="currentColor"/>
+                <circle cx="8" cy="8" r="1.05" fill="currentColor"/>
+                <circle cx="11.8" cy="8" r="1.05" fill="currentColor"/>
+              </svg>
+            </button>
+            <div class="mx-more-menu" id="mx-more-menu" role="menu">
+              <button type="button" class="mx-more-item" id="mx-more-unread" role="menuitem">Mark as unread</button>
+              <button type="button" class="mx-more-item" data-toggle-label="Accounts" role="menuitem">Toggle Accounts</button>
+              <button type="button" class="mx-more-item" data-toggle-label="Roadmap" role="menuitem">Toggle Roadmap</button>
+              <button type="button" class="mx-more-item" data-toggle-label="Invoices" role="menuitem">Toggle Invoices</button>
+            </div>
+          </div>
+
+          <span class="mx-pos" id="mx-pos-label">1 of 7</span>
+
+          <button type="button" class="mx-sq-btn" id="mx-prev-btn" aria-label="Previous message">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4.8 9.6L8 6.4L11.2 9.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button type="button" class="mx-sq-btn" id="mx-next-btn" aria-label="Next message">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4.8 6.4L8 9.6L11.2 6.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="mx-read" id="mx-read"></div>
+
+        <form class="mx-reply" id="mx-reply-form" novalidate>
+          <textarea id="mx-reply-input" placeholder="Reply to Clara..." aria-label="Reply message"></textarea>
+          <div class="mx-reply-ft">
+            <span class="mx-hint">⌘ Enter to send</span>
+            <button type="submit" class="mx-send-btn is-empty" id="mx-reply-send">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M13.5 2.5L7.2 8.8M13.5 2.5L9.4 13.5L7.2 8.8L2.5 6.6L13.5 2.5Z" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Send</span>
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <!-- Floating New Message Composer Dialog -->
+    <form class="mx-comp" id="mx-comp" role="dialog" aria-label="New message" novalidate>
+      <div class="mx-comp-row">
+        <label for="mx-comp-to">To</label>
+        <input type="email" id="mx-comp-to" placeholder="name@company.com" autocomplete="off">
+      </div>
+      <div class="mx-comp-row">
+        <label for="mx-comp-subj">Subject</label>
+        <input type="text" id="mx-comp-subj" placeholder="Subject" autocomplete="off">
+      </div>
+      <textarea class="mx-comp-body" id="mx-comp-body" placeholder="Write your message" aria-label="Message body"></textarea>
+      <div class="mx-comp-ft">
+        <button type="button" class="mx-discard-btn" id="mx-comp-discard">Discard</button>
+        <button type="submit" class="mx-send-btn" id="mx-comp-send">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M13.5 2.5L7.2 8.8M13.5 2.5L9.4 13.5L7.2 8.8L2.5 6.6L13.5 2.5Z" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Send</span>
+        </button>
+      </div>
+    </form>
+
+    <div class="mx-status" id="mx-status" aria-hidden="true"></div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const darkMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  const elApp = document.getElementById('mx-app');
+  const elLive = document.getElementById('mx-live');
+  const elStatus = document.getElementById('mx-status');
+  if (isStatic) elApp.classList.add('is-static');
+
+  // Dual-theme handling: read only ?theme=light|dark
+  let explicitTheme = params.get('theme');
+  if (explicitTheme !== 'light' && explicitTheme !== 'dark') {
+    explicitTheme = null;
+  }
+
+  const elThemeBtn = document.getElementById('mx-theme-btn');
+
+  function getEffectiveTheme() {
+    if (explicitTheme) return explicitTheme;
+    return darkMediaQuery.matches ? 'dark' : 'light';
+  }
+
+  function applyTheme() {
+    if (explicitTheme) {
+      document.documentElement.setAttribute('data-theme', explicitTheme);
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    elThemeBtn.textContent = getEffectiveTheme() === 'dark' ? 'Light' : 'Dark';
+  }
+
+  applyTheme();
+  darkMediaQuery.addEventListener('change', () => {
+    applyTheme();
+  });
+
+  elThemeBtn.addEventListener('click', () => {
+    explicitTheme = getEffectiveTheme() === 'dark' ? 'light' : 'dark';
+    applyTheme();
+  });
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 14px Inter'),
+      document.fonts.load('500 14px Inter'),
+      document.fonts.load('600 14px Inter')
+    ]).catch(() => {});
+  }
+
+  // Original monochrome line-art SVG character portraits (fixed #FFFFFF circle face plate)
+  const PORTRAITS = {
+    clara: `<svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <circle cx="18" cy="18" r="18" fill="#FFFFFF"/>
+      <path d="M10.5 18C10.5 11.4 13.8 8.4 18 8.4C22.2 8.4 25.5 11.4 25.5 18H10.5Z" fill="#1B1B1F"/>
+      <rect x="12.6" y="11.6" width="10.8" height="14" rx="5.4" fill="#FFFFFF" stroke="#1B1B1F" stroke-width="1.35"/>
+      <path d="M12.6 15.6C14.8 13.5 18.2 12.6 23.4 14.5C22.9 11.5 20.8 10.2 18 10.2C15 10.2 12.9 12.2 12.6 15.6Z" fill="#1B1B1F"/>
+      <circle cx="15.8" cy="18.2" r="0.95" fill="#1B1B1F"/>
+      <circle cx="20.2" cy="18.2" r="0.95" fill="#1B1B1F"/>
+      <path d="M16.1 22C17 22.9 19 22.9 19.9 22" stroke="#1B1B1F" stroke-width="1.25" stroke-linecap="round"/>
+      <path d="M10.8 32.5C12.3 28.8 14.9 27.2 18 27.2C21.1 27.2 23.7 28.8 25.2 32.5" stroke="#1B1B1F" stroke-width="1.35" stroke-linecap="round"/>
+    </svg>`,
+    mateo: `<svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <circle cx="18" cy="18" r="18" fill="#FFFFFF"/>
+      <path d="M10 19.8C10 12.2 13.3 8.6 18 8.6C22.7 8.6 26 12.2 26 19.8C26 22.4 25.2 24.4 24 25.6H12C10.8 24.4 10 22.4 10 19.8Z" fill="#1B1B1F"/>
+      <rect x="12.8" y="12" width="10.4" height="13.6" rx="5.2" fill="#FFFFFF" stroke="#1B1B1F" stroke-width="1.35"/>
+      <path d="M12.8 16.4C15.1 15 17 13.6 18.2 12C19.6 13.8 21.3 15.1 23.2 16C22.8 12.8 20.8 11.2 18 11.2C15.2 11.2 13.2 12.8 12.8 16.4Z" fill="#1B1B1F"/>
+      <circle cx="15.8" cy="18.3" r="0.95" fill="#1B1B1F"/>
+      <circle cx="20.2" cy="18.3" r="0.95" fill="#1B1B1F"/>
+      <path d="M16.2 22.1C17.1 22.8 18.9 22.8 19.8 22.1" stroke="#1B1B1F" stroke-width="1.25" stroke-linecap="round"/>
+      <path d="M11.2 32.5C12.7 28.9 15.1 27.3 18 27.3C20.9 27.3 23.3 28.9 24.8 32.5" stroke="#1B1B1F" stroke-width="1.35" stroke-linecap="round"/>
+    </svg>`,
+    nadia: `<svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <circle cx="18" cy="18" r="18" fill="#FFFFFF"/>
+      <circle cx="18" cy="8.2" r="2.8" fill="#1B1B1F"/>
+      <rect x="12.7" y="11.8" width="10.6" height="13.8" rx="5.3" fill="#FFFFFF" stroke="#1B1B1F" stroke-width="1.35"/>
+      <path d="M12.7 15.8C14.3 13.4 16.5 12.6 18 12.6C19.5 12.6 21.7 13.4 23.3 15.8V14.2C23.3 11.6 21 9.8 18 9.8C15 9.8 12.7 11.6 12.7 14.2V15.8Z" fill="#1B1B1F"/>
+      <circle cx="15.7" cy="18.2" r="1.7" stroke="#1B1B1F" stroke-width="1.15"/>
+      <circle cx="20.3" cy="18.2" r="1.7" stroke="#1B1B1F" stroke-width="1.15"/>
+      <path d="M17.4 18.2H18.6" stroke="#1B1B1F" stroke-width="1.15"/>
+      <path d="M16.3 22.1C17.2 22.8 18.8 22.8 19.7 22.1" stroke="#1B1B1F" stroke-width="1.25" stroke-linecap="round"/>
+      <path d="M11 32.5C12.5 28.9 15 27.3 18 27.3C21 27.3 23.5 28.9 25 32.5" stroke="#1B1B1F" stroke-width="1.35" stroke-linecap="round"/>
+    </svg>`,
+    ledger: `<svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <circle cx="18" cy="18" r="18" fill="#FFFFFF"/>
+      <rect x="12.6" y="11.6" width="10.8" height="14" rx="5.4" fill="#FFFFFF" stroke="#1B1B1F" stroke-width="1.35"/>
+      <path d="M12.6 15.2C14.2 12.8 16.4 11.8 18.4 11.8C20.3 11.8 22.1 12.7 23.4 14.8C23 11.4 20.8 9.6 18 9.6C15 9.6 12.9 11.6 12.6 15.2Z" fill="#1B1B1F"/>
+      <circle cx="15.8" cy="18.1" r="0.95" fill="#1B1B1F"/>
+      <circle cx="20.2" cy="18.1" r="0.95" fill="#1B1B1F"/>
+      <path d="M16.1 21.8C17.1 22.7 18.9 22.7 19.9 21.8" stroke="#1B1B1F" stroke-width="1.25" stroke-linecap="round"/>
+      <path d="M11 32.5C12.5 28.8 15 27.2 18 27.2C21 27.2 23.5 28.8 25 32.5" stroke="#1B1B1F" stroke-width="1.35" stroke-linecap="round"/>
+    </svg>`,
+    elena: `<svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <circle cx="18" cy="18" r="18" fill="#FFFFFF"/>
+      <path d="M9.8 20.5C9.8 12.4 13.1 8.5 18 8.5C22.9 8.5 26.2 12.4 26.2 20.5C26.2 23.2 25.4 25.3 24 26.6H12C10.6 25.3 9.8 23.2 9.8 20.5Z" fill="#1B1B1F"/>
+      <rect x="12.8" y="12" width="10.4" height="13.6" rx="5.2" fill="#FFFFFF" stroke="#1B1B1F" stroke-width="1.35"/>
+      <path d="M12.8 16.5C14.8 14.2 17.6 13.5 23.2 15.8C22.8 12.6 20.7 11 18 11C15.1 11 13.1 12.8 12.8 16.5Z" fill="#1B1B1F"/>
+      <circle cx="15.8" cy="18.3" r="0.95" fill="#1B1B1F"/>
+      <circle cx="20.2" cy="18.3" r="0.95" fill="#1B1B1F"/>
+      <path d="M16.1 22C17 22.8 19 22.8 19.9 22" stroke="#1B1B1F" stroke-width="1.25" stroke-linecap="round"/>
+      <path d="M11.2 32.5C12.7 28.9 15.1 27.3 18 27.3C20.9 27.3 23.3 28.9 24.8 32.5" stroke="#1B1B1F" stroke-width="1.35" stroke-linecap="round"/>
+    </svg>`,
+    jonas: `<svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <circle cx="18" cy="18" r="18" fill="#FFFFFF"/>
+      <path d="M11.2 17.4C11.2 11.4 14 8.8 18 8.8C22 8.8 24.8 11.4 24.8 17.4H11.2Z" fill="#1B1B1F"/>
+      <rect x="12.7" y="11.8" width="10.6" height="13.8" rx="5.3" fill="#FFFFFF" stroke="#1B1B1F" stroke-width="1.35"/>
+      <path d="M12.8 15.8C15 14 18.3 13.4 23.2 15C22.8 12.2 20.8 10.6 18 10.6C15.2 10.6 13.1 12.3 12.8 15.8Z" fill="#1B1B1F"/>
+      <circle cx="15.8" cy="18.2" r="0.95" fill="#1B1B1F"/>
+      <circle cx="20.2" cy="18.2" r="0.95" fill="#1B1B1F"/>
+      <path d="M16.2 21.9C17.1 22.7 18.9 22.7 19.8 21.9" stroke="#1B1B1F" stroke-width="1.25" stroke-linecap="round"/>
+      <path d="M11 32.5C12.5 28.9 15 27.3 18 27.3C21 27.3 23.5 28.9 25 32.5" stroke="#1B1B1F" stroke-width="1.35" stroke-linecap="round"/>
+    </svg>`,
+    hannah: `<svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <circle cx="18" cy="18" r="18" fill="#FFFFFF"/>
+      <rect x="12.7" y="11.8" width="10.6" height="13.8" rx="5.3" fill="#FFFFFF" stroke="#1B1B1F" stroke-width="1.35"/>
+      <path d="M12.7 15.5C14.7 13.4 17.5 12.8 23.3 14.8C22.9 11.7 20.8 10 18 10C15.1 10 13 11.9 12.7 15.5Z" fill="#1B1B1F"/>
+      <circle cx="15.8" cy="18.2" r="0.95" fill="#1B1B1F"/>
+      <circle cx="20.2" cy="18.2" r="0.95" fill="#1B1B1F"/>
+      <path d="M16.2 22C17.1 22.8 18.9 22.8 19.8 22" stroke="#1B1B1F" stroke-width="1.25" stroke-linecap="round"/>
+      <path d="M11.2 32.5C12.7 28.9 15.1 27.3 18 27.3C20.9 27.3 23.3 28.9 24.8 32.5" stroke="#1B1B1F" stroke-width="1.35" stroke-linecap="round"/>
+    </svg>`,
+    samir: `<svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <circle cx="18" cy="18" r="18" fill="#FFFFFF"/>
+      <path d="M11.6 16.8C11.6 11.2 14.2 8.8 18 8.8C21.8 8.8 24.4 11.2 24.4 16.8H11.6Z" fill="#1B1B1F"/>
+      <rect x="12.7" y="11.8" width="10.6" height="13.8" rx="5.3" fill="#FFFFFF" stroke="#1B1B1F" stroke-width="1.35"/>
+      <path d="M12.8 15.4C14.8 13.6 18 13.2 23.2 14.8C22.7 11.8 20.6 10.4 18 10.4C15.2 10.4 13.1 12 12.8 15.4Z" fill="#1B1B1F"/>
+      <circle cx="15.8" cy="18.2" r="0.95" fill="#1B1B1F"/>
+      <circle cx="20.2" cy="18.2" r="0.95" fill="#1B1B1F"/>
+      <path d="M16.1 21.8C17.1 22.6 18.9 22.6 19.9 21.8" stroke="#1B1B1F" stroke-width="1.25" stroke-linecap="round"/>
+      <path d="M11 32.5C12.5 28.9 15 27.3 18 27.3C21 27.3 23.5 28.9 25 32.5" stroke="#1B1B1F" stroke-width="1.35" stroke-linecap="round"/>
+    </svg>`
+  };
+
+  const LABEL_CLASS = {
+    Accounts: 'mx-tag-accounts',
+    Roadmap: 'mx-tag-roadmap',
+    Invoices: 'mx-tag-invoices'
+  };
+
+  // Original messages dataset (7 Inbox + 1 Drafts + 1 Sent + 1 Archive)
+  // Inbox unread = 3; Accounts = 4, Roadmap = 1, Invoices = 1
+  let messages = [
+    {
+      id: 'm1',
+      folder: 'inbox',
+      sender: 'Clara Navarro',
+      firstName: 'Clara',
+      email: 'clara@cedargrid.co',
+      avatar: 'clara',
+      time: '10:12',
+      subject: 'Seats for the ops team',
+      snippet: 'Works for us. Can you send the 40 seat quote by Friday? Finance wants it before quarter close.',
+      unread: true,
+      starred: false,
+      labels: ['Accounts'],
+      paragraphs: [
+        'Hi Samir,',
+        'We ran the reporting workflow with the whole operations team this week and it works well for us. Can you send over the 40 seat quote by Friday? Finance wants it signed before the quarter closes.',
+        'Thanks, Clara'
+      ],
+      attachment: { name: 'Cedargrid-seats.pdf', size: 'PDF · 184 KB', downloaded: false },
+      thread: [
+        { actor: 'Samir Patel', avatar: 'samir', action: 'sent the pricing', when: 'Mon' },
+        { actor: 'Clara Navarro', avatar: 'clara', action: 'opened it 3 times', when: 'Tue' }
+      ]
+    },
+    {
+      id: 'm2',
+      folder: 'inbox',
+      sender: 'Mateo Lind',
+      firstName: 'Mateo',
+      email: 'mateo@northloom.io',
+      avatar: 'mateo',
+      time: '09:40',
+      subject: 'Trial extension',
+      snippet: 'Thanks, that gives our analysts enough runway to test the staging connector next week.',
+      unread: true,
+      starred: false,
+      labels: ['Accounts'],
+      paragraphs: [
+        'Hi Samir,',
+        'Thanks, that gives our analysts enough runway to test the staging connector next week alongside our warehouse sync.',
+        'Best, Mateo'
+      ],
+      attachment: null,
+      thread: [
+        { actor: 'Samir Patel', avatar: 'samir', action: 'extended workspace trial by 14 days', when: 'Mon' }
+      ]
+    },
+    {
+      id: 'm3',
+      folder: 'inbox',
+      sender: 'Nadia Sterling',
+      firstName: 'Nadia',
+      email: 'nadia@kestrel.dev',
+      avatar: 'nadia',
+      time: 'Yesterday',
+      subject: 'Release notes for 3.2',
+      snippet: 'Draft is in the shared folder, can you double-check the webhook retry timing section?',
+      unread: true,
+      starred: false,
+      labels: ['Roadmap'],
+      paragraphs: [
+        'Hey Samir,',
+        'The 3.2 release notes draft is in the shared folder. Can you double-check the webhook retry timing section before we publish tomorrow morning?',
+        '— Nadia'
+      ],
+      attachment: { name: 'Kestrel-3.2-notes.pdf', size: 'PDF · 96 KB', downloaded: false },
+      thread: []
+    },
+    {
+      id: 'm4',
+      folder: 'inbox',
+      sender: 'LedgerPay',
+      firstName: 'LedgerPay',
+      email: 'receipts@ledgerpay.co',
+      avatar: 'ledger',
+      time: 'Yesterday',
+      subject: 'Your receipt from Ridgeway',
+      snippet: 'Receipt #3084-7719 — $420.00 paid for monthly compute & archival storage.',
+      unread: false,
+      starred: false,
+      labels: ['Invoices'],
+      paragraphs: [
+        'Hello,',
+        'This confirms payment of $420.00 to Ridgeway Cloud on card ending in 4821 (Receipt #3084-7719). Your downloadable statement is attached below.',
+        'Ridgeway Billing'
+      ],
+      attachment: { name: 'Receipt-3084-7719.pdf', size: 'PDF · 62 KB', downloaded: false },
+      thread: []
+    },
+    {
+      id: 'm5',
+      folder: 'inbox',
+      sender: 'Elena Vance',
+      firstName: 'Elena',
+      email: 'elena@solstice.studio',
+      avatar: 'elena',
+      time: 'May 14',
+      subject: 'Interface kit',
+      snippet: 'Loved the updated layout kit, sharing it with our product designers during critique today.',
+      unread: false,
+      starred: false,
+      labels: ['Accounts'],
+      paragraphs: [
+        'Hi Samir,',
+        'Loved the updated layout kit — we are sharing it with our product designers during critique today and should have consolidated feedback by Thursday.',
+        'Warmly, Elena'
+      ],
+      attachment: null,
+      thread: []
+    },
+    {
+      id: 'm6',
+      folder: 'inbox',
+      sender: 'Jonas Weber',
+      firstName: 'Jonas',
+      email: 'jonas@aveline.org',
+      avatar: 'jonas',
+      time: 'May 13',
+      subject: 'Intro: Aveline x Harbor',
+      snippet: 'Mina suggested we talk about migrating our regional workspaces over the summer.',
+      unread: false,
+      starred: false,
+      labels: [],
+      paragraphs: [
+        'Hi Samir,',
+        'Mina suggested we talk about migrating our regional workspaces over the summer. Are you free for twenty minutes early next week?',
+        'Best, Jonas'
+      ],
+      attachment: null,
+      thread: []
+    },
+    {
+      id: 'm7',
+      folder: 'inbox',
+      sender: 'Hannah Cho',
+      firstName: 'Hannah',
+      email: 'hannah@vervecloud.co',
+      avatar: 'hannah',
+      time: 'May 12',
+      subject: 'Security review',
+      snippet: 'Our compliance team completed the questionnaire and attached the signed architecture summary.',
+      unread: false,
+      starred: false,
+      labels: ['Accounts'],
+      paragraphs: [
+        'Hi Samir,',
+        'Our compliance team completed the vendor questionnaire and attached the signed architecture summary. Let us know if procurement needs anything else.',
+        'Thanks, Hannah'
+      ],
+      attachment: { name: 'Verve-security-2026.pdf', size: 'PDF · 240 KB', downloaded: false },
+      thread: []
+    },
+    {
+      id: 'd1',
+      folder: 'drafts',
+      sender: 'Samir Patel',
+      firstName: 'Samir',
+      email: 'samir@harborhq.co',
+      avatar: 'samir',
+      time: 'Draft',
+      subject: 'Q3 rollout schedule',
+      snippet: 'Drafting proposed onboarding milestones for the 40-seat Cedargrid workspace...',
+      unread: false,
+      starred: false,
+      labels: [],
+      paragraphs: [
+        'Hi Clara,',
+        'Here is the proposed two-week onboarding schedule for your operations leads along with SSO provisioning steps.',
+        'Best, Samir'
+      ],
+      attachment: null,
+      thread: []
+    }
+  ];
+
+  // Parse URL params
+  const folderParam = (params.get('folder') || 'inbox').toLowerCase();
+  const folderMap = {
+    inbox: 'inbox',
+    starred: 'starred',
+    sent: 'sent',
+    drafts: 'drafts',
+    archive: 'archive',
+    accounts: 'label:Accounts',
+    roadmap: 'label:Roadmap',
+    invoices: 'label:Invoices'
+  };
+  let currentView = folderMap[folderParam] || 'inbox';
+  let currentFilter = params.get('filter') === 'unread' ? 'unread' : 'all';
+  let searchQuery = '';
+  let composerOpen = params.get('compose') === '1';
+  let moreOpen = false;
+
+  const initialMailIdx = Number(params.get('mail'));
+  let selectedId = (!Number.isNaN(initialMailIdx) && initialMailIdx >= 0 && initialMailIdx < 7)
+    ? messages[initialMailIdx].id
+    : 'm1';
+
+  const elRows = document.getElementById('mx-rows');
+  const elListTitle = document.getElementById('mx-list-title');
+  const elBackLabel = document.getElementById('mx-back-label');
+  const elRead = document.getElementById('mx-read');
+  const elPosLabel = document.getElementById('mx-pos-label');
+  const elPrevBtn = document.getElementById('mx-prev-btn');
+  const elNextBtn = document.getElementById('mx-next-btn');
+  const elStarBtn = document.getElementById('mx-act-star');
+  const elStarPath = document.getElementById('mx-star-path');
+  const elMoreBtn = document.getElementById('mx-act-more');
+  const elMoreMenu = document.getElementById('mx-more-menu');
+  const elMoreUnread = document.getElementById('mx-more-unread');
+  const elReplyForm = document.getElementById('mx-reply-form');
+  const elReplyInput = document.getElementById('mx-reply-input');
+  const elReplySend = document.getElementById('mx-reply-send');
+  const elComp = document.getElementById('mx-comp');
+  const elCompTo = document.getElementById('mx-comp-to');
+  const elCompSubj = document.getElementById('mx-comp-subj');
+  const elCompBody = document.getElementById('mx-comp-body');
+  const elSearchInput = document.getElementById('mx-search-input');
+  const elCompactFolder = document.getElementById('mx-compact-folder');
+
+  let statusTimer = null;
+  function notify(msg) {
+    elLive.textContent = msg;
+    elStatus.textContent = msg;
+    elStatus.classList.add('is-on');
+    if (statusTimer) clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => {
+      elStatus.classList.remove('is-on');
+    }, 1800);
+  }
+
+  function tagIconSvg(label) {
+    const cls = LABEL_CLASS[label] || '';
+    return `<svg class="${cls}" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M2.6 8.4V3.4C2.6 2.96 2.96 2.6 3.4 2.6H8.4L13.4 7.6L8.4 12.6L2.6 8.4Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+      <circle cx="5.6" cy="5.6" r="1" fill="currentColor"/>
+    </svg>`;
+  }
+
+  function getViewTitle(view) {
+    if (view.startsWith('label:')) return view.slice(6);
+    return view.charAt(0).toUpperCase() + view.slice(1);
+  }
+
+  function getVisibleMessages() {
+    return messages.filter((m) => {
+      if (currentView === 'starred') {
+        if (!m.starred || m.folder === 'trash') return false;
+      } else if (currentView.startsWith('label:')) {
+        const lbl = currentView.slice(6);
+        if (m.folder === 'trash' || !m.labels.includes(lbl)) return false;
+      } else if (m.folder !== currentView) {
+        return false;
+      }
+      if (currentFilter === 'unread' && !m.unread) return false;
+      if (searchQuery) {
+        const hay = `${m.sender} ${m.email} ${m.subject} ${m.snippet} ${m.labels.join(' ')}`.toLowerCase();
+        if (!hay.includes(searchQuery)) return false;
+      }
+      return true;
+    });
+  }
+
+  function updateSidebarCounts() {
+    const inboxUnread = messages.filter((m) => m.folder === 'inbox' && m.unread).length;
+    const starredCnt = messages.filter((m) => m.starred && m.folder !== 'trash').length;
+    const sentCnt = messages.filter((m) => m.folder === 'sent').length;
+    const draftsCnt = messages.filter((m) => m.folder === 'drafts').length;
+    const archiveCnt = messages.filter((m) => m.folder === 'archive').length;
+
+    const countLabel = (lbl) => messages.filter((m) => m.folder !== 'trash' && m.labels.includes(lbl)).length;
+
+    document.getElementById('mx-cnt-inbox').textContent = inboxUnread > 0 ? String(inboxUnread) : '';
+    document.getElementById('mx-cnt-starred').textContent = starredCnt > 0 ? String(starredCnt) : '';
+    document.getElementById('mx-cnt-sent').textContent = sentCnt > 0 ? String(sentCnt) : '';
+    document.getElementById('mx-cnt-drafts').textContent = draftsCnt > 0 ? String(draftsCnt) : '';
+    document.getElementById('mx-cnt-archive').textContent = archiveCnt > 0 ? String(archiveCnt) : '';
+
+    document.getElementById('mx-cnt-accounts').textContent = String(countLabel('Accounts') || '');
+    document.getElementById('mx-cnt-roadmap').textContent = String(countLabel('Roadmap') || '');
+    document.getElementById('mx-cnt-invoices').textContent = String(countLabel('Invoices') || '');
+
+    document.querySelectorAll('.mx-nav .mx-f-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.view === currentView);
+    });
+    elCompactFolder.value = currentView;
+
+    const title = getViewTitle(currentView);
+    elListTitle.textContent = title;
+    elBackLabel.textContent = title;
+
+    document.getElementById('mx-filter-all').classList.toggle('is-active', currentFilter === 'all');
+    document.getElementById('mx-filter-unread').classList.toggle('is-active', currentFilter === 'unread');
+  }
+
+  function ensureSelection(list) {
+    if (!list.length) {
+      selectedId = null;
+      return null;
+    }
+    const found = list.find((m) => m.id === selectedId);
+    if (found) return found;
+    selectedId = list[0].id;
+    return list[0];
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderListAndReader() {
+    updateSidebarCounts();
+    const visible = getVisibleMessages();
+    const current = ensureSelection(visible);
+
+    if (!visible.length) {
+      elRows.innerHTML = `
+        <div class="mx-list-empty">
+          <p>No messages in ${escapeHtml(getViewTitle(currentView))}.</p>
+          ${(currentFilter === 'unread' || searchQuery)
+            ? '<button type="button" class="mx-empty-reset" id="mx-reset-filter">Show all messages</button>'
+            : ''}
+        </div>
+      `;
+      const resetBtn = document.getElementById('mx-reset-filter');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          currentFilter = 'all';
+          searchQuery = '';
+          elSearchInput.value = '';
+          renderListAndReader();
+          const firstRow = elRows.querySelector('.mx-row');
+          if (firstRow) firstRow.focus();
+        });
+      }
+    } else {
+      elRows.innerHTML = visible.map((m) => `
+        <div class="mx-row-fold" data-fold-id="${m.id}">
+          <div class="mx-row-inner">
+            <div class="mx-row${m.id === selectedId ? ' is-selected' : ''}${m.unread ? ' is-unread' : ''}"
+                 role="option"
+                 tabindex="0"
+                 aria-selected="${m.id === selectedId ? 'true' : 'false'}"
+                 data-mail-id="${m.id}">
+              <div class="mx-av">${PORTRAITS[m.avatar] || PORTRAITS.clara}</div>
+              <b class="mx-row-sender">${escapeHtml(m.sender)}</b>
+              <time class="mx-row-time">${escapeHtml(m.time)}</time>
+              <div class="mx-row-sub"><i class="mx-row-subj">${escapeHtml(m.subject)}</i> · ${escapeHtml(m.snippet)}</div>
+              ${m.labels.length ? `
+                <div class="mx-row-tags">
+                  ${m.labels.map((lbl) => `<span class="mx-tag-pill">${tagIconSvg(lbl)}${escapeHtml(lbl)}</span>`).join('')}
+                </div>
+              ` : ''}
+              <div class="mx-row-acts">
+                <button type="button" class="mx-row-act-btn" data-row-act="archive" data-id="${m.id}" aria-label="Archive ${escapeHtml(m.subject)}" title="Archive">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="2.3" y="3" width="11.4" height="2.7" rx="0.8" stroke="currentColor" stroke-width="1.3"/>
+                    <path d="M3.3 5.7V12.3C3.3 12.8 3.7 13.2 4.2 13.2H11.8C12.3 13.2 12.7 12.8 12.7 12.3V5.7" stroke="currentColor" stroke-width="1.3"/>
+                    <path d="M6.4 8.4H9.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                  </svg>
+                </button>
+                <button type="button" class="mx-row-act-btn" data-row-act="delete" data-id="${m.id}" aria-label="Delete ${escapeHtml(m.subject)}" title="Delete">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M3.2 4.4H12.8M6.2 4.4V3.1C6.2 2.77 6.47 2.5 6.8 2.5H9.2C9.53 2.5 9.8 2.77 9.8 3.1V4.4M4.5 4.4L5.1 12.6C5.14 13.05 5.51 13.4 5.96 13.4H10.04C10.49 13.4 10.86 13.05 10.9 12.6L11.5 4.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      elRows.querySelectorAll('.mx-row').forEach((row) => {
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.mx-row-act-btn')) return;
+          selectMail(row.dataset.mailId, true);
+        });
+        row.addEventListener('keydown', (e) => {
+          if (e.target.closest('.mx-row-act-btn')) return;
+          const allRows = [...elRows.querySelectorAll('.mx-row')];
+          const idx = allRows.indexOf(row);
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectMail(row.dataset.mailId, true);
+          } else if (e.key === 'ArrowDown' && idx < allRows.length - 1) {
+            e.preventDefault();
+            selectMail(allRows[idx + 1].dataset.mailId, false);
+            elRows.querySelector(`.mx-row[data-mail-id="${selectedId}"]`)?.focus();
+          } else if (e.key === 'ArrowUp' && idx > 0) {
+            e.preventDefault();
+            selectMail(allRows[idx - 1].dataset.mailId, false);
+            elRows.querySelector(`.mx-row[data-mail-id="${selectedId}"]`)?.focus();
+          }
+        });
+      });
+
+      elRows.querySelectorAll('.mx-row-act-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeOrArchiveRow(btn.dataset.id, btn.dataset.rowAct);
+        });
+      });
+    }
+
+    renderReader(current, visible);
+  }
+
+  function renderReader(mail, visible) {
+    const hasActions = Boolean(mail);
+    document.getElementById('mx-act-archive').disabled = !hasActions;
+    document.getElementById('mx-act-delete').disabled = !hasActions;
+    elStarBtn.disabled = !hasActions;
+    elMoreBtn.disabled = !hasActions;
+
+    if (!mail) {
+      elPosLabel.textContent = '0 of 0';
+      elPrevBtn.disabled = true;
+      elNextBtn.disabled = true;
+      elRead.innerHTML = `<div class="mx-list-empty"><p>Select a conversation to read.</p></div>`;
+      elReplyForm.hidden = true;
+      return;
+    }
+
+    elReplyForm.hidden = false;
+    const idx = visible.findIndex((m) => m.id === mail.id);
+    elPosLabel.textContent = `${idx + 1} of ${visible.length}`;
+    elPrevBtn.disabled = idx <= 0;
+    elNextBtn.disabled = idx >= visible.length - 1;
+
+    elStarBtn.classList.toggle('is-starred', mail.starred);
+    elStarBtn.setAttribute('aria-pressed', mail.starred ? 'true' : 'false');
+    elStarPath.setAttribute('fill', mail.starred ? 'currentColor' : 'none');
+    elMoreUnread.textContent = mail.unread ? 'Mark as read' : 'Mark as unread';
+    elReplyInput.placeholder = `Reply to ${mail.firstName}...`;
+
+    elRead.innerHTML = `
+      <div class="mx-pane">
+        <h2 class="mx-read-subject">${escapeHtml(mail.subject)}</h2>
+        ${mail.labels.length ? `
+          <div class="mx-read-chips">
+            ${mail.labels.map((lbl) => `<span class="mx-tag-pill">${tagIconSvg(lbl)}${escapeHtml(lbl)}</span>`).join('')}
+          </div>
+        ` : ''}
+        <div class="mx-from">
+          <div class="mx-av mx-av-lg">${PORTRAITS[mail.avatar] || PORTRAITS.clara}</div>
+          <div class="mx-from-tx">
+            <b class="mx-from-name">${escapeHtml(mail.sender)}</b>
+            <small class="mx-from-email">${escapeHtml(mail.email)}</small>
+          </div>
+          <time class="mx-from-time">${escapeHtml(mail.time)}</time>
+        </div>
+
+        <div class="mx-body">
+          ${mail.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}
+        </div>
+
+        ${mail.attachment ? `
+          <button type="button" class="mx-att" id="mx-att-btn">
+            <span class="mx-att-ic">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                ${mail.attachment.downloaded
+                  ? '<path d="M3.8 8.3L6.7 11.2L12.4 5.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+                  : '<path d="M4.2 2.4H9.6L12.4 5.2V13C12.4 13.33 12.13 13.6 11.8 13.6H4.2C3.87 13.6 3.6 13.33 3.6 13V3C3.6 2.67 3.87 2.4 4.2 2.4Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.4 2.6V5.4H12.2" stroke="currentColor" stroke-width="1.3"/>'}
+              </svg>
+            </span>
+            <span class="mx-att-meta">
+              <b class="mx-att-name">${escapeHtml(mail.attachment.name)}</b>
+              <small class="mx-att-size">${mail.attachment.downloaded ? 'Downloaded · 184 KB' : escapeHtml(mail.attachment.size)}</small>
+            </span>
+          </button>
+        ` : ''}
+
+        ${mail.thread && mail.thread.length ? `
+          <div class="mx-thread">
+            ${mail.thread.map((ev) => `
+              <div class="mx-ev">
+                <div class="mx-av">${PORTRAITS[ev.avatar] || PORTRAITS.samir}</div>
+                <span class="mx-ev-tx"><b>${escapeHtml(ev.actor)}</b> ${escapeHtml(ev.action)}</span>
+                <time class="mx-ev-time">${escapeHtml(ev.when)}</time>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    const attBtn = document.getElementById('mx-att-btn');
+    if (attBtn && mail.attachment) {
+      attBtn.addEventListener('click', () => {
+        mail.attachment.downloaded = !mail.attachment.downloaded;
+        renderReader(mail, getVisibleMessages());
+        document.getElementById('mx-att-btn')?.focus();
+        notify(mail.attachment.downloaded ? `Saved ${mail.attachment.name}` : mail.attachment.name);
+      });
+    }
+  }
+
+  function selectMail(id, openMobilePane) {
+    const target = messages.find((m) => m.id === id);
+    if (!target) return;
+    selectedId = id;
+    if (openMobilePane && window.innerWidth <= 640) {
+      target.unread = false;
+      elApp.classList.add('is-mobile-reading');
+      renderListAndReader();
+      document.getElementById('mx-back-btn').focus();
+      return;
+    }
+    renderListAndReader();
+  }
+
+  function removeOrArchiveRow(id, mode) {
+    const visibleBefore = getVisibleMessages();
+    const idx = visibleBefore.findIndex((m) => m.id === id);
+    const target = messages.find((m) => m.id === id);
+    if (!target) return;
+
+    const fold = elRows.querySelector(`.mx-row-fold[data-fold-id="${id}"]`);
+    const applyMutation = () => {
+      target.folder = mode === 'delete' ? 'trash' : 'archive';
+      const visibleAfter = getVisibleMessages();
+      if (selectedId === id) {
+        const nextPick = visibleAfter[Math.min(idx, visibleAfter.length - 1)];
+        selectedId = nextPick ? nextPick.id : null;
+      }
+      if (!visibleAfter.length) {
+        elApp.classList.remove('is-mobile-reading');
+      }
+      renderListAndReader();
+      // Preserve accessible focus so it never drops back to body
+      const focusRow = selectedId ? elRows.querySelector(`.mx-row[data-mail-id="${selectedId}"]`) : null;
+      const resetBtn = document.getElementById('mx-reset-filter');
+      if (focusRow && window.innerWidth > 640) focusRow.focus();
+      else if (resetBtn) resetBtn.focus();
+      else document.getElementById('mx-filter-all').focus();
+
+      notify(mode === 'delete' ? 'Moved conversation to trash' : 'Archived conversation');
+    };
+
+    if (!fold || isStatic || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      applyMutation();
+    } else {
+      fold.classList.add('is-collapsing');
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        applyMutation();
+      };
+      fold.addEventListener('transitionend', finish, { once: true });
+      setTimeout(finish, 380);
+    }
+  }
+
+  // Folder & filter wiring
+  document.querySelectorAll('.mx-nav .mx-f-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      currentView = btn.dataset.view;
+      elApp.classList.remove('is-mobile-reading');
+      renderListAndReader();
+    });
+  });
+
+  elCompactFolder.addEventListener('change', () => {
+    currentView = elCompactFolder.value;
+    renderListAndReader();
+  });
+
+  document.getElementById('mx-filter-all').addEventListener('click', () => {
+    currentFilter = 'all';
+    renderListAndReader();
+  });
+
+  document.getElementById('mx-filter-unread').addEventListener('click', () => {
+    currentFilter = 'unread';
+    renderListAndReader();
+  });
+
+  elSearchInput.addEventListener('input', () => {
+    searchQuery = elSearchInput.value.trim().toLowerCase();
+    renderListAndReader();
+  });
+
+  // Mobile back button
+  document.getElementById('mx-back-btn').addEventListener('click', () => {
+    elApp.classList.remove('is-mobile-reading');
+    const activeRow = selectedId ? elRows.querySelector(`.mx-row[data-mail-id="${selectedId}"]`) : null;
+    if (activeRow) activeRow.focus();
+    else document.getElementById('mx-filter-all').focus();
+  });
+
+  // Reader toolbar actions
+  document.getElementById('mx-act-archive').addEventListener('click', () => {
+    if (selectedId) removeOrArchiveRow(selectedId, 'archive');
+  });
+
+  document.getElementById('mx-act-delete').addEventListener('click', () => {
+    if (selectedId) removeOrArchiveRow(selectedId, 'delete');
+  });
+
+  elStarBtn.addEventListener('click', () => {
+    const m = messages.find((it) => it.id === selectedId);
+    if (!m) return;
+    m.starred = !m.starred;
+    renderListAndReader();
+    elStarBtn.focus();
+    notify(m.starred ? 'Starred conversation' : 'Removed star');
+  });
+
+  function setMoreMenu(open, returnFocus) {
+    moreOpen = open;
+    elMoreMenu.classList.toggle('is-open', open);
+    elMoreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      elMoreUnread.focus();
+    } else if (returnFocus) {
+      elMoreBtn.focus();
+    }
+  }
+
+  elMoreBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMoreMenu(!moreOpen, false);
+  });
+
+  elMoreUnread.addEventListener('click', () => {
+    const m = messages.find((it) => it.id === selectedId);
+    if (!m) return;
+    m.unread = !m.unread;
+    setMoreMenu(false, true);
+    renderListAndReader();
+    notify(m.unread ? 'Marked as unread' : 'Marked as read');
+  });
+
+  elMoreMenu.querySelectorAll('[data-toggle-label]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = messages.find((it) => it.id === selectedId);
+      if (!m) return;
+      const lbl = btn.dataset.toggleLabel;
+      if (m.labels.includes(lbl)) {
+        m.labels = m.labels.filter((l) => l !== lbl);
+      } else {
+        m.labels.push(lbl);
+      }
+      setMoreMenu(false, true);
+      renderListAndReader();
+      notify(`Updated ${lbl} label`);
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (moreOpen && !e.target.closest('.mx-more-wrap')) {
+      setMoreMenu(false, false);
+    }
+  });
+
+  elPrevBtn.addEventListener('click', () => {
+    const visible = getVisibleMessages();
+    const idx = visible.findIndex((m) => m.id === selectedId);
+    if (idx > 0) {
+      selectedId = visible[idx - 1].id;
+      renderListAndReader();
+    }
+  });
+
+  elNextBtn.addEventListener('click', () => {
+    const visible = getVisibleMessages();
+    const idx = visible.findIndex((m) => m.id === selectedId);
+    if (idx >= 0 && idx < visible.length - 1) {
+      selectedId = visible[idx + 1].id;
+      renderListAndReader();
+    }
+  });
+
+  // Inline Reply Box
+  function syncReplyState() {
+    const hasVal = elReplyInput.value.trim().length > 0;
+    elReplyForm.classList.toggle('has-text', hasVal);
+    elReplySend.classList.toggle('is-empty', !hasVal);
+  }
+
+  elReplyInput.addEventListener('input', syncReplyState);
+
+  function submitInlineReply() {
+    const text = elReplyInput.value.trim();
+    const m = messages.find((it) => it.id === selectedId);
+    if (!text || !m) {
+      elReplyInput.focus();
+      return;
+    }
+    m.unread = false;
+    m.thread = m.thread || [];
+    m.thread.push({
+      actor: 'Samir Patel',
+      avatar: 'samir',
+      action: `replied: "${text.slice(0, 42)}${text.length > 42 ? '…' : ''}"`,
+      when: 'Now'
+    });
+    messages.unshift({
+      id: `sent-${Date.now()}`,
+      folder: 'sent',
+      sender: `To: ${m.sender}`,
+      firstName: m.firstName,
+      email: m.email,
+      avatar: 'samir',
+      time: 'Just now',
+      subject: `Re: ${m.subject}`,
+      snippet: text,
+      unread: false,
+      starred: false,
+      labels: [...m.labels],
+      paragraphs: [text],
+      attachment: null,
+      thread: []
+    });
+    elReplyInput.value = '';
+    syncReplyState();
+    elReplyInput.blur();
+    renderListAndReader();
+    document.getElementById('mx-act-star').focus();
+    notify(`Reply sent to ${m.sender}`);
+  }
+
+  elReplyForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitInlineReply();
+  });
+
+  elReplyInput.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      submitInlineReply();
+    }
+  });
+
+  // Floating New Message Composer
+  let composerTriggerEl = document.getElementById('mx-new-btn');
+
+  function setComposer(open, manageFocus) {
+    composerOpen = open;
+    elComp.classList.toggle('is-open', open);
+    if (manageFocus) {
+      if (open && !isStatic) {
+        elCompTo.focus();
+      } else if (!open && composerTriggerEl) {
+        composerTriggerEl.focus();
+      }
+    }
+  }
+
+  document.getElementById('mx-new-btn').addEventListener('click', (e) => {
+    composerTriggerEl = e.currentTarget;
+    setComposer(!composerOpen, true);
+  });
+
+  document.getElementById('mx-compact-new-btn').addEventListener('click', (e) => {
+    composerTriggerEl = e.currentTarget;
+    setComposer(!composerOpen, true);
+  });
+
+  document.getElementById('mx-comp-discard').addEventListener('click', () => {
+    elCompTo.value = '';
+    elCompSubj.value = '';
+    elCompBody.value = '';
+    setComposer(false, true);
+  });
+
+  elComp.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const to = elCompTo.value.trim() || 'team@cedargrid.co';
+    const subj = elCompSubj.value.trim() || 'Workspace update';
+    const body = elCompBody.value.trim() || 'Sharing the updated seats quote and rollout timeline.';
+    messages.unshift({
+      id: `sent-${Date.now()}`,
+      folder: 'sent',
+      sender: `To: ${to}`,
+      firstName: to.split('@')[0],
+      email: to,
+      avatar: 'samir',
+      time: 'Just now',
+      subject: subj,
+      snippet: body,
+      unread: false,
+      starred: false,
+      labels: [],
+      paragraphs: [body],
+      attachment: null,
+      thread: []
+    });
+    elCompTo.value = '';
+    elCompSubj.value = '';
+    elCompBody.value = '';
+    setComposer(false, true);
+    renderListAndReader();
+    notify(`Message sent to ${to}`);
+  });
+
+  elCompBody.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      elComp.requestSubmit();
+    }
+  });
+
+  // Global keyboard shortcuts ('/' for search, 'Escape' layered dismissal)
+  window.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    const tag = document.activeElement ? document.activeElement.tagName : '';
+    const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+    if (e.key === '/' && !isTyping && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      elSearchInput.focus();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (moreOpen) {
+        e.preventDefault();
+        setMoreMenu(false, true);
+      } else if (composerOpen) {
+        e.preventDefault();
+        setComposer(false, true);
+      } else if (document.activeElement === elSearchInput && elSearchInput.value) {
+        e.preventDefault();
+        elSearchInput.value = '';
+        searchQuery = '';
+        renderListAndReader();
+      } else if (elApp.classList.contains('is-mobile-reading')) {
+        e.preventDefault();
+        document.getElementById('mx-back-btn').click();
+      }
+    }
+  });
+
+  // Initial mount
+  renderListAndReader();
+  setComposer(composerOpen, false);
+})();
+</script>
+</body>
+</html>
