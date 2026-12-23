@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan Picker Stack Fan Out</title>
+<!--
+  技法复刻：参考 Open UI 条目 Plan Picker Stack Fan Out（https://github.com/21ar/open-ui/blob/e58ad0df3a3f28c1c8ec5a1f7b40d9e1d6a5ac86/guides/snippets/163/DESIGN.md），代码与视觉组件全部原创自写，MIT License。
+  Technique study after Open UI: Plan Picker Stack Fan Out (https://github.com/21ar/open-ui/blob/e58ad0df3a3f28c1c8ec5a1f7b40d9e1d6a5ac86/guides/snippets/163/DESIGN.md). Code written from scratch, MIT License.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    var t = params.get('theme');
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.setAttribute('data-theme', t);
+    }
+    if (params.get('static') === '1' || (params.has('static') && params.get('static') !== '0')) {
+      document.documentElement.setAttribute('data-static', '1');
+    }
+  })();
+</script>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  :root {
+    color-scheme: light;
+    --psf-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --psf-bg: #f9f9fb;
+    --psf-card: #ededf0;
+    --psf-card-hover: #e6e6eb;
+    --psf-card-border: rgba(15, 17, 23, 0.05);
+    --psf-card-collapsed-border: rgba(15, 17, 23, 0.06);
+    --psf-card-selected-bg: #ffffff;
+    --psf-card-selected-shadow:
+      0 0 0 1.5px #111114,
+      0 10px 24px rgba(15, 17, 23, 0.08);
+    --psf-fg: #111114;
+    --psf-sub: #76767d;
+    --psf-badge-bg: #007aff;
+    --psf-badge-fg: #ffffff;
+    --psf-chevron-bg: #b4b4bc;
+    --psf-chevron-fg: #ffffff;
+    --psf-cta-bg: #0d0d0f;
+    --psf-cta-hover: #222228;
+    --psf-cta-fg: #ffffff;
+    --psf-focus: #007aff;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --psf-bg: #0e0f13;
+      --psf-card: #1b1d24;
+      --psf-card-hover: #21242d;
+      --psf-card-border: rgba(255, 255, 255, 0.07);
+      --psf-card-collapsed-border: rgba(255, 255, 255, 0.08);
+      --psf-card-selected-bg: #242731;
+      --psf-card-selected-shadow:
+        0 0 0 1.5px rgba(244, 244, 248, 0.85),
+        0 12px 28px rgba(0, 0, 0, 0.42);
+      --psf-fg: #f3f3f7;
+      --psf-sub: #9a9ba6;
+      --psf-badge-bg: #0a84ff;
+      --psf-badge-fg: #ffffff;
+      --psf-chevron-bg: #424552;
+      --psf-chevron-fg: #f3f3f7;
+      --psf-cta-bg: #f4f4f7;
+      --psf-cta-hover: #e2e2e8;
+      --psf-cta-fg: #0d0d0f;
+      --psf-focus: #0a84ff;
+    }
+  }
+
+  html[data-theme="light"] {
+    color-scheme: light;
+    --psf-bg: #f9f9fb;
+    --psf-card: #ededf0;
+    --psf-card-hover: #e6e6eb;
+    --psf-card-border: rgba(15, 17, 23, 0.05);
+    --psf-card-collapsed-border: rgba(15, 17, 23, 0.06);
+    --psf-card-selected-bg: #ffffff;
+    --psf-card-selected-shadow:
+      0 0 0 1.5px #111114,
+      0 10px 24px rgba(15, 17, 23, 0.08);
+    --psf-fg: #111114;
+    --psf-sub: #76767d;
+    --psf-badge-bg: #007aff;
+    --psf-badge-fg: #ffffff;
+    --psf-chevron-bg: #b4b4bc;
+    --psf-chevron-fg: #ffffff;
+    --psf-cta-bg: #0d0d0f;
+    --psf-cta-hover: #222228;
+    --psf-cta-fg: #ffffff;
+    --psf-focus: #007aff;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --psf-bg: #0e0f13;
+    --psf-card: #1b1d24;
+    --psf-card-hover: #21242d;
+    --psf-card-border: rgba(255, 255, 255, 0.07);
+    --psf-card-collapsed-border: rgba(255, 255, 255, 0.08);
+    --psf-card-selected-bg: #242731;
+    --psf-card-selected-shadow:
+      0 0 0 1.5px rgba(244, 244, 248, 0.85),
+      0 12px 28px rgba(0, 0, 0, 0.42);
+    --psf-fg: #f3f3f7;
+    --psf-sub: #9a9ba6;
+    --psf-badge-bg: #0a84ff;
+    --psf-badge-fg: #ffffff;
+    --psf-chevron-bg: #424552;
+    --psf-chevron-fg: #f3f3f7;
+    --psf-cta-bg: #f4f4f7;
+    --psf-cta-hover: #e2e2e8;
+    --psf-cta-fg: #0d0d0f;
+    --psf-focus: #0a84ff;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    font-family: var(--psf-font);
+    background: var(--psf-bg);
+    color: var(--psf-fg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  .psf-font-preload {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    left: -9999px;
+    top: 0;
+  }
+  .psf-w400 { font-weight: 400; }
+  .psf-w500 { font-weight: 500; }
+  .psf-w600 { font-weight: 600; }
+  .psf-w700 { font-weight: 700; }
+
+  .psf-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .psf-stage {
+    min-height: 100vh;
+    width: 100%;
+    display: grid;
+    place-items: center;
+    padding: 20px 16px;
+  }
+
+  .psf-picker {
+    width: min(384px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .psf-stack {
+    position: relative;
+    width: 100%;
+    height: 252px;
+  }
+
+  .psf-card {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    width: 100%;
+    height: 76px;
+    padding: 0 20px;
+    border-radius: 22px;
+    border: 1px solid var(--psf-card-border);
+    background: var(--psf-card);
+    color: var(--psf-fg);
+    font-family: var(--psf-font);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: left;
+    cursor: pointer;
+    transform-origin: 50% 50%;
+    will-change: transform, opacity;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  }
+
+  .psf-stack[data-open="false"] .psf-card[data-selected="true"] {
+    border-color: var(--psf-card-collapsed-border);
+  }
+
+  .psf-stack[data-open="true"] .psf-card[data-selected="true"] {
+    background: var(--psf-card-selected-bg);
+    border-color: transparent;
+    box-shadow: var(--psf-card-selected-shadow);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .psf-stack[data-open="true"] .psf-card:not([data-selected="true"]):hover,
+    .psf-stack[data-open="false"] .psf-card[data-selected="true"]:hover {
+      background: var(--psf-card-hover);
+    }
+  }
+
+  .psf-card:focus-visible {
+    outline: 2.5px solid var(--psf-focus);
+    outline-offset: 2px;
+  }
+
+  .psf-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .psf-title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .psf-name {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    color: var(--psf-fg);
+  }
+
+  .psf-chevron {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--psf-chevron-bg);
+    color: var(--psf-chevron-fg);
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    transform-origin: 50% 50%;
+  }
+
+  .psf-chevron svg {
+    width: 10px;
+    height: 10px;
+    display: block;
+    transform: translateX(0.5px);
+  }
+
+  .psf-sub {
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--psf-sub);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .psf-aside {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .psf-badge {
+    background: var(--psf-badge-bg);
+    color: var(--psf-badge-fg);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.005em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 3px;
+  }
+
+  .psf-price {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    color: var(--psf-fg);
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified separator spacing in target font */
+  }
+
+  .psf-cta {
+    width: 100%;
+    height: 58px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--psf-cta-bg);
+    color: var(--psf-cta-fg);
+    font-family: var(--psf-font);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 150ms ease, transform 120ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .psf-cta:hover {
+      background: var(--psf-cta-hover);
+    }
+  }
+
+  .psf-cta:active {
+    transform: scale(0.985);
+  }
+
+  .psf-cta:focus-visible {
+    outline: 2.5px solid var(--psf-focus);
+    outline-offset: 3px;
+  }
+
+  .psf-cta-icon {
+    width: 16px;
+    height: 16px;
+    display: none;
+  }
+
+  .psf-cta[data-confirmed="true"] .psf-cta-icon {
+    display: block;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .psf-card,
+    .psf-cta {
+      transition: none;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="psf-font-preload" aria-hidden="true">
+  <span class="psf-w400">Billed once per year</span>
+  <span class="psf-w500">Workspace Plan</span>
+  <span class="psf-w600">Annual $79 Subscribe</span>
+  <span class="psf-w700">Save 45%</span>
+</div>
+
+<main class="psf-stage" id="psf-stage">
+  <section class="psf-picker" aria-label="Workspace billing plan selector">
+    <div class="psf-stack" id="psf-stack" data-open="false" role="group" aria-label="Billing plans"></div>
+
+    <button type="button" class="psf-cta" id="psf-cta" data-confirmed="false">
+      <svg class="psf-cta-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="3.2 8.4 6.5 11.6 12.8 4.8"/>
+      </svg>
+      <span id="psf-cta-label">Subscribe</span>
+    </button>
+  </section>
+
+  <div class="psf-sr-only" id="psf-live" aria-live="polite" aria-atomic="true"></div>
+</main>
+
+<script>
+(function () {
+  var PLANS = [
+    {
+      key: 'monthly',
+      name: 'Monthly',
+      sub: 'Flexible monthly billing',
+      price: '$12',
+      badge: ''
+    },
+    {
+      key: 'annual',
+      name: 'Annual',
+      sub: 'Billed once per year',
+      price: '$79',
+      badge: 'Save 45%'
+    },
+    {
+      key: 'lifetime',
+      name: 'Lifetime',
+      sub: 'Pay once, keep forever',
+      price: '$199',
+      badge: ''
+    }
+  ];
+
+  var SLOT_Y = [0, 88, 176];
+  var BASE_Y = 176;
+
+  if (document.fonts && document.fonts.load) {
+    ['400', '500', '600', '700'].forEach(function (w) {
+      document.fonts.load(w + ' 16px "Inter"');
+    });
+  }
+
+  var params = new URLSearchParams(window.location.search);
+  var isStatic = document.documentElement.getAttribute('data-static') === '1';
+  var reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  var isOpen = params.get('open') === '1';
+  var rawPlan = (params.get('plan') || 'annual').toLowerCase();
+  var selectedIndex = PLANS.findIndex(function (p) { return p.key === rawPlan; });
+  if (selectedIndex < 0) selectedIndex = 1;
+
+  var stageEl = document.getElementById('psf-stage');
+  var stackEl = document.getElementById('psf-stack');
+  var ctaBtn = document.getElementById('psf-cta');
+  var ctaLabelEl = document.getElementById('psf-cta-label');
+  var liveEl = document.getElementById('psf-live');
+
+  var cards = [];
+  var confirmTimer = 0;
+
+  PLANS.forEach(function (plan, idx) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'psf-card';
+    btn.setAttribute('data-plan', plan.key);
+
+    var badgeHtml = plan.badge
+      ? '<span class="psf-badge">' + plan.badge + '</span>'
+      : '';
+
+    btn.innerHTML =
+      '<span class="psf-info">' +
+        '<span class="psf-title-row">' +
+          '<span class="psf-name">' + plan.name + '</span>' +
+          '<span class="psf-chevron" aria-hidden="true">' +
+            '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' +
+              '<polyline points="3.6 2.2 6.6 5 3.6 7.8"/>' +
+            '</svg>' +
+          '</span>' +
+        '</span>' +
+        '<span class="psf-sub">' + plan.sub + '</span>' +
+      '</span>' +
+      '<span class="psf-aside">' +
+        badgeHtml +
+        '<span class="psf-price">' + plan.price + '</span>' +
+      '</span>';
+
+    stackEl.appendChild(btn);
+
+    var cardState = {
+      meta: plan,
+      index: idx,
+      el: btn,
+      chevEl: btn.querySelector('.psf-chevron'),
+      yPos: BASE_Y,
+      yVel: 0,
+      yTarget: BASE_Y,
+      sPos: 1,
+      sVel: 0,
+      sTarget: 1,
+      oPos: 1,
+      oVel: 0,
+      oTarget: 1,
+      cPos: 1,
+      cVel: 0,
+      cTarget: 1,
+      pressScale: 1,
+      delayMs: 0,
+      started: true
+    };
+    cards.push(cardState);
+
+    btn.addEventListener('pointerdown', function () {
+      if (isStatic || reducedMotionQuery.matches) return;
+      cardState.pressScale = 0.985;
+      renderCard(cardState);
+    });
+
+    function releasePress() {
+      if (cardState.pressScale !== 1) {
+        cardState.pressScale = 1;
+        renderCard(cardState);
+      }
+    }
+
+    btn.addEventListener('pointerup', releasePress);
+    btn.addEventListener('pointerleave', releasePress);
+    btn.addEventListener('pointercancel', releasePress);
+
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      cardState.pressScale = 1;
+      if (!isOpen) {
+        if (idx === selectedIndex) {
+          setOpenState(true, true, idx);
+        }
+      } else {
+        selectPlanAndCollapse(idx, true);
+      }
+    });
+
+    btn.addEventListener('keydown', function (e) {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (!isOpen) {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          setOpenState(true, true, selectedIndex);
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        var prevIdx = (idx - 1 + PLANS.length) % PLANS.length;
+        cards[prevIdx].el.focus({ preventScroll: true });
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        var nextIdx = (idx + 1) % PLANS.length;
+        cards[nextIdx].el.focus({ preventScroll: true });
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        cards[0].el.focus({ preventScroll: true });
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        cards[PLANS.length - 1].el.focus({ preventScroll: true });
+      }
+    });
+  });
+
+  function computeRank(idx) {
+    if (idx === selectedIndex) return 0;
+    var r = 1;
+    for (var i = 0; i < PLANS.length; i++) {
+      if (i === selectedIndex) continue;
+      if (i === idx) return r;
+      r++;
+    }
+    return 2;
+  }
+
+  function syncAttributes() {
+    stackEl.setAttribute('data-open', isOpen ? 'true' : 'false');
+    cards.forEach(function (c, idx) {
+      var isSel = idx === selectedIndex;
+      var rank = computeRank(idx);
+      c.el.setAttribute('data-selected', isSel ? 'true' : 'false');
+
+      if (isOpen) {
+        c.el.style.zIndex = isSel ? '4' : '2';
+        c.el.style.pointerEvents = 'auto';
+        c.el.removeAttribute('aria-hidden');
+        c.el.tabIndex = 0;
+        c.el.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+        c.el.setAttribute(
+          'aria-label',
+          c.meta.name + ', ' + c.meta.price + (c.meta.badge ? ', ' + c.meta.badge : '') + ', ' + c.meta.sub
+        );
+      } else {
+        c.el.style.zIndex = String(3 - rank);
+        if (isSel) {
+          c.el.style.pointerEvents = 'auto';
+          c.el.removeAttribute('aria-hidden');
+          c.el.tabIndex = 0;
+          c.el.removeAttribute('aria-pressed');
+          c.el.setAttribute(
+            'aria-label',
+            'Selected plan: ' + c.meta.name + ' ' + c.meta.price + '. Activate to view all plans.'
+          );
+        } else {
+          c.el.style.pointerEvents = 'none';
+          c.el.setAttribute('aria-hidden', 'true');
+          c.el.tabIndex = -1;
+          c.el.removeAttribute('aria-pressed');
+        }
+      }
+    });
+  }
+
+  function setTargets(withStagger) {
+    var staggerCount = 0;
+    cards.forEach(function (c, idx) {
+      var isSel = idx === selectedIndex;
+      var rank = computeRank(idx);
+
+      if (isOpen) {
+        c.yTarget = SLOT_Y[idx];
+        c.sTarget = 1;
+        c.oTarget = 1;
+        c.cTarget = 0;
+        if (withStagger && !isSel) {
+          staggerCount++;
+          c.delayMs = staggerCount * 28;
+          c.started = false;
+        } else {
+          c.delayMs = 0;
+          c.started = true;
+        }
+      } else {
+        if (isSel) {
+          c.yTarget = BASE_Y;
+          c.sTarget = 1;
+          c.oTarget = 1;
+          c.cTarget = 1;
+        } else {
+          c.yTarget = BASE_Y - 8 * rank;
+          c.sTarget = 1 - 0.045 * rank;
+          c.oTarget = rank === 1 ? 0.55 : 0.25;
+          c.cTarget = 0;
+        }
+        c.delayMs = 0;
+        c.started = true;
+      }
+    });
+  }
+
+  function snapToTargets() {
+    cards.forEach(function (c) {
+      c.yPos = c.yTarget;
+      c.yVel = 0;
+      c.sPos = c.sTarget;
+      c.sVel = 0;
+      c.oPos = c.oTarget;
+      c.oVel = 0;
+      c.cPos = c.cTarget;
+      c.cVel = 0;
+      c.started = true;
+      renderCard(c);
+    });
+  }
+
+  function renderCard(c) {
+    var totalScale = c.sPos * c.pressScale;
+    var op = Math.max(0, Math.min(1, c.oPos));
+    c.el.style.transform = 'translate3d(0, ' + c.yPos.toFixed(2) + 'px, 0) scale(' + totalScale.toFixed(4) + ')';
+    c.el.style.opacity = op.toFixed(4);
+
+    var chevP = Math.max(0, Math.min(1, c.cPos));
+    var chevScale = 0.4 + 0.6 * chevP;
+    c.chevEl.style.opacity = chevP.toFixed(4);
+    c.chevEl.style.transform = 'scale(' + chevScale.toFixed(4) + ')';
+  }
+
+  var rafId = 0;
+  var animStart = 0;
+  var lastTick = 0;
+
+  function stopLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function step1D(pos, vel, target, k, d, dt) {
+    var f = -k * (pos - target) - d * vel;
+    var nv = vel + f * dt;
+    var np = pos + nv * dt;
+    return [np, nv];
+  }
+
+  function tick(now) {
+    rafId = 0;
+    var rawDt = Math.min(0.064, Math.max(0.001, (now - lastTick) / 1000));
+    lastTick = now;
+    var elapsed = now - animStart;
+    var subSteps = Math.max(1, Math.ceil(rawDt / 0.008));
+    var dt = rawDt / subSteps;
+
+    var moving = false;
+
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      if (!c.started) {
+        if (elapsed >= c.delayMs) {
+          c.started = true;
+        } else {
+          moving = true;
+          renderCard(c);
+          continue;
+        }
+      }
+
+      var cardActive = false;
+
+      if (Math.abs(c.yPos - c.yTarget) >= 0.05 || Math.abs(c.yVel) >= 0.05) {
+        for (var s = 0; s < subSteps; s++) {
+          var ry = step1D(c.yPos, c.yVel, c.yTarget, 330, 25, dt);
+          c.yPos = ry[0];
+          c.yVel = ry[1];
+        }
+        if (Math.abs(c.yPos - c.yTarget) < 0.05 && Math.abs(c.yVel) < 0.05) {
+          c.yPos = c.yTarget;
+          c.yVel = 0;
+        } else {
+          cardActive = true;
+        }
+      } else {
+        c.yPos = c.yTarget;
+        c.yVel = 0;
+      }
+
+      if (Math.abs(c.sPos - c.sTarget) >= 0.001 || Math.abs(c.sVel) >= 0.001) {
+        for (var s2 = 0; s2 < subSteps; s2++) {
+          var rs = step1D(c.sPos, c.sVel, c.sTarget, 330, 25, dt);
+          c.sPos = rs[0];
+          c.sVel = rs[1];
+        }
+        if (Math.abs(c.sPos - c.sTarget) < 0.001 && Math.abs(c.sVel) < 0.001) {
+          c.sPos = c.sTarget;
+          c.sVel = 0;
+        } else {
+          cardActive = true;
+        }
+      } else {
+        c.sPos = c.sTarget;
+        c.sVel = 0;
+      }
+
+      if (Math.abs(c.oPos - c.oTarget) >= 0.002 || Math.abs(c.oVel) >= 0.002) {
+        for (var s3 = 0; s3 < subSteps; s3++) {
+          var ro = step1D(c.oPos, c.oVel, c.oTarget, 360, 30, dt);
+          c.oPos = ro[0];
+          c.oVel = ro[1];
+        }
+        if (Math.abs(c.oPos - c.oTarget) < 0.002 && Math.abs(c.oVel) < 0.002) {
+          c.oPos = c.oTarget;
+          c.oVel = 0;
+        } else {
+          cardActive = true;
+        }
+      } else {
+        c.oPos = c.oTarget;
+        c.oVel = 0;
+      }
+
+      if (Math.abs(c.cPos - c.cTarget) >= 0.002 || Math.abs(c.cVel) >= 0.002) {
+        for (var s4 = 0; s4 < subSteps; s4++) {
+          var rc = step1D(c.cPos, c.cVel, c.cTarget, 380, 30, dt);
+          c.cPos = rc[0];
+          c.cVel = rc[1];
+        }
+        if (Math.abs(c.cPos - c.cTarget) < 0.002 && Math.abs(c.cVel) < 0.002) {
+          c.cPos = c.cTarget;
+          c.cVel = 0;
+        } else {
+          cardActive = true;
+        }
+      } else {
+        c.cPos = c.cTarget;
+        c.cVel = 0;
+      }
+
+      if (cardActive) moving = true;
+      renderCard(c);
+    }
+
+    if (moving) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function startMotion() {
+    if (isStatic || reducedMotionQuery.matches) {
+      stopLoop();
+      snapToTargets();
+      return;
+    }
+    animStart = performance.now();
+    if (!rafId) {
+      lastTick = animStart;
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function resetCtaConfirmation() {
+    if (confirmTimer) {
+      clearTimeout(confirmTimer);
+      confirmTimer = 0;
+    }
+    ctaBtn.setAttribute('data-confirmed', 'false');
+    ctaLabelEl.textContent = 'Subscribe';
+  }
+
+  function setOpenState(nextOpen, moveFocus, focusIdx) {
+    if (isOpen === nextOpen) return;
+    isOpen = nextOpen;
+    syncAttributes();
+    setTargets(nextOpen && !isStatic && !reducedMotionQuery.matches);
+    startMotion();
+
+    if (moveFocus) {
+      var targetIdx = typeof focusIdx === 'number' ? focusIdx : selectedIndex;
+      cards[targetIdx].el.focus({ preventScroll: true });
+    }
+  }
+
+  function selectPlanAndCollapse(idx, moveFocus) {
+    var changed = selectedIndex !== idx;
+    selectedIndex = idx;
+    if (changed) {
+      resetCtaConfirmation();
+    }
+    isOpen = false;
+    syncAttributes();
+    setTargets(false);
+    startMotion();
+
+    if (liveEl) {
+      liveEl.textContent = 'Selected ' + PLANS[idx].name + ' plan at ' + PLANS[idx].price + '.';
+    }
+    if (moveFocus) {
+      cards[idx].el.focus({ preventScroll: true });
+    }
+  }
+
+  ctaBtn.addEventListener('click', function () {
+    if (isStatic) return;
+    if (ctaBtn.getAttribute('data-confirmed') === 'true') return;
+
+    if (isOpen) {
+      setOpenState(false, false);
+    }
+
+    var plan = PLANS[selectedIndex];
+    ctaBtn.setAttribute('data-confirmed', 'true');
+    ctaLabelEl.textContent = 'Subscribed \u00b7 ' + plan.name;
+    if (liveEl) {
+      liveEl.textContent = 'Subscribed to ' + plan.name + ' plan (' + plan.price + ').';
+    }
+
+    confirmTimer = window.setTimeout(function () {
+      confirmTimer = 0;
+      ctaBtn.setAttribute('data-confirmed', 'false');
+      ctaLabelEl.textContent = 'Subscribe';
+    }, 1600);
+  });
+
+  stageEl.addEventListener('click', function (e) {
+    if (!isOpen) return;
+    if (e.target.closest('.psf-card, .psf-cta')) return;
+    setOpenState(false, false);
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (!isOpen) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setOpenState(false, true, selectedIndex);
+    }
+  });
+
+  if (darkQuery.addEventListener) {
+    darkQuery.addEventListener('change', function () {
+      cards.forEach(renderCard);
+    });
+  }
+
+  if (reducedMotionQuery.addEventListener) {
+    reducedMotionQuery.addEventListener('change', function (ev) {
+      if (ev.matches && rafId) {
+        stopLoop();
+        snapToTargets();
+      }
+    });
+  }
+
+  syncAttributes();
+  setTargets(false);
+  snapToTargets();
+})();
+</script>
+</body>
+</html>
