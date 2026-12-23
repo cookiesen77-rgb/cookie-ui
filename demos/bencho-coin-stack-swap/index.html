@@ -1,0 +1,1734 @@
+<!doctype html>
+<!-- 技法复刻：参考 Bencho Finds「Coin stack swap」（原设计 Sasha，https://bencho.dev/finds/builtbysasha-etf-swap），仅观测量取公开视频的标尺拨条、3D 立体硬币叠堆抛物线翻转互换与三步回执交互，全部采用虚构工作室算力积分（ARC / VLT / NRD），代码自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credit Stack Swap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --cswp-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --cswp-stage: #F3F3F6;
+  --cswp-bezel: #1B1B20;
+  --cswp-bezel-ring: rgba(255, 255, 255, 0.14);
+  --cswp-phone-shadow: 0 28px 66px rgba(15, 16, 22, 0.16), 0 6px 18px rgba(15, 16, 22, 0.07);
+  --cswp-screen: #F6F6FA;
+  --cswp-sheet: #FFFFFF;
+  --cswp-sheet-border: rgba(20, 20, 26, 0.08);
+  --cswp-sheet-shadow: 0 -10px 34px rgba(20, 20, 28, 0.07);
+  --cswp-card: #EFEFF5;
+  --cswp-card-hover: #E6E6EF;
+  --cswp-divider: rgba(20, 20, 28, 0.08);
+  --cswp-fg: #141418;
+  --cswp-muted: #6E6E7A;
+  --cswp-tick: rgba(20, 20, 28, 0.22);
+  --cswp-tick-on: #141418;
+  --cswp-cta-bg: #141418;
+  --cswp-cta-fg: #FFFFFF;
+  --cswp-cta-hover: #27272F;
+  --cswp-icon-btn: #ECECF3;
+  --cswp-focus: #2563EB;
+  --cswp-green: #16A34A;
+  --cswp-amber: #D97706;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --cswp-stage: #0B0B0E;
+    --cswp-bezel: #27272E;
+    --cswp-bezel-ring: rgba(255, 255, 255, 0.14);
+    --cswp-phone-shadow: 0 32px 72px rgba(0, 0, 0, 0.68), 0 8px 22px rgba(0, 0, 0, 0.45);
+    --cswp-screen: #08080A;
+    --cswp-sheet: #141418;
+    --cswp-sheet-border: rgba(255, 255, 255, 0.08);
+    --cswp-sheet-shadow: 0 -14px 40px rgba(0, 0, 0, 0.55);
+    --cswp-card: #1E1E24;
+    --cswp-card-hover: #26262E;
+    --cswp-divider: rgba(255, 255, 255, 0.08);
+    --cswp-fg: #F4F4F7;
+    --cswp-muted: #8E8E9B;
+    --cswp-tick: rgba(255, 255, 255, 0.22);
+    --cswp-tick-on: #FFFFFF;
+    --cswp-cta-bg: #FFFFFF;
+    --cswp-cta-fg: #0D0D10;
+    --cswp-cta-hover: #EAEAEF;
+    --cswp-icon-btn: #222229;
+    --cswp-focus: #60A5FA;
+    --cswp-green: #22C55E;
+    --cswp-amber: #F59E0B;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --cswp-stage: #0B0B0E;
+  --cswp-bezel: #27272E;
+  --cswp-bezel-ring: rgba(255, 255, 255, 0.14);
+  --cswp-phone-shadow: 0 32px 72px rgba(0, 0, 0, 0.68), 0 8px 22px rgba(0, 0, 0, 0.45);
+  --cswp-screen: #08080A;
+  --cswp-sheet: #141418;
+  --cswp-sheet-border: rgba(255, 255, 255, 0.08);
+  --cswp-sheet-shadow: 0 -14px 40px rgba(0, 0, 0, 0.55);
+  --cswp-card: #1E1E24;
+  --cswp-card-hover: #26262E;
+  --cswp-divider: rgba(255, 255, 255, 0.08);
+  --cswp-fg: #F4F4F7;
+  --cswp-muted: #8E8E9B;
+  --cswp-tick: rgba(255, 255, 255, 0.22);
+  --cswp-tick-on: #FFFFFF;
+  --cswp-cta-bg: #FFFFFF;
+  --cswp-cta-fg: #0D0D10;
+  --cswp-cta-hover: #EAEAEF;
+  --cswp-icon-btn: #222229;
+  --cswp-focus: #60A5FA;
+  --cswp-green: #22C55E;
+  --cswp-amber: #F59E0B;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--cswp-stage);
+  color: var(--cswp-fg);
+  font-family: var(--cswp-font);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 12px;
+}
+
+.cswp-prewarm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cswp-phone {
+  position: relative;
+  width: min(352px, calc(100vw - 24px));
+  height: 700px;
+  border-radius: 48px;
+  border: 8px solid var(--cswp-bezel);
+  background: var(--cswp-screen);
+  box-shadow: var(--cswp-phone-shadow), inset 0 0 0 1px var(--cswp-bezel-ring);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cswp-statusbar {
+  position: relative;
+  z-index: 5;
+  height: 44px;
+  padding: 12px 24px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums; /* tnum-checked: 9:41 colon spacing verified in Inter */
+  flex-shrink: 0;
+}
+
+.cswp-island {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  width: 96px;
+  height: 26px;
+  border-radius: 999px;
+  background: #040406;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.cswp-status-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cswp-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------- Phase 1: Form Bottom Sheet ---------- */
+.cswp-phase-form {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cswp-phase-form[hidden] {
+  display: none;
+}
+
+.cswp-ambient-top {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 20px;
+  background: radial-gradient(75% 75% at 50% 85%, rgba(92, 66, 190, 0.14), transparent 72%);
+}
+
+.cswp-pool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--cswp-card);
+  border: 1px solid var(--cswp-divider);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--cswp-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: comma verified in Inter */
+}
+
+.cswp-pool-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cswp-green);
+}
+
+.cswp-sheet {
+  background: var(--cswp-sheet);
+  border-top: 1px solid var(--cswp-sheet-border);
+  border-radius: 32px 32px 0 0;
+  box-shadow: var(--cswp-sheet-shadow);
+  padding: 10px 18px 22px;
+}
+
+.cswp-grabber {
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--cswp-divider);
+  margin: 0 auto 10px;
+}
+
+.cswp-sheet-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  margin-bottom: 14px;
+}
+
+.cswp-close-btn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--cswp-icon-btn);
+  color: var(--cswp-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.14s ease;
+}
+
+.cswp-close-btn:hover {
+  background: var(--cswp-card-hover);
+}
+
+.cswp-close-btn:active {
+  transform: scale(0.94);
+}
+
+.cswp-sheet-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.cswp-pair-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.cswp-token-pill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 54px;
+  padding: 0 12px 0 10px;
+  border-radius: 27px;
+  border: 1px solid var(--cswp-divider);
+  background: var(--cswp-card);
+  color: var(--cswp-fg);
+  font-family: var(--cswp-font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.14s ease;
+}
+
+.cswp-token-pill:hover {
+  background: var(--cswp-card-hover);
+}
+
+.cswp-token-pill:active {
+  transform: scale(0.98);
+}
+
+.cswp-token-badge {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.cswp-token-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.18;
+  min-width: 0;
+}
+
+.cswp-token-dir {
+  font-size: 11px;
+  color: var(--cswp-muted);
+}
+
+.cswp-token-code {
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.cswp-flip-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--cswp-divider);
+  background: var(--cswp-icon-btn);
+  color: var(--cswp-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
+}
+
+.cswp-flip-btn:hover {
+  background: var(--cswp-card-hover);
+}
+
+.cswp-amount-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.cswp-big-amount {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  height: 58px;
+  font-size: 52px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums; /* tnum-checked: comma separator verified in Inter 700 */
+  overflow: hidden;
+}
+
+.cswp-digit-col {
+  display: inline-block;
+  position: relative;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cswp-unit-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--cswp-muted);
+}
+
+.cswp-enter-wrap {
+  margin-top: 10px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cswp-enter-btn {
+  height: 28px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--cswp-divider);
+  background: var(--cswp-card);
+  color: var(--cswp-fg);
+  font-family: var(--cswp-font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.cswp-enter-btn:hover {
+  background: var(--cswp-card-hover);
+}
+
+.cswp-amount-input {
+  width: 128px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--cswp-focus);
+  background: var(--cswp-card);
+  color: var(--cswp-fg);
+  font-family: var(--cswp-font);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums; /* tnum-checked: numeric input verified */
+}
+
+/* ---------- Ruler Scrubber ---------- */
+.cswp-ruler {
+  position: relative;
+  padding: 8px 4px 4px;
+  margin-bottom: 14px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  cursor: ew-resize;
+  border-radius: 10px;
+}
+
+.cswp-ruler-track {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.cswp-tick {
+  width: 1.5px;
+  height: 7px;
+  border-radius: 1px;
+  background: var(--cswp-tick);
+  transition: background-color 0.1s ease;
+}
+
+.cswp-tick[data-mid="1"] {
+  height: 10px;
+}
+
+.cswp-tick[data-major="1"] {
+  height: 14px;
+}
+
+.cswp-tick[data-lit="1"] {
+  background: var(--cswp-tick-on);
+}
+
+.cswp-needle {
+  position: absolute;
+  bottom: 0;
+  width: 2.2px;
+  height: 26px;
+  margin-left: -1.1px;
+  border-radius: 2px;
+  background: var(--cswp-tick-on);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+
+.cswp-ruler-labels {
+  margin-top: 7px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--cswp-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: ruler ticks verified in Inter */
+}
+
+.cswp-estimate {
+  text-align: center;
+  font-size: 12px;
+  color: var(--cswp-muted);
+  margin-bottom: 16px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: time and conversion verified in Inter */
+}
+
+.cswp-cta {
+  width: 100%;
+  height: 50px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--cswp-cta-bg);
+  color: var(--cswp-cta-fg);
+  font-family: var(--cswp-font);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.14s ease, opacity 0.16s ease;
+}
+
+.cswp-cta:hover:not(:disabled) {
+  background: var(--cswp-cta-hover);
+}
+
+.cswp-cta:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.cswp-cta:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* ---------- Phase 2: 3D Coin Stack Swapping ---------- */
+.cswp-phase-swap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px 36px;
+}
+
+.cswp-phase-swap[hidden] {
+  display: none;
+}
+
+.cswp-swap-canvas {
+  width: 320px;
+  max-width: 100%;
+  height: 360px;
+  display: block;
+}
+
+.cswp-swap-label {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.cswp-swap-progress-sub {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--cswp-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: live credit swap counter verified in Inter */
+}
+
+/* ---------- Phase 3: Swap Placed Receipt ---------- */
+.cswp-phase-placed {
+  position: absolute;
+  inset: 0;
+  padding: 8px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.cswp-phase-placed[hidden] {
+  display: none;
+}
+
+.cswp-placed-top-close {
+  position: static;
+  margin-bottom: 12px;
+}
+
+.cswp-placed-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.cswp-placed-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.cswp-placed-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--cswp-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: summary conversion verified in Inter */
+}
+
+.cswp-pair-overlap {
+  position: relative;
+  width: 58px;
+  height: 46px;
+  flex-shrink: 0;
+}
+
+.cswp-overlap-from,
+.cswp-overlap-to {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+}
+
+.cswp-overlap-from {
+  left: 0;
+  top: 0;
+}
+
+.cswp-overlap-to {
+  right: 0;
+  bottom: 0;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.35));
+}
+
+.cswp-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-bottom: 16px;
+}
+
+.cswp-tl-step {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  column-gap: 12px;
+}
+
+.cswp-tl-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cswp-tl-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cswp-tl-dot-green {
+  background: var(--cswp-green);
+  color: #052E16;
+}
+
+.cswp-tl-dot-amber {
+  background: var(--cswp-amber);
+  color: #2A1200;
+}
+
+.cswp-tl-dot-muted {
+  background: var(--cswp-card);
+  border: 1px solid var(--cswp-divider);
+  color: var(--cswp-muted);
+}
+
+.cswp-tl-line {
+  width: 2px;
+  flex: 1;
+  min-height: 22px;
+  margin: 4px 0;
+  background: var(--cswp-divider);
+  border-radius: 1px;
+}
+
+.cswp-tl-line-active {
+  background: linear-gradient(180deg, var(--cswp-green) 0%, var(--cswp-green) 58%, var(--cswp-divider) 100%);
+}
+
+.cswp-tl-content {
+  padding-bottom: 14px;
+}
+
+.cswp-tl-h {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.cswp-tl-time {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--cswp-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: 9:41 AM verified in Inter */
+}
+
+.cswp-tl-desc {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--cswp-muted);
+  opacity: 0.86;
+}
+
+.cswp-summary-card {
+  border-radius: 16px;
+  background: var(--cswp-card);
+  border: 1px solid var(--cswp-divider);
+  padding: 2px 14px;
+  margin-bottom: 10px;
+}
+
+.cswp-sum-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 38px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: credit rates verified in Inter */
+}
+
+.cswp-sum-row + .cswp-sum-row {
+  border-top: 1px solid var(--cswp-divider);
+}
+
+.cswp-sum-k {
+  color: var(--cswp-muted);
+}
+
+.cswp-sum-v {
+  font-weight: 600;
+}
+
+.cswp-footnote {
+  margin: 0 0 14px;
+  font-size: 11px;
+  color: var(--cswp-muted);
+}
+
+.cswp-homebar {
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cswp-homebar::after {
+  content: "";
+  width: 116px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--cswp-fg);
+  opacity: 0.24;
+}
+
+.cswp-close-btn:focus-visible,
+.cswp-token-pill:focus-visible,
+.cswp-flip-btn:focus-visible,
+.cswp-enter-btn:focus-visible,
+.cswp-ruler:focus-visible,
+.cswp-cta:focus-visible,
+.cswp-amount-input:focus-visible {
+  outline: 2px solid var(--cswp-focus);
+  outline-offset: 2px;
+}
+
+.cswp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .cswp-phone {
+    border-width: 6px;
+    border-radius: 38px;
+    height: 676px;
+  }
+  .cswp-big-amount {
+    font-size: 46px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cswp-flip-btn,
+  .cswp-token-pill,
+  .cswp-cta,
+  .cswp-digit-col {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="cswp-prewarm" aria-hidden="true">
+  <span style="font-family:Inter;font-weight:400">credits</span>
+  <span style="font-family:Inter;font-weight:500">Swapping</span>
+  <span style="font-family:Inter;font-weight:600">Swap</span>
+  <span style="font-family:Inter;font-weight:700">2,500</span>
+</div>
+
+<main class="cswp-phone" aria-label="Studio Compute Credit Swap">
+  <header class="cswp-statusbar" aria-hidden="true">
+    <span>9:41</span>
+    <span class="cswp-island"></span>
+    <span class="cswp-status-icons">
+      <svg width="15" height="11" viewBox="0 0 15 11" fill="currentColor"><rect x="0.5" y="7" width="2.2" height="3.5" rx="0.6"/><rect x="4" y="5.2" width="2.2" height="5.3" rx="0.6"/><rect x="7.5" y="3" width="2.2" height="7.5" rx="0.6"/><rect x="11" y="1" width="2.2" height="9.5" rx="0.6"/></svg>
+      <svg width="14" height="11" viewBox="0 0 14 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M1.5 4.2a8.2 8.2 0 0 1 11 0M3.8 6.7a5 5 0 0 1 6.4 0"/><circle cx="7" cy="9.2" r="1" fill="currentColor" stroke="none"/></svg>
+      <svg width="21" height="11" viewBox="0 0 21 11" fill="none"><rect x="0.7" y="1.2" width="17.2" height="8.6" rx="2.2" stroke="currentColor" stroke-opacity="0.45"/><rect x="2.2" y="2.7" width="13.8" height="5.6" rx="1.1" fill="currentColor"/><path d="M19.2 4v3a1.3 1.3 0 0 0 0-3Z" fill="currentColor" fill-opacity="0.5"/></svg>
+    </span>
+  </header>
+
+  <div class="cswp-body">
+    <!-- Phase 1: Form -->
+    <section class="cswp-phase-form" id="cswpFormPhase" aria-label="Configure credit swap">
+      <div class="cswp-ambient-top">
+        <div class="cswp-pool-chip">
+          <span class="cswp-pool-dot"></span>
+          <span id="cswpPoolText">Pool available · 10,000 ARC</span>
+        </div>
+      </div>
+
+      <div class="cswp-sheet">
+        <div class="cswp-grabber"></div>
+        <div class="cswp-sheet-head">
+          <button type="button" class="cswp-close-btn" id="cswpResetBtn" aria-label="Reset amount to 2,500">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 3l8 8M11 3l-8 8"/></svg>
+          </button>
+          <span class="cswp-sheet-title">Swap</span>
+        </div>
+
+        <div class="cswp-pair-row">
+          <button type="button" class="cswp-token-pill" id="cswpFromBtn" aria-label="Change source credit pool">
+            <span class="cswp-token-badge" id="cswpFromBadge"></span>
+            <span class="cswp-token-meta">
+              <span class="cswp-token-dir">From</span>
+              <span class="cswp-token-code" id="cswpFromCode">ARC</span>
+            </span>
+          </button>
+
+          <button type="button" class="cswp-flip-btn" id="cswpFlipBtn" aria-label="Reverse source and target credit pools">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 5.5h8.5L10 3M12 10.5H3.5L6 13"/>
+            </svg>
+          </button>
+
+          <button type="button" class="cswp-token-pill" id="cswpToBtn" aria-label="Change target credit pool">
+            <span class="cswp-token-badge" id="cswpToBadge"></span>
+            <span class="cswp-token-meta">
+              <span class="cswp-token-dir">To</span>
+              <span class="cswp-token-code" id="cswpToCode">VLT</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="cswp-amount-zone">
+          <div class="cswp-big-amount" id="cswpBigAmount" aria-live="off">2,500</div>
+          <div class="cswp-unit-sub" id="cswpUnitSub">ARC credits</div>
+          <div class="cswp-enter-wrap">
+            <button type="button" class="cswp-enter-btn" id="cswpEnterBtn">Enter amount</button>
+            <input type="number" class="cswp-amount-input" id="cswpAmountInput" min="0" max="10000" step="100" aria-label="Custom credit amount" hidden>
+          </div>
+        </div>
+
+        <div class="cswp-ruler" id="cswpRuler" tabindex="0" role="slider" aria-label="Credit amount scrubber" aria-valuemin="0" aria-valuemax="10000" aria-valuenow="2500">
+          <div class="cswp-ruler-track" id="cswpRulerTrack">
+            <div class="cswp-needle" id="cswpNeedle"></div>
+          </div>
+          <div class="cswp-ruler-labels" aria-hidden="true">
+            <span>0</span>
+            <span>2,500</span>
+            <span>5,000</span>
+            <span>7,500</span>
+            <span>All</span>
+          </div>
+        </div>
+
+        <div class="cswp-estimate" id="cswpEstimate">≈ 3,550.0 VLT · next batch 14:00</div>
+        <button type="button" class="cswp-cta" id="cswpSwapBtn">Swap</button>
+      </div>
+    </section>
+
+    <!-- Phase 2: 3D Coin Stack Swapping -->
+    <section class="cswp-phase-swap" id="cswpSwapPhase" aria-label="Swapping credit stacks" hidden>
+      <canvas class="cswp-swap-canvas" id="cswpCanvas" width="640" height="720"></canvas>
+      <div class="cswp-swap-label">Swapping...</div>
+      <div class="cswp-swap-progress-sub" id="cswpSwapSub">2,500 ARC → 1,846.0 VLT</div>
+    </section>
+
+    <!-- Phase 3: Swap Placed -->
+    <section class="cswp-phase-placed" id="cswpPlacedPhase" aria-label="Swap placed confirmation" hidden>
+      <div>
+        <button type="button" class="cswp-close-btn cswp-placed-top-close" id="cswpPlacedCloseBtn" aria-label="Return to swap form">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 3l8 8M11 3l-8 8"/></svg>
+        </button>
+
+        <div class="cswp-placed-hero">
+          <div>
+            <h1 class="cswp-placed-title">Swap placed</h1>
+            <div class="cswp-placed-sub" id="cswpPlacedSub">2,500 ARC → ≈3,550.0 VLT</div>
+          </div>
+          <div class="cswp-pair-overlap" aria-hidden="true">
+            <span class="cswp-overlap-from" id="cswpOverlapFrom"></span>
+            <span class="cswp-overlap-to" id="cswpOverlapTo"></span>
+          </div>
+        </div>
+
+        <div class="cswp-timeline">
+          <div class="cswp-tl-step">
+            <div class="cswp-tl-rail">
+              <span class="cswp-tl-dot cswp-tl-dot-green">
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.3l2.3 2.3 4.8-5"/></svg>
+              </span>
+              <span class="cswp-tl-line cswp-tl-line-active"></span>
+            </div>
+            <div class="cswp-tl-content">
+              <div class="cswp-tl-h">Transfer queued</div>
+              <div class="cswp-tl-time">Today · 9:41 AM</div>
+            </div>
+          </div>
+
+          <div class="cswp-tl-step">
+            <div class="cswp-tl-rail">
+              <span class="cswp-tl-dot cswp-tl-dot-amber">
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="4.2"/><path d="M6 3.7V6l1.7 1.2"/></svg>
+              </span>
+              <span class="cswp-tl-line"></span>
+            </div>
+            <div class="cswp-tl-content">
+              <div class="cswp-tl-h">Batch allocation</div>
+              <div class="cswp-tl-time">Today · 2:00 PM UTC</div>
+              <p class="cswp-tl-desc" id="cswpTlAllocDesc">ARC credits release and ≈3,550.0 VLT allocates in the next studio cycle.</p>
+            </div>
+          </div>
+
+          <div class="cswp-tl-step">
+            <div class="cswp-tl-rail">
+              <span class="cswp-tl-dot cswp-tl-dot-muted">
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.8v6.4M3.5 6.8L6 9.3l2.5-2.5"/></svg>
+              </span>
+            </div>
+            <div class="cswp-tl-content">
+              <div class="cswp-tl-h">Pool settled</div>
+              <div class="cswp-tl-time">Tomorrow</div>
+              <p class="cswp-tl-desc" id="cswpTlSettleDesc">VLT credits become available in your render pool.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="cswp-summary-card">
+          <div class="cswp-sum-row">
+            <span class="cswp-sum-k">From</span>
+            <span class="cswp-sum-v" id="cswpSumFrom">2,500 ARC</span>
+          </div>
+          <div class="cswp-sum-row">
+            <span class="cswp-sum-k">Est. rate</span>
+            <span class="cswp-sum-v" id="cswpSumRate">1.42 VLT / ARC</span>
+          </div>
+          <div class="cswp-sum-row">
+            <span class="cswp-sum-k">Allocation</span>
+            <span class="cswp-sum-v">Batch · next cycle</span>
+          </div>
+        </div>
+        <p class="cswp-footnote">You can cancel until today, 2:00 PM UTC.</p>
+        <button type="button" class="cswp-cta" id="cswpDoneBtn">Done</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="cswp-homebar" aria-hidden="true"></div>
+  <span class="cswp-sr" id="cswpAnnounce" aria-live="polite"></span>
+</main>
+
+<script>
+(() => {
+  const TOKENS = {
+    ARC: {
+      code: 'ARC',
+      name: 'Arc Compute',
+      face: '#8C2D3D',
+      faceHi: '#AF3C50',
+      faceLo: '#631D29',
+      perArc: 1.0,
+    },
+    VLT: {
+      code: 'VLT',
+      name: 'Volt Render',
+      face: '#3B3CEB',
+      faceHi: '#5D5FFF',
+      faceLo: '#2627B5',
+      perArc: 1.42,
+    },
+    NRD: {
+      code: 'NRD',
+      name: 'Nord Node',
+      face: '#188867',
+      faceHi: '#24A882',
+      faceLo: '#0F6149',
+      perArc: 0.78,
+    },
+  };
+  const CODES = ['ARC', 'VLT', 'NRD'];
+  const MAX_AMOUNT = 10000;
+  const COIN_COUNT = 8;
+
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+  const reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const formPhase = document.getElementById('cswpFormPhase');
+  const swapPhase = document.getElementById('cswpSwapPhase');
+  const placedPhase = document.getElementById('cswpPlacedPhase');
+
+  const poolText = document.getElementById('cswpPoolText');
+  const resetBtn = document.getElementById('cswpResetBtn');
+  const fromBtn = document.getElementById('cswpFromBtn');
+  const toBtn = document.getElementById('cswpToBtn');
+  const flipBtn = document.getElementById('cswpFlipBtn');
+  const fromBadge = document.getElementById('cswpFromBadge');
+  const toBadge = document.getElementById('cswpToBadge');
+  const fromCodeEl = document.getElementById('cswpFromCode');
+  const toCodeEl = document.getElementById('cswpToCode');
+  const bigAmountEl = document.getElementById('cswpBigAmount');
+  const unitSubEl = document.getElementById('cswpUnitSub');
+  const enterBtn = document.getElementById('cswpEnterBtn');
+  const amountInput = document.getElementById('cswpAmountInput');
+  const rulerEl = document.getElementById('cswpRuler');
+  const rulerTrack = document.getElementById('cswpRulerTrack');
+  const needleEl = document.getElementById('cswpNeedle');
+  const estimateEl = document.getElementById('cswpEstimate');
+  const swapBtn = document.getElementById('cswpSwapBtn');
+
+  const swapCanvas = document.getElementById('cswpCanvas');
+  const sctx = swapCanvas.getContext('2d');
+  const swapSubEl = document.getElementById('cswpSwapSub');
+
+  const placedCloseBtn = document.getElementById('cswpPlacedCloseBtn');
+  const placedSubEl = document.getElementById('cswpPlacedSub');
+  const overlapFrom = document.getElementById('cswpOverlapFrom');
+  const overlapTo = document.getElementById('cswpOverlapTo');
+  const tlAllocDesc = document.getElementById('cswpTlAllocDesc');
+  const tlSettleDesc = document.getElementById('cswpTlSettleDesc');
+  const sumFromEl = document.getElementById('cswpSumFrom');
+  const sumRateEl = document.getElementById('cswpSumRate');
+  const doneBtn = document.getElementById('cswpDoneBtn');
+  const announceEl = document.getElementById('cswpAnnounce');
+
+  let fromCode = CODES.includes(params.get('from')) ? params.get('from') : 'ARC';
+  let toCode = CODES.includes(params.get('to')) ? params.get('to') : 'VLT';
+  if (toCode === fromCode) toCode = fromCode === 'ARC' ? 'VLT' : 'ARC';
+
+  const initAmt = parseInt(params.get('amount') ?? '2500', 10);
+  let amount = Number.isFinite(initAmt) ? Math.max(0, Math.min(MAX_AMOUNT, initAmt)) : 2500;
+  let flipTurns = 0;
+
+  let phase = params.get('phase') || 'form';
+  if (!['form', 'swapping', 'placed'].includes(phase)) phase = 'form';
+  let swapProgress = 0;
+  let rafId = 0;
+  let swapStartTs = null;
+
+  function isDark() {
+    const dt = document.documentElement.dataset.theme;
+    if (dt === 'dark') return true;
+    if (dt === 'light') return false;
+    return darkMql.matches;
+  }
+
+  function announce(msg) {
+    announceEl.textContent = msg;
+  }
+
+  function fmtInt(n) {
+    return Math.round(n).toLocaleString('en-US');
+  }
+
+  function fmtDec(n) {
+    return n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  }
+
+  function rateOf(f, t) {
+    return TOKENS[t].perArc / TOKENS[f].perArc;
+  }
+
+  function badgeSvg(code) {
+    const tk = TOKENS[code];
+    let glyph = '';
+    if (code === 'ARC') {
+      // Dual-cut geometric arch 'A'
+      glyph = '<path d="M17 9.6L11.2 23.2h3.1l1.2-3h3l1.2 3h3.1L17 9.6Zm0 5.3 1.1 2.8h-2.2L17 14.9Z" fill="#F4F5F8"/>';
+    } else if (code === 'VLT') {
+      // Dual-fold current wave
+      glyph = '<path d="M11 14.2h9.8l2.2-2.2H11v2.2Zm0 4.6h12l-2.2-2.2H11v2.2Zm2.2 4.2H23v-2.2h-9.8L11 23h2.2Z" fill="#F6F7FF"/>';
+    } else {
+      // Tri-node geometric prism
+      glyph = '<path d="M17 9.5l6.4 11.2H10.6L17 9.5Zm0 4.2-2.7 4.7h5.4L17 13.7Z" fill="#F2FBF8"/>';
+    }
+    const uid = `${code}_${Math.random().toString(36).slice(2, 6)}`;
+    return `<svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true">
+      <defs>
+        <linearGradient id="rim_${uid}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ECEEF4"/>
+          <stop offset="50%" stop-color="#9B9FA9"/>
+          <stop offset="100%" stop-color="#6B6E78"/>
+        </linearGradient>
+        <radialGradient id="face_${uid}" cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="${tk.faceHi}"/>
+          <stop offset="100%" stop-color="${tk.face}"/>
+        </radialGradient>
+      </defs>
+      <circle cx="17" cy="17" r="16.2" fill="url(#rim_${uid})"/>
+      <circle cx="17" cy="17" r="13.4" fill="url(#face_${uid})" stroke="rgba(255,255,255,0.28)" stroke-width="0.7"/>
+      ${glyph}
+    </svg>`;
+  }
+
+  // Build 41 ruler ticks
+  const tickEls = [];
+  for (let i = 0; i <= 40; i++) {
+    const t = document.createElement('span');
+    t.className = 'cswp-tick';
+    if (i % 10 === 0) t.dataset.major = '1';
+    else if (i % 5 === 0) t.dataset.mid = '1';
+    rulerTrack.insertBefore(t, needleEl);
+    tickEls.push(t);
+  }
+
+  let prevAmountStr = '';
+  function renderAmountRoller(nextVal, animate) {
+    const nextStr = fmtInt(nextVal);
+    if (nextStr === prevAmountStr) return;
+    const dir = nextVal >= amount ? -1 : 1;
+    bigAmountEl.innerHTML = '';
+    for (let i = 0; i < nextStr.length; i++) {
+      const ch = nextStr[i];
+      const span = document.createElement('span');
+      span.className = 'cswp-digit-col';
+      span.textContent = ch;
+      if (animate && !reduceMql.matches && !isStatic && prevAmountStr[i] !== ch) {
+        span.style.transform = `translateY(${dir * 12}px)`;
+        requestAnimationFrame(() => {
+          span.style.transform = 'translateY(0)';
+        });
+      }
+      bigAmountEl.appendChild(span);
+    }
+    prevAmountStr = nextStr;
+  }
+
+  function renderForm(animateDigits) {
+    fromBadge.innerHTML = badgeSvg(fromCode);
+    toBadge.innerHTML = badgeSvg(toCode);
+    fromCodeEl.textContent = fromCode;
+    toCodeEl.textContent = toCode;
+    poolText.textContent = `Pool available · 10,000 ${fromCode}`;
+    unitSubEl.textContent = `${fromCode} credits`;
+
+    renderAmountRoller(amount, animateDigits);
+
+    const ratio = Math.max(0, Math.min(1, amount / MAX_AMOUNT));
+    needleEl.style.left = `${(ratio * 100).toFixed(2)}%`;
+    const activeTick = Math.round(ratio * 40);
+    tickEls.forEach((el, idx) => {
+      el.dataset.lit = idx <= activeTick ? '1' : '0';
+    });
+    rulerEl.setAttribute('aria-valuenow', String(amount));
+
+    const out = amount * rateOf(fromCode, toCode);
+    estimateEl.textContent = `≈ ${fmtDec(out)} ${toCode} · next batch 14:00`;
+    swapBtn.disabled = amount <= 0;
+  }
+
+  function renderPlaced() {
+    const r = rateOf(fromCode, toCode);
+    const out = amount * r;
+    placedSubEl.textContent = `${fmtInt(amount)} ${fromCode} → ≈${fmtDec(out)} ${toCode}`;
+    overlapFrom.innerHTML = badgeSvg(fromCode);
+    overlapTo.innerHTML = badgeSvg(toCode);
+    tlAllocDesc.textContent = `${fromCode} credits release and ≈${fmtDec(out)} ${toCode} allocates in the next studio cycle.`;
+    tlSettleDesc.textContent = `${toCode} credits become available in your render pool.`;
+    sumFromEl.textContent = `${fmtInt(amount)} ${fromCode}`;
+    sumRateEl.textContent = `${r.toFixed(2)} ${toCode} / ${fromCode}`;
+  }
+
+  // ---------- 3D Metallic Coin Cylinder Renderer ----------
+  function drawTokenEmblem2D(c, code, cx, cy, uVec, vVec, r) {
+    c.save();
+    // Map unit emblem [-1..1] plane onto projected 2D basis (uVec * r, vVec * r)
+    c.transform(uVec.x * r, uVec.y * r, vVec.x * r, vVec.y * r, cx, cy);
+    c.fillStyle = '#F6F7FB';
+    if (code === 'ARC') {
+      // Crisp geometric dual-arch 'A'
+      c.beginPath();
+      c.moveTo(0, -0.52);
+      c.lineTo(-0.44, 0.46);
+      c.lineTo(-0.20, 0.46);
+      c.lineTo(-0.10, 0.22);
+      c.lineTo(0.10, 0.22);
+      c.lineTo(0.20, 0.46);
+      c.lineTo(0.44, 0.46);
+      c.closePath();
+      c.moveTo(0, -0.14);
+      c.lineTo(-0.07, 0.05);
+      c.lineTo(0.07, 0.05);
+      c.closePath();
+      c.fill('evenodd');
+    } else if (code === 'VLT') {
+      // Dual-fold current wave bars
+      c.beginPath();
+      c.moveTo(-0.44, -0.22);
+      c.lineTo(0.28, -0.22);
+      c.lineTo(0.44, -0.38);
+      c.lineTo(-0.44, -0.38);
+      c.closePath();
+
+      c.moveTo(-0.44, 0.08);
+      c.lineTo(0.44, 0.08);
+      c.lineTo(0.28, -0.08);
+      c.lineTo(-0.44, -0.08);
+      c.closePath();
+
+      c.moveTo(-0.28, 0.38);
+      c.lineTo(0.44, 0.38);
+      c.lineTo(0.44, 0.22);
+      c.lineTo(-0.44, 0.22);
+      c.closePath();
+      c.fill();
+    } else {
+      // Tri-point prism triangle
+      c.beginPath();
+      c.moveTo(0, -0.50);
+      c.lineTo(0.46, 0.38);
+      c.lineTo(-0.46, 0.38);
+      c.closePath();
+      c.moveTo(0, -0.16);
+      c.lineTo(-0.20, 0.22);
+      c.lineTo(0.20, 0.22);
+      c.closePath();
+      c.fill('evenodd');
+    }
+    c.restore();
+  }
+
+  function rotX(v, a) {
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    return { x: v.x, y: v.y * ca - v.z * sa, z: v.y * sa + v.z * ca };
+  }
+  function rotY(v, a) {
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    return { x: v.x * ca + v.z * sa, y: v.y, z: -v.x * sa + v.z * ca };
+  }
+  function rotZ(v, a) {
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    return { x: v.x * ca - v.y * sa, y: v.x * sa + v.y * ca, z: v.z };
+  }
+
+  function draw3DCoin(c, cx, cy, rxAngle, ryAngle, rzAngle, radius, thickness, frontCode, backCode, scale) {
+    let U = { x: 1, y: 0, z: 0 };
+    let V = { x: 0, y: 1, z: 0 };
+    let W = { x: 0, y: 0, z: 1 };
+
+    U = rotZ(rotY(rotX(U, rxAngle), ryAngle), rzAngle);
+    V = rotZ(rotY(rotX(V, rxAngle), ryAngle), rzAngle);
+    W = rotZ(rotY(rotX(W, rxAngle), ryAngle), rzAngle);
+
+    const R = radius * scale;
+    const H = thickness * scale;
+    const showFront = W.z >= 0;
+    const sgn = showFront ? 1 : -1;
+    const code = showFront ? frontCode : backCode;
+    const tk = TOKENS[code];
+
+    const frontCenter = { x: cx + (H * 0.5) * sgn * W.x, y: cy + (H * 0.5) * sgn * W.y };
+    const backCenter = { x: cx - (H * 0.5) * sgn * W.x, y: cy - (H * 0.5) * sgn * W.y };
+
+    // Sample perimeter points for metallic side wall quads
+    const SEG = 56;
+    const fPts = [];
+    const bPts = [];
+    for (let i = 0; i <= SEG; i++) {
+      const a = (i / SEG) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const ox = R * (ca * U.x + sa * V.x);
+      const oy = R * (ca * U.y + sa * V.y);
+      fPts.push({ x: frontCenter.x + ox, y: frontCenter.y + oy, ca, sa });
+      bPts.push({ x: backCenter.x + ox, y: backCenter.y + oy });
+    }
+
+    // 1. Back cap base fill (prevents inner gaps at steep edge angles)
+    c.fillStyle = '#6B6E79';
+    c.beginPath();
+    for (let i = 0; i <= SEG; i++) {
+      if (i === 0) c.moveTo(bPts[i].x, bPts[i].y);
+      else c.lineTo(bPts[i].x, bPts[i].y);
+    }
+    c.closePath();
+    c.fill();
+
+    // 2. Brushed silver reeded cylinder wall
+    for (let i = 0; i < SEG; i++) {
+      const f0 = fPts[i];
+      const f1 = fPts[i + 1];
+      const b0 = bPts[i];
+      const b1 = bPts[i + 1];
+
+      // Outward 2D normal check vs wall extrusion direction
+      const mx = (f0.x + f1.x) * 0.5 - frontCenter.x;
+      const my = (f0.y + f1.y) * 0.5 - frontCenter.y;
+      const wx = backCenter.x - frontCenter.x;
+      const wy = backCenter.y - frontCenter.y;
+      if (mx * wx + my * wy < -0.5) continue;
+
+      const nLen = Math.hypot(mx, my) || 1;
+      const light = (mx / nLen) * -0.55 + (my / nLen) * -0.65;
+      const reed = (i % 2 === 0) ? 7 : -5;
+      const baseLum = Math.round(142 + light * 62 + reed);
+      const lum = Math.max(66, Math.min(234, baseLum));
+      c.fillStyle = `rgb(${lum - 3}, ${lum}, ${Math.min(255, lum + 9)})`;
+
+      c.beginPath();
+      c.moveTo(f0.x, f0.y);
+      c.lineTo(f1.x, f1.y);
+      c.lineTo(b1.x, b1.y);
+      c.lineTo(b0.x, b0.y);
+      c.closePath();
+      c.fill();
+    }
+
+    // 3. Visible Coin Cap (Silver Bezel + Enamel Medallion + Specular Ring)
+    if (Math.abs(W.z) > 0.03) {
+      c.save();
+      c.transform(U.x, U.y, V.x, V.y, frontCenter.x, frontCenter.y);
+
+      // Outer brushed silver rim
+      const rimGrad = c.createLinearGradient(-R, -R, R, R);
+      rimGrad.addColorStop(0, '#F0F2F8');
+      rimGrad.addColorStop(0.45, '#B6BAC6');
+      rimGrad.addColorStop(1, '#777B88');
+      c.fillStyle = rimGrad;
+      c.beginPath();
+      c.arc(0, 0, R, 0, Math.PI * 2);
+      c.fill();
+
+      // Inner bevel groove
+      c.strokeStyle = 'rgba(30, 32, 40, 0.32)';
+      c.lineWidth = 1.1;
+      c.beginPath();
+      c.arc(0, 0, R * 0.83, 0, Math.PI * 2);
+      c.stroke();
+
+      // Colored enamel medallion
+      const faceGrad = c.createRadialGradient(-R * 0.28, -R * 0.28, R * 0.08, 0, 0, R * 0.84);
+      faceGrad.addColorStop(0, tk.faceHi);
+      faceGrad.addColorStop(0.65, tk.face);
+      faceGrad.addColorStop(1, tk.faceLo);
+      c.fillStyle = faceGrad;
+      c.beginPath();
+      c.arc(0, 0, R * 0.81, 0, Math.PI * 2);
+      c.fill();
+
+      // Specular metallic highlight ring
+      c.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      c.lineWidth = 0.9;
+      c.beginPath();
+      c.arc(0, 0, R * 0.97, -Math.PI * 0.85, -Math.PI * 0.12);
+      c.stroke();
+
+      c.restore();
+
+      // Emblem projected onto visible cap (flip U if viewing back face so glyph isn't mirrored)
+      const uEmblem = showFront ? U : { x: -U.x, y: -U.y, z: -U.z };
+      drawTokenEmblem2D(c, code, frontCenter.x, frontCenter.y, uEmblem, V, R * 0.56);
+    }
+  }
+
+  function renderSwapStage(prog) {
+    const p = Math.max(0, Math.min(1, prog));
+    const dark = isDark();
+    sctx.save();
+    sctx.setTransform(2, 0, 0, 2, 0, 0);
+    sctx.clearRect(0, 0, 320, 360);
+
+    const leftX = 104;
+    const leftBaseY = 166;
+    const rightX = 198;
+    const rightBaseY = 236;
+    const R = 36;
+    const THICK = 7.4;
+    const STACK_PITCH = 6.6;
+    const BASE_TILT = 0.82; // ~47deg isometric-like 3D stack view matching reference
+
+    // Subtle stage ambient glow + stack base shadows
+    const drawShadow = (sx, sy, count) => {
+      if (count <= 0) {
+        sctx.save();
+        sctx.translate(sx, sy);
+        sctx.scale(1, 0.68);
+        sctx.strokeStyle = dark ? 'rgba(255,255,255,0.10)' : 'rgba(20,20,28,0.12)';
+        sctx.setLineDash([4, 4]);
+        sctx.lineWidth = 1.4;
+        sctx.beginPath();
+        sctx.arc(0, 0, R * 0.92, 0, Math.PI * 2);
+        sctx.stroke();
+        sctx.restore();
+        return;
+      }
+      sctx.save();
+      sctx.translate(sx, sy + 7);
+      sctx.scale(1, 0.66);
+      const g = sctx.createRadialGradient(0, 0, 4, 0, 0, R * 1.25);
+      g.addColorStop(0, dark ? 'rgba(0,0,0,0.62)' : 'rgba(20,20,30,0.22)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      sctx.fillStyle = g;
+      sctx.beginPath();
+      sctx.arc(0, 0, R * 1.25, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.restore();
+    };
+
+    const leftStack = [];
+    const rightStack = [];
+    const flying = [];
+    let rightLandingBounce = 0;
+
+    // 8 coins: order 0 launches first from top of left stack and lands at bottom of right stack
+    for (let order = 0; order < COIN_COUNT; order++) {
+      const t0 = 0.02 + order * 0.10;
+      const dur = 0.28;
+      const u = (p - t0) / dur;
+      if (u <= 0) {
+        leftStack.push(order);
+      } else if (u >= 1) {
+        rightStack.push(order);
+        const sinceLand = p - (t0 + dur);
+        if (sinceLand >= 0 && sinceLand < 0.09) {
+          rightLandingBounce += Math.sin((sinceLand / 0.09) * Math.PI) * 3.2;
+        }
+      } else {
+        flying.push({ order, u });
+      }
+    }
+
+    drawShadow(leftX, leftBaseY, leftStack.length);
+    drawShadow(rightX, rightBaseY, rightStack.length);
+
+    // 1. Left remaining stack (bottom to top)
+    // Order 7 is bottom of left stack (slot 0), order 0 was top (slot 7)
+    for (let slot = 0; slot < leftStack.length; slot++) {
+      const cy = leftBaseY - slot * STACK_PITCH;
+      draw3DCoin(sctx, leftX, cy, BASE_TILT, 0, 0, R, THICK, fromCode, toCode, 0.88);
+    }
+
+    // 2. Right accumulated stack (bottom to top)
+    for (let slot = 0; slot < rightStack.length; slot++) {
+      const cy = rightBaseY - slot * STACK_PITCH + rightLandingBounce * ((slot + 1) / Math.max(1, rightStack.length));
+      draw3DCoin(sctx, rightX, cy, BASE_TILT, 0, 0, R, THICK, toCode, fromCode, 1.0);
+    }
+
+    // 3. Mid-air parabolic tumbling coins
+    flying.sort((a, b) => b.u - a.u);
+    for (const f of flying) {
+      const u = f.u;
+      const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      const startY = leftBaseY - leftStack.length * STACK_PITCH;
+      const endY = rightBaseY - rightStack.length * STACK_PITCH;
+
+      const arcLift = Math.sin(u * Math.PI) * 102;
+      const cx = leftX + (rightX - leftX) * ease + Math.sin(u * Math.PI) * 10;
+      const cy = startY + (endY - startY) * ease - arcLift;
+
+      // 180deg flip around tilted Y/X axis so coin turns from fromCode -> silver edge -> toCode
+      const ry = u * Math.PI;
+      const rx = BASE_TILT - Math.sin(u * Math.PI) * 0.28;
+      const rz = Math.sin(u * Math.PI) * -0.34;
+      const sc = 0.88 + 0.12 * ease + Math.sin(u * Math.PI) * 0.06;
+
+      draw3DCoin(sctx, cx, cy, rx, ry, rz, R, THICK, fromCode, toCode, sc);
+    }
+
+    sctx.restore();
+
+    const totalOut = amount * rateOf(fromCode, toCode);
+    const curOut = totalOut * p;
+    swapSubEl.textContent = `${fmtInt(amount)} ${fromCode} → ${fmtDec(curOut)} ${toCode}`;
+  }
+
+  function stopLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    swapStartTs = null;
+  }
+
+  function showPhase(nextPhase, freezeProg = null) {
+    stopLoop();
+    phase = nextPhase;
+    formPhase.hidden = phase !== 'form';
+    swapPhase.hidden = phase !== 'swapping';
+    placedPhase.hidden = phase !== 'placed';
+
+    if (phase === 'form') {
+      renderForm(false);
+    } else if (phase === 'placed') {
+      renderPlaced();
+    } else if (phase === 'swapping') {
+      if (freezeProg !== null || isStatic || reduceMql.matches) {
+        if (reduceMql.matches && freezeProg === null && !isStatic) {
+          showPhase('placed');
+          requestAnimationFrame(() => doneBtn.focus());
+          return;
+        }
+        swapProgress = freezeProg ?? 0.52;
+        renderSwapStage(swapProgress);
+        return;
+      }
+
+      swapProgress = 0;
+      renderSwapStage(0);
+      const DURATION = 2350;
+      const step = (now) => {
+        if (swapStartTs === null) swapStartTs = now;
+        const p = Math.min(1, (now - swapStartTs) / DURATION);
+        swapProgress = p;
+        renderSwapStage(p);
+        if (p < 1) {
+          rafId = requestAnimationFrame(step);
+        } else {
+          rafId = 0;
+          swapStartTs = null;
+          showPhase('placed');
+          announce(`Swap placed: ${fmtInt(amount)} ${fromCode} to ${toCode}`);
+          requestAnimationFrame(() => doneBtn.focus());
+        }
+      };
+      rafId = requestAnimationFrame(step);
+    }
+  }
+
+  // ---------- Form Controls & Scrubber ----------
+  fromBtn.addEventListener('click', () => {
+    const idx = (CODES.indexOf(fromCode) + 1) % CODES.length;
+    fromCode = CODES[idx];
+    if (fromCode === toCode) {
+      toCode = CODES[(idx + 1) % CODES.length];
+    }
+    renderForm(false);
+    announce(`From ${TOKENS[fromCode].name}, to ${TOKENS[toCode].name}`);
+  });
+
+  toBtn.addEventListener('click', () => {
+    let idx = (CODES.indexOf(toCode) + 1) % CODES.length;
+    if (CODES[idx] === fromCode) idx = (idx + 1) % CODES.length;
+    toCode = CODES[idx];
+    renderForm(false);
+    announce(`Target pool ${TOKENS[toCode].name}`);
+  });
+
+  flipBtn.addEventListener('click', () => {
+    const tmp = fromCode;
+    fromCode = toCode;
+    toCode = tmp;
+    flipTurns += 180;
+    if (!reduceMql.matches) {
+      flipBtn.style.transform = `rotate(${flipTurns}deg)`;
+    }
+    renderForm(false);
+    announce(`Swapped direction: ${fromCode} to ${toCode}`);
+  });
+
+  resetBtn.addEventListener('click', () => {
+    const prev = amount;
+    amount = 2500;
+    renderForm(prev !== 2500);
+    announce('Amount reset to 2,500');
+  });
+
+  enterBtn.addEventListener('click', () => {
+    enterBtn.hidden = true;
+    amountInput.hidden = false;
+    amountInput.value = String(amount);
+    amountInput.focus();
+    amountInput.select();
+  });
+
+  function commitCustomInput() {
+    if (amountInput.hidden) return;
+    const v = parseInt(amountInput.value, 10);
+    if (Number.isFinite(v)) {
+      amount = Math.max(0, Math.min(MAX_AMOUNT, v));
+    }
+    amountInput.hidden = true;
+    enterBtn.hidden = false;
+    renderForm(true);
+    enterBtn.focus();
+  }
+
+  amountInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commitCustomInput();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      amountInput.hidden = true;
+      enterBtn.hidden = false;
+      enterBtn.focus();
+    }
+  });
+  amountInput.addEventListener('blur', commitCustomInput);
+
+  // Ruler pointer scrubbing
+  let scrubbing = false;
+  function updateFromClientX(clientX, snapStep) {
+    const rect = rulerTrack.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const raw = ratio * MAX_AMOUNT;
+    const stepped = Math.round(raw / snapStep) * snapStep;
+    if (stepped !== amount) {
+      amount = stepped;
+      renderForm(false);
+    }
+  }
+
+  rulerEl.addEventListener('pointerdown', (e) => {
+    scrubbing = true;
+    rulerEl.setPointerCapture(e.pointerId);
+    updateFromClientX(e.clientX, 100);
+  });
+
+  rulerEl.addEventListener('pointermove', (e) => {
+    if (!scrubbing) return;
+    updateFromClientX(e.clientX, 50);
+  });
+
+  function stopScrub() {
+    scrubbing = false;
+  }
+  rulerEl.addEventListener('pointerup', stopScrub);
+  rulerEl.addEventListener('pointercancel', stopScrub);
+
+  rulerEl.addEventListener('keydown', (e) => {
+    let next = amount;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 250;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 250;
+    else if (e.key === 'PageUp') next += 1000;
+    else if (e.key === 'PageDown') next -= 1000;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = MAX_AMOUNT;
+    else return;
+    e.preventDefault();
+    next = Math.max(0, Math.min(MAX_AMOUNT, next));
+    if (next !== amount) {
+      amount = next;
+      renderForm(true);
+    }
+  });
+
+  swapBtn.addEventListener('click', () => {
+    if (amount <= 0) return;
+    announce(`Swapping ${fmtInt(amount)} ${fromCode} to ${toCode}`);
+    showPhase('swapping', null);
+  });
+
+  function returnToForm() {
+    showPhase('form');
+    announce('Returned to swap form');
+    requestAnimationFrame(() => swapBtn.focus());
+  }
+
+  doneBtn.addEventListener('click', returnToForm);
+  placedCloseBtn.addEventListener('click', returnToForm);
+
+  darkMql.addEventListener('change', () => {
+    if (!document.documentElement.dataset.theme && phase === 'swapping') {
+      renderSwapStage(swapProgress);
+    }
+  });
+
+  window.addEventListener('cui:pause', () => {
+    stopLoop();
+  });
+
+  // ---------- Initial Render (0 idle rAF) ----------
+  const rawProg = params.get('progress');
+  const parsedProg = rawProg !== null ? Math.max(0, Math.min(1, parseFloat(rawProg))) : null;
+  if (phase === 'swapping') {
+    showPhase('swapping', Number.isFinite(parsedProg) ? parsedProg : 0.52);
+  } else if (phase === 'placed') {
+    showPhase('placed');
+  } else {
+    showPhase('form');
+  }
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 13px Inter'),
+      document.fonts.load('500 15px Inter'),
+      document.fonts.load('600 15px Inter'),
+      document.fonts.load('700 52px Inter'),
+    ]).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
