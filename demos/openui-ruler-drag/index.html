@@ -1,0 +1,1089 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  技法复刻：参考 Open UI 条目 Ruler Drag Interaction（https://github.com/21ar/open-ui/blob/main/guides/shots/0838/DESIGN.md），仅观察公开视频与可见行为独立原创实现，零源码复用，MIT。
+  Technique study after Open UI: Ruler Drag Interaction (https://github.com/21ar/open-ui/blob/main/guides/shots/0838/DESIGN.md). Original implementation written from scratch based solely on public video observation and visible behavior, zero source code reuse, MIT.
+-->
+<title>Tactile Ruler Drag Picker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    var t = params.get('theme');
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.dataset.theme = t;
+    }
+    if (params.get('static') === '1' || (params.has('static') && params.get('static') !== '0')) {
+      document.documentElement.dataset.static = '1';
+    }
+  })();
+</script>
+<style>
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --bg: #F5F6F8;
+    --surface: #FFFFFF;
+    --surface-muted: #F0F2F5;
+    --border: rgba(15, 23, 42, 0.09);
+    --fg: #111827;
+    --fg-muted: #5B6474;
+    --amber: #F5B800;
+    --amber-edge: #D99B00;
+    --amber-text: #7A4B00;
+    --amber-track: #FFFFFF;
+    --amber-border: #D9DDE3;
+    --label-halo: #FFFFFF;
+    --ok: #46B800;
+    --ok-edge: #389400;
+    --ok-fill-bg: #D5F9A8;
+    --ok-border: #86E047;
+    --ok-text: #276B00;
+    --ok-pulse: rgba(70, 184, 0, 0.42);
+    --err: #E5484D;
+    --err-soft: rgba(229, 72, 77, 0.12);
+    --err-text: #B4232C;
+    --prog-bg: #E5E7EB;
+    --btn-disabled-bg: #E6E8EC;
+    --btn-disabled-fg: #9AA3B2;
+    --focus-ring: rgba(245, 184, 0, 0.45);
+    --shadow: 0 2px 6px rgba(15, 23, 42, 0.05), 0 14px 32px -10px rgba(15, 23, 42, 0.09);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #101216;
+      --surface: #181B22;
+      --surface-muted: #222631;
+      --border: rgba(248, 250, 252, 0.10);
+      --fg: #F3F5F9;
+      --fg-muted: #9AA3B5;
+      --amber: #F5BD18;
+      --amber-edge: #C28A00;
+      --amber-text: #2A1A00;
+      --amber-track: #1F242E;
+      --amber-border: #333A48;
+      --label-halo: #181B22;
+      --ok: #52C41A;
+      --ok-edge: #389E0D;
+      --ok-fill-bg: #1F3618;
+      --ok-border: #49AA19;
+      --ok-text: #B7EB8F;
+      --ok-pulse: rgba(82, 196, 26, 0.45);
+      --err: #F87171;
+      --err-soft: rgba(248, 113, 113, 0.16);
+      --err-text: #FCA5A5;
+      --prog-bg: #2A2F3B;
+      --btn-disabled-bg: #272C37;
+      --btn-disabled-fg: #667085;
+      --focus-ring: rgba(245, 189, 24, 0.48);
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 18px 36px -12px rgba(0, 0, 0, 0.55);
+    }
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101216;
+    --surface: #181B22;
+    --surface-muted: #222631;
+    --border: rgba(248, 250, 252, 0.10);
+    --fg: #F3F5F9;
+    --fg-muted: #9AA3B5;
+    --amber: #F5BD18;
+    --amber-edge: #C28A00;
+    --amber-text: #2A1A00;
+    --amber-track: #1F242E;
+    --amber-border: #333A48;
+    --label-halo: #181B22;
+    --ok: #52C41A;
+    --ok-edge: #389E0D;
+    --ok-fill-bg: #1F3618;
+    --ok-border: #49AA19;
+    --ok-text: #B7EB8F;
+    --ok-pulse: rgba(82, 196, 26, 0.45);
+    --err: #F87171;
+    --err-soft: rgba(248, 113, 113, 0.16);
+    --err-text: #FCA5A5;
+    --prog-bg: #2A2F3B;
+    --btn-disabled-bg: #272C37;
+    --btn-disabled-fg: #667085;
+    --focus-ring: rgba(245, 189, 24, 0.48);
+    --shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 18px 36px -12px rgba(0, 0, 0, 0.55);
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .rdp-stage {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: var(--bg);
+    overflow-x: clip;
+  }
+
+  .rdp-card {
+    width: 100%;
+    max-width: 420px;
+    padding: 20px 22px 18px;
+    border-radius: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .rdp-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .rdp-prog-track {
+    flex: 1;
+    height: 12px;
+    border-radius: 9999px;
+    background: var(--prog-bg);
+    position: relative;
+    overflow: visible;
+  }
+
+  .rdp-prog-bar {
+    height: 100%;
+    width: 33.33%;
+    border-radius: 9999px;
+    background: var(--ok);
+    position: relative;
+    transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .rdp-prog-bar::after {
+    content: "";
+    position: absolute;
+    top: 2.5px;
+    left: 6px;
+    right: 6px;
+    height: 3px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.32);
+  }
+
+  .rdp-prog-ring {
+    position: absolute;
+    right: -4px;
+    top: 50%;
+    width: 16px;
+    height: 16px;
+    margin-top: -8px;
+    border-radius: 9999px;
+    border: 2.5px solid var(--ok);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .rdp-card[data-pulse="true"] .rdp-prog-ring {
+    animation: rdpProgRing 540ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes rdpProgRing {
+    0% {
+      transform: scale(0.5);
+      opacity: 0.9;
+    }
+    100% {
+      transform: scale(2.1);
+      opacity: 0;
+    }
+  }
+
+  .rdp-streak-pill {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 9999px;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--fg-muted);
+    flex-shrink: 0;
+    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing in Inter */
+  }
+
+  .rdp-card[data-state="success"] .rdp-streak-pill {
+    background: var(--ok-fill-bg);
+    border-color: var(--ok-border);
+    color: var(--ok-text);
+  }
+
+  .rdp-prompt-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .rdp-badge {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    background: var(--surface-muted);
+    border: 1.5px solid var(--border);
+    color: var(--fg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+  }
+
+  .rdp-card[data-state="success"] .rdp-badge {
+    background: var(--ok-fill-bg);
+    border-color: var(--ok-border);
+    color: var(--ok-text);
+    transform: scale(1.06);
+    box-shadow: 0 0 0 4px rgba(70, 184, 0, 0.14);
+  }
+
+  .rdp-bubble {
+    flex: 1;
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 9px 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--surface);
+  }
+
+  .rdp-prompt-text {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing in Inter */
+  }
+
+  .rdp-prompt-target {
+    font-weight: 700;
+  }
+
+  .rdp-readout-chip {
+    padding: 3px 8px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    background: var(--surface-muted);
+    color: var(--fg);
+    flex-shrink: 0;
+    transition: background-color 160ms ease, color 160ms ease;
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing in Inter */
+  }
+
+  .rdp-card[data-state="success"] .rdp-readout-chip {
+    background: var(--ok);
+    color: #FFFFFF;
+  }
+
+  .rdp-ruler-zone {
+    position: relative;
+    padding-bottom: 30px;
+  }
+
+  .rdp-ruler-zone[data-shake="true"] {
+    animation: rdpShake 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  }
+
+  @keyframes rdpShake {
+    0%, 100% { transform: translateX(0); }
+    22% { transform: translateX(-5px); }
+    48% { transform: translateX(5px); }
+    74% { transform: translateX(-3px); }
+  }
+
+  .rdp-ruler-zone:focus-visible {
+    outline: none;
+  }
+
+  .rdp-ruler-zone:focus-visible .rdp-ruler {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  .rdp-ruler {
+    position: relative;
+    height: 64px;
+    border-radius: 14px;
+    border: 2px solid var(--amber-border);
+    background: var(--amber-track);
+    overflow: hidden;
+    cursor: ew-resize;
+    touch-action: none;
+    transition: background-color 200ms ease, border-color 200ms ease, box-shadow 150ms ease;
+  }
+
+  .rdp-card[data-state="success"] .rdp-ruler {
+    background: var(--ok-fill-bg);
+    border-color: var(--ok-border);
+  }
+
+  .rdp-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0px;
+    background: var(--amber);
+    transition: background-color 200ms ease;
+    pointer-events: none;
+  }
+
+  .rdp-card[data-state="success"] .rdp-fill {
+    background: var(--ok);
+  }
+
+  .rdp-pulse {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 48px;
+    height: 48px;
+    margin-top: -24px;
+    margin-left: -24px;
+    border-radius: 9999px;
+    background: var(--ok-pulse);
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.4);
+  }
+
+  .rdp-card[data-pulse="true"] .rdp-pulse {
+    animation: rdpRipple 560ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes rdpRipple {
+    0% {
+      transform: scale(0.4);
+      opacity: 0.8;
+    }
+    100% {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+
+  .rdp-ticks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .rdp-tick {
+    position: absolute;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1.5px 1.5px 0 0;
+    background: rgba(17, 24, 39, 0.28);
+    transition: background-color 140ms ease, height 140ms ease;
+  }
+
+  html[data-theme="dark"] .rdp-tick {
+    background: rgba(243, 245, 249, 0.30);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .rdp-tick {
+      background: rgba(243, 245, 249, 0.30);
+    }
+  }
+
+  .rdp-tick--major {
+    height: 16px;
+  }
+
+  .rdp-tick--half {
+    height: 10px;
+  }
+
+  .rdp-tick[data-covered="true"] {
+    background: rgba(17, 24, 39, 0.62);
+  }
+
+  .rdp-tick[data-active="true"] {
+    background: var(--fg);
+    width: 2.5px;
+    height: 19px;
+  }
+
+  .rdp-card[data-state="success"] .rdp-tick[data-covered="true"] {
+    background: rgba(255, 255, 255, 0.86);
+  }
+
+  .rdp-label {
+    position: absolute;
+    top: 13px;
+    transform: translateX(-50%);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--fg);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing in Inter */
+    paint-order: stroke fill;
+    -webkit-text-stroke: 2.6px var(--label-halo);
+    transition: transform 140ms ease, color 140ms ease;
+  }
+
+  .rdp-label--zero {
+    transform: translateX(-32%);
+  }
+
+  .rdp-label[data-active="true"] {
+    transform: translateX(-50%) scale(1.1);
+  }
+
+  .rdp-label--zero[data-active="true"] {
+    transform: translateX(-32%) scale(1.08);
+  }
+
+  .rdp-thumb {
+    position: absolute;
+    bottom: 2px;
+    left: 0;
+    width: 28px;
+    height: 28px;
+    transform: translateX(-50%);
+    cursor: grab;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 110ms ease;
+  }
+
+  .rdp-ruler-zone[data-dragging="true"] .rdp-thumb {
+    cursor: grabbing;
+    transform: translateX(-50%) scale(0.94);
+  }
+
+  .rdp-thumb-body {
+    fill: var(--amber);
+    transition: fill 180ms ease;
+  }
+
+  .rdp-thumb-edge {
+    fill: var(--amber-edge);
+    transition: fill 180ms ease;
+  }
+
+  .rdp-card[data-state="success"] .rdp-thumb-body {
+    fill: var(--ok);
+  }
+
+  .rdp-card[data-state="success"] .rdp-thumb-edge {
+    fill: var(--ok-edge);
+  }
+
+  .rdp-bottom {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .rdp-feedback {
+    min-height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--fg-muted);
+    text-align: center;
+    font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing in Inter */
+  }
+
+  .rdp-feedback[data-tone="miss"] {
+    color: var(--err-text);
+  }
+
+  .rdp-feedback[data-tone="ok"] {
+    color: var(--ok-text);
+  }
+
+  .rdp-cta {
+    appearance: none;
+    border: 0;
+    width: 100%;
+    height: 44px;
+    border-radius: 13px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: var(--ok);
+    color: #FFFFFF;
+    box-shadow: 0 3px 0 var(--ok-edge);
+    cursor: pointer;
+    transition: transform 90ms ease, box-shadow 90ms ease, background-color 150ms ease, color 150ms ease;
+  }
+
+  .rdp-cta:disabled {
+    background: var(--btn-disabled-bg);
+    color: var(--btn-disabled-fg);
+    box-shadow: none;
+    cursor: default;
+  }
+
+  .rdp-cta:not(:disabled):active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--ok-edge);
+  }
+
+  .rdp-cta:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .rdp-cta:not(:disabled):hover {
+      filter: brightness(1.03);
+    }
+  }
+
+  @media (max-width: 400px) {
+    .rdp-card {
+      padding: 18px 16px 16px;
+    }
+    .rdp-label {
+      font-size: 11.5px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rdp-prog-bar,
+    .rdp-prog-ring,
+    .rdp-badge,
+    .rdp-ruler,
+    .rdp-fill,
+    .rdp-pulse,
+    .rdp-ruler-zone,
+    .rdp-thumb,
+    .rdp-cta {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="sr-only" aria-hidden="true">
+  <span style="font-family:'Inter';font-weight:400">Inter400</span>
+  <span style="font-family:'Inter';font-weight:500">Inter500</span>
+  <span style="font-family:'Inter';font-weight:600">Inter600</span>
+  <span style="font-family:'Inter';font-weight:700">Inter700</span>
+</div>
+
+<main class="rdp-stage">
+  <section class="rdp-card" id="rdp-card" data-state="idle" aria-label="Precision ruler challenge">
+    <header class="rdp-top">
+      <div class="rdp-prog-track" aria-hidden="true">
+        <div class="rdp-prog-bar" id="rdp-prog-bar">
+          <span class="rdp-prog-ring"></span>
+        </div>
+      </div>
+      <div class="rdp-streak-pill" id="rdp-streak-pill">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M6 1.2L10.3 6L6 10.8L1.7 6L6 1.2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        <span id="rdp-streak-text">1 / 3</span>
+      </div>
+    </header>
+
+    <div class="rdp-prompt-row">
+      <div class="rdp-badge" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+          <rect x="2.5" y="6" width="17" height="10" rx="2.5" stroke="currentColor" stroke-width="1.7"/>
+          <line x1="6.5" y1="6" x2="6.5" y2="10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="11" y1="6" x2="11" y2="12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          <line x1="15.5" y1="6" x2="15.5" y2="10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="rdp-bubble">
+        <span class="rdp-prompt-text">Set <strong class="rdp-prompt-target" id="rdp-target-text">35 in</strong> on the ruler</span>
+        <span class="rdp-readout-chip" id="rdp-readout-chip">25 in</span>
+      </div>
+    </div>
+
+    <div
+      class="rdp-ruler-zone"
+      id="rdp-zone"
+      role="slider"
+      tabindex="0"
+      aria-label="Ruler measurement in inches"
+      aria-valuemin="0"
+      aria-valuemax="60"
+      aria-valuenow="25"
+      aria-valuetext="25 inches"
+    >
+      <div class="rdp-ruler" id="rdp-ruler">
+        <div class="rdp-fill" id="rdp-fill"></div>
+        <div class="rdp-pulse" id="rdp-pulse"></div>
+        <div class="rdp-ticks" id="rdp-ticks"></div>
+      </div>
+
+      <div class="rdp-thumb" id="rdp-thumb" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <path class="rdp-thumb-edge" d="M14 2L25 12.2V24C25 25.66 23.66 27 22 27H6C4.34 27 3 25.66 3 24V12.2L14 2Z"/>
+          <path class="rdp-thumb-body" d="M14 1.5L25 11.7V21.5C25 23.16 23.66 24.5 22 24.5H6C4.34 24.5 3 23.16 3 21.5V11.7L14 1.5Z"/>
+          <line x1="12" y1="13" x2="12" y2="19.5" stroke="rgba(255,255,255,0.68)" stroke-width="1.6" stroke-linecap="round"/>
+          <line x1="16" y1="13" x2="16" y2="19.5" stroke="rgba(255,255,255,0.68)" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="rdp-bottom">
+      <div class="rdp-feedback" id="rdp-feedback" aria-live="polite">Drag the pentagon marker to match 35 in</div>
+      <button type="button" class="rdp-cta" id="rdp-cta">CHECK</button>
+    </div>
+  </section>
+</main>
+
+<script>
+  (function () {
+    if (document.fonts && document.fonts.load) {
+      Promise.all([
+        document.fonts.load('400 16px Inter'),
+        document.fonts.load('500 16px Inter'),
+        document.fonts.load('600 16px Inter'),
+        document.fonts.load('700 16px Inter')
+      ]).catch(function () {});
+    }
+
+    var MIN_VAL = 0;
+    var MAX_VAL = 60;
+    var PAD_X = 22;
+    var CHALLENGES = [35, 15, 50];
+
+    var params = new URLSearchParams(window.location.search);
+    var isStatic = document.documentElement.dataset.static === '1';
+    var reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    var targetVal = 35;
+    if (params.has('target')) {
+      var pt = parseInt(params.get('target'), 10);
+      if (!isNaN(pt) && pt >= 5 && pt <= 60) {
+        targetVal = pt;
+      }
+    }
+
+    var currentVal = 25;
+    if (params.has('value')) {
+      var pv = parseFloat(params.get('value'));
+      if (!isNaN(pv) && pv >= MIN_VAL && pv <= MAX_VAL) {
+        currentVal = Math.round(pv);
+      }
+    }
+
+    var initialState = params.get('state') === 'success' ? 'success' : 'idle';
+    if (initialState === 'success' && !params.has('value')) {
+      currentVal = targetVal;
+    }
+
+    var challengeIdx = CHALLENGES.indexOf(targetVal);
+    if (challengeIdx < 0) challengeIdx = 0;
+    var completedCount = initialState === 'success' ? 2 : 1;
+
+    var cardEl = document.getElementById('rdp-card');
+    var progBarEl = document.getElementById('rdp-prog-bar');
+    var streakTextEl = document.getElementById('rdp-streak-text');
+    var targetTextEl = document.getElementById('rdp-target-text');
+    var readoutChipEl = document.getElementById('rdp-readout-chip');
+    var zoneEl = document.getElementById('rdp-zone');
+    var rulerEl = document.getElementById('rdp-ruler');
+    var fillEl = document.getElementById('rdp-fill');
+    var pulseEl = document.getElementById('rdp-pulse');
+    var ticksEl = document.getElementById('rdp-ticks');
+    var thumbEl = document.getElementById('rdp-thumb');
+    var feedbackEl = document.getElementById('rdp-feedback');
+    var ctaBtn = document.getElementById('rdp-cta');
+
+    var state = initialState;
+    var isDragging = false;
+
+    var tickNodes = [];
+    var labelNodes = [];
+
+    function buildTicks() {
+      for (var v = 0; v <= 60; v += 5) {
+        var isMajor = v % 10 === 0;
+        var tick = document.createElement('span');
+        tick.className = 'rdp-tick ' + (isMajor ? 'rdp-tick--major' : 'rdp-tick--half');
+        tick.dataset.val = String(v);
+        ticksEl.appendChild(tick);
+        tickNodes.push({ val: v, el: tick });
+
+        if (isMajor) {
+          var lbl = document.createElement('span');
+          lbl.className = 'rdp-label' + (v === 0 ? ' rdp-label--zero' : '');
+          lbl.textContent = v === 0 ? '0 in' : String(v);
+          lbl.dataset.val = String(v);
+          ticksEl.appendChild(lbl);
+          labelNodes.push({ val: v, el: lbl });
+        }
+      }
+    }
+
+    buildTicks();
+
+    // Spring physics: k=380, d=30 (strict 0 idle rAF once settled)
+    var spring = {
+      pos: currentVal,
+      vel: 0,
+      target: currentVal,
+      k: 380,
+      d: 30
+    };
+    var rafId = null;
+    var lastTs = 0;
+
+    function valToPx(v, width) {
+      var usable = Math.max(40, width - PAD_X * 2);
+      return PAD_X + (v / MAX_VAL) * usable;
+    }
+
+    function pxToVal(px, width) {
+      var usable = Math.max(40, width - PAD_X * 2);
+      var ratio = (px - PAD_X) / usable;
+      return Math.max(MIN_VAL, Math.min(MAX_VAL, ratio * MAX_VAL));
+    }
+
+    function renderRuler() {
+      var w = rulerEl.clientWidth || 372;
+      var pos = Math.max(MIN_VAL, Math.min(MAX_VAL, spring.pos));
+      var x = valToPx(pos, w);
+
+      thumbEl.style.left = x.toFixed(2) + 'px';
+      pulseEl.style.left = x.toFixed(2) + 'px';
+
+      var fillWidth = 0;
+      if (pos <= 0.05) {
+        fillWidth = 0;
+      } else if (pos >= 59.9) {
+        fillWidth = w;
+      } else {
+        fillWidth = x;
+      }
+      fillEl.style.width = fillWidth.toFixed(2) + 'px';
+
+      var snappedDisplay = Math.round(currentVal);
+      for (var i = 0; i < tickNodes.length; i++) {
+        var tv = tickNodes[i].val;
+        var tx = valToPx(tv, w);
+        tickNodes[i].el.style.left = tx.toFixed(2) + 'px';
+        tickNodes[i].el.setAttribute('data-covered', tv <= pos + 0.1 && pos > 0 ? 'true' : 'false');
+        tickNodes[i].el.setAttribute('data-active', tv === snappedDisplay ? 'true' : 'false');
+      }
+
+      for (var j = 0; j < labelNodes.length; j++) {
+        var lv = labelNodes[j].val;
+        var lx = valToPx(lv, w);
+        labelNodes[j].el.style.left = lx.toFixed(2) + 'px';
+        labelNodes[j].el.setAttribute('data-active', lv === snappedDisplay ? 'true' : 'false');
+      }
+    }
+
+    function stepSpring(ts) {
+      if (!lastTs) lastTs = ts;
+      var dt = Math.min(0.032, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      var subDt = dt / 2;
+      for (var s = 0; s < 2; s++) {
+        var force = -spring.k * (spring.pos - spring.target) - spring.d * spring.vel;
+        spring.vel += force * subDt;
+        spring.pos += spring.vel * subDt;
+      }
+
+      if (Math.abs(spring.pos - spring.target) < 0.02 && Math.abs(spring.vel) < 0.05) {
+        spring.pos = spring.target;
+        spring.vel = 0;
+        renderRuler();
+        rafId = null;
+        lastTs = 0;
+        return;
+      }
+
+      renderRuler();
+      rafId = window.requestAnimationFrame(stepSpring);
+    }
+
+    function scheduleSpring(immediate) {
+      if (immediate || isStatic || reducedMql.matches) {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        spring.pos = spring.target;
+        spring.vel = 0;
+        renderRuler();
+        return;
+      }
+      if (rafId === null) {
+        lastTs = 0;
+        rafId = window.requestAnimationFrame(stepSpring);
+      }
+    }
+
+    function syncUI() {
+      var rounded = Math.round(currentVal);
+      cardEl.setAttribute('data-state', state);
+      targetTextEl.textContent = targetVal + ' in';
+      readoutChipEl.textContent = rounded + ' in';
+
+      zoneEl.setAttribute('aria-valuenow', String(rounded));
+      zoneEl.setAttribute('aria-valuetext', rounded + ' inches');
+
+      var pct = Math.min(100, Math.round((completedCount / 3) * 100));
+      progBarEl.style.width = pct + '%';
+
+      if (state === 'success') {
+        streakTextEl.textContent = 'Streak +1';
+        ctaBtn.disabled = false;
+        ctaBtn.textContent = 'NEXT CHALLENGE';
+        feedbackEl.setAttribute('data-tone', 'ok');
+        feedbackEl.textContent = 'Exact match · ' + targetVal + ' in locked in';
+      } else {
+        streakTextEl.textContent = completedCount + ' / 3';
+        ctaBtn.disabled = rounded === 0;
+        ctaBtn.textContent = 'CHECK';
+      }
+    }
+
+    function resetFeedbackIdle() {
+      if (state === 'success') {
+        state = 'idle';
+      }
+      cardEl.removeAttribute('data-pulse');
+      zoneEl.removeAttribute('data-shake');
+      feedbackEl.removeAttribute('data-tone');
+      var rounded = Math.round(currentVal);
+      if (rounded === 0) {
+        feedbackEl.textContent = 'Slide the marker right to measure ' + targetVal + ' in';
+      } else {
+        feedbackEl.textContent = 'Drag the pentagon marker to match ' + targetVal + ' in';
+      }
+    }
+
+    function snapToFive(raw) {
+      return Math.max(MIN_VAL, Math.min(MAX_VAL, Math.round(raw / 5) * 5));
+    }
+
+    // Initial static paint (0 rAF)
+    if (state === 'idle') {
+      feedbackEl.textContent = 'Drag the pentagon marker to match ' + targetVal + ' in';
+    }
+    syncUI();
+    renderRuler();
+
+    function updateFromClientX(clientX, snapNow) {
+      var rect = rulerEl.getBoundingClientRect();
+      var raw = pxToVal(clientX - rect.left, rect.width);
+      resetFeedbackIdle();
+      if (snapNow) {
+        currentVal = snapToFive(raw);
+        spring.target = currentVal;
+        syncUI();
+        scheduleSpring(false);
+      } else {
+        // Live continuous tracking during drag with subtle magnetic pull near 5-unit ticks
+        var nearestFive = snapToFive(raw);
+        if (Math.abs(raw - nearestFive) < 1.15) {
+          raw = nearestFive + (raw - nearestFive) * 0.35;
+        }
+        currentVal = Math.round(raw);
+        spring.target = raw;
+        syncUI();
+        scheduleSpring(true);
+      }
+    }
+
+    zoneEl.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      isDragging = true;
+      zoneEl.setAttribute('data-dragging', 'true');
+      if (zoneEl.setPointerCapture) {
+        try {
+          zoneEl.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+      updateFromClientX(e.clientX, false);
+    });
+
+    zoneEl.addEventListener('pointermove', function (e) {
+      if (!isDragging) return;
+      updateFromClientX(e.clientX, false);
+    });
+
+    function endPointerDrag(e) {
+      if (!isDragging) return;
+      isDragging = false;
+      zoneEl.removeAttribute('data-dragging');
+      if (e && typeof e.clientX === 'number') {
+        var rect = rulerEl.getBoundingClientRect();
+        var raw = pxToVal(e.clientX - rect.left, rect.width);
+        currentVal = snapToFive(raw);
+      } else {
+        currentVal = snapToFive(spring.pos);
+      }
+      spring.target = currentVal;
+      syncUI();
+      scheduleSpring(false);
+    }
+
+    zoneEl.addEventListener('pointerup', endPointerDrag);
+    zoneEl.addEventListener('pointercancel', function () {
+      endPointerDrag(null);
+    });
+
+    function handleCheckOrNext() {
+      var rounded = Math.round(currentVal);
+      if (state === 'success') {
+        challengeIdx = (challengeIdx + 1) % CHALLENGES.length;
+        targetVal = CHALLENGES[challengeIdx];
+        completedCount = (completedCount % 3) + 1;
+        state = 'idle';
+        cardEl.removeAttribute('data-pulse');
+        currentVal = 10;
+        spring.target = currentVal;
+        resetFeedbackIdle();
+        syncUI();
+        scheduleSpring(false);
+        return;
+      }
+
+      if (rounded === 0) return;
+
+      if (rounded === targetVal) {
+        state = 'success';
+        completedCount = Math.min(3, completedCount + 1);
+        if (!isStatic && !reducedMql.matches) {
+          cardEl.removeAttribute('data-pulse');
+          void cardEl.offsetWidth;
+          cardEl.setAttribute('data-pulse', 'true');
+        }
+        syncUI();
+      } else {
+        var diff = targetVal - rounded;
+        var hint = diff > 0
+          ? rounded + ' in · Move +' + diff + ' in higher'
+          : rounded + ' in · Move ' + Math.abs(diff) + ' in lower';
+        feedbackEl.setAttribute('data-tone', 'miss');
+        feedbackEl.textContent = hint;
+        if (!isStatic && !reducedMql.matches) {
+          zoneEl.removeAttribute('data-shake');
+          void zoneEl.offsetWidth;
+          zoneEl.setAttribute('data-shake', 'true');
+        }
+      }
+    }
+
+    ctaBtn.addEventListener('click', handleCheckOrNext);
+
+    zoneEl.addEventListener('keydown', function (e) {
+      var step = e.shiftKey ? 1 : 5;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        resetFeedbackIdle();
+        currentVal = Math.max(MIN_VAL, Math.round(currentVal) - step);
+        spring.target = currentVal;
+        syncUI();
+        scheduleSpring(false);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        resetFeedbackIdle();
+        currentVal = Math.min(MAX_VAL, Math.round(currentVal) + step);
+        spring.target = currentVal;
+        syncUI();
+        scheduleSpring(false);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        resetFeedbackIdle();
+        currentVal = MIN_VAL;
+        spring.target = currentVal;
+        syncUI();
+        scheduleSpring(false);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        resetFeedbackIdle();
+        currentVal = MAX_VAL;
+        spring.target = currentVal;
+        syncUI();
+        scheduleSpring(false);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        handleCheckOrNext();
+      }
+    });
+
+    window.addEventListener('resize', function () {
+      renderRuler();
+    });
+
+    reducedMql.addEventListener('change', function () {
+      if (reducedMql.matches && rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+        spring.pos = spring.target;
+        spring.vel = 0;
+        renderRuler();
+      }
+    });
+  })();
+</script>
+</body>
+</html>
