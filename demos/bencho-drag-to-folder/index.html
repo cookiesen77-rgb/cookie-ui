@@ -1,0 +1,2058 @@
+<!doctype html>
+<!-- 技法复刻：参考 Bencho Finds「Drag into folders」（原设计 David Oti，https://bencho.dev/finds/iamdavidoti-drag-to-folder），仅观测量取公开视频的春载多级左向级联与落槽时序，海岸壁纸、图标、文案与代码全部原创自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spring-Loaded Folder Cascade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --dtf-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --dtf-menu-bg: rgba(248, 250, 253, 0.85);
+  --dtf-menu-border: rgba(15, 23, 42, 0.14);
+  --dtf-menu-highlight: rgba(255, 255, 255, 0.72);
+  --dtf-menu-fg: #14171F;
+  --dtf-menu-muted: rgba(30, 41, 59, 0.58);
+  --dtf-crumb-bg: rgba(15, 23, 42, 0.10);
+  --dtf-active-bg: #007AFF;
+  --dtf-active-fg: #FFFFFF;
+  --dtf-slot-bg: rgba(0, 122, 255, 0.12);
+  --dtf-slot-border: #007AFF;
+  --dtf-bar-bg: rgba(245, 248, 252, 0.56);
+  --dtf-bar-fg: #111827;
+  --dtf-bar-border: rgba(15, 23, 42, 0.10);
+  --dtf-focus: #2563EB;
+  --dtf-notice-bg: rgba(248, 250, 253, 0.88);
+  --dtf-menu-shadow: 0 18px 42px rgba(15, 23, 42, 0.20), 0 3px 10px rgba(15, 23, 42, 0.09);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --dtf-menu-bg: rgba(36, 36, 40, 0.79);
+    --dtf-menu-border: rgba(255, 255, 255, 0.22);
+    --dtf-menu-highlight: rgba(255, 255, 255, 0.22);
+    --dtf-menu-fg: #F3F6FA;
+    --dtf-menu-muted: rgba(235, 240, 248, 0.62);
+    --dtf-crumb-bg: rgba(255, 255, 255, 0.16);
+    --dtf-active-bg: #0A84FF;
+    --dtf-active-fg: #FFFFFF;
+    --dtf-slot-bg: rgba(10, 132, 255, 0.16);
+    --dtf-slot-border: #0A84FF;
+    --dtf-bar-bg: rgba(18, 20, 26, 0.44);
+    --dtf-bar-fg: #F4F7FB;
+    --dtf-bar-border: rgba(255, 255, 255, 0.10);
+    --dtf-focus: #60A5FA;
+    --dtf-notice-bg: rgba(28, 30, 36, 0.86);
+    --dtf-menu-shadow: 0 18px 42px rgba(0, 0, 0, 0.36), 0 4px 12px rgba(0, 0, 0, 0.22);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --dtf-menu-bg: rgba(36, 36, 40, 0.79);
+  --dtf-menu-border: rgba(255, 255, 255, 0.22);
+  --dtf-menu-highlight: rgba(255, 255, 255, 0.22);
+  --dtf-menu-fg: #F3F6FA;
+  --dtf-menu-muted: rgba(235, 240, 248, 0.62);
+  --dtf-crumb-bg: rgba(255, 255, 255, 0.16);
+  --dtf-active-bg: #0A84FF;
+  --dtf-active-fg: #FFFFFF;
+  --dtf-slot-bg: rgba(10, 132, 255, 0.16);
+  --dtf-slot-border: #0A84FF;
+  --dtf-bar-bg: rgba(18, 20, 26, 0.44);
+  --dtf-bar-fg: #F4F7FB;
+  --dtf-bar-border: rgba(255, 255, 255, 0.10);
+  --dtf-focus: #60A5FA;
+  --dtf-notice-bg: rgba(28, 30, 36, 0.86);
+  --dtf-menu-shadow: 0 18px 42px rgba(0, 0, 0, 0.36), 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  font-family: var(--dtf-font);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.dtf-desktop {
+  position: relative;
+  width: 100%;
+  height: 100svh;
+  overflow: clip;
+  user-select: none;
+}
+
+.dtf-wallpaper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* 顶部系统菜单栏 */
+.dtf-menubar {
+  position: relative;
+  z-index: 15;
+  height: 30px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--dtf-bar-bg);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border-bottom: 0.5px solid var(--dtf-bar-border);
+  color: var(--dtf-bar-fg);
+  font-size: 12.5px;
+  line-height: 1;
+}
+
+.dtf-bar-left, .dtf-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.dtf-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.dtf-bar-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 500;
+  opacity: 0.88;
+}
+
+.dtf-reset-btn {
+  appearance: none;
+  border: 1px solid var(--dtf-bar-border);
+  background: rgba(127, 136, 152, 0.14);
+  color: var(--dtf-bar-fg);
+  font-family: var(--dtf-font);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.dtf-reset-btn:hover {
+  background: rgba(127, 136, 152, 0.25);
+}
+
+.dtf-reset-btn:focus-visible {
+  outline: 2px solid var(--dtf-focus);
+  outline-offset: 1px;
+}
+
+.dtf-clock {
+  font-weight: 500;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter verified */
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+}
+
+/* 右侧桌面图标栏 */
+.dtf-rail {
+  position: absolute;
+  top: 46px;
+  right: 24px;
+  width: 98px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  z-index: 10;
+}
+
+.dtf-icon-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 96px;
+  padding: 4px 3px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  color: #FFFFFF;
+  touch-action: none;
+  transition: opacity 180ms ease, transform 160ms ease;
+}
+
+.dtf-icon-item[data-draggable="true"] {
+  cursor: grab;
+}
+
+.dtf-icon-item[data-ghosted="true"] {
+  opacity: 0.34;
+}
+
+.dtf-icon-item[data-archived="true"] {
+  display: none;
+}
+
+.dtf-icon-item:focus-visible {
+  outline: 2px solid var(--dtf-focus);
+  outline-offset: 2px;
+}
+
+.dtf-icon-graphic {
+  width: 54px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  transition: background-color 140ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dtf-icon-item[data-selected="true"] .dtf-icon-graphic,
+.dtf-icon-item[data-folder-open="true"] .dtf-icon-graphic {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.dtf-icon-item[data-folder-open="true"] .dtf-icon-graphic {
+  transform: scale(1.04);
+}
+
+.dtf-icon-label {
+  max-width: 94px;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  font-family: var(--dtf-font);
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 14px;
+  letter-spacing: -0.006em;
+  color: #FFFFFF;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72), 0 0 8px rgba(0, 0, 0, 0.36);
+  text-align: center;
+  word-break: break-word;
+}
+
+.dtf-icon-item[data-selected="true"] .dtf-icon-label {
+  background: var(--dtf-active-bg);
+  color: #FFFFFF;
+  text-shadow: none;
+}
+
+/* 级联菜单容器 */
+.dtf-cascade-layer {
+  position: absolute;
+  inset: 30px 0 0 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.dtf-menu {
+  position: absolute;
+  pointer-events: auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--dtf-menu-bg);
+  backdrop-filter: blur(24px) saturate(155%);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  border: 1px solid var(--dtf-menu-border);
+  box-shadow: var(--dtf-menu-shadow), inset 0 0.5px 0 var(--dtf-menu-highlight);
+  color: var(--dtf-menu-fg);
+  transform-origin: right center;
+  transition: opacity 165ms cubic-bezier(0.22, 1, 0.36, 1), transform 185ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dtf-menu[data-entering="true"] {
+  opacity: 0;
+  transform: scale(0.92) translateX(10px);
+}
+
+.dtf-menu[data-closing="true"] {
+  opacity: 0;
+  transform: scale(0.94) translateX(10px);
+  pointer-events: none;
+}
+
+.dtf-mobile-crumbs {
+  display: none;
+}
+
+.dtf-slot {
+  height: 0;
+  opacity: 0;
+  margin-bottom: 0;
+  border-radius: 7px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px;
+  font-size: 13px;
+  line-height: 1;
+  transition: height 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease, margin-bottom 190ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease;
+}
+
+.dtf-slot[data-open="true"] {
+  height: 30px;
+  opacity: 1;
+  margin-bottom: 3px;
+  border: 1.5px solid var(--dtf-slot-border);
+  background: var(--dtf-slot-bg);
+}
+
+.dtf-slot[data-dropped="true"] {
+  height: 30px;
+  opacity: 1;
+  margin-bottom: 3px;
+  border: 0;
+  background: var(--dtf-active-bg);
+  color: var(--dtf-active-fg);
+  font-weight: 500;
+}
+
+.dtf-row {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  height: 29px;
+  padding: 0 9px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--dtf-font);
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: -0.008em;
+  color: var(--dtf-menu-fg);
+  cursor: pointer;
+  text-align: left;
+}
+
+.dtf-row[data-leaf="true"] {
+  cursor: default;
+}
+
+.dtf-row[data-state="crumb"] {
+  background: var(--dtf-crumb-bg);
+}
+
+.dtf-row[data-state="active"] {
+  background: var(--dtf-active-bg);
+  color: var(--dtf-active-fg);
+}
+
+.dtf-row:focus-visible {
+  outline: 2px solid var(--dtf-focus);
+  outline-offset: -2px;
+}
+
+.dtf-row-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dtf-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dtf-row-meta {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: var(--dtf-menu-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter verified */
+  white-space: nowrap;
+}
+
+.dtf-row[data-state="active"] .dtf-row-meta,
+.dtf-slot[data-dropped="true"] .dtf-row-meta {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.dtf-chevron {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  opacity: 0.56;
+}
+
+.dtf-row[data-state="active"] .dtf-chevron {
+  opacity: 0.95;
+}
+
+/* 拖拽幽灵徽章 */
+.dtf-drag-proxy {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  pointer-events: none;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  will-change: transform;
+}
+
+.dtf-drag-proxy[data-visible="true"] {
+  display: flex;
+}
+
+.dtf-proxy-sheet {
+  width: 44px;
+  height: 54px;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.34));
+  transition: width 170ms cubic-bezier(0.22, 1, 0.36, 1), height 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dtf-proxy-label {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--dtf-active-bg);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  transition: opacity 130ms ease, transform 150ms ease;
+}
+
+.dtf-drag-proxy[data-mini="true"] .dtf-proxy-sheet {
+  width: 28px;
+  height: 34px;
+}
+
+.dtf-drag-proxy[data-mini="true"] .dtf-proxy-label {
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+.dtf-proxy-cursor {
+  position: absolute;
+  left: -9px;
+  top: -11px;
+  width: 18px;
+  height: 22px;
+  display: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+
+.dtf-drag-proxy[data-show-cursor="true"] .dtf-proxy-cursor {
+  display: block;
+}
+
+/* 左下角轻量提示与撤销胶囊 */
+.dtf-status-pill {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 25;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--dtf-notice-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--dtf-menu-border);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
+  color: var(--dtf-menu-fg);
+  font-size: 12px;
+  line-height: 16px;
+  transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dtf-status-pill[hidden] {
+  display: none;
+}
+
+.dtf-undo-btn {
+  appearance: none;
+  border: 0;
+  background: var(--dtf-active-bg);
+  color: #FFFFFF;
+  font-family: var(--dtf-font);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.dtf-undo-btn:focus-visible {
+  outline: 2px solid var(--dtf-focus);
+  outline-offset: 2px;
+}
+
+.dtf-hint-pill {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 12;
+  max-width: calc(100vw - 148px);
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--dtf-bar-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 0.5px solid var(--dtf-bar-border);
+  color: var(--dtf-bar-fg);
+  font-size: 11.5px;
+  line-height: 15px;
+  opacity: 0.88;
+}
+
+.dtf-font-warm {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0.001;
+  pointer-events: none;
+}
+.dtf-fw-400 { font-family: var(--dtf-font); font-weight: 400; }
+.dtf-fw-500 { font-family: var(--dtf-font); font-weight: 500; }
+.dtf-fw-600 { font-family: var(--dtf-font); font-weight: 600; }
+
+/* 窄屏单列面包屑适配：确保 390px 零横向溢出 */
+@media (max-width: 760px) {
+  .dtf-bar-nav {
+    display: none;
+  }
+  .dtf-rail {
+    top: 42px;
+    right: 12px;
+    width: 86px;
+    gap: 12px;
+  }
+  .dtf-icon-item {
+    width: 84px;
+  }
+  .dtf-hint-pill {
+    max-width: calc(100vw - 32px);
+    font-size: 11px;
+  }
+  .dtf-menu[data-compact-hidden="true"] {
+    display: none;
+  }
+  .dtf-menu[data-compact-active="true"] {
+    left: 14px !important;
+    top: 46px !important;
+    width: min(264px, calc(100vw - 116px)) !important;
+  }
+  .dtf-mobile-crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 7px 7px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--dtf-menu-border);
+    font-size: 11px;
+    color: var(--dtf-menu-muted);
+  }
+  .dtf-crumb-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--dtf-menu-fg);
+    font-family: var(--dtf-font);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .dtf-crumb-btn:hover {
+    background: var(--dtf-crumb-bg);
+  }
+  .dtf-crumb-btn:focus-visible {
+    outline: 2px solid var(--dtf-focus);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dtf-menu, .dtf-slot, .dtf-icon-item, .dtf-icon-graphic, .dtf-proxy-sheet, .dtf-proxy-label, .dtf-status-pill {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="dtf-font-warm" aria-hidden="true">
+  <span class="dtf-fw-400">Statement 09:41</span>
+  <span class="dtf-fw-500">Statement 09:41</span>
+  <span class="dtf-fw-600">Desk 09:41</span>
+</div>
+
+<div class="dtf-desktop" id="dtf-desktop">
+  <canvas class="dtf-wallpaper" id="dtf-wallpaper" aria-hidden="true"></canvas>
+
+  <header class="dtf-menubar">
+    <div class="dtf-bar-left">
+      <span class="dtf-brand">
+        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <path d="M7 1.2L12.8 7L7 12.8L1.2 7L7 1.2Z" fill="currentColor" fill-opacity="0.9"/>
+          <path d="M7 3.7L10.3 7L7 10.3L3.7 7L7 3.7Z" fill="var(--dtf-active-bg)"/>
+        </svg>
+        Desk
+      </span>
+      <nav class="dtf-bar-nav" aria-label="Workspace menu">
+        <span>File</span>
+        <span>Edit</span>
+        <span>View</span>
+        <span>Go</span>
+      </nav>
+    </div>
+    <div class="dtf-bar-right">
+      <button type="button" class="dtf-reset-btn" id="dtf-reset">Reset</button>
+      <span class="dtf-clock">Mon 14 Dec&nbsp;&nbsp;09:41</span>
+    </div>
+  </header>
+
+  <aside class="dtf-rail" id="dtf-rail" aria-label="Desktop items"></aside>
+
+  <div class="dtf-cascade-layer" id="dtf-cascade" role="region" aria-label="Spring-loaded folder menus"></div>
+
+  <div class="dtf-hint-pill" id="dtf-hint">
+    Drag a file onto <strong>Projects</strong>, or select a file and press <strong>Enter</strong>.
+  </div>
+
+  <div class="dtf-status-pill" id="dtf-status" role="status" aria-live="polite" hidden>
+    <span id="dtf-status-text"></span>
+    <button type="button" class="dtf-undo-btn" id="dtf-undo">Undo</button>
+  </div>
+
+  <div class="dtf-drag-proxy" id="dtf-proxy" aria-hidden="true">
+    <svg class="dtf-proxy-cursor" viewBox="0 0 18 22" fill="none">
+      <path d="M2 1.8L2.2 17.2L6.1 13.4L9.2 19.8L11.8 18.5L8.7 12.2L14.2 12.1L2 1.8Z" fill="#111318" stroke="#FFFFFF" stroke-width="1.35" stroke-linejoin="round"/>
+    </svg>
+    <div class="dtf-proxy-sheet" id="dtf-proxy-icon"></div>
+    <span class="dtf-proxy-label" id="dtf-proxy-label"></span>
+  </div>
+</div>
+
+<script>
+(() => {
+  // SVG 图标生成器（零外链图）
+  function folderIconSvg(size = 48) {
+    const h = Math.round(size * 0.82);
+    return `<svg width="${size}" height="${h}" viewBox="0 0 52 43" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="dtf-fb" x1="26" y1="2" x2="26" y2="30" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#75D2FA"/>
+          <stop offset="1" stop-color="#379CE2"/>
+        </linearGradient>
+        <linearGradient id="dtf-ff" x1="26" y1="11" x2="26" y2="41" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#68CBF9"/>
+          <stop offset="0.55" stop-color="#3BA6EC"/>
+          <stop offset="1" stop-color="#2388D6"/>
+        </linearGradient>
+      </defs>
+      <path d="M3 8.5C3 5.74 5.24 3.5 8 3.5H18.4C19.8 3.5 21.13 4.09 22.08 5.12L24.2 7.42C24.77 8.04 25.57 8.39 26.41 8.39H44C46.76 8.39 49 10.63 49 13.39V35.5C49 38.26 46.76 40.5 44 40.5H8C5.24 40.5 3 38.26 3 35.5V8.5Z" fill="url(#dtf-fb)"/>
+      <rect x="7.5" y="9.8" width="37" height="10" rx="2.4" fill="#F8FBFF" fill-opacity="0.92"/>
+      <path d="M2.5 15.2C2.5 12.88 4.38 11 6.7 11H45.3C47.62 11 49.5 12.88 49.5 15.2V35.8C49.5 38.4 47.4 40.5 44.8 40.5H7.2C4.6 40.5 2.5 38.4 2.5 35.8V15.2Z" fill="url(#dtf-ff)"/>
+      <path d="M4.2 12.2H47.8" stroke="#FFFFFF" stroke-opacity="0.58" stroke-width="1" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  function miniFolderSvg() {
+    return `<svg width="16" height="14" viewBox="0 0 16 14" fill="none" aria-hidden="true">
+      <path d="M1.2 3C1.2 2.12 1.92 1.4 2.8 1.4H6.1L7.4 2.8H13.2C14.08 2.8 14.8 3.52 14.8 4.4V11.2C14.8 12.08 14.08 12.8 13.2 12.8H2.8C1.92 12.8 1.2 12.08 1.2 11.2V3Z" fill="#5AC4F8"/>
+      <path d="M1.2 5C1.2 4.23 1.83 3.6 2.6 3.6H13.4C14.17 3.6 14.8 4.23 14.8 5V11.3C14.8 12.13 14.13 12.8 13.3 12.8H2.7C1.87 12.8 1.2 12.13 1.2 11.3V5Z" fill="#35A0EA"/>
+      <path d="M2.2 4.2H13.8" stroke="#FFFFFF" stroke-opacity="0.48" stroke-width="0.7" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  function miniDocSvg() {
+    return `<svg width="13" height="16" viewBox="0 0 13 16" fill="none" aria-hidden="true">
+      <path d="M1.2 2.1C1.2 1.38 1.78 0.8 2.5 0.8H8.4L11.8 4.2V13.9C11.8 14.62 11.22 15.2 10.5 15.2H2.5C1.78 15.2 1.2 14.62 1.2 13.9V2.1Z" fill="#F5F7FA"/>
+      <path d="M8.4 0.8V3.4C8.4 3.84 8.76 4.2 9.2 4.2H11.8L8.4 0.8Z" fill="#CBD5E1"/>
+      <path d="M3.2 7.1H9.6M3.2 9.6H9.6M3.2 12.1H7.4" stroke="#94A3B8" stroke-width="1" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  function docIconSvg(kind) {
+    if (kind === 'png') {
+      return `<svg viewBox="0 0 42 52" width="100%" height="100%" fill="none" aria-hidden="true">
+        <path d="M3 5C3 2.79 4.79 1 7 1H28L39 12V47C39 49.21 37.21 51 35 51H7C4.79 51 3 49.21 3 47V5Z" fill="#F9FAFC" stroke="rgba(15,23,42,0.14)"/>
+        <path d="M28 1V9.5C28 10.88 29.12 12 30.5 12H39L28 1Z" fill="#DCE3EC"/>
+        <rect x="8.5" y="16" width="25" height="19" rx="2.5" fill="#DCE9F7" stroke="#B7CBE2" stroke-width="0.9"/>
+        <circle cx="14.5" cy="21.5" r="2.1" fill="#E89A5E"/>
+        <path d="M9.5 33.8L16.4 25.4L21.5 30.2L26.2 24.8L32.5 33.8H9.5Z" fill="#5D87B8"/>
+        <text x="21" y="45" text-anchor="middle" fill="#64748B" font-family="Inter, sans-serif" font-size="7.2" font-weight="600">PNG</text>
+      </svg>`;
+    }
+    return `<svg viewBox="0 0 42 52" width="100%" height="100%" fill="none" aria-hidden="true">
+      <path d="M3 5C3 2.79 4.79 1 7 1H28L39 12V47C39 49.21 37.21 51 35 51H7C4.79 51 3 49.21 3 47V5Z" fill="#F9FAFC" stroke="rgba(15,23,42,0.14)"/>
+      <path d="M28 1V9.5C28 10.88 29.12 12 30.5 12H39L28 1Z" fill="#DCE3EC"/>
+      <rect x="8.5" y="16" width="11" height="4.5" rx="1.2" fill="#E2574C" fill-opacity="0.88"/>
+      <path d="M9 25.5H33M9 30.5H33M9 35.5H24.5" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round"/>
+      <text x="21" y="45.2" text-anchor="middle" fill="#64748B" font-family="Inter, sans-serif" font-size="7.2" font-weight="600">PDF</text>
+    </svg>`;
+  }
+
+  function chevronSvg() {
+    return `<svg class="dtf-chevron" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+      <path d="M3.4 1.8L6.8 5L3.4 8.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+  }
+
+  // 原创 4 级目录树构建
+  function createInitialTree() {
+    return {
+      Projects: {
+        width: 168,
+        items: [
+          {
+            name: 'Archive',
+            type: 'folder',
+            width: 148,
+            items: [
+              { name: '2023', type: 'folder', width: 218, items: [{ name: 'Year-Summary-23.pdf', type: 'file', date: '18 Dec' }] },
+              { name: '2024', type: 'folder', width: 218, items: [{ name: 'Year-Summary-24.pdf', type: 'file', date: '20 Dec' }] }
+            ]
+          },
+          {
+            name: 'Cinder Audio',
+            type: 'folder',
+            width: 152,
+            items: [
+              { name: 'Specs', type: 'folder', width: 222, items: [{ name: 'Acoustic-Rig.pdf', type: 'file', date: '14 Nov' }] },
+              { name: 'Stems', type: 'folder', width: 222, items: [{ name: 'Mix-Notes-v4.pdf', type: 'file', date: '8 Nov' }] },
+              { name: 'Billing', type: 'folder', width: 222, items: [{ name: 'Statement-Oct.pdf', type: 'file', date: '31 Oct' }] }
+            ]
+          },
+          {
+            name: 'Harbor Press',
+            type: 'folder',
+            width: 152,
+            items: [
+              { name: 'Drafts', type: 'folder', width: 220, items: [{ name: 'Folio-Layout.pdf', type: 'file', date: '26 Nov' }] },
+              { name: 'Proofs', type: 'folder', width: 220, items: [{ name: 'Cover-Proof-02.png', type: 'file', date: '19 Nov' }] },
+              { name: 'Contracts', type: 'folder', width: 220, items: [{ name: 'Print-Run-26.pdf', type: 'file', date: '3 Nov' }] }
+            ]
+          },
+          {
+            name: 'Solstice Lab',
+            type: 'folder',
+            width: 156,
+            items: [
+              {
+                name: '2025',
+                type: 'folder',
+                width: 148,
+                items: [
+                  { name: 'Briefs', type: 'folder', width: 224, items: [{ name: 'Phase-One.pdf', type: 'file', date: '11 Aug' }] },
+                  { name: 'Statements', type: 'folder', width: 224, items: [{ name: 'Statement-Dec-25.pdf', type: 'file', date: '19 Dec' }] }
+                ]
+              },
+              {
+                name: '2026',
+                type: 'folder',
+                width: 144,
+                items: [
+                  {
+                    name: 'Briefs',
+                    type: 'folder',
+                    width: 228,
+                    items: [
+                      { name: 'Kickoff-Brief.pdf', type: 'file', date: '18 Nov' },
+                      { name: 'Scope-v2.pdf', type: 'file', date: '4 Nov' }
+                    ]
+                  },
+                  {
+                    name: 'Contracts',
+                    type: 'folder',
+                    width: 228,
+                    items: [
+                      { name: 'MSA-2026.pdf', type: 'file', date: '12 Oct' },
+                      { name: 'NDA-Signed.pdf', type: 'file', date: '29 Sep' }
+                    ]
+                  },
+                  {
+                    name: 'Statements',
+                    type: 'folder',
+                    width: 238,
+                    items: [
+                      { name: 'Statement-Nov.pdf', type: 'file', date: '2 Dec' },
+                      { name: 'Statement-Oct.pdf', type: 'file', date: '3 Nov' },
+                      { name: 'Statement-Sep.pdf', type: 'file', date: '1 Oct' },
+                      { name: 'Statement-Aug.pdf', type: 'file', date: '2 Sep' }
+                    ]
+                  },
+                  {
+                    name: 'Receipts',
+                    type: 'folder',
+                    width: 228,
+                    items: [
+                      { name: 'Studio-Rent.pdf', type: 'file', date: '1 Dec' },
+                      { name: 'Flights-Q4.pdf', type: 'file', date: '19 Nov' }
+                    ]
+                  }
+                ]
+              },
+              {
+                name: 'Brand kit',
+                type: 'folder',
+                width: 226,
+                items: [
+                  { name: 'Logotype.svg', type: 'file', date: '9 Nov' },
+                  { name: 'Palette.pdf', type: 'file', date: '28 Oct' }
+                ]
+              },
+              {
+                name: 'Field notes',
+                type: 'folder',
+                width: 226,
+                items: [
+                  { name: 'Site-Walk.md', type: 'file', date: '21 Nov' },
+                  { name: 'Notes-Q4.pdf', type: 'file', date: '14 Nov' }
+                ]
+              },
+              {
+                name: 'Shoots',
+                type: 'folder',
+                width: 226,
+                items: [
+                  { name: 'Lookbook-01.png', type: 'file', date: '5 Nov' },
+                  { name: 'Set-Plan.pdf', type: 'file', date: '2 Nov' }
+                ]
+              }
+            ]
+          },
+          {
+            name: 'Vesper Labs',
+            type: 'folder',
+            width: 150,
+            items: [
+              { name: 'CAD', type: 'folder', width: 218, items: [{ name: 'Chassis-RevB.pdf', type: 'file', date: '15 Nov' }] },
+              { name: 'Manuals', type: 'folder', width: 218, items: [{ name: 'Bench-Guide.pdf', type: 'file', date: '30 Oct' }] }
+            ]
+          },
+          {
+            name: 'Wren Studio',
+            type: 'folder',
+            width: 150,
+            items: [
+              { name: 'Decks', type: 'folder', width: 218, items: [{ name: 'Review-Q4.pdf', type: 'file', date: '27 Nov' }] },
+              { name: 'Statements', type: 'folder', width: 218, items: [{ name: 'Statement-Q3.pdf', type: 'file', date: '2 Oct' }] }
+            ]
+          }
+        ]
+      },
+      Personal: {
+        width: 156,
+        items: [
+          {
+            name: 'Travel',
+            type: 'folder',
+            width: 222,
+            items: [
+              { name: 'Lisbon-Pass.pdf', type: 'file', date: '22 Nov' },
+              { name: 'Hotel-Voucher.pdf', type: 'file', date: '20 Nov' }
+            ]
+          },
+          {
+            name: 'Tax 2026',
+            type: 'folder',
+            width: 222,
+            items: [
+              { name: 'Quarterly-Est.pdf', type: 'file', date: '15 Oct' }
+            ]
+          },
+          {
+            name: 'Receipts',
+            type: 'folder',
+            width: 222,
+            items: [
+              { name: 'Monitor-Order.pdf', type: 'file', date: '6 Nov' }
+            ]
+          }
+        ]
+      }
+    };
+  }
+
+  const DESKTOP_FILES_INIT = [
+    { id: 'snap', name: 'Snapshot-12-12.png', kind: 'png' },
+    { id: 'stmt', name: 'Statement-Q4.pdf', kind: 'pdf' },
+    { id: 'prop', name: 'Proposal-v3.pdf', kind: 'pdf' }
+  ];
+
+  let tree = createInitialTree();
+  let archivedIds = new Set();
+  let lastAction = null;
+
+  // 当前级联状态：rootKey 为 'Projects' | 'Personal' | null；path 为各层选中文件夹下标数组
+  let rootKey = null;
+  let activePath = [];
+  let hoveredLeafOpen = false;
+  let droppedPreview = null; // { name, levelIndex }
+  let selectedFileId = null;
+  let keyboardMode = false;
+
+  const desktopEl = document.getElementById('dtf-desktop');
+  const wallpaperCanvas = document.getElementById('dtf-wallpaper');
+  const railEl = document.getElementById('dtf-rail');
+  const cascadeEl = document.getElementById('dtf-cascade');
+  const proxyEl = document.getElementById('dtf-proxy');
+  const proxyIconEl = document.getElementById('dtf-proxy-icon');
+  const proxyLabelEl = document.getElementById('dtf-proxy-label');
+  const statusEl = document.getElementById('dtf-status');
+  const statusTextEl = document.getElementById('dtf-status-text');
+  const undoBtn = document.getElementById('dtf-undo');
+  const resetBtn = document.getElementById('dtf-reset');
+  const hintEl = document.getElementById('dtf-hint');
+
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function isDarkTheme() {
+    const attr = document.documentElement.dataset.theme;
+    if (attr === 'dark') return true;
+    if (attr === 'light') return false;
+    return darkMql.matches;
+  }
+
+  // 确定性 Mulberry32 程序化海岸岬角壁纸（零外链图，零空闲 rAF）
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function drawWallpaper() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, desktopEl.clientWidth);
+    const h = Math.max(1, desktopEl.clientHeight);
+    wallpaperCanvas.width = Math.round(w * dpr);
+    wallpaperCanvas.height = Math.round(h * dpr);
+
+    const ctx = wallpaperCanvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    const dark = isDarkTheme();
+    const rand = mulberry32(20261214);
+
+    // 1. 天空渐变
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.66);
+    if (dark) {
+      sky.addColorStop(0, '#35537C');
+      sky.addColorStop(0.46, '#6E88AA');
+      sky.addColorStop(0.84, '#B99A88');
+      sky.addColorStop(1, '#CFA68B');
+    } else {
+      sky.addColorStop(0, '#5891D1');
+      sky.addColorStop(0.48, '#9CC3E4');
+      sky.addColorStop(0.85, '#DFD7CD');
+      sky.addColorStop(1, '#EADBC9');
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // 柔和暮光云层
+    for (let i = 0; i < 9; i++) {
+      const cx = w * (0.18 + rand() * 0.78);
+      const cy = h * (0.09 + rand() * 0.28);
+      const rx = w * (0.12 + rand() * 0.16);
+      const ry = h * (0.025 + rand() * 0.035);
+      const cg = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx);
+      cg.addColorStop(0, dark ? 'rgba(248, 224, 206, 0.20)' : 'rgba(255, 252, 246, 0.36)');
+      cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / rx);
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. 海洋底色与水波反光
+    const horizonY = h * 0.56;
+    const sea = ctx.createLinearGradient(0, horizonY, 0, h);
+    if (dark) {
+      sea.addColorStop(0, '#394D6A');
+      sea.addColorStop(0.42, '#1F314B');
+      sea.addColorStop(1, '#101B2D');
+    } else {
+      sea.addColorStop(0, '#4F7FA9');
+      sea.addColorStop(0.45, '#2C5C8A');
+      sea.addColorStop(1, '#1D4268');
+    }
+    ctx.fillStyle = sea;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    // 海面细微粼光
+    ctx.strokeStyle = dark ? 'rgba(218, 208, 205, 0.08)' : 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 42; i++) {
+      const sy = horizonY + Math.pow(rand(), 1.35) * (h - horizonY);
+      const sx = w * (0.28 + rand() * 0.7);
+      const len = 18 + rand() * 54;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + len, sy);
+      ctx.stroke();
+    }
+
+    // 3. 远中近多层自然分形海岬山脊与柔光水岸（连续谐波叠加，无硬折角三角面）
+    function ridgeNoise(u, phase, amp1, amp2, amp3) {
+      return (
+        Math.sin(u * 3.7 + phase) * amp1 +
+        Math.sin(u * 8.3 + phase * 1.7) * amp2 +
+        Math.sin(u * 17.9 + phase * 2.9) * amp3 +
+        Math.cos(u * 29.1 + phase * 0.6) * (amp3 * 0.42)
+      );
+    }
+
+    // 远景薄雾长岬
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 12);
+    for (let i = 0; i <= 64; i++) {
+      const t = i / 64;
+      const x = w * 0.84 * t;
+      const envelope = Math.pow(1 - t, 0.72);
+      const y = horizonY + 4 - envelope * (h * 0.21) + ridgeNoise(t, 0.8, 12, 5, 2) * envelope;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(w * 0.86, horizonY + 12);
+    ctx.closePath();
+    const farGrad = ctx.createLinearGradient(0, h * 0.31, w * 0.82, horizonY + 12);
+    farGrad.addColorStop(0, dark ? '#706064' : '#9E8E8E');
+    farGrad.addColorStop(0.55, dark ? '#5D5D6B' : '#8590A2');
+    farGrad.addColorStop(1, dark ? '#4B5568' : '#7488A1');
+    ctx.fillStyle = farGrad;
+    ctx.fill();
+
+    // 远景山腰薄雾柔光带
+    const mistG = ctx.createLinearGradient(0, horizonY - h * 0.12, 0, horizonY + 16);
+    mistG.addColorStop(0, 'rgba(255,255,255,0)');
+    mistG.addColorStop(0.65, dark ? 'rgba(196, 174, 166, 0.16)' : 'rgba(240, 236, 232, 0.30)');
+    mistG.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = mistG;
+    ctx.fillRect(0, horizonY - h * 0.12, w, h * 0.15);
+
+    // 中景黄金时刻暖赭石主海岬 + 柔和明暗山脊褶皱
+    const midPts = [];
+    for (let i = 0; i <= 80; i++) {
+      const t = i / 80;
+      const x = w * 0.76 * t;
+      const dome = Math.sin(Math.min(1, t * 1.12) * Math.PI * 0.82) * 0.35 + Math.pow(1 - t, 0.85) * 0.85;
+      const y = h * 0.70 - dome * (h * 0.29) + ridgeNoise(t, 2.1, 14, 6.5, 2.8) * (1 - t * 0.65);
+      midPts.push([x, y]);
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.88);
+    for (const [px, py] of midPts) ctx.lineTo(px, py);
+    ctx.quadraticCurveTo(w * 0.72, h * 0.76, w * 0.54, h * 0.86);
+    ctx.lineTo(0, h * 0.90);
+    ctx.closePath();
+
+    const midGrad = ctx.createLinearGradient(w * 0.08, h * 0.34, w * 0.68, h * 0.78);
+    if (dark) {
+      midGrad.addColorStop(0, '#AC8362');
+      midGrad.addColorStop(0.45, '#8A674E');
+      midGrad.addColorStop(0.82, '#564947');
+      midGrad.addColorStop(1, '#373944');
+    } else {
+      midGrad.addColorStop(0, '#D2A780');
+      midGrad.addColorStop(0.48, '#AC8463');
+      midGrad.addColorStop(0.84, '#79665B');
+      midGrad.addColorStop(1, '#585A66');
+    }
+    ctx.fillStyle = midGrad;
+    ctx.fill();
+    ctx.clip();
+
+    // 自然柔和背光坡面渐变带（替代生硬三角面）
+    const gullies = [0.16, 0.31, 0.46, 0.60];
+    for (const gx of gullies) {
+      const cx = w * gx;
+      const rg = ctx.createLinearGradient(cx - w * 0.06, h * 0.36, cx + w * 0.07, h * 0.76);
+      rg.addColorStop(0, 'rgba(0,0,0,0)');
+      rg.addColorStop(0.42, dark ? 'rgba(26, 29, 40, 0.30)' : 'rgba(54, 54, 68, 0.19)');
+      rg.addColorStop(0.68, dark ? 'rgba(222, 178, 138, 0.14)' : 'rgba(255, 232, 204, 0.22)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.moveTo(cx - w * 0.05, h * 0.32);
+      ctx.quadraticCurveTo(cx - w * 0.09, h * 0.56, cx - w * 0.13, h * 0.88);
+      ctx.lineTo(cx + w * 0.06, h * 0.88);
+      ctx.quadraticCurveTo(cx + w * 0.03, h * 0.55, cx + w * 0.04, h * 0.32);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 中景海湾水际浅滩透青光晕与细碎白沫
+    ctx.save();
+    const coveGlow = ctx.createRadialGradient(w * 0.60, h * 0.73, 8, w * 0.60, h * 0.73, w * 0.24);
+    coveGlow.addColorStop(0, dark ? 'rgba(72, 122, 152, 0.26)' : 'rgba(110, 182, 208, 0.34)');
+    coveGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = coveGlow;
+    ctx.fillRect(w * 0.34, horizonY, w * 0.52, h - horizonY);
+    ctx.restore();
+
+    // 前景橄榄灌丛与暖岩海岸陡坡
+    const forePts = [];
+    for (let i = 0; i <= 72; i++) {
+      const t = i / 72;
+      const x = w * 0.61 * t;
+      const slope = Math.pow(1 - t, 1.08);
+      const y = h + 6 - slope * (h * 0.51) + ridgeNoise(t, 4.4, 11, 5.5, 2.2) * (1 - t * 0.4);
+      forePts.push([x, y]);
+    }
+
+    // 贴合前景礁岸的水际柔白碎浪线
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 34; i < forePts.length; i++) {
+      const [px, py] = forePts[i];
+      if (i === 34) ctx.moveTo(px + 2, py + 2);
+      else ctx.lineTo(px + 5, py + 1.5);
+    }
+    ctx.strokeStyle = dark ? 'rgba(226, 236, 248, 0.26)' : 'rgba(255, 255, 255, 0.48)';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, h + 4);
+    for (const [px, py] of forePts) ctx.lineTo(px, py);
+    ctx.lineTo(0, h + 4);
+    ctx.closePath();
+
+    const foreGrad = ctx.createLinearGradient(0, h * 0.48, w * 0.58, h);
+    if (dark) {
+      foreGrad.addColorStop(0, '#596345');
+      foreGrad.addColorStop(0.45, '#7A5E46');
+      foreGrad.addColorStop(0.82, '#4E3D36');
+      foreGrad.addColorStop(1, '#2D292C');
+    } else {
+      foreGrad.addColorStop(0, '#738158');
+      foreGrad.addColorStop(0.46, '#9E7A5B');
+      foreGrad.addColorStop(0.84, '#6E5649');
+      foreGrad.addColorStop(1, '#494244');
+    }
+    ctx.fillStyle = foreGrad;
+    ctx.fill();
+    ctx.clip();
+
+    // 前景植被与岩坡柔化纹理光斑
+    for (let k = 0; k < 14; k++) {
+      const bx = w * (rand() * 0.50);
+      const by = h * (0.54 + rand() * 0.42);
+      const br = w * (0.04 + rand() * 0.07);
+      const bg = ctx.createRadialGradient(bx, by, 2, bx, by, br);
+      bg.addColorStop(0, k % 2 === 0
+        ? (dark ? 'rgba(64, 78, 52, 0.28)' : 'rgba(96, 118, 72, 0.26)')
+        : (dark ? 'rgba(22, 24, 32, 0.26)' : 'rgba(48, 44, 52, 0.18)'));
+      bg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 海湾独立自然礁石与柔和水波纹
+    const rocks = [
+      [w * 0.71, h * 0.85, 22, 9.5],
+      [w * 0.64, h * 0.78, 12, 5.5],
+      [w * 0.80, h * 0.73, 14, 6]
+    ];
+    for (const [rx, ry, rw, rh] of rocks) {
+      const foamG = ctx.createRadialGradient(rx, ry + 1, rw * 0.3, rx, ry + 1, rw * 1.5);
+      foamG.addColorStop(0, dark ? 'rgba(226, 238, 250, 0.24)' : 'rgba(255, 255, 255, 0.42)');
+      foamG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.save();
+      ctx.translate(rx, ry + 1.5);
+      ctx.scale(1, 0.38);
+      ctx.fillStyle = foamG;
+      ctx.beginPath();
+      ctx.arc(0, 0, rw * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.moveTo(rx - rw, ry + 1.5);
+      ctx.bezierCurveTo(rx - rw * 0.65, ry - rh * 0.9, rx - rw * 0.15, ry - rh * 1.35, rx + rw * 0.22, ry - rh * 0.95);
+      ctx.bezierCurveTo(rx + rw * 0.55, ry - rh * 0.6, rx + rw * 0.82, ry - rh * 0.25, rx + rw, ry + 1.5);
+      ctx.closePath();
+      const rkG = ctx.createLinearGradient(rx - rw, ry - rh, rx + rw, ry + 2);
+      rkG.addColorStop(0, dark ? '#5C4B42' : '#7C6658');
+      rkG.addColorStop(1, dark ? '#26252B' : '#444148');
+      ctx.fillStyle = rkG;
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  // 渲染右侧桌面图标列
+  function renderDesktopRail() {
+    railEl.innerHTML = '';
+
+    for (const folderKey of ['Projects', 'Personal']) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dtf-icon-item';
+      btn.dataset.kind = 'folder';
+      btn.dataset.folderKey = folderKey;
+      btn.dataset.folderOpen = String(rootKey === folderKey);
+      btn.setAttribute('aria-label', `${folderKey} folder`);
+      btn.setAttribute('aria-expanded', String(rootKey === folderKey));
+      btn.innerHTML = `
+        <span class="dtf-icon-graphic">${folderIconSvg(48)}</span>
+        <span class="dtf-icon-label">${folderKey}</span>
+      `;
+      btn.addEventListener('click', () => {
+        if (rootKey === folderKey) {
+          closeCascade();
+        } else {
+          openRootFolder(folderKey);
+        }
+      });
+      railEl.appendChild(btn);
+    }
+
+    for (const file of DESKTOP_FILES_INIT) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dtf-icon-item';
+      btn.dataset.kind = 'file';
+      btn.dataset.draggable = 'true';
+      btn.dataset.fileId = file.id;
+      btn.dataset.fileName = file.name;
+      btn.dataset.fileType = file.kind;
+      btn.dataset.archived = String(archivedIds.has(file.id));
+      btn.dataset.selected = String(selectedFileId === file.id);
+      btn.setAttribute('aria-label', `${file.name}, draggable file. Press Enter to file into folders.`);
+      btn.innerHTML = `
+        <span class="dtf-icon-graphic">${docIconSvg(file.kind)}</span>
+        <span class="dtf-icon-label">${file.name}</span>
+      `;
+
+      btn.addEventListener('pointerdown', (e) => startPointerDrag(e, file, btn));
+      btn.addEventListener('click', () => {
+        if (dragSuppressClick) return;
+        selectedFileId = file.id;
+        updateRailSelectionState();
+      });
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectedFileId = file.id;
+          keyboardMode = true;
+          openRootFolder('Projects', [3, 1, 2], true);
+          focusActiveMenuRow();
+        }
+      });
+      railEl.appendChild(btn);
+    }
+  }
+
+  function updateRailSelectionState(ghostFileId = null) {
+    for (const el of railEl.querySelectorAll('.dtf-icon-item')) {
+      if (el.dataset.kind === 'folder') {
+        const open = rootKey === el.dataset.folderKey;
+        el.dataset.folderOpen = String(open);
+        el.setAttribute('aria-expanded', String(open));
+      } else {
+        el.dataset.archived = String(archivedIds.has(el.dataset.fileId));
+        el.dataset.selected = String(selectedFileId === el.dataset.fileId);
+        el.dataset.ghosted = String(ghostFileId === el.dataset.fileId);
+      }
+    }
+  }
+
+  // 解析当前路径各级面板数据
+  function getCascadeColumns() {
+    if (!rootKey || !tree[rootKey]) return [];
+    const cols = [];
+    let node = tree[rootKey];
+    cols.push({ title: rootKey, width: node.width || 168, items: node.items, level: 0 });
+
+    for (let lvl = 0; lvl < activePath.length; lvl++) {
+      const idx = activePath[lvl];
+      const item = node.items && node.items[idx];
+      if (!item || item.type !== 'folder' || !item.items) break;
+      node = item;
+      cols.push({
+        title: item.name,
+        width: item.width || 156,
+        items: item.items,
+        level: lvl + 1,
+        parentRowIndex: idx
+      });
+    }
+    return cols;
+  }
+
+  function isLeafItems(items) {
+    return items.length === 0 || items.every((it) => it.type === 'file');
+  }
+
+  // 渲染并定位多级左向级联菜单
+  function renderCascade(animateFromLevel = -1) {
+    cascadeEl.innerHTML = '';
+    if (!rootKey) return;
+
+    const cols = getCascadeColumns();
+    const folderBtn = railEl.querySelector(`[data-folder-key="${rootKey}"]`);
+    const desktopRect = desktopEl.getBoundingClientRect();
+    const layerTop = 30;
+    const availH = Math.max(240, desktopRect.height - layerTop);
+    const availW = desktopRect.width;
+
+    let baseRight = availW - 134;
+    let baseTop = 18;
+    if (folderBtn) {
+      const fr = folderBtn.getBoundingClientRect();
+      baseRight = fr.left - desktopRect.left - 12;
+      baseTop = fr.top - desktopRect.top - layerTop;
+    }
+
+    // 计算横向排布（桌面自右向左微紧凑级联；800px 视口自动收紧叠边保证绝不裁切或溢出）
+    const totalNeeded = cols.reduce((acc, c, idx) => acc + c.width + (idx > 0 ? 3 : 0), 0);
+    const maxLeftSpan = Math.max(260, baseRight - 14);
+    const extraOverlap = totalNeeded > maxLeftSpan && cols.length > 1
+      ? Math.ceil((totalNeeded - maxLeftSpan) / (cols.length - 1))
+      : 0;
+
+    let prevLeft = baseRight;
+    let prevTop = baseTop;
+
+    const crumbNames = [rootKey];
+    for (let i = 1; i < cols.length; i++) crumbNames.push(cols[i].title);
+
+    cols.forEach((col, colIdx) => {
+      const menu = document.createElement('div');
+      menu.className = 'dtf-menu';
+      menu.dataset.level = String(colIdx);
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-label', `${col.title} folder contents`);
+
+      const isLast = colIdx === cols.length - 1;
+      menu.dataset.compactActive = String(isLast);
+      menu.dataset.compactHidden = String(!isLast);
+
+      const width = col.width;
+      const left = colIdx === 0
+        ? Math.max(12, baseRight - width)
+        : Math.max(12, prevLeft - width - 3 + extraOverlap);
+
+      const leafPanel = isLeafItems(col.items);
+      const showSlot = leafPanel && ((hoveredLeafOpen && isLast) || (droppedPreview && droppedPreview.levelIndex === colIdx));
+      const estHeight = 12 + col.items.length * 29 + (showSlot ? 33 : 0);
+
+      let top = colIdx === 0
+        ? baseTop
+        : prevTop + (col.parentRowIndex || 0) * 29;
+      top = Math.max(10, Math.min(top, availH - estHeight - 12));
+
+      menu.style.width = `${width}px`;
+      menu.style.left = `${Math.round(left)}px`;
+      menu.style.top = `${Math.round(top)}px`;
+      menu.style.zIndex = String(20 + colIdx);
+
+      // 窄屏面包屑导航条
+      if (isLast) {
+        const crumbsBar = document.createElement('div');
+        crumbsBar.className = 'dtf-mobile-crumbs';
+        crumbNames.forEach((cname, cIdx) => {
+          if (cIdx > 0) {
+            const sep = document.createElement('span');
+            sep.textContent = '›';
+            crumbsBar.appendChild(sep);
+          }
+          const cBtn = document.createElement('button');
+          cBtn.type = 'button';
+          cBtn.className = 'dtf-crumb-btn';
+          cBtn.textContent = cname;
+          cBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            activePath = activePath.slice(0, cIdx);
+            hoveredLeafOpen = false;
+            renderCascade();
+          });
+          crumbsBar.appendChild(cBtn);
+        });
+        menu.appendChild(crumbsBar);
+      }
+
+      // 叶文件面板顶部弹性蓝框落槽 / 已归档高亮行
+      if (leafPanel) {
+        const slot = document.createElement('div');
+        slot.className = 'dtf-slot';
+        if (droppedPreview && droppedPreview.levelIndex === colIdx) {
+          slot.dataset.dropped = 'true';
+          slot.innerHTML = `
+            <span class="dtf-row-icon">${miniDocSvg()}</span>
+            <span class="dtf-row-title">${droppedPreview.name}</span>
+            <span class="dtf-row-meta">Now</span>
+          `;
+        } else if (hoveredLeafOpen && isLast) {
+          slot.dataset.open = 'true';
+        }
+        menu.appendChild(slot);
+      }
+
+      const selectedIdxAtLevel = activePath[colIdx];
+      const deeperColsExist = colIdx < cols.length - 1;
+      const deeperIsLeafOnly = colIdx === cols.length - 2 && isLeafItems(cols[cols.length - 1].items);
+
+      col.items.forEach((item, rowIdx) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'dtf-row';
+        row.setAttribute('role', 'menuitem');
+        row.dataset.level = String(colIdx);
+        row.dataset.index = String(rowIdx);
+        row.dataset.leaf = String(item.type === 'file');
+
+        if (selectedIdxAtLevel === rowIdx) {
+          // 若下一级是最终打开的叶文件列表（如 Statements），当前父行保持亮蓝胶囊，更早祖先呈半透明灰面包屑
+          if (!deeperColsExist || deeperIsLeafOnly) {
+            row.dataset.state = 'active';
+          } else {
+            row.dataset.state = 'crumb';
+          }
+        }
+
+        if (item.type === 'folder') {
+          row.innerHTML = `
+            <span class="dtf-row-icon">${miniFolderSvg()}</span>
+            <span class="dtf-row-title">${item.name}</span>
+            ${chevronSvg()}
+          `;
+          row.addEventListener('pointerenter', () => handleRowHover(colIdx, rowIdx));
+          row.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (selectedFileId && keyboardMode && isLeafItems(item.items || [])) {
+              activePath = activePath.slice(0, colIdx);
+              activePath[colIdx] = rowIdx;
+              hoveredLeafOpen = true;
+              commitFileDrop(getSelectedFileObj(), item);
+            } else {
+              selectPathRow(colIdx, rowIdx, true);
+            }
+          });
+        } else {
+          row.tabIndex = -1;
+          row.innerHTML = `
+            <span class="dtf-row-icon">${miniDocSvg()}</span>
+            <span class="dtf-row-title">${item.name}</span>
+            <span class="dtf-row-meta">${item.date || ''}</span>
+          `;
+        }
+
+        row.addEventListener('keydown', (ev) => handleMenuKeydown(ev, colIdx, rowIdx));
+        menu.appendChild(row);
+      });
+
+      if (leafPanel) {
+        menu.addEventListener('pointerenter', () => {
+          if (dragState.active || selectedFileId) {
+            if (!hoveredLeafOpen) {
+              hoveredLeafOpen = true;
+              const slotEl = menu.querySelector('.dtf-slot');
+              if (slotEl && !droppedPreview) slotEl.dataset.open = 'true';
+            }
+          }
+        });
+      }
+
+      if (animateFromLevel >= 0 && colIdx >= animateFromLevel && !reducedMql.matches) {
+        menu.dataset.entering = 'true';
+        window.requestAnimationFrame(() => {
+          delete menu.dataset.entering;
+        });
+      }
+
+      cascadeEl.appendChild(menu);
+      prevLeft = left;
+      prevTop = top;
+    });
+  }
+
+  function openRootFolder(key, initialPath = [], openLeafSlot = false) {
+    rootKey = key;
+    activePath = initialPath.slice();
+    hoveredLeafOpen = openLeafSlot;
+    droppedPreview = null;
+    updateRailSelectionState(dragState.active ? dragState.file.id : null);
+    renderCascade(0);
+  }
+
+  function closeCascade() {
+    rootKey = null;
+    activePath = [];
+    hoveredLeafOpen = false;
+    droppedPreview = null;
+    keyboardMode = false;
+    cascadeEl.innerHTML = '';
+    updateRailSelectionState(null);
+  }
+
+  // 带 160ms 斜向移动保护的级联行切换
+  let hoverAimTimer = 0;
+  let lastPointerPos = { x: 0, y: 0, vx: 0 };
+
+  function selectPathRow(level, rowIdx, immediate = false) {
+    const prevDepth = activePath.length;
+    if (activePath[level] === rowIdx && activePath.length === level + 1) return;
+    activePath = activePath.slice(0, level);
+    activePath[level] = rowIdx;
+
+    const cols = getCascadeColumns();
+    const deepest = cols[cols.length - 1];
+    hoveredLeafOpen = Boolean((dragState.active || selectedFileId) && deepest && isLeafItems(deepest.items));
+
+    renderCascade(immediate ? -1 : Math.max(level + 1, prevDepth));
+  }
+
+  function handleRowHover(level, rowIdx) {
+    clearTimeout(hoverAimTimer);
+    const hasOpenSubmenu = activePath.length > level;
+    const movingLeftTowardChild = hasOpenSubmenu && lastPointerPos.vx < -1.8;
+
+    if (movingLeftTowardChild) {
+      hoverAimTimer = window.setTimeout(() => {
+        selectPathRow(level, rowIdx);
+      }, 160);
+    } else {
+      selectPathRow(level, rowIdx);
+    }
+  }
+
+  // 键盘穿梭与归档
+  function getSelectedFileObj() {
+    return DESKTOP_FILES_INIT.find((f) => f.id === selectedFileId) || DESKTOP_FILES_INIT[1];
+  }
+
+  function focusActiveMenuRow() {
+    const cols = getCascadeColumns();
+    if (!cols.length) return;
+    let targetLevel = cols.length - 1;
+    if (isLeafItems(cols[targetLevel].items) && targetLevel > 0) {
+      targetLevel -= 1;
+    }
+    const rowIdx = activePath[targetLevel] ?? 0;
+    const btn = cascadeEl.querySelector(`.dtf-row[data-level="${targetLevel}"][data-index="${rowIdx}"]`);
+    if (btn) btn.focus();
+  }
+
+  function handleMenuKeydown(e, level, rowIdx) {
+    const cols = getCascadeColumns();
+    const col = cols[level];
+    if (!col) return;
+    const folderRows = col.items
+      .map((it, idx) => (it.type === 'folder' ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (!folderRows.length) return;
+
+    const pos = folderRows.indexOf(rowIdx);
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const nextIdx = folderRows[(pos + 1) % folderRows.length];
+      selectPathRow(level, nextIdx, true);
+      const nextBtn = cascadeEl.querySelector(`.dtf-row[data-level="${level}"][data-index="${nextIdx}"]`);
+      if (nextBtn) nextBtn.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prevIdx = folderRows[(pos - 1 + folderRows.length) % folderRows.length];
+      selectPathRow(level, prevIdx, true);
+      const prevBtn = cascadeEl.querySelector(`.dtf-row[data-level="${level}"][data-index="${prevIdx}"]`);
+      if (prevBtn) prevBtn.focus();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const nextLevel = level + 1;
+      const updatedCols = getCascadeColumns();
+      if (updatedCols[nextLevel] && !isLeafItems(updatedCols[nextLevel].items)) {
+        const firstSub = updatedCols[nextLevel].items.findIndex((it) => it.type === 'folder');
+        if (firstSub >= 0) {
+          selectPathRow(nextLevel, firstSub, true);
+          const subBtn = cascadeEl.querySelector(`.dtf-row[data-level="${nextLevel}"][data-index="${firstSub}"]`);
+          if (subBtn) subBtn.focus();
+        }
+      }
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (level > 0) {
+        const parentIdx = activePath[level - 1] ?? 0;
+        activePath = activePath.slice(0, level);
+        hoveredLeafOpen = false;
+        renderCascade(-1);
+        const parentBtn = cascadeEl.querySelector(`.dtf-row[data-level="${level - 1}"][data-index="${parentIdx}"]`);
+        if (parentBtn) parentBtn.focus();
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeCascade();
+      const fileBtn = selectedFileId && railEl.querySelector(`[data-file-id="${selectedFileId}"]`);
+      if (fileBtn) fileBtn.focus();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const targetFolder = col.items[rowIdx];
+      if (targetFolder && targetFolder.type === 'folder' && selectedFileId && !archivedIds.has(selectedFileId)) {
+        commitFileDrop(getSelectedFileObj(), targetFolder);
+      }
+    }
+  }
+
+  // 拖拽物理（水平速度弹簧倾角 ±5°，收敛即停 rAF）
+  const dragState = {
+    active: false,
+    started: false,
+    file: null,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    x: 0,
+    y: 0,
+    mini: false,
+    showCursor: false,
+    tilt: 0,
+    tiltV: 0,
+    tiltTarget: 0
+  };
+
+  let dragSuppressClick = false;
+  let folderSpringTimer = 0;
+  let pendingFolderKey = null;
+  let tiltRafId = 0;
+  let tiltLastTime = 0;
+
+  function updateProxyTransform() {
+    const offsetX = dragState.mini ? 8 : -22;
+    const offsetY = dragState.mini ? 6 : -26;
+    proxyEl.style.transform = `translate3d(${(dragState.x + offsetX).toFixed(1)}px, ${(dragState.y + offsetY).toFixed(1)}px, 0) rotate(${dragState.tilt.toFixed(2)}deg)`;
+  }
+
+  function tickTilt(now) {
+    tiltRafId = 0;
+    if (!dragState.active) return;
+
+    if (reducedMql.matches) {
+      dragState.tilt = 0;
+      dragState.tiltV = 0;
+      updateProxyTransform();
+      return;
+    }
+
+    const dt = Math.min((now - tiltLastTime) / 1000, 0.032);
+    tiltLastTime = now;
+    dragState.tiltTarget *= 0.86;
+    if (Math.abs(dragState.tiltTarget) < 0.02) dragState.tiltTarget = 0;
+
+    const subSteps = 4;
+    const h = dt / subSteps;
+    for (let i = 0; i < subSteps; i++) {
+      const f = -260 * (dragState.tilt - dragState.tiltTarget) - 22 * dragState.tiltV;
+      dragState.tiltV += f * h;
+      dragState.tilt += dragState.tiltV * h;
+    }
+
+    updateProxyTransform();
+
+    if (Math.abs(dragState.tilt - dragState.tiltTarget) < 0.01 && Math.abs(dragState.tiltV) < 0.02 && Math.abs(dragState.tiltTarget) < 0.02) {
+      dragState.tilt = 0;
+      dragState.tiltV = 0;
+      updateProxyTransform();
+      return;
+    }
+    tiltRafId = window.requestAnimationFrame(tickTilt);
+  }
+
+  function wakeTilt() {
+    if (reducedMql.matches) {
+      updateProxyTransform();
+      return;
+    }
+    if (!tiltRafId) {
+      tiltLastTime = performance.now();
+      tiltRafId = window.requestAnimationFrame(tickTilt);
+    }
+  }
+
+  function startPointerDrag(e, file, sourceBtn) {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (archivedIds.has(file.id)) return;
+
+    dragState.active = false;
+    dragState.started = true;
+    dragState.file = file;
+    dragState.pointerId = e.pointerId;
+    dragState.startX = e.clientX;
+    dragState.startY = e.clientY;
+    dragState.x = e.clientX;
+    dragState.y = e.clientY;
+    dragState.tilt = 0;
+    dragState.tiltV = 0;
+    dragState.tiltTarget = 0;
+    lastPointerPos = { x: e.clientX, y: e.clientY, vx: 0 };
+
+    sourceBtn.setPointerCapture(e.pointerId);
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    const dxTotal = e.clientX - dragState.startX;
+    const dyTotal = e.clientY - dragState.startY;
+    const vx = e.clientX - lastPointerPos.x;
+    lastPointerPos = { x: e.clientX, y: e.clientY, vx };
+
+    if (!dragState.started || e.pointerId !== dragState.pointerId) return;
+
+    if (!dragState.active) {
+      if (Math.hypot(dxTotal, dyTotal) < 5) return;
+      dragState.active = true;
+      dragSuppressClick = true;
+      selectedFileId = dragState.file.id;
+      proxyIconEl.innerHTML = docIconSvg(dragState.file.kind);
+      proxyLabelEl.textContent = dragState.file.name;
+      proxyEl.dataset.visible = 'true';
+      proxyEl.dataset.showCursor = 'false';
+      updateRailSelectionState(dragState.file.id);
+    }
+
+    dragState.x = e.clientX;
+    dragState.y = e.clientY;
+    dragState.tiltTarget = Math.max(-5, Math.min(5, vx * 0.36));
+
+    // 命中检测：桌面文件夹春载 120ms 展开，级联行即时响应
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    const folderBtn = hit && hit.closest('.dtf-icon-item[data-kind="folder"]');
+    const menuEl = hit && hit.closest('.dtf-menu');
+    const rowEl = hit && hit.closest('.dtf-row');
+
+    const overFolderOrMenu = Boolean(folderBtn || menuEl);
+    if (dragState.mini !== overFolderOrMenu) {
+      dragState.mini = overFolderOrMenu;
+      proxyEl.dataset.mini = String(overFolderOrMenu);
+    }
+
+    if (folderBtn) {
+      const fKey = folderBtn.dataset.folderKey;
+      if (rootKey !== fKey && pendingFolderKey !== fKey) {
+        clearTimeout(folderSpringTimer);
+        pendingFolderKey = fKey;
+        folderSpringTimer = window.setTimeout(() => {
+          pendingFolderKey = null;
+          if (dragState.active) openRootFolder(fKey);
+        }, reducedMql.matches ? 0 : 120);
+      }
+    } else {
+      clearTimeout(folderSpringTimer);
+      pendingFolderKey = null;
+    }
+
+    if (rowEl && rowEl.dataset.leaf === 'false') {
+      const lvl = Number(rowEl.dataset.level);
+      const idx = Number(rowEl.dataset.index);
+      handleRowHover(lvl, idx);
+    } else if (menuEl) {
+      const lvl = Number(menuEl.dataset.level);
+      const cols = getCascadeColumns();
+      if (cols[lvl] && isLeafItems(cols[lvl].items) && !hoveredLeafOpen) {
+        hoveredLeafOpen = true;
+        const slotEl = menuEl.querySelector('.dtf-slot');
+        if (slotEl && !droppedPreview) slotEl.dataset.open = 'true';
+      }
+    }
+
+    updateProxyTransform();
+    wakeTilt();
+  });
+
+  function resolveDropTargetFolder(clientX, clientY) {
+    const hit = document.elementFromPoint(clientX, clientY);
+    if (!hit) return null;
+
+    const folderBtn = hit.closest('.dtf-icon-item[data-kind="folder"]');
+    if (folderBtn) {
+      const fKey = folderBtn.dataset.folderKey;
+      return { folderNode: tree[fKey], folderName: fKey, levelIndex: 0 };
+    }
+
+    const rowEl = hit.closest('.dtf-row');
+    const cols = getCascadeColumns();
+    if (rowEl && rowEl.dataset.leaf === 'false') {
+      const lvl = Number(rowEl.dataset.level);
+      const idx = Number(rowEl.dataset.index);
+      const node = cols[lvl] && cols[lvl].items[idx];
+      if (node && node.type === 'folder') {
+        return { folderNode: node, folderName: node.name, levelIndex: lvl + 1 };
+      }
+    }
+
+    const menuEl = hit.closest('.dtf-menu');
+    if (menuEl && rootKey) {
+      const lvl = Number(menuEl.dataset.level);
+      if (lvl === 0) {
+        return { folderNode: tree[rootKey], folderName: rootKey, levelIndex: 0 };
+      }
+      const parentCol = cols[lvl - 1];
+      const pIdx = activePath[lvl - 1];
+      const node = parentCol && parentCol.items[pIdx];
+      if (node && node.type === 'folder') {
+        return { folderNode: node, folderName: node.name, levelIndex: lvl };
+      }
+    }
+
+    return null;
+  }
+
+  let foldTimers = [];
+  function clearFoldTimers() {
+    for (const t of foldTimers) clearTimeout(t);
+    foldTimers = [];
+  }
+
+  function commitFileDrop(file, targetFolderNode, explicitLevelIndex = null) {
+    clearFoldTimers();
+    const insertedEntry = { name: file.name, type: 'file', date: 'Now' };
+    targetFolderNode.items.unshift(insertedEntry);
+    archivedIds.add(file.id);
+    selectedFileId = null;
+    keyboardMode = false;
+
+    lastAction = {
+      fileId: file.id,
+      fileName: file.name,
+      targetFolderNode,
+      insertedEntry
+    };
+
+    const cols = getCascadeColumns();
+    const deepestIdx = explicitLevelIndex !== null ? explicitLevelIndex : Math.max(0, cols.length - 1);
+    hoveredLeafOpen = false;
+    droppedPreview = { name: file.name, levelIndex: deepestIdx };
+    updateRailSelectionState(null);
+
+    // 如果落入的是叶面板，先展示 620ms 实心蓝条 "Now"，再由左向右按 55ms 错峰折回收起
+    const deepestCol = cols[cols.length - 1];
+    if (deepestCol && isLeafItems(deepestCol.items)) {
+      targetFolderNode.items.shift();
+      renderCascade(-1);
+      targetFolderNode.items.unshift(insertedEntry);
+    }
+
+    const holdMs = reducedMql.matches ? 120 : 620;
+    const stepMs = reducedMql.matches ? 0 : 55;
+
+    foldTimers.push(window.setTimeout(() => {
+      const menus = [...cascadeEl.querySelectorAll('.dtf-menu')].reverse();
+      menus.forEach((m, i) => {
+        foldTimers.push(window.setTimeout(() => {
+          m.dataset.closing = 'true';
+        }, i * stepMs));
+      });
+      foldTimers.push(window.setTimeout(() => {
+        closeCascade();
+      }, menus.length * stepMs + 170));
+    }, holdMs));
+
+    statusTextEl.textContent = `Moved ${file.name} into ${targetFolderNode.name || rootKey}`;
+    statusEl.hidden = false;
+    hintEl.hidden = true;
+  }
+
+  function finishPointerDrag(e) {
+    if (!dragState.started || e.pointerId !== dragState.pointerId) return;
+    clearTimeout(folderSpringTimer);
+    pendingFolderKey = null;
+
+    const wasActive = dragState.active;
+    const file = dragState.file;
+    dragState.started = false;
+    dragState.active = false;
+    dragState.mini = false;
+    proxyEl.dataset.visible = 'false';
+    proxyEl.dataset.mini = 'false';
+
+    if (wasActive && file) {
+      const target = resolveDropTargetFolder(e.clientX, e.clientY);
+      if (target && target.folderNode && Array.isArray(target.folderNode.items)) {
+        commitFileDrop(file, target.folderNode, target.levelIndex);
+      } else {
+        hoveredLeafOpen = false;
+        updateRailSelectionState(null);
+        closeCascade();
+      }
+      window.setTimeout(() => {
+        dragSuppressClick = false;
+      }, 40);
+    }
+  }
+
+  window.addEventListener('pointerup', finishPointerDrag);
+  window.addEventListener('pointercancel', finishPointerDrag);
+
+  desktopEl.addEventListener('pointerdown', (e) => {
+    if (e.target === desktopEl || e.target === wallpaperCanvas) {
+      selectedFileId = null;
+      closeCascade();
+      updateRailSelectionState(null);
+    }
+  });
+
+  // Undo 与 Reset
+  undoBtn.addEventListener('click', () => {
+    if (!lastAction) return;
+    clearFoldTimers();
+    const idx = lastAction.targetFolderNode.items.indexOf(lastAction.insertedEntry);
+    if (idx >= 0) lastAction.targetFolderNode.items.splice(idx, 1);
+    archivedIds.delete(lastAction.fileId);
+    lastAction = null;
+    statusEl.hidden = true;
+    hintEl.hidden = false;
+    closeCascade();
+    renderDesktopRail();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    clearFoldTimers();
+    tree = createInitialTree();
+    archivedIds.clear();
+    lastAction = null;
+    selectedFileId = null;
+    proxyEl.dataset.visible = 'false';
+    statusEl.hidden = true;
+    hintEl.hidden = false;
+    closeCascade();
+    renderDesktopRail();
+  });
+
+  // 主题与尺寸监听（即时重绘壁纸与菜单位置，零空闲 rAF）
+  function handleViewportOrThemeChange() {
+    drawWallpaper();
+    if (rootKey) {
+      renderCascade(-1);
+      if (staticCoverMode === 'cascade') positionStaticCascadeBadge();
+    }
+  }
+
+  darkMql.addEventListener('change', handleViewportOrThemeChange);
+  window.addEventListener('resize', handleViewportOrThemeChange);
+  new MutationObserver(handleViewportOrThemeChange).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme']
+  });
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 13px Inter'),
+      document.fonts.load('500 12px Inter'),
+      document.fonts.load('600 13px Inter')
+    ]).catch(() => {});
+  }
+
+  // URL 参数确定性定格态（?state=idle|cascade|dropped & ?theme=light|dark）
+  const params = new URLSearchParams(window.location.search);
+  const stateParam = params.get('state') || 'idle';
+  let staticCoverMode = null;
+
+  function positionStaticCascadeBadge() {
+    const leafMenu = cascadeEl.querySelector('.dtf-menu[data-level="3"]');
+    if (!leafMenu) return;
+    const mr = leafMenu.getBoundingClientRect();
+    proxyIconEl.innerHTML = docIconSvg('pdf');
+    proxyLabelEl.textContent = 'Statement-Q4.pdf';
+    proxyEl.dataset.visible = 'true';
+    proxyEl.dataset.mini = 'true';
+    proxyEl.dataset.showCursor = 'true';
+    dragState.mini = true;
+    dragState.tilt = -2.2;
+    dragState.x = mr.left + mr.width * 0.56;
+    dragState.y = mr.top + 30;
+    updateProxyTransform();
+  }
+
+  drawWallpaper();
+  renderDesktopRail();
+
+  if (stateParam === 'cascade') {
+    staticCoverMode = 'cascade';
+    rootKey = 'Projects';
+    activePath = [3, 1, 2]; // Projects -> Solstice Lab -> 2026 -> Statements
+    hoveredLeafOpen = true;
+    updateRailSelectionState('stmt');
+    renderCascade(-1);
+    positionStaticCascadeBadge();
+  } else if (stateParam === 'dropped') {
+    staticCoverMode = 'dropped';
+    rootKey = 'Projects';
+    activePath = [3, 1, 2];
+    hoveredLeafOpen = false;
+    archivedIds.add('stmt');
+    droppedPreview = { name: 'Statement-Q4.pdf', levelIndex: 3 };
+    updateRailSelectionState(null);
+    renderCascade(-1);
+  }
+})();
+</script>
+</body>
+</html>
