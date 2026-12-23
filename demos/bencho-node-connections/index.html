@@ -1,0 +1,1510 @@
+<!doctype html>
+<!-- 技法复刻：参考 Bencho Finds「Node editor connections」（原设计 Anuar D.，https://bencho.dev/finds/anuar-node-connections），仅观测量取公开视频的多层电浆发光三次贝塞尔连线、能量脉冲流转、线缆拔插重连与节点联动状态机，风力与算力机柜能源路由设定全部原创自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Energy Node Editor Connections</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --ncon-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ncon-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --ncon-stage: #F4F5F9;
+  --ncon-dot: rgba(15, 23, 42, 0.11);
+  --ncon-node: #FFFFFF;
+  --ncon-node-border: rgba(15, 23, 42, 0.10);
+  --ncon-node-shadow: 0 18px 42px rgba(15, 23, 42, 0.08), 0 3px 10px rgba(15, 23, 42, 0.04);
+  --ncon-sub: #F4F6FB;
+  --ncon-sub-border: rgba(15, 23, 42, 0.07);
+  --ncon-divider: rgba(15, 23, 42, 0.08);
+  --ncon-fg: #14161F;
+  --ncon-muted: #5A6278;
+  --ncon-bar-off: #E2E6F0;
+  --ncon-bar-hi: #3B82F6;
+  --ncon-cell-on: #1E293B;
+  --ncon-cell-off: #E5E9F2;
+  --ncon-mode-active-bg: rgba(79, 70, 229, 0.11);
+  --ncon-mode-active-border: rgba(79, 70, 229, 0.38);
+  --ncon-mode-active-fg: #3730A3;
+  --ncon-port-bg: #FFFFFF;
+  --ncon-port-border: #6366F1;
+  --ncon-action-bg: #FFFFFF;
+  --ncon-action-border: rgba(15, 23, 42, 0.12);
+  --ncon-key-bg: #EEF1F8;
+  --ncon-focus: #2563EB;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ncon-stage: #050508;
+    --ncon-dot: rgba(255, 255, 255, 0.09);
+    --ncon-node: #0D0F14;
+    --ncon-node-border: rgba(255, 255, 255, 0.09);
+    --ncon-node-shadow: 0 22px 50px rgba(0, 0, 0, 0.62), 0 3px 12px rgba(0, 0, 0, 0.42);
+    --ncon-sub: #13161F;
+    --ncon-sub-border: rgba(255, 255, 255, 0.06);
+    --ncon-divider: rgba(255, 255, 255, 0.07);
+    --ncon-fg: #F4F5F8;
+    --ncon-muted: #82899C;
+    --ncon-bar-off: #1C202D;
+    --ncon-bar-hi: #3B82F6;
+    --ncon-cell-on: #F4F6FC;
+    --ncon-cell-off: #1B1F2B;
+    --ncon-mode-active-bg: rgba(59, 130, 246, 0.18);
+    --ncon-mode-active-border: rgba(96, 165, 250, 0.44);
+    --ncon-mode-active-fg: #93C5FD;
+    --ncon-port-bg: #111420;
+    --ncon-port-border: #818CF8;
+    --ncon-action-bg: #101218;
+    --ncon-action-border: rgba(255, 255, 255, 0.12);
+    --ncon-key-bg: #1B1E28;
+    --ncon-focus: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ncon-stage: #050508;
+  --ncon-dot: rgba(255, 255, 255, 0.09);
+  --ncon-node: #0D0F14;
+  --ncon-node-border: rgba(255, 255, 255, 0.09);
+  --ncon-node-shadow: 0 22px 50px rgba(0, 0, 0, 0.62), 0 3px 12px rgba(0, 0, 0, 0.42);
+  --ncon-sub: #13161F;
+  --ncon-sub-border: rgba(255, 255, 255, 0.06);
+  --ncon-divider: rgba(255, 255, 255, 0.07);
+  --ncon-fg: #F4F5F8;
+  --ncon-muted: #82899C;
+  --ncon-bar-off: #1C202D;
+  --ncon-bar-hi: #3B82F6;
+  --ncon-cell-on: #F4F6FC;
+  --ncon-cell-off: #1B1F2B;
+  --ncon-mode-active-bg: rgba(59, 130, 246, 0.18);
+  --ncon-mode-active-border: rgba(96, 165, 250, 0.44);
+  --ncon-mode-active-fg: #93C5FD;
+  --ncon-port-bg: #111420;
+  --ncon-port-border: #818CF8;
+  --ncon-action-bg: #101218;
+  --ncon-action-border: rgba(255, 255, 255, 0.12);
+  --ncon-key-bg: #1B1E28;
+  --ncon-focus: #60A5FA;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--ncon-stage);
+  color: var(--ncon-fg);
+  font-family: var(--ncon-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100svh;
+  position: relative;
+}
+
+.ncon-prewarm {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  left: 0;
+  top: 0;
+}
+
+.ncon-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ncon-stage {
+  position: relative;
+  width: 100%;
+  min-height: 100svh;
+  background-image: radial-gradient(circle, var(--ncon-dot) 1.1px, transparent 1.1px);
+  background-size: 22px 22px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.ncon-cables {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ncon-node {
+  position: absolute;
+  z-index: 3;
+  background: var(--ncon-node);
+  border: 1px solid var(--ncon-node-border);
+  border-radius: 14px;
+  box-shadow: var(--ncon-node-shadow);
+  transition: border-color 0.24s ease, box-shadow 0.24s ease;
+}
+
+.ncon-node--source {
+  width: 248px;
+}
+
+.ncon-node--buffer {
+  width: 256px;
+}
+
+.ncon-node--rack {
+  width: 268px;
+}
+
+.ncon-node[data-glow="source"] {
+  border-color: rgba(129, 140, 248, 0.45);
+  box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.25), 0 0 28px rgba(99, 102, 241, 0.20), var(--ncon-node-shadow);
+}
+
+.ncon-node[data-glow="routing"] {
+  border-color: rgba(244, 63, 158, 0.62);
+  box-shadow: -8px 0 28px rgba(244, 63, 158, 0.34), 0 0 28px rgba(168, 85, 247, 0.24), var(--ncon-node-shadow);
+}
+
+.ncon-node[data-glow="active"] {
+  border-color: rgba(114, 137, 255, 0.64);
+  box-shadow: 0 0 0 1px rgba(114, 137, 255, 0.32), 0 0 38px rgba(79, 124, 255, 0.28), var(--ncon-node-shadow);
+}
+
+.ncon-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--ncon-divider);
+  cursor: grab;
+  touch-action: none;
+}
+
+.ncon-head:active {
+  cursor: grabbing;
+}
+
+.ncon-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ncon-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ncon-dot--amber {
+  background: #F59E0B;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+}
+
+.ncon-dot--green {
+  background: #22C55E;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+}
+
+.ncon-dot--blue {
+  background: #4F7CFF;
+  box-shadow: 0 0 8px rgba(79, 124, 255, 0.65);
+}
+
+.ncon-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ncon-fg);
+  white-space: nowrap;
+}
+
+.ncon-meta {
+  font-size: 11.5px;
+  color: var(--ncon-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: capacity and bay digits verified in Inter */
+  white-space: nowrap;
+}
+
+.ncon-body {
+  padding: 12px 14px 13px;
+}
+
+.ncon-kicker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+}
+
+.ncon-kicker {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ncon-muted);
+}
+
+.ncon-kicker-val {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ncon-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: kWh and percent digits verified in Inter */
+}
+
+/* Source node metrics & bars */
+.ncon-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.ncon-metric-box {
+  background: var(--ncon-sub);
+  border: 1px solid var(--ncon-sub-border);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+
+.ncon-metric-lbl {
+  display: block;
+  font-size: 10.5px;
+  color: var(--ncon-muted);
+  margin-bottom: 2px;
+}
+
+.ncon-metric-val {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ncon-fg);
+  font-variant-numeric: tabular-nums; /* tnum-checked: decimal kW and wind m/s verified in Inter */
+}
+
+.ncon-bars-10 {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  align-items: end;
+  gap: 4px;
+  height: 28px;
+}
+
+.ncon-bar-item {
+  border-radius: 2.5px;
+  background: var(--ncon-bar-off);
+}
+
+.ncon-bar-item[data-hi="true"] {
+  background: var(--ncon-bar-hi);
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.45);
+}
+
+/* Buffer node mode & reserve */
+.ncon-modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.ncon-mode-btn {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--ncon-sub-border);
+  border-radius: 6px;
+  background: var(--ncon-sub);
+  color: var(--ncon-muted);
+  font-family: var(--ncon-sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ncon-mode-btn:hover {
+  color: var(--ncon-fg);
+}
+
+.ncon-mode-btn[aria-pressed="true"] {
+  background: var(--ncon-mode-active-bg);
+  border-color: var(--ncon-mode-active-border);
+  color: var(--ncon-mode-active-fg);
+}
+
+.ncon-mode-btn:focus-visible {
+  outline: 2px solid var(--ncon-focus);
+  outline-offset: 2px;
+}
+
+.ncon-cells-12 {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 3.5px;
+  margin-bottom: 11px;
+}
+
+.ncon-cell {
+  height: 12px;
+  border-radius: 2.5px;
+  background: var(--ncon-cell-off);
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ncon-cell[data-lit="true"] {
+  background: var(--ncon-cell-on);
+}
+
+.ncon-cell[data-charging="true"] {
+  background: rgba(244, 63, 158, 0.35);
+  box-shadow: inset 0 0 0 1px #F43F9E, 0 0 8px rgba(244, 63, 158, 0.55);
+}
+
+.ncon-buf-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ncon-buf-status {
+  font-size: 11px;
+  color: var(--ncon-muted);
+  white-space: nowrap;
+}
+
+.ncon-buf-line {
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ncon-bar-off);
+  overflow: hidden;
+}
+
+.ncon-buf-line-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #6366F1, #818CF8);
+  opacity: 0.35;
+  transition: opacity 0.2s ease;
+}
+
+.ncon-buf-line-fill[data-hot="true"] {
+  opacity: 1;
+}
+
+/* Compute rack node */
+.ncon-rack-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 4px 0 12px;
+}
+
+.ncon-bolt-ring {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--ncon-divider);
+  background: var(--ncon-sub);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ncon-muted);
+  margin-bottom: 8px;
+  transition: color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ncon-node[data-glow="active"] .ncon-bolt-ring {
+  color: #60A5FA;
+  border-color: rgba(96, 165, 250, 0.45);
+  box-shadow: 0 0 14px rgba(96, 165, 250, 0.28);
+}
+
+.ncon-rack-kw {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: var(--ncon-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: live kW decimal verified in Inter */
+  transition: color 0.2s ease;
+}
+
+.ncon-node[data-glow="active"] .ncon-rack-kw {
+  color: var(--ncon-fg);
+}
+
+.ncon-rack-unit {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ncon-muted);
+  margin-left: 3px;
+}
+
+.ncon-rack-sub {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--ncon-muted);
+  font-variant-numeric: tabular-nums; /* tnum-checked: percentage readout verified in Inter */
+}
+
+.ncon-eq-20 {
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  align-items: end;
+  gap: 3px;
+  height: 30px;
+  margin-bottom: 10px;
+}
+
+.ncon-eq-bar {
+  border-radius: 2px;
+  height: 4px;
+  background: var(--ncon-bar-off);
+  transition: height 0.34s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
+}
+
+.ncon-node[data-glow="active"] .ncon-eq-bar {
+  background: linear-gradient(180deg, #A5C4FF 0%, #6889F7 100%);
+}
+
+.ncon-rack-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 9px;
+  border-top: 1px solid var(--ncon-divider);
+  font-size: 11px;
+  color: var(--ncon-muted);
+}
+
+.ncon-state-tag {
+  font-weight: 500;
+}
+
+.ncon-state-tag[data-on="true"] {
+  color: #22C55E;
+}
+
+/* Connection Ports */
+.ncon-port {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: crosshair;
+  touch-action: none;
+  z-index: 5;
+}
+
+.ncon-port::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ncon-port-bg);
+  border: 1.8px solid var(--ncon-port-border);
+  box-shadow: 0 0 8px rgba(129, 140, 248, 0.55);
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ncon-port:hover::after,
+.ncon-port[data-magnet="true"]::after {
+  transform: scale(1.38);
+  background: #818CF8;
+  box-shadow: 0 0 14px rgba(129, 140, 248, 0.95);
+}
+
+.ncon-port:focus-visible {
+  outline: 2px solid var(--ncon-focus);
+  outline-offset: 2px;
+}
+
+.ncon-port--right {
+  right: -8px;
+  top: 56%;
+  transform: translateY(-50%);
+}
+
+.ncon-port--left {
+  left: -8px;
+  top: 56%;
+  transform: translateY(-50%);
+}
+
+/* Bottom floating action bar */
+.ncon-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--ncon-action-bg);
+  border: 1px solid var(--ncon-action-border);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+}
+
+.ncon-send-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ncon-fg);
+  font-family: var(--ncon-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ncon-send-btn:hover {
+  background: var(--ncon-sub);
+}
+
+.ncon-send-btn:focus-visible,
+.ncon-reset-btn:focus-visible {
+  outline: 2px solid var(--ncon-focus);
+  outline-offset: 2px;
+}
+
+.ncon-keycap {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--ncon-key-bg);
+  border: 1px solid var(--ncon-sub-border);
+  color: var(--ncon-muted);
+  font-family: var(--ncon-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.ncon-reset-btn {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ncon-muted);
+  font-family: var(--ncon-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ncon-reset-btn:hover {
+  color: var(--ncon-fg);
+  background: var(--ncon-sub);
+}
+
+/* Compact 800x600 desktop/tablet layout */
+@media (max-width: 980px) and (min-width: 701px) {
+  .ncon-node--source { width: 210px; }
+  .ncon-node--buffer { width: 222px; }
+  .ncon-node--rack { width: 228px; }
+  .ncon-body { padding: 10px 11px 11px; }
+  .ncon-head { padding: 9px 11px; }
+  .ncon-dock { bottom: 14px; }
+}
+
+/* Mobile vertical flow (390x844) */
+@media (max-width: 700px) {
+  .ncon-stage {
+    min-height: 100svh;
+    padding: 18px 16px 86px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+  .ncon-node {
+    position: relative;
+    left: auto !important;
+    top: auto !important;
+    width: min(326px, calc(100vw - 32px));
+  }
+  .ncon-port--right {
+    right: auto;
+    left: 50%;
+    top: auto;
+    bottom: -8px;
+    transform: translateX(-50%);
+  }
+  .ncon-port--left {
+    left: 50%;
+    top: -8px;
+    transform: translateX(-50%);
+  }
+  .ncon-dock {
+    bottom: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ncon-node,
+  .ncon-cell,
+  .ncon-eq-bar,
+  .ncon-bolt-ring {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="ncon-prewarm" aria-hidden="true">
+  <span style="font-family:Inter;font-weight:400">Awaiting power</span>
+  <span style="font-family:Inter;font-weight:500">Send pulse</span>
+  <span style="font-family:Inter;font-weight:600">Wind turbine</span>
+  <span style="font-family:'JetBrains Mono';font-weight:400">Space</span>
+  <span style="font-family:'JetBrains Mono';font-weight:500">6.8 kW</span>
+</div>
+
+<main class="ncon-stage" id="nconStage" aria-label="Energy routing node editor">
+  <canvas class="ncon-cables" id="nconCables" aria-hidden="true"></canvas>
+
+  <!-- Node 1: Wind turbine -->
+  <article class="ncon-node ncon-node--source" id="nconNode1" data-glow="source">
+    <header class="ncon-head" data-drag-node="0">
+      <div class="ncon-head-left">
+        <span class="ncon-dot ncon-dot--amber" aria-hidden="true"></span>
+        <h2 class="ncon-title">Wind turbine</h2>
+      </div>
+      <span class="ncon-meta">6 blades</span>
+    </header>
+    <div class="ncon-body">
+      <div class="ncon-kicker-row">
+        <span class="ncon-kicker">Output</span>
+      </div>
+      <div class="ncon-metrics">
+        <div class="ncon-metric-box">
+          <span class="ncon-metric-lbl">Flow</span>
+          <span class="ncon-metric-val">5.4 kW</span>
+        </div>
+        <div class="ncon-metric-box">
+          <span class="ncon-metric-lbl">Wind speed</span>
+          <span class="ncon-metric-val">11.2 m/s</span>
+        </div>
+      </div>
+      <div class="ncon-kicker-row">
+        <span class="ncon-kicker">Today</span>
+        <span class="ncon-kicker-val">24.8 kWh</span>
+      </div>
+      <div class="ncon-bars-10" id="nconSourceBars" aria-hidden="true"></div>
+    </div>
+    <button type="button" class="ncon-port ncon-port--right" id="portOut1" data-port="out-1" aria-label="Wind turbine output port. Drag or press Enter to toggle cable to Grid buffer."></button>
+  </article>
+
+  <!-- Node 2: Grid buffer -->
+  <article class="ncon-node ncon-node--buffer" id="nconNode2" data-glow="none">
+    <button type="button" class="ncon-port ncon-port--left" id="portIn2" data-port="in-2" aria-label="Grid buffer input port. Drag to detach or reconnect cable."></button>
+    <header class="ncon-head" data-drag-node="1">
+      <div class="ncon-head-left">
+        <span class="ncon-dot ncon-dot--green" aria-hidden="true"></span>
+        <h2 class="ncon-title">Grid buffer</h2>
+      </div>
+      <span class="ncon-meta">16.0 kWh</span>
+    </header>
+    <div class="ncon-body">
+      <div class="ncon-kicker-row">
+        <span class="ncon-kicker">Mode</span>
+      </div>
+      <div class="ncon-modes" role="group" aria-label="Buffer routing mode">
+        <button type="button" class="ncon-mode-btn" data-mode="store" aria-pressed="false">Store</button>
+        <button type="button" class="ncon-mode-btn" data-mode="relay" aria-pressed="true">Relay</button>
+        <button type="button" class="ncon-mode-btn" data-mode="hold" aria-pressed="false">Hold</button>
+      </div>
+      <div class="ncon-kicker-row">
+        <span class="ncon-kicker">Reserve</span>
+        <span class="ncon-kicker-val" id="nconReservePct">75%</span>
+      </div>
+      <div class="ncon-cells-12" id="nconCells" aria-hidden="true"></div>
+      <div class="ncon-buf-foot">
+        <span class="ncon-buf-status" id="nconBufStatus">Ready</span>
+        <div class="ncon-buf-line"><div class="ncon-buf-line-fill" id="nconBufLine" data-hot="true"></div></div>
+      </div>
+    </div>
+    <button type="button" class="ncon-port ncon-port--right" id="portOut2" data-port="out-2" aria-label="Grid buffer output port. Drag or press Enter to toggle cable to Compute rack."></button>
+  </article>
+
+  <!-- Node 3: Compute rack -->
+  <article class="ncon-node ncon-node--rack" id="nconNode3" data-glow="active">
+    <button type="button" class="ncon-port ncon-port--left" id="portIn3" data-port="in-3" aria-label="Compute rack input port. Drag to detach or reconnect cable."></button>
+    <header class="ncon-head" data-drag-node="2">
+      <div class="ncon-head-left">
+        <span class="ncon-dot ncon-dot--blue" aria-hidden="true"></span>
+        <h2 class="ncon-title">Compute rack</h2>
+      </div>
+      <span class="ncon-meta">Bay 04</span>
+    </header>
+    <div class="ncon-body">
+      <div class="ncon-rack-center">
+        <span class="ncon-bolt-ring" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor"><path d="M7.9 1.6L3.4 7.7h3.2L5.9 12.4l4.7-6.2H7.4l.5-4.6z"/></svg>
+        </span>
+        <p class="ncon-rack-kw"><span id="nconRackNum">6.8</span><span class="ncon-rack-unit">kW</span></p>
+        <p class="ncon-rack-sub" id="nconRackSub">Supplying rack, 64% of 85%</p>
+      </div>
+      <div class="ncon-eq-20" id="nconEqBars" aria-hidden="true"></div>
+      <div class="ncon-rack-foot">
+        <span id="nconRackEta">Est. 1 h 18 min</span>
+        <span class="ncon-state-tag" id="nconRackState" data-on="true">Active</span>
+      </div>
+    </div>
+  </article>
+
+  <div class="ncon-dock">
+    <button type="button" class="ncon-send-btn" id="nconSendBtn">
+      <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2 1.4l6.5 3.6L2 8.6V1.4z"/></svg>
+      <span>Send pulse</span>
+      <span class="ncon-keycap">Space</span>
+    </button>
+    <button type="button" class="ncon-reset-btn" id="nconResetBtn">Reset</button>
+  </div>
+
+  <div class="ncon-sr" id="nconLive" aria-live="polite"></div>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+
+  const stageEl = document.getElementById('nconStage');
+  const cablesCanvas = document.getElementById('nconCables');
+  const nodeEls = [
+    document.getElementById('nconNode1'),
+    document.getElementById('nconNode2'),
+    document.getElementById('nconNode3')
+  ];
+  const portEls = {
+    'out-1': document.getElementById('portOut1'),
+    'in-2': document.getElementById('portIn2'),
+    'out-2': document.getElementById('portOut2'),
+    'in-3': document.getElementById('portIn3')
+  };
+  const modeBtns = Array.from(document.querySelectorAll('.ncon-mode-btn'));
+  const reservePctEl = document.getElementById('nconReservePct');
+  const bufStatusEl = document.getElementById('nconBufStatus');
+  const bufLineEl = document.getElementById('nconBufLine');
+  const rackNumEl = document.getElementById('nconRackNum');
+  const rackSubEl = document.getElementById('nconRackSub');
+  const rackEtaEl = document.getElementById('nconRackEta');
+  const rackStateEl = document.getElementById('nconRackState');
+  const sendBtn = document.getElementById('nconSendBtn');
+  const resetBtn = document.getElementById('nconResetBtn');
+  const liveEl = document.getElementById('nconLive');
+
+  // Build Node 1 10-bar chart
+  const sourceBarsEl = document.getElementById('nconSourceBars');
+  const SRC_HEIGHTS = [16, 20, 24, 34, 46, 62, 92, 68, 52, 40];
+  SRC_HEIGHTS.forEach((h, i) => {
+    const b = document.createElement('div');
+    b.className = 'ncon-bar-item';
+    b.style.height = `${h}%`;
+    if (i === 6) b.dataset.hi = 'true';
+    sourceBarsEl.appendChild(b);
+  });
+
+  // Build Node 2 12 battery cells
+  const cellsEl = document.getElementById('nconCells');
+  const cellDivs = [];
+  for (let i = 0; i < 12; i++) {
+    const c = document.createElement('div');
+    c.className = 'ncon-cell';
+    cellsEl.appendChild(c);
+    cellDivs.push(c);
+  }
+
+  // Build Node 3 20 equalizer bars
+  const eqBarsEl = document.getElementById('nconEqBars');
+  const EQ_ACTIVE_H = [24, 32, 42, 52, 60, 65, 62, 55, 58, 66, 72, 69, 64, 67, 75, 81, 84, 80, 77, 74];
+  const eqDivs = [];
+  for (let i = 0; i < 20; i++) {
+    const b = document.createElement('div');
+    b.className = 'ncon-eq-bar';
+    eqBarsEl.appendChild(b);
+    eqDivs.push(b);
+  }
+
+  function isDarkTheme() {
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit === 'dark') return true;
+    if (explicit === 'light') return false;
+    return darkMql.matches;
+  }
+
+  function isMobileStack() {
+    return window.innerWidth <= 700;
+  }
+
+  // State
+  const qMode = (params.get('mode') || 'relay').toLowerCase();
+  let mode = ['store', 'relay', 'hold'].includes(qMode) ? qMode : 'relay';
+
+  const qPulse = (params.get('pulse') || 'active').toLowerCase();
+  let phase = ['idle', 'routing', 'transfer', 'active'].includes(qPulse) ? qPulse : 'active';
+
+  let edge1Connected = params.get('detached') !== '1';
+  let edge2Connected = true;
+
+  // Detached showcase tip (when ?detached=1)
+  let floatingCable = params.get('detached') === '1'
+    ? { edge: 1, fromPort: 'out-1', toPt: null } // computed relative to Node 2 on layout
+    : null;
+
+  // Animated pulse progress (strictly 0 rAF when settled or in URL snapshot)
+  let pulseEdge1 = phase === 'routing' ? 0.88 : -1;
+  let pulseEdge2 = phase === 'transfer' ? 0.56 : -1;
+  let animRaf = 0;
+  let animStart = 0;
+
+  // Node pixel positions on desktop/tablet
+  const nodePos = [
+    { x: 0, y: 0 },
+    { x: 0, y: 0 },
+    { x: 0, y: 0 }
+  ];
+  let hasCustomDragPos = false;
+
+  function applyDefaultNodePositions() {
+    if (isMobileStack()) return;
+    const vw = stageEl.clientWidth || window.innerWidth;
+    const vh = stageEl.clientHeight || window.innerHeight;
+    const w0 = nodeEls[0].offsetWidth || 248;
+    const w1 = nodeEls[1].offsetWidth || 256;
+    const w2 = nodeEls[2].offsetWidth || 268;
+
+    const compact = vw <= 980;
+    const marginX = compact ? Math.max(16, (vw - (w0 + w1 + w2)) * 0.16) : Math.max(40, vw * 0.105);
+
+    nodePos[0].x = Math.round(marginX);
+    nodePos[0].y = Math.round(vh * (compact ? 0.17 : 0.255));
+
+    nodePos[1].x = Math.round((vw - w1) * 0.485);
+    nodePos[1].y = Math.round(vh * (compact ? 0.44 : 0.465));
+
+    nodePos[2].x = Math.round(vw - marginX - w2);
+    nodePos[2].y = Math.round(vh * (compact ? 0.20 : 0.285));
+
+    for (let i = 0; i < 3; i++) {
+      nodeEls[i].style.left = `${nodePos[i].x}px`;
+      nodeEls[i].style.top = `${nodePos[i].y}px`;
+    }
+  }
+
+  function syncNodesDom() {
+    modeBtns.forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.dataset.mode === mode ? 'true' : 'false');
+    });
+
+    const energized2 = edge1Connected && (phase === 'routing' || phase === 'transfer' || phase === 'active');
+    const rackPowered = edge1Connected && edge2Connected && mode === 'relay' && (phase === 'transfer' || phase === 'active');
+
+    // Node 1 glow
+    nodeEls[0].dataset.glow = (phase === 'routing' || pulseEdge1 >= 0) ? 'source' : 'none';
+
+    // Node 2 reserve cells & status
+    let litCount = 8;
+    let pctText = '68%';
+    let chargingIdx = -1;
+    if (phase === 'routing') {
+      litCount = 8;
+      chargingIdx = mode === 'hold' ? -1 : 8;
+      pctText = mode === 'hold' ? '68%' : '72%';
+      nodeEls[1].dataset.glow = 'routing';
+      bufStatusEl.textContent = mode === 'store' ? 'Storing' : (mode === 'hold' ? 'Holding' : 'Routing');
+      bufLineEl.dataset.hot = 'true';
+    } else if (energized2 && mode !== 'hold') {
+      litCount = 9;
+      pctText = '75%';
+      nodeEls[1].dataset.glow = pulseEdge2 >= 0 ? 'source' : 'none';
+      bufStatusEl.textContent = mode === 'store' ? 'Stored' : 'Ready';
+      bufLineEl.dataset.hot = 'true';
+    } else {
+      nodeEls[1].dataset.glow = 'none';
+      bufStatusEl.textContent = mode === 'hold' ? 'Held' : 'Standby';
+      bufLineEl.dataset.hot = 'false';
+    }
+
+    reservePctEl.textContent = pctText;
+    cellDivs.forEach((c, idx) => {
+      c.dataset.lit = idx < litCount ? 'true' : 'false';
+      c.dataset.charging = idx === chargingIdx ? 'true' : 'false';
+    });
+
+    // Node 3 Compute rack
+    if (rackPowered) {
+      nodeEls[2].dataset.glow = 'active';
+      rackNumEl.textContent = '6.8';
+      rackSubEl.textContent = 'Supplying rack, 64% of 85%';
+      rackEtaEl.textContent = 'Est. 1 h 18 min';
+      rackStateEl.textContent = 'Active';
+      rackStateEl.dataset.on = 'true';
+      eqDivs.forEach((b, i) => {
+        b.style.height = `${Math.round((EQ_ACTIVE_H[i] / 100) * 30)}px`;
+      });
+    } else {
+      nodeEls[2].dataset.glow = 'none';
+      rackNumEl.textContent = '0.0';
+      rackSubEl.textContent = 'Awaiting power';
+      rackEtaEl.textContent = 'Not drawing';
+      rackStateEl.textContent = 'Idle';
+      rackStateEl.dataset.on = 'false';
+      eqDivs.forEach((b) => {
+        b.style.height = '3px';
+      });
+    }
+  }
+
+  // ---------- Multi-layer Plasma Bezier & Comet Pulse Canvas ----------
+  function getPortCenter(portId) {
+    const stageRect = stageEl.getBoundingClientRect();
+    const pr = portEls[portId].getBoundingClientRect();
+    return {
+      x: pr.left - stageRect.left + pr.width * 0.5,
+      y: pr.top - stageRect.top + pr.height * 0.5
+    };
+  }
+
+  function makeBezier(p0, p3, vertical) {
+    if (vertical) {
+      const dy = Math.max(26, Math.abs(p3.y - p0.y) * 0.52);
+      return {
+        p0,
+        p1: { x: p0.x, y: p0.y + dy },
+        p2: { x: p3.x, y: p3.y - dy },
+        p3
+      };
+    }
+    const dx = Math.max(60, Math.abs(p3.x - p0.x) * 0.48);
+    return {
+      p0,
+      p1: { x: p0.x + dx, y: p0.y },
+      p2: { x: p3.x - dx, y: p3.y },
+      p3
+    };
+  }
+
+  function evalBezier(bz, t) {
+    const u = 1 - t;
+    const tt = t * t;
+    const uu = u * u;
+    const uuu = uu * u;
+    const ttt = tt * t;
+    return {
+      x: uuu * bz.p0.x + 3 * uu * t * bz.p1.x + 3 * u * tt * bz.p2.x + ttt * bz.p3.x,
+      y: uuu * bz.p0.y + 3 * uu * t * bz.p1.y + 3 * u * tt * bz.p2.y + ttt * bz.p3.y
+    };
+  }
+
+  function strokeBezierLayers(ctx, bz, energized, dark, loose) {
+    const outerCol = dark
+      ? (energized ? 'rgba(124, 138, 255, 0.22)' : 'rgba(99, 102, 241, 0.13)')
+      : (energized ? 'rgba(79, 70, 229, 0.20)' : 'rgba(79, 70, 229, 0.11)');
+    const midCol = dark
+      ? (energized ? 'rgba(147, 165, 255, 0.62)' : 'rgba(129, 140, 248, 0.36)')
+      : (energized ? 'rgba(79, 70, 229, 0.56)' : 'rgba(99, 102, 241, 0.34)');
+    const coreCol = dark
+      ? (energized ? 'rgba(244, 247, 255, 0.96)' : 'rgba(199, 210, 254, 0.68)')
+      : (energized ? 'rgba(55, 48, 163, 0.95)' : 'rgba(79, 70, 229, 0.68)');
+
+    const trace = () => {
+      ctx.beginPath();
+      ctx.moveTo(bz.p0.x, bz.p0.y);
+      ctx.bezierCurveTo(bz.p1.x, bz.p1.y, bz.p2.x, bz.p2.y, bz.p3.x, bz.p3.y);
+    };
+
+    ctx.lineCap = 'round';
+    trace();
+    ctx.strokeStyle = outerCol;
+    ctx.lineWidth = energized ? 15 : 10;
+    ctx.stroke();
+
+    trace();
+    ctx.strokeStyle = midCol;
+    ctx.lineWidth = energized ? 5.2 : 3.4;
+    ctx.stroke();
+
+    trace();
+    ctx.strokeStyle = coreCol;
+    ctx.lineWidth = energized ? 1.75 : 1.3;
+    ctx.stroke();
+
+    // Port endpoint flares
+    const drawFlare = (pt, r, col) => {
+      const g = ctx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, r);
+      g.addColorStop(0, dark ? '#FFFFFF' : '#4338CA');
+      g.addColorStop(0.4, col);
+      g.addColorStop(1, 'rgba(129, 140, 248, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawFlare(bz.p0, energized ? 15 : 9, midCol);
+    drawFlare(bz.p3, loose ? 18 : (energized ? 15 : 9), loose ? 'rgba(244, 63, 158, 0.72)' : midCol);
+  }
+
+  function drawCometPulse(ctx, bz, headT, dark) {
+    if (headT < 0 || headT > 1.18) return;
+    const tailSpan = 0.34;
+    const t0 = Math.max(0, headT - tailSpan);
+    const t1 = Math.min(1, headT);
+    if (t1 <= t0) return;
+
+    const steps = 26;
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      pts.push(evalBezier(bz, t0 + ((t1 - t0) * i) / steps));
+    }
+
+    // Multi-segment tapered magenta-violet plasma comet tail
+    for (let i = 1; i < pts.length; i++) {
+      const frac = i / (pts.length - 1);
+      const a = Math.pow(frac, 1.5);
+      ctx.beginPath();
+      ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
+      ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.lineCap = 'round';
+
+      // Wide hot magenta bloom
+      ctx.strokeStyle = dark
+        ? `rgba(244, 63, 158, ${(0.34 * a).toFixed(3)})`
+        : `rgba(219, 39, 119, ${(0.32 * a).toFixed(3)})`;
+      ctx.lineWidth = 18 * frac + 4;
+      ctx.stroke();
+
+      // Violet mid-core
+      ctx.strokeStyle = dark
+        ? `rgba(192, 102, 255, ${(0.76 * a).toFixed(3)})`
+        : `rgba(147, 51, 234, ${(0.72 * a).toFixed(3)})`;
+      ctx.lineWidth = 6.5 * frac + 1.5;
+      ctx.stroke();
+
+      // Incandescent filament
+      ctx.strokeStyle = dark
+        ? `rgba(255, 240, 252, ${(0.96 * a).toFixed(3)})`
+        : `rgba(255, 255, 255, ${(0.94 * a).toFixed(3)})`;
+      ctx.lineWidth = 2.2 * frac + 0.6;
+      ctx.stroke();
+    }
+
+    // Comet head burst
+    const head = pts[pts.length - 1];
+    const burst = ctx.createRadialGradient(head.x, head.y, 1, head.x, head.y, 26);
+    burst.addColorStop(0, '#FFFFFF');
+    burst.addColorStop(0.28, '#FF7AC6');
+    burst.addColorStop(0.62, 'rgba(168, 85, 247, 0.38)');
+    burst.addColorStop(1, 'rgba(244, 63, 158, 0)');
+    ctx.fillStyle = burst;
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, 26, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawCables() {
+    const sw = stageEl.clientWidth;
+    const sh = stageEl.clientHeight;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pw = Math.max(2, Math.round(sw * dpr));
+    const ph = Math.max(2, Math.round(sh * dpr));
+    if (cablesCanvas.width !== pw || cablesCanvas.height !== ph) {
+      cablesCanvas.width = pw;
+      cablesCanvas.height = ph;
+    }
+
+    const ctx = cablesCanvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, sw, sh);
+
+    const dark = isDarkTheme();
+    const vert = isMobileStack();
+
+    const pOut1 = getPortCenter('out-1');
+    const pIn2 = getPortCenter('in-2');
+    const pOut2 = getPortCenter('out-2');
+    const pIn3 = getPortCenter('in-3');
+
+    if (edge1Connected) {
+      const bz1 = makeBezier(pOut1, pIn2, vert);
+      const hot1 = phase === 'routing' || phase === 'transfer' || phase === 'active';
+      strokeBezierLayers(ctx, bz1, hot1, dark, false);
+      if (pulseEdge1 >= 0) {
+        drawCometPulse(ctx, bz1, pulseEdge1, dark);
+      }
+    }
+
+    if (edge2Connected) {
+      const bz2 = makeBezier(pOut2, pIn3, vert);
+      const hot2 = edge1Connected && mode === 'relay' && (phase === 'transfer' || phase === 'active');
+      strokeBezierLayers(ctx, bz2, hot2, dark, false);
+      if (pulseEdge2 >= 0) {
+        drawCometPulse(ctx, bz2, pulseEdge2, dark);
+      }
+    }
+
+    if (floatingCable) {
+      const startPt = getPortCenter(floatingCable.fromPort);
+      const endPt = floatingCable.toPt || {
+        x: (pOut1.x + pIn2.x) * 0.56,
+        y: (pOut1.y + pIn2.y) * 0.52 - 34
+      };
+      const bzLoose = makeBezier(startPt, endPt, vert);
+      strokeBezierLayers(ctx, bzLoose, true, dark, true);
+    }
+
+    ctx.restore();
+  }
+
+  // ---------- Timed Pulse Animation (strictly 0 idle rAF once complete) ----------
+  function stopPulseAnim() {
+    if (animRaf) {
+      cancelAnimationFrame(animRaf);
+      animRaf = 0;
+    }
+  }
+
+  function triggerPulse() {
+    stopPulseAnim();
+    if (!edge1Connected) {
+      phase = 'idle';
+      pulseEdge1 = -1;
+      pulseEdge2 = -1;
+      syncNodesDom();
+      drawCables();
+      liveEl.textContent = 'Wind turbine output cable is detached. Connect it to Grid buffer first.';
+      return;
+    }
+
+    if (isStatic || reducedMql.matches) {
+      pulseEdge1 = -1;
+      pulseEdge2 = -1;
+      phase = (mode === 'relay' && edge2Connected) ? 'active' : 'routing';
+      if (phase === 'routing' && mode !== 'relay') {
+        // Settle directly into stored / held post-pulse state
+        phase = 'active';
+      }
+      syncNodesDom();
+      drawCables();
+      liveEl.textContent = mode === 'relay' && edge2Connected
+        ? 'Pulse delivered to Compute rack at 6.8 kW'
+        : `Pulse received by Grid buffer in ${mode} mode`;
+      return;
+    }
+
+    animStart = performance.now();
+    const LEG1_MS = 680;
+    const HOLD_MID_MS = 140;
+    const LEG2_MS = 680;
+
+    const stepPulse = (now) => {
+      animRaf = 0;
+      const elapsed = now - animStart;
+
+      if (elapsed < LEG1_MS) {
+        const t = elapsed / LEG1_MS;
+        pulseEdge1 = t * 1.12;
+        pulseEdge2 = -1;
+        phase = t > 0.72 ? 'routing' : 'idle';
+        syncNodesDom();
+        drawCables();
+        animRaf = requestAnimationFrame(stepPulse);
+        return;
+      }
+
+      if (mode !== 'relay' || !edge2Connected) {
+        pulseEdge1 = -1;
+        pulseEdge2 = -1;
+        phase = 'active';
+        syncNodesDom();
+        drawCables();
+        liveEl.textContent = `Pulse processed by Grid buffer (${mode} mode)`;
+        return; // 0 idle rAF
+      }
+
+      const leg2Elapsed = elapsed - LEG1_MS - HOLD_MID_MS;
+      if (leg2Elapsed < 0) {
+        pulseEdge1 = 1.05;
+        pulseEdge2 = -1;
+        phase = 'routing';
+        syncNodesDom();
+        drawCables();
+        animRaf = requestAnimationFrame(stepPulse);
+        return;
+      }
+
+      if (leg2Elapsed < LEG2_MS) {
+        const t2 = leg2Elapsed / LEG2_MS;
+        pulseEdge1 = -1;
+        pulseEdge2 = t2 * 1.12;
+        phase = t2 > 0.65 ? 'transfer' : 'routing';
+        syncNodesDom();
+        drawCables();
+        animRaf = requestAnimationFrame(stepPulse);
+        return;
+      }
+
+      // Finished: settle cleanly and stop rAF
+      pulseEdge1 = -1;
+      pulseEdge2 = -1;
+      phase = 'active';
+      syncNodesDom();
+      drawCables();
+      liveEl.textContent = 'Pulse delivered: Compute rack active at 6.8 kW';
+    };
+
+    animRaf = requestAnimationFrame(stepPulse);
+  }
+
+  // ---------- Drag Nodes & Drag-Detach/Reconnect Cables ----------
+  let dragNodeIdx = -1;
+  let dragOffsetX = 0;
+  let dragOffsetY = 0;
+
+  document.querySelectorAll('[data-drag-node]').forEach((headEl) => {
+    headEl.addEventListener('pointerdown', (e) => {
+      if (isMobileStack()) return;
+      const idx = parseInt(headEl.dataset.dragNode, 10);
+      dragNodeIdx = idx;
+      hasCustomDragPos = true;
+      const rect = nodeEls[idx].getBoundingClientRect();
+      dragOffsetX = e.clientX - rect.left;
+      dragOffsetY = e.clientY - rect.top;
+      headEl.setPointerCapture(e.pointerId);
+    });
+
+    headEl.addEventListener('pointermove', (e) => {
+      if (dragNodeIdx === -1) return;
+      const sr = stageEl.getBoundingClientRect();
+      const el = nodeEls[dragNodeIdx];
+      const maxX = Math.max(8, sr.width - el.offsetWidth - 8);
+      const maxY = Math.max(8, sr.height - el.offsetHeight - 64);
+      const nx = Math.max(8, Math.min(maxX, e.clientX - sr.left - dragOffsetX));
+      const ny = Math.max(8, Math.min(maxY, e.clientY - sr.top - dragOffsetY));
+      nodePos[dragNodeIdx].x = nx;
+      nodePos[dragNodeIdx].y = ny;
+      el.style.left = `${nx}px`;
+      el.style.top = `${ny}px`;
+      drawCables();
+    });
+
+    const stopNodeDrag = (e) => {
+      if (dragNodeIdx === -1) return;
+      dragNodeIdx = -1;
+      try { headEl.releasePointerCapture(e.pointerId); } catch {}
+    };
+    headEl.addEventListener('pointerup', stopNodeDrag);
+    headEl.addEventListener('pointercancel', stopNodeDrag);
+  });
+
+  // Cable drag from ports
+  let draggingEdge = null; // { edge: 1|2, fromPort: 'out-1'|'out-2', targetPort: 'in-2'|'in-3' }
+
+  Object.entries(portEls).forEach(([portId, btn]) => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      const sr = stageEl.getBoundingClientRect();
+      const pt = { x: e.clientX - sr.left, y: e.clientY - sr.top };
+
+      if (portId === 'out-1' || portId === 'in-2') {
+        edge1Connected = false;
+        pulseEdge1 = -1;
+        draggingEdge = { edge: 1, fromPort: 'out-1', targetPort: 'in-2' };
+      } else {
+        edge2Connected = false;
+        pulseEdge2 = -1;
+        draggingEdge = { edge: 2, fromPort: 'out-2', targetPort: 'in-3' };
+      }
+
+      floatingCable = { edge: draggingEdge.edge, fromPort: draggingEdge.fromPort, toPt: pt };
+      btn.setPointerCapture(e.pointerId);
+      syncNodesDom();
+      drawCables();
+    });
+
+    btn.addEventListener('pointermove', (e) => {
+      if (!draggingEdge) return;
+      const sr = stageEl.getBoundingClientRect();
+      const pt = { x: e.clientX - sr.left, y: e.clientY - sr.top };
+      const targetCenter = getPortCenter(draggingEdge.targetPort);
+      const dist = Math.hypot(pt.x - targetCenter.x, pt.y - targetCenter.y);
+      const magnet = dist < 38;
+      portEls[draggingEdge.targetPort].dataset.magnet = magnet ? 'true' : 'false';
+      floatingCable.toPt = magnet ? targetCenter : pt;
+      drawCables();
+    });
+
+    const finishPortDrag = (e) => {
+      if (!draggingEdge) return;
+      const sr = stageEl.getBoundingClientRect();
+      const pt = { x: e.clientX - sr.left, y: e.clientY - sr.top };
+      const targetCenter = getPortCenter(draggingEdge.targetPort);
+      const dist = Math.hypot(pt.x - targetCenter.x, pt.y - targetCenter.y);
+      portEls[draggingEdge.targetPort].dataset.magnet = 'false';
+
+      if (dist < 38) {
+        if (draggingEdge.edge === 1) edge1Connected = true;
+        else edge2Connected = true;
+        liveEl.textContent = 'Cable connected';
+      } else {
+        liveEl.textContent = 'Cable detached';
+      }
+
+      floatingCable = null;
+      draggingEdge = null;
+      try { btn.releasePointerCapture(e.pointerId); } catch {}
+      syncNodesDom();
+      drawCables();
+    };
+
+    btn.addEventListener('pointerup', finishPortDrag);
+    btn.addEventListener('pointercancel', finishPortDrag);
+
+    // Keyboard Enter/Space toggle on ports
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        floatingCable = null;
+        if (portId === 'out-1' || portId === 'in-2') {
+          edge1Connected = !edge1Connected;
+          liveEl.textContent = edge1Connected ? 'Wind turbine connected to Grid buffer' : 'Wind turbine cable detached';
+        } else {
+          edge2Connected = !edge2Connected;
+          liveEl.textContent = edge2Connected ? 'Grid buffer connected to Compute rack' : 'Compute rack cable detached';
+        }
+        syncNodesDom();
+        drawCables();
+      }
+    });
+  });
+
+  // Mode buttons
+  modeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mode = btn.dataset.mode;
+      syncNodesDom();
+      drawCables();
+      liveEl.textContent = `Grid buffer mode: ${mode}`;
+    });
+  });
+
+  sendBtn.addEventListener('click', triggerPulse);
+
+  resetBtn.addEventListener('click', () => {
+    stopPulseAnim();
+    hasCustomDragPos = false;
+    edge1Connected = true;
+    edge2Connected = true;
+    floatingCable = null;
+    mode = 'relay';
+    phase = 'idle';
+    pulseEdge1 = -1;
+    pulseEdge2 = -1;
+    applyDefaultNodePositions();
+    syncNodesDom();
+    drawCables();
+    liveEl.textContent = 'Nodes and connections reset to standby';
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === ' ' && document.activeElement === document.body) {
+      e.preventDefault();
+      triggerPulse();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (!hasCustomDragPos) {
+      applyDefaultNodePositions();
+    }
+    drawCables();
+  });
+
+  darkMql.addEventListener('change', () => {
+    if (!params.get('theme')) {
+      drawCables();
+    }
+  });
+
+  window.addEventListener('cui:pause', () => {
+    stopPulseAnim();
+  });
+
+  // Deterministic initialization (0 idle rAF)
+  applyDefaultNodePositions();
+  syncNodesDom();
+  drawCables();
+
+  if (document.fonts && document.fonts.load) {
+    const loadAllFaces = () => Promise.all([...document.fonts].map((f) => f.load().catch(() => {})));
+    Promise.all([
+      document.fonts.load('400 12px Inter'),
+      document.fonts.load('500 12.5px Inter'),
+      document.fonts.load('600 25px Inter'),
+      document.fonts.load('400 11px "JetBrains Mono"'),
+      document.fonts.load('500 10.5px "JetBrains Mono"')
+    ]).then(loadAllFaces).then(() => {
+      if (!hasCustomDragPos) applyDefaultNodePositions();
+      drawCables();
+    }).catch(() => {});
+    window.addEventListener('load', () => { loadAllFaces().then(drawCables); }, { once: true });
+  }
+})();
+</script>
+</body>
+</html>
