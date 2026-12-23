@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  技法复刻：参考 Open UI 条目 Personality Picker Dark Mode Interaction（https://github.com/21ar/open-ui/blob/main/guides/shots/2202/DESIGN.md），仅观察公开视频与可见行为独立原创实现，零源码复用，MIT。
+  Technique study after Open UI: Personality Picker Dark Mode Interaction (https://github.com/21ar/open-ui/blob/main/guides/shots/2202/DESIGN.md). Original implementation written from scratch based solely on public video observation and visible behavior, zero source code reuse, MIT.
+-->
+<title>Persona Orb Carousel Picker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    var t = params.get('theme');
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.dataset.theme = t;
+    }
+    if (params.get('static') === '1' || (params.has('static') && params.get('static') !== '0')) {
+      document.documentElement.dataset.static = '1';
+    }
+  })();
+</script>
+<style>
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --bg: #F2F4F8;
+    --surface: #FFFFFF;
+    --surface-elev: #F5F7FB;
+    --border: rgba(15, 23, 42, 0.09);
+    --fg: #0F172A;
+    --fg-muted: #4B5565;
+    --fg-subtle: #7B8496;
+    --quote-bg: rgba(255, 255, 255, 0.92);
+    --quote-border: rgba(15, 23, 42, 0.10);
+    --pill-bg: #F1F4F9;
+    --pill-border: rgba(15, 23, 42, 0.08);
+    --nav-bg: rgba(15, 23, 42, 0.06);
+    --nav-hover: rgba(15, 23, 42, 0.11);
+    --cta-bg: #111827;
+    --cta-hover: #1F2937;
+    --cta-fg: #FFFFFF;
+    --dot: rgba(15, 23, 42, 0.20);
+    --dot-active: #0F172A;
+    --ambient-alpha: 0.17;
+    --focus-ring: rgba(37, 99, 235, 0.42);
+    --shadow: 0 2px 6px rgba(15, 23, 42, 0.05), 0 20px 44px -14px rgba(15, 23, 42, 0.12);
+    --quote-shadow: 0 8px 22px -6px rgba(15, 23, 42, 0.12);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0D0F13;
+      --surface: #15171D;
+      --surface-elev: #1E212B;
+      --border: rgba(255, 255, 255, 0.09);
+      --fg: #F5F7FA;
+      --fg-muted: #9BA3B4;
+      --fg-subtle: #6E7688;
+      --quote-bg: rgba(28, 31, 40, 0.88);
+      --quote-border: rgba(255, 255, 255, 0.11);
+      --pill-bg: rgba(255, 255, 255, 0.06);
+      --pill-border: rgba(255, 255, 255, 0.09);
+      --nav-bg: rgba(255, 255, 255, 0.08);
+      --nav-hover: rgba(255, 255, 255, 0.14);
+      --cta-bg: #2F3442;
+      --cta-hover: #3B4152;
+      --cta-fg: #F8FAFC;
+      --dot: rgba(255, 255, 255, 0.24);
+      --dot-active: #FFFFFF;
+      --ambient-alpha: 0.29;
+      --focus-ring: rgba(147, 197, 253, 0.50);
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.45), 0 24px 48px -14px rgba(0, 0, 0, 0.65);
+      --quote-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.50);
+    }
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0D0F13;
+    --surface: #15171D;
+    --surface-elev: #1E212B;
+    --border: rgba(255, 255, 255, 0.09);
+    --fg: #F5F7FA;
+    --fg-muted: #9BA3B4;
+    --fg-subtle: #6E7688;
+    --quote-bg: rgba(28, 31, 40, 0.88);
+    --quote-border: rgba(255, 255, 255, 0.11);
+    --pill-bg: rgba(255, 255, 255, 0.06);
+    --pill-border: rgba(255, 255, 255, 0.09);
+    --nav-bg: rgba(255, 255, 255, 0.08);
+    --nav-hover: rgba(255, 255, 255, 0.14);
+    --cta-bg: #2F3442;
+    --cta-hover: #3B4152;
+    --cta-fg: #F8FAFC;
+    --dot: rgba(255, 255, 255, 0.24);
+    --dot-active: #FFFFFF;
+    --ambient-alpha: 0.29;
+    --focus-ring: rgba(147, 197, 253, 0.50);
+    --shadow: 0 2px 10px rgba(0, 0, 0, 0.45), 0 24px 48px -14px rgba(0, 0, 0, 0.65);
+    --quote-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.50);
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .pop-stage {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: var(--bg);
+    overflow-x: clip;
+  }
+
+  .pop-card {
+    width: 100%;
+    max-width: 392px;
+    padding: 18px 22px 18px;
+    border-radius: 26px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pop-ambient {
+    position: absolute;
+    top: -64px;
+    left: 50%;
+    width: 300px;
+    height: 230px;
+    margin-left: -150px;
+    border-radius: 9999px;
+    background: radial-gradient(circle, rgb(234, 132, 58) 0%, rgba(234, 132, 58, 0) 70%);
+    opacity: var(--ambient-alpha);
+    pointer-events: none;
+    transition: background 240ms ease;
+  }
+
+  .pop-heading {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--fg);
+    position: relative;
+    z-index: 2;
+  }
+
+  .pop-carousel {
+    width: 100%;
+    height: 176px;
+    position: relative;
+    margin-top: 6px;
+    cursor: grab;
+    touch-action: pan-y;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    border-radius: 16px;
+  }
+
+  .pop-carousel[data-dragging="true"] {
+    cursor: grabbing;
+  }
+
+  .pop-carousel:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .pop-track {
+    position: relative;
+    width: 100%;
+    height: 136px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .pop-orb-slot {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    width: 112px;
+    height: 112px;
+    margin-left: -56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    will-change: transform, opacity;
+  }
+
+  .pop-orb-halo {
+    position: absolute;
+    top: -15px;
+    left: 50%;
+    width: 78px;
+    height: 22px;
+    margin-left: -39px;
+    pointer-events: none;
+    z-index: 3;
+    filter: drop-shadow(0 0 8px rgba(255, 204, 120, 0.72));
+  }
+
+  .pop-orb-sphere {
+    width: 112px;
+    height: 112px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .pop-orb-sphere::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.36), inset 0 -10px 18px rgba(0, 0, 0, 0.28);
+    pointer-events: none;
+  }
+
+  .pop-orb-sphere--0 {
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 26%, #9DB0FF 0%, #5663DC 48%, #232966 100%);
+    box-shadow: 0 14px 30px -8px rgba(79, 91, 213, 0.52);
+  }
+
+  .pop-orb-sphere--1 {
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 24%, #FFD9A8 0%, #E07A38 50%, #692B14 100%);
+    box-shadow: 0 14px 30px -8px rgba(224, 122, 56, 0.54);
+  }
+
+  .pop-orb-sphere--2 {
+    border-radius: 48%;
+    background: radial-gradient(circle at 34% 25%, #B2F7FF 0%, #0EA5A4 50%, #134E5E 100%);
+    box-shadow: 0 14px 30px -8px rgba(14, 165, 164, 0.50);
+  }
+
+  .pop-orb-sphere--3 {
+    border-radius: 42% 42% 48% 48%;
+    background: radial-gradient(circle at 35% 24%, #FEB2BC 0%, #DC4A3E 50%, #6D1D1E 100%);
+    box-shadow: 0 14px 30px -8px rgba(220, 74, 62, 0.52);
+  }
+
+  .pop-face-svg {
+    width: 84px;
+    height: 60px;
+    position: relative;
+    z-index: 2;
+    transition: transform 90ms linear;
+  }
+
+  .pop-nav-btn {
+    position: absolute;
+    top: 56px;
+    width: 28px;
+    height: 28px;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    background: var(--nav-bg);
+    color: var(--fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    z-index: 5;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: background-color 140ms ease, opacity 140ms ease, transform 110ms ease;
+  }
+
+  .pop-nav-btn--prev {
+    left: 2px;
+  }
+
+  .pop-nav-btn--next {
+    right: 2px;
+  }
+
+  .pop-nav-btn:disabled {
+    opacity: 0.28;
+    cursor: default;
+  }
+
+  .pop-nav-btn:not(:disabled):active {
+    transform: scale(0.92);
+  }
+
+  .pop-nav-btn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .pop-nav-btn:not(:disabled):hover {
+      background: var(--nav-hover);
+    }
+  }
+
+  .pop-quote {
+    margin-top: -16px;
+    position: relative;
+    z-index: 4;
+    max-width: 252px;
+    padding: 8px 13px;
+    border-radius: 13px;
+    background: var(--quote-bg);
+    border: 1px solid var(--quote-border);
+    box-shadow: var(--quote-shadow);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.38;
+    color: var(--fg);
+    pointer-events: none;
+  }
+
+  .pop-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    margin-top: 10px;
+    position: relative;
+    z-index: 2;
+  }
+
+  .pop-dot {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--dot);
+    cursor: pointer;
+    transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+  }
+
+  .pop-dot[aria-selected="true"] {
+    width: 18px;
+    background: var(--dot-active);
+  }
+
+  .pop-dot:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+
+  .pop-details {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    z-index: 2;
+  }
+
+  .pop-details[data-swap="true"] .pop-name,
+  .pop-details[data-swap="true"] .pop-traits,
+  .pop-details[data-swap="true"] .pop-desc {
+    animation: popFadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .pop-details[data-swap="true"] .pop-traits {
+    animation-delay: 25ms;
+  }
+
+  .pop-details[data-swap="true"] .pop-desc {
+    animation-delay: 45ms;
+  }
+
+  @keyframes popFadeIn {
+    from {
+      opacity: 0.2;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .pop-name {
+    margin: 10px 0 0;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    color: var(--fg);
+  }
+
+  .pop-traits {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .pop-trait {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 9999px;
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--fg);
+    white-space: nowrap;
+  }
+
+  .pop-trait svg {
+    width: 12px;
+    height: 12px;
+    color: var(--fg-muted);
+    flex-shrink: 0;
+  }
+
+  .pop-desc {
+    margin: 8px 0 0;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.48;
+    color: var(--fg-muted);
+    max-width: 318px;
+    min-height: 36px;
+  }
+
+  .pop-cta {
+    appearance: none;
+    border: 1px solid var(--border);
+    margin-top: 14px;
+    width: 100%;
+    height: 40px;
+    border-radius: 9999px;
+    background: var(--cta-bg);
+    color: var(--cta-fg);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    position: relative;
+    z-index: 2;
+    transition: background-color 150ms ease, transform 100ms ease;
+  }
+
+  .pop-cta:active {
+    transform: scale(0.98);
+  }
+
+  .pop-cta[data-confirmed="true"] {
+    background: var(--fg);
+    color: var(--surface);
+  }
+
+  .pop-cta:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .pop-cta:not([data-confirmed="true"]):hover {
+      background: var(--cta-hover);
+    }
+  }
+
+  @media (max-width: 400px) {
+    .pop-card {
+      padding: 16px 16px 16px;
+    }
+    .pop-quote {
+      max-width: 232px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pop-ambient,
+    .pop-face-svg,
+    .pop-nav-btn,
+    .pop-dot,
+    .pop-cta,
+    .pop-details[data-swap="true"] .pop-name,
+    .pop-details[data-swap="true"] .pop-traits,
+    .pop-details[data-swap="true"] .pop-desc {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="sr-only" aria-hidden="true">
+  <span style="font-family:'Inter';font-weight:400">Inter400</span>
+  <span style="font-family:'Inter';font-weight:500">Inter500</span>
+  <span style="font-family:'Inter';font-weight:600">Inter600</span>
+  <span style="font-family:'Inter';font-weight:700">Inter700</span>
+</div>
+
+<main class="pop-stage">
+  <section class="pop-card" aria-label="Assistant style picker">
+    <div class="pop-ambient" id="pop-ambient" aria-hidden="true"></div>
+
+    <h1 class="pop-heading">Choose assistant style</h1>
+
+    <div
+      class="pop-carousel"
+      id="pop-carousel"
+      role="region"
+      tabindex="0"
+      aria-roledescription="carousel"
+      aria-label="Assistant personas, use left and right arrow keys to switch"
+    >
+      <button type="button" class="pop-nav-btn pop-nav-btn--prev" id="pop-prev" aria-label="Previous persona">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <path d="M8.75 3.25L5 7L8.75 10.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+
+      <div class="pop-track" id="pop-track" aria-hidden="true">
+        <!-- 0: Companion -->
+        <div class="pop-orb-slot" data-idx="0">
+          <div class="pop-orb-sphere pop-orb-sphere--0">
+            <svg class="pop-face-svg" viewBox="0 0 84 60" fill="none">
+              <ellipse cx="29" cy="29" rx="5.2" ry="8.4" fill="#FFFFFF"/>
+              <ellipse cx="55" cy="29" rx="5.2" ry="8.4" fill="#FFFFFF"/>
+              <circle cx="30.6" cy="25.5" r="1.8" fill="rgba(79,91,213,0.45)"/>
+              <circle cx="56.6" cy="25.5" r="1.8" fill="rgba(79,91,213,0.45)"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 1: Sentinel (Halo + calm horizontal oval eyes) -->
+        <div class="pop-orb-slot" data-idx="1">
+          <svg class="pop-orb-halo" viewBox="0 0 78 22" fill="none">
+            <ellipse cx="39" cy="11" rx="31" ry="6.2" stroke="#FFE3A8" stroke-width="3.2"/>
+            <ellipse cx="39" cy="11" rx="31" ry="6.2" stroke="#FFFFFF" stroke-width="1.2" stroke-opacity="0.85"/>
+          </svg>
+          <div class="pop-orb-sphere pop-orb-sphere--1">
+            <svg class="pop-face-svg" viewBox="0 0 84 60" fill="none">
+              <rect x="21" y="25" width="15" height="8.5" rx="4.25" fill="#FFFDF9"/>
+              <rect x="48" y="25" width="15" height="8.5" rx="4.25" fill="#FFFDF9"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 2: Analyst (Minimal wire-rim glasses + attentive round eyes) -->
+        <div class="pop-orb-slot" data-idx="2">
+          <div class="pop-orb-sphere pop-orb-sphere--2">
+            <svg class="pop-face-svg" viewBox="0 0 84 60" fill="none">
+              <circle cx="28" cy="30" r="12" fill="rgba(255,255,255,0.10)" stroke="#E6FFFA" stroke-width="2.1"/>
+              <circle cx="56" cy="30" r="12" fill="rgba(255,255,255,0.10)" stroke="#E6FFFA" stroke-width="2.1"/>
+              <path d="M40 29.5C41.3 28.2 42.7 28.2 44 29.5" stroke="#E6FFFA" stroke-width="2.1" stroke-linecap="round"/>
+              <line x1="21" y1="23" x2="25" y2="27" stroke="rgba(255,255,255,0.55)" stroke-width="1.4" stroke-linecap="round"/>
+              <line x1="49" y1="23" x2="53" y2="27" stroke="rgba(255,255,255,0.55)" stroke-width="1.4" stroke-linecap="round"/>
+              <circle cx="28" cy="30.5" r="4.6" fill="#FFFFFF"/>
+              <circle cx="56" cy="30.5" r="4.6" fill="#FFFFFF"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 3: Strategist (Sharp slanted decisive eyes) -->
+        <div class="pop-orb-slot" data-idx="3">
+          <div class="pop-orb-sphere pop-orb-sphere--3">
+            <svg class="pop-face-svg" viewBox="0 0 84 60" fill="none">
+              <path d="M20 23.5L36 27.8C36.8 28 37.2 28.9 36.8 29.7C35.4 32.8 31.6 34.5 27 33.8C22.2 33 19.3 29.2 19.2 24.6C19.2 23.9 19.5 23.4 20 23.5Z" fill="#FFF7F7"/>
+              <path d="M64 23.5L48 27.8C47.2 28 46.8 28.9 47.2 29.7C48.6 32.8 52.4 34.5 57 33.8C61.8 33 64.7 29.2 64.8 24.6C64.8 23.9 64.5 23.4 64 23.5Z" fill="#FFF7F7"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="pop-nav-btn pop-nav-btn--next" id="pop-next" aria-label="Next persona">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <path d="M5.25 3.25L9 7L5.25 10.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+
+      <div class="pop-quote" id="pop-quote">"Keep a calm pace today and protect your focus."</div>
+    </div>
+
+    <div class="pop-dots" role="tablist" aria-label="Persona pages">
+      <button type="button" class="pop-dot" role="tab" data-idx="0" aria-label="Companion" aria-selected="false"></button>
+      <button type="button" class="pop-dot" role="tab" data-idx="1" aria-label="Sentinel" aria-selected="true"></button>
+      <button type="button" class="pop-dot" role="tab" data-idx="2" aria-label="Analyst" aria-selected="false"></button>
+      <button type="button" class="pop-dot" role="tab" data-idx="3" aria-label="Strategist" aria-selected="false"></button>
+    </div>
+
+    <div class="pop-details" id="pop-details">
+      <h2 class="pop-name" id="pop-name">Sentinel</h2>
+      <div class="pop-traits" id="pop-traits"></div>
+      <p class="pop-desc" id="pop-desc">Watches for overextension, flags early trade-offs, and nudges you toward sustainable choices.</p>
+    </div>
+
+    <button type="button" class="pop-cta" id="pop-cta" data-confirmed="false">
+      <span id="pop-cta-label">Continue with Sentinel</span>
+      <svg id="pop-cta-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <path d="M3 7H11M7.75 3.75L11 7L7.75 10.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+
+    <div class="sr-only" aria-live="polite" id="pop-live"></div>
+  </section>
+</main>
+
+<script>
+  (function () {
+    if (document.fonts && document.fonts.load) {
+      Promise.all([
+        document.fonts.load('400 16px Inter'),
+        document.fonts.load('500 16px Inter'),
+        document.fonts.load('600 16px Inter'),
+        document.fonts.load('700 16px Inter')
+      ]).catch(function () {});
+    }
+
+    var ICONS = {
+      wave: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1.5 6.5C3 4 4.5 4 6 6.5C7.5 9 9 9 10.5 6.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+      ring: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4" stroke="currentColor" stroke-width="1.4"/><circle cx="6" cy="6" r="1.3" fill="currentColor"/></svg>',
+      sun: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="2.4" stroke="currentColor" stroke-width="1.3"/><path d="M6 1.3V2.4M6 9.6V10.7M1.3 6H2.4M9.6 6H10.7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+      scale: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 4.5H10M6 2.2V9.8M3.2 9.8H8.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+      leaf: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 9.5C2.5 5.2 5.2 2.5 9.5 2.5C9.5 6.8 6.8 9.5 2.5 9.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>',
+      shield: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 1.6L9.8 3.1V5.9C9.8 8.2 8.1 9.9 6 10.6C3.9 9.9 2.2 8.2 2.2 5.9V3.1L6 1.6Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>',
+      crosshair: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="3.8" stroke="currentColor" stroke-width="1.35"/><path d="M6 1.2V3M6 9V10.8M1.2 6H3M9 6H10.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+      lens: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><circle cx="5.3" cy="5.3" r="3.2" stroke="currentColor" stroke-width="1.35"/><path d="M7.7 7.7L10.2 10.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+      grid: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="2" width="3.3" height="3.3" rx="0.8" stroke="currentColor" stroke-width="1.3"/><rect x="6.7" y="2" width="3.3" height="3.3" rx="0.8" stroke="currentColor" stroke-width="1.3"/><rect x="2" y="6.7" width="3.3" height="3.3" rx="0.8" stroke="currentColor" stroke-width="1.3"/><rect x="6.7" y="6.7" width="3.3" height="3.3" rx="0.8" stroke="currentColor" stroke-width="1.3"/></svg>',
+      arrow: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.2 6H9.8M6.8 3L9.8 6L6.8 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      bolt: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6.7 1.6L3.1 6.5H6.1L5.3 10.4L8.9 5.5H5.9L6.7 1.6Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+      flag: '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 10.4V2.1M3 2.4H9.2L7.8 4.6L9.2 6.8H3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    };
+
+    var PERSONAS = [
+      {
+        name: 'Companion',
+        rgb: [94, 108, 226],
+        tilt: -2.5,
+        quote: '"Small steady steps add up faster than you think."',
+        traits: [
+          { label: 'Supportive', icon: 'wave' },
+          { label: 'Steady', icon: 'ring' },
+          { label: 'Warm', icon: 'sun' }
+        ],
+        desc: 'Matches your pace and keeps daily routines light, highlighting quiet wins without pressure.'
+      },
+      {
+        name: 'Sentinel',
+        rgb: [228, 126, 58],
+        tilt: 2.5,
+        quote: '"Keep a calm pace today and protect your focus."',
+        traits: [
+          { label: 'Balanced', icon: 'scale' },
+          { label: 'Mindful', icon: 'leaf' },
+          { label: 'Protective', icon: 'shield' }
+        ],
+        desc: 'Watches for overextension, flags early trade-offs, and nudges you toward sustainable choices.'
+      },
+      {
+        name: 'Analyst',
+        rgb: [20, 172, 172],
+        tilt: -2.0,
+        quote: '"Let the pattern speak before making the next call."',
+        traits: [
+          { label: 'Precise', icon: 'crosshair' },
+          { label: 'Curious', icon: 'lens' },
+          { label: 'Structured', icon: 'grid' }
+        ],
+        desc: 'Breaks complex decisions into clear signals, trends, and testable next actions.'
+      },
+      {
+        name: 'Strategist',
+        rgb: [222, 78, 66],
+        tilt: 0,
+        quote: '"Cut the noise and lock onto what moves the needle."',
+        traits: [
+          { label: 'Direct', icon: 'arrow' },
+          { label: 'Focused', icon: 'bolt' },
+          { label: 'Decisive', icon: 'flag' }
+        ],
+        desc: 'Strips away distractions, sharpens priorities, and keeps momentum high on key milestones.'
+      }
+    ];
+
+    var params = new URLSearchParams(window.location.search);
+    var isStatic = document.documentElement.dataset.static === '1';
+    var reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    var activeIdx = 1;
+    if (params.has('persona')) {
+      var pp = parseInt(params.get('persona'), 10);
+      if (!isNaN(pp) && pp >= 0 && pp < PERSONAS.length) {
+        activeIdx = pp;
+      }
+    }
+    var confirmed = params.get('selected') === '1';
+
+    var ambientEl = document.getElementById('pop-ambient');
+    var carouselEl = document.getElementById('pop-carousel');
+    var prevBtn = document.getElementById('pop-prev');
+    var nextBtn = document.getElementById('pop-next');
+    var quoteEl = document.getElementById('pop-quote');
+    var detailsEl = document.getElementById('pop-details');
+    var nameEl = document.getElementById('pop-name');
+    var traitsEl = document.getElementById('pop-traits');
+    var descEl = document.getElementById('pop-desc');
+    var ctaBtn = document.getElementById('pop-cta');
+    var ctaLabelEl = document.getElementById('pop-cta-label');
+    var ctaIconEl = document.getElementById('pop-cta-icon');
+    var liveEl = document.getElementById('pop-live');
+
+    var orbSlots = Array.prototype.slice.call(document.querySelectorAll('.pop-orb-slot'));
+    var faceSvgs = orbSlots.map(function (slot) {
+      return slot.querySelector('.pop-face-svg');
+    });
+    var dotBtns = Array.prototype.slice.call(document.querySelectorAll('.pop-dot'));
+
+    // Spring: k=260, d=24, m=0.9 (strict 0 idle rAF once converged)
+    var spring = {
+      pos: activeIdx,
+      vel: 0,
+      target: activeIdx,
+      k: 260,
+      d: 24,
+      m: 0.9
+    };
+    var rafId = null;
+    var lastTs = 0;
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function renderCarousel() {
+      var pos = spring.pos;
+      var clampedPos = Math.max(0, Math.min(PERSONAS.length - 1, pos));
+      var lowIdx = Math.floor(clampedPos);
+      var highIdx = Math.min(PERSONAS.length - 1, lowIdx + 1);
+      var frac = clampedPos - lowIdx;
+
+      var r = Math.round(lerp(PERSONAS[lowIdx].rgb[0], PERSONAS[highIdx].rgb[0], frac));
+      var g = Math.round(lerp(PERSONAS[lowIdx].rgb[1], PERSONAS[highIdx].rgb[1], frac));
+      var b = Math.round(lerp(PERSONAS[lowIdx].rgb[2], PERSONAS[highIdx].rgb[2], frac));
+      ambientEl.style.background = 'radial-gradient(circle, rgb(' + r + ',' + g + ',' + b + ') 0%, rgba(' + r + ',' + g + ',' + b + ', 0) 70%)';
+
+      var tilt = lerp(PERSONAS[lowIdx].tilt, PERSONAS[highIdx].tilt, frac);
+      quoteEl.style.transform = 'rotate(' + tilt.toFixed(2) + 'deg)';
+
+      var useBlur = !reducedMql.matches;
+      var gazeShift = Math.max(-6, Math.min(6, -spring.vel * 1.6));
+
+      for (var i = 0; i < orbSlots.length; i++) {
+        var offset = i - pos;
+        var absOff = Math.abs(offset);
+        var tx = offset * 144;
+        var scale = Math.max(0.52, 1 - Math.min(1.2, absOff) * 0.32);
+        var opacity = Math.max(0, 1 - absOff * 0.74);
+        var blurPx = useBlur ? Math.min(5, absOff * 4) : 0;
+
+        orbSlots[i].style.transform = 'translate3d(' + tx.toFixed(2) + 'px, 0, 0) scale(' + scale.toFixed(3) + ')';
+        orbSlots[i].style.opacity = opacity.toFixed(3);
+        orbSlots[i].style.filter = blurPx > 0.08 ? 'blur(' + blurPx.toFixed(2) + 'px)' : 'none';
+        orbSlots[i].style.zIndex = absOff < 0.5 ? '3' : '1';
+
+        if (faceSvgs[i]) {
+          var eyeX = absOff < 0.65 ? gazeShift : offset * -3;
+          faceSvgs[i].style.transform = 'translateX(' + eyeX.toFixed(1) + 'px)';
+        }
+      }
+    }
+
+    function stepSpring(ts) {
+      if (!lastTs) lastTs = ts;
+      var dt = Math.min(0.032, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      var subDt = dt / 2;
+      for (var s = 0; s < 2; s++) {
+        var force = -spring.k * (spring.pos - spring.target) - spring.d * spring.vel;
+        var acc = force / spring.m;
+        spring.vel += acc * subDt;
+        spring.pos += spring.vel * subDt;
+      }
+
+      if (Math.abs(spring.pos - spring.target) < 0.001 && Math.abs(spring.vel) < 0.02) {
+        spring.pos = spring.target;
+        spring.vel = 0;
+        renderCarousel();
+        rafId = null;
+        lastTs = 0;
+        return;
+      }
+
+      renderCarousel();
+      rafId = window.requestAnimationFrame(stepSpring);
+    }
+
+    function scheduleSpring(immediate) {
+      if (immediate || isStatic || reducedMql.matches) {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        spring.pos = spring.target;
+        spring.vel = 0;
+        renderCarousel();
+        return;
+      }
+      if (rafId === null) {
+        lastTs = 0;
+        rafId = window.requestAnimationFrame(stepSpring);
+      }
+    }
+
+    function syncCta() {
+      var p = PERSONAS[activeIdx];
+      ctaBtn.setAttribute('data-confirmed', confirmed ? 'true' : 'false');
+      if (confirmed) {
+        ctaLabelEl.textContent = 'Selected · ' + p.name + ' active';
+        ctaIconEl.innerHTML = '<path d="M2.75 7.25L5.6 10.1L11.25 4.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>';
+      } else {
+        ctaLabelEl.textContent = 'Continue with ' + p.name;
+        ctaIconEl.innerHTML = '<path d="M3 7H11M7.75 3.75L11 7L7.75 10.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
+      }
+    }
+
+    function syncPersonaCopy(animateSwap, announce) {
+      var p = PERSONAS[activeIdx];
+      quoteEl.textContent = p.quote;
+      nameEl.textContent = p.name;
+      descEl.textContent = p.desc;
+
+      var html = '';
+      for (var i = 0; i < p.traits.length; i++) {
+        var t = p.traits[i];
+        html += '<span class="pop-trait">' + (ICONS[t.icon] || '') + '<span>' + t.label + '</span></span>';
+      }
+      traitsEl.innerHTML = html;
+
+      prevBtn.disabled = activeIdx === 0;
+      nextBtn.disabled = activeIdx === PERSONAS.length - 1;
+
+      for (var d = 0; d < dotBtns.length; d++) {
+        dotBtns[d].setAttribute('aria-selected', d === activeIdx ? 'true' : 'false');
+      }
+
+      syncCta();
+
+      if (animateSwap && !isStatic && !reducedMql.matches) {
+        detailsEl.removeAttribute('data-swap');
+        void detailsEl.offsetWidth;
+        detailsEl.setAttribute('data-swap', 'true');
+      }
+
+      if (announce) {
+        liveEl.textContent = p.name + ' selected. ' + p.desc;
+      }
+    }
+
+    function selectPersona(nextIdx, announce) {
+      var clamped = Math.max(0, Math.min(PERSONAS.length - 1, nextIdx));
+      var changed = clamped !== activeIdx;
+      activeIdx = clamped;
+      spring.target = activeIdx;
+      if (changed) {
+        confirmed = false;
+        syncPersonaCopy(true, announce);
+      }
+      scheduleSpring(false);
+    }
+
+    // Initial static paint: 0 idle rAF
+    syncPersonaCopy(false, false);
+    renderCarousel();
+
+    prevBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      selectPersona(activeIdx - 1, true);
+    });
+
+    nextBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      selectPersona(activeIdx + 1, true);
+    });
+
+    for (var d = 0; d < dotBtns.length; d++) {
+      dotBtns[d].addEventListener('click', function () {
+        var idx = parseInt(this.getAttribute('data-idx'), 10);
+        if (!isNaN(idx)) selectPersona(idx, true);
+      });
+    }
+
+    ctaBtn.addEventListener('click', function () {
+      confirmed = !confirmed;
+      syncCta();
+      liveEl.textContent = confirmed
+        ? PERSONAS[activeIdx].name + ' assistant style activated'
+        : 'Selection reset for ' + PERSONAS[activeIdx].name;
+    });
+
+    // Drag / swipe interaction with 0.32x rubber resistance at edges
+    var dragState = null;
+
+    carouselEl.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('.pop-nav-btn')) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      dragState = {
+        id: e.pointerId,
+        startX: e.clientX,
+        lastX: e.clientX,
+        lastTime: performance.now(),
+        startPos: spring.pos,
+        vxPx: 0
+      };
+      carouselEl.setAttribute('data-dragging', 'true');
+      if (carouselEl.setPointerCapture) {
+        try {
+          carouselEl.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+    });
+
+    carouselEl.addEventListener('pointermove', function (e) {
+      if (!dragState || e.pointerId !== dragState.id) return;
+      var now = performance.now();
+      var dx = e.clientX - dragState.startX;
+      var dtMs = Math.max(8, now - dragState.lastTime);
+      dragState.vxPx = (e.clientX - dragState.lastX) / dtMs;
+      dragState.lastX = e.clientX;
+      dragState.lastTime = now;
+
+      var rawPos = dragState.startPos - dx / 156;
+      var maxIdx = PERSONAS.length - 1;
+      if (rawPos < 0) {
+        rawPos = rawPos * 0.32;
+      } else if (rawPos > maxIdx) {
+        rawPos = maxIdx + (rawPos - maxIdx) * 0.32;
+      }
+
+      spring.pos = rawPos;
+      spring.vel = -dragState.vxPx * 5.2;
+      renderCarousel();
+
+      var nearest = Math.max(0, Math.min(maxIdx, Math.round(rawPos)));
+      if (nearest !== activeIdx) {
+        activeIdx = nearest;
+        confirmed = false;
+        syncPersonaCopy(true, false);
+      }
+    });
+
+    function finishCarouselDrag(e) {
+      if (!dragState) return;
+      var dx = e ? e.clientX - dragState.startX : 0;
+      var fling = dragState.vxPx;
+      var baseIdx = Math.round(dragState.startPos);
+      var nextIdx = baseIdx;
+
+      if (dx < -42 || fling < -0.42) {
+        nextIdx = baseIdx + 1;
+      } else if (dx > 42 || fling > 0.42) {
+        nextIdx = baseIdx - 1;
+      } else {
+        nextIdx = Math.round(spring.pos);
+      }
+
+      dragState = null;
+      carouselEl.removeAttribute('data-dragging');
+      selectPersona(nextIdx, true);
+    }
+
+    carouselEl.addEventListener('pointerup', finishCarouselDrag);
+    carouselEl.addEventListener('pointercancel', function () {
+      finishCarouselDrag(null);
+    });
+
+    function onKeyNav(e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        selectPersona(activeIdx - 1, true);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        selectPersona(activeIdx + 1, true);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        selectPersona(0, true);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        selectPersona(PERSONAS.length - 1, true);
+      } else if (e.key >= '1' && e.key <= '4') {
+        e.preventDefault();
+        selectPersona(parseInt(e.key, 10) - 1, true);
+      } else if (e.key === 'Enter' && document.activeElement === carouselEl) {
+        e.preventDefault();
+        ctaBtn.click();
+      }
+    }
+
+    carouselEl.addEventListener('keydown', onKeyNav);
+
+    reducedMql.addEventListener('change', function () {
+      if (reducedMql.matches && rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+        spring.pos = spring.target;
+        spring.vel = 0;
+        renderCarousel();
+      }
+    });
+  })();
+</script>
+</body>
+</html>
