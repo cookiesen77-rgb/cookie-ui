@@ -1,0 +1,1853 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Date Range Picker（https://beui.dev/motion/date-range-picker · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Date Range Picker (https://beui.dev/motion/date-range-picker · https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Vanilla HTML/CSS/JS rewrite.
+  -->
+  <title>Date Range Picker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+    })();
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --muted: #f2f2f2;
+      --muted-hover: rgba(242, 242, 242, 0.7);
+      --muted-fg: #6b6b6b;
+      --primary: #171717;
+      --primary-fg: #fcfcfc;
+      --range-fill: rgba(23, 23, 23, 0.10);
+      --border: rgba(23, 23, 23, 0.10);
+      --popover-bg: #fcfcfc;
+      --popover-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.14);
+      --tooltip-bg: #fcfcfc;
+      --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.16);
+      --focus-ring: #6b6b6b;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --muted: #242424;
+        --muted-hover: rgba(36, 36, 36, 0.8);
+        --muted-fg: #949494;
+        --primary: #f2f2f2;
+        --primary-fg: #151515;
+        --range-fill: rgba(242, 242, 242, 0.12);
+        --border: rgba(255, 255, 255, 0.10);
+        --popover-bg: #1a1a1a;
+        --popover-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.55);
+        --tooltip-bg: #1c1c1c;
+        --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+        --focus-ring: #949494;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --muted: #242424;
+      --muted-hover: rgba(36, 36, 36, 0.8);
+      --muted-fg: #949494;
+      --primary: #f2f2f2;
+      --primary-fg: #151515;
+      --range-fill: rgba(242, 242, 242, 0.12);
+      --border: rgba(255, 255, 255, 0.10);
+      --popover-bg: #1a1a1a;
+      --popover-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.55);
+      --tooltip-bg: #1c1c1c;
+      --tooltip-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+      --focus-ring: #949494;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .drp-sr-only {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .drp-font-warm {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .drp-warm-s400 { font-family: var(--font-sans); font-weight: 400; }
+    .drp-warm-s500 { font-family: var(--font-sans); font-weight: 500; }
+
+    .drp-stage {
+      min-height: 100vh;
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 96px 16px 40px;
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    @media (max-width: 639px) {
+      .drp-stage {
+        padding-top: 48px;
+      }
+    }
+
+    .drp-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      max-width: 100%;
+    }
+
+    .drp-trigger {
+      display: inline-flex;
+      height: 40px;
+      width: fit-content;
+      max-width: 100%;
+      align-items: center;
+      gap: 8px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      padding: 0 16px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--fg);
+      cursor: pointer;
+      overflow: hidden;
+      white-space: nowrap;
+      transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .drp-trigger:hover {
+        background: var(--muted-hover);
+      }
+    }
+
+    .drp-trigger:focus-visible,
+    .drp-head-btn:focus-visible,
+    .drp-nav-btn:focus-visible,
+    .drp-clear:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .drp-trig-ico {
+      display: inline-flex;
+      flex-shrink: 0;
+      color: var(--muted-fg);
+    }
+
+    .drp-trig-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums verified */
+    }
+
+    .drp-trig-chev {
+      display: inline-flex;
+      flex-shrink: 0;
+      color: var(--muted-fg);
+      transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .drp-trigger[aria-expanded="true"] .drp-trig-chev {
+      transform: rotate(180deg);
+    }
+
+    /* Morphing Popover */
+    .drp-popover {
+      position: fixed;
+      z-index: 50;
+      width: 320px;
+      max-width: calc(100vw - 24px);
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--popover-bg);
+      padding: 14px;
+      box-shadow: var(--popover-shadow);
+      outline: none;
+      will-change: clip-path, opacity;
+    }
+
+    .drp-popover[hidden] {
+      display: none !important;
+    }
+
+    .drp-popover:focus-visible {
+      box-shadow: inset 0 0 0 2px var(--focus-ring), var(--popover-shadow);
+    }
+
+    .drp-header {
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .drp-header-left {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .drp-head-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 9999px;
+      border: 0;
+      background: transparent;
+      padding: 6px 12px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--fg);
+      cursor: pointer;
+      white-space: nowrap;
+      transition:
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .drp-head-btn[data-kind="year"] {
+      color: var(--muted-fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums verified */
+    }
+
+    .drp-head-btn[hidden] {
+      display: none !important;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .drp-head-btn:hover {
+        background: var(--muted);
+        color: var(--fg);
+      }
+    }
+
+    .drp-head-chev {
+      display: inline-flex;
+      color: var(--muted-fg);
+      transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .drp-head-btn[aria-expanded="true"] .drp-head-chev {
+      transform: rotate(180deg);
+    }
+
+    .drp-header-nav {
+      display: flex;
+      flex-shrink: 0;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .drp-nav-wrap {
+      position: relative;
+      display: inline-flex;
+    }
+
+    .drp-nav-wrap[hidden] {
+      display: none !important;
+    }
+
+    .drp-nav-btn {
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+      border-radius: 9999px;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--muted-fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition:
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .drp-nav-btn:not(:disabled):hover {
+        background: var(--muted);
+        color: var(--fg);
+      }
+    }
+
+    .drp-nav-btn:disabled {
+      opacity: 0.30;
+      pointer-events: none;
+    }
+
+    .drp-nav-tip {
+      position: absolute;
+      bottom: calc(100% + 6px);
+      right: 0;
+      white-space: nowrap;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--tooltip-bg);
+      padding: 4px 10px;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--fg);
+      box-shadow: var(--tooltip-shadow);
+      opacity: 0;
+      transform: scale(0.97);
+      transform-origin: bottom right;
+      pointer-events: none;
+      transition:
+        opacity 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .drp-nav-wrap:hover .drp-nav-btn:not(:disabled) + .drp-nav-tip {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    .drp-nav-btn:focus-visible + .drp-nav-tip {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Calendar Grid & Directional Slide */
+    .drp-grid-wrap {
+      overflow: hidden;
+    }
+
+    @keyframes drp-slide-next {
+      from { opacity: 0; transform: translateX(12px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes drp-slide-prev {
+      from { opacity: 0; transform: translateX(-12px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .drp-view-pane[data-anim="next"] {
+      animation: drp-slide-next 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .drp-view-pane[data-anim="prev"] {
+      animation: drp-slide-prev 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .drp-table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 0 4px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .drp-th {
+      height: 24px;
+      padding: 0 0 6px;
+      text-align: center;
+      font-size: 11px;
+      line-height: 15px;
+      font-weight: 500;
+      color: var(--muted-fg);
+    }
+
+    .drp-td {
+      position: relative;
+      height: 32px;
+      padding: 0;
+      text-align: center;
+    }
+
+    .drp-td[data-round-l="true"] {
+      border-top-left-radius: 9999px;
+      border-bottom-left-radius: 9999px;
+    }
+
+    .drp-td[data-round-r="true"] {
+      border-top-right-radius: 9999px;
+      border-bottom-right-radius: 9999px;
+    }
+
+    .drp-band {
+      position: absolute;
+      inset-block: 0;
+      left: 0;
+      right: 0;
+      border-radius: inherit;
+      background: var(--range-fill);
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .drp-band[data-in="true"] {
+      opacity: 1;
+    }
+
+    .drp-day {
+      position: relative;
+      margin: 0 auto;
+      display: flex;
+      width: 32px;
+      height: 32px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums verified */
+      cursor: pointer;
+      outline: none;
+      will-change: transform;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .drp-day:not(:disabled):not([data-endpoint="true"]):not([data-in-range="true"]):hover {
+        background: var(--muted);
+      }
+    }
+
+    .drp-day[data-endpoint="true"] {
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-weight: 500;
+    }
+
+    .drp-day[data-today="true"]:not([data-endpoint="true"]) {
+      font-weight: 500;
+    }
+
+    .drp-day[data-today="true"]:not([data-endpoint="true"])::after {
+      content: "";
+      position: absolute;
+      bottom: 4px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .drp-day:focus-visible {
+      box-shadow: 0 0 0 2px var(--popover-bg), 0 0 0 4px var(--focus-ring);
+    }
+
+    .drp-day:disabled {
+      opacity: 0.30;
+      cursor: default;
+    }
+
+    /* Months & Years Choice Grid */
+    .drp-choices {
+      min-height: 244px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      align-content: start;
+      gap: 8px;
+      border: 0;
+      margin: 0;
+      padding: 4px 0 0;
+    }
+
+    .drp-choice-btn {
+      height: 52px;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums verified */
+      cursor: pointer;
+      outline: none;
+    }
+
+    .drp-choice-btn:disabled {
+      opacity: 0.25;
+      cursor: default;
+    }
+
+    .drp-choice-pill {
+      display: inline-flex;
+      height: 36px;
+      min-width: 56px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      padding: 0 12px;
+      color: var(--fg);
+      transition:
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .drp-choice-btn:not(:disabled):not([aria-pressed="true"]):hover .drp-choice-pill {
+        background: var(--muted);
+      }
+    }
+
+    .drp-choice-btn[aria-pressed="true"] .drp-choice-pill {
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-weight: 500;
+    }
+
+    .drp-choice-btn:not(:disabled):active .drp-choice-pill {
+      transform: scale(0.96);
+    }
+
+    .drp-choice-btn:focus-visible .drp-choice-pill {
+      box-shadow: 0 0 0 2px var(--popover-bg), 0 0 0 4px var(--focus-ring);
+    }
+
+    /* Footer */
+    .drp-footer {
+      margin-top: 10px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .drp-selection {
+      margin: 0;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular-nums verified */
+    }
+
+    .drp-selection[hidden] {
+      display: none !important;
+    }
+
+    .drp-clear {
+      margin-left: auto;
+      border-radius: 9999px;
+      border: 0;
+      background: transparent;
+      padding: 4px 10px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+      cursor: pointer;
+      transition:
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .drp-clear:not(:disabled):hover {
+        background: var(--muted);
+        color: var(--fg);
+      }
+    }
+
+    .drp-clear:disabled {
+      opacity: 0.30;
+      cursor: default;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .drp-trigger,
+      .drp-trig-chev,
+      .drp-head-btn,
+      .drp-head-chev,
+      .drp-nav-btn,
+      .drp-nav-tip,
+      .drp-choice-pill,
+      .drp-clear {
+        transition-duration: 0.01ms !important;
+      }
+      .drp-view-pane[data-anim="next"],
+      .drp-view-pane[data-anim="prev"] {
+        animation: none !important;
+      }
+      .drp-choice-btn:not(:disabled):active .drp-choice-pill {
+        transform: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="drp-font-warm" aria-hidden="true">
+    <span class="drp-warm-s400">7 days selected Sun Mon Tue</span>
+    <span class="drp-warm-s500">Dec 16 – Dec 22, 2026 December</span>
+  </div>
+
+  <main class="drp-stage">
+    <div class="drp-bar">
+      <!-- Single Date Trigger -->
+      <button
+        type="button"
+        class="drp-trigger"
+        id="drp-trig-single"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+      >
+        <span class="drp-trig-ico" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>
+            <path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/>
+          </svg>
+        </span>
+        <span class="drp-trig-text" id="drp-text-single">Dec 22, 2026</span>
+        <span class="drp-trig-chev" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </span>
+      </button>
+
+      <!-- Range Date Trigger -->
+      <button
+        type="button"
+        class="drp-trigger"
+        id="drp-trig-range"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+      >
+        <span class="drp-trig-ico" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>
+            <path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/>
+          </svg>
+        </span>
+        <span class="drp-trig-text" id="drp-text-range">Dec 16 – Dec 22, 2026</span>
+        <span class="drp-trig-chev" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </span>
+      </button>
+    </div>
+
+    <!-- Shared Morphing Popover Surface -->
+    <div
+      class="drp-popover"
+      id="drp-popover"
+      role="dialog"
+      tabindex="-1"
+      hidden
+    >
+      <section id="drp-calendar-sec" aria-label="Reporting period">
+        <h3 id="drp-live-heading" class="drp-sr-only" aria-live="polite">December 2026</h3>
+
+        <div class="drp-header">
+          <div class="drp-header-left">
+            <button
+              type="button"
+              class="drp-head-btn"
+              id="drp-month-btn"
+              data-kind="month"
+              aria-label="Choose month"
+              aria-expanded="false"
+            >
+              <span id="drp-month-text">December</span>
+              <span class="drp-head-chev" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="drp-head-btn"
+              id="drp-year-btn"
+              data-kind="year"
+              aria-label="Choose year"
+              aria-expanded="false"
+            >
+              <span id="drp-year-text">2026</span>
+              <span class="drp-head-chev" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+              </span>
+            </button>
+          </div>
+
+          <div class="drp-header-nav">
+            <span class="drp-nav-wrap" id="drp-prev-wrap">
+              <button type="button" class="drp-nav-btn" id="drp-prev-btn" aria-label="Previous month">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6"/>
+                </svg>
+              </button>
+              <span class="drp-nav-tip" id="drp-prev-tip" role="tooltip" aria-hidden="true">Previous month</span>
+            </span>
+
+            <span class="drp-nav-wrap" id="drp-next-wrap">
+              <button type="button" class="drp-nav-btn" id="drp-next-btn" aria-label="Next month">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m9 18 6-6-6-6"/>
+                </svg>
+              </button>
+              <span class="drp-nav-tip" id="drp-next-tip" role="tooltip" aria-hidden="true">Next month</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="drp-grid-wrap" id="drp-grid-wrap">
+          <div class="drp-view-pane" id="drp-view-pane"></div>
+        </div>
+
+        <div class="drp-footer">
+          <p class="drp-selection" id="drp-selection">7 days selected</p>
+          <button type="button" class="drp-clear" id="drp-clear-btn">Clear</button>
+        </div>
+
+        <p id="drp-help-text" class="drp-sr-only">
+          Use arrow keys to navigate dates, Home and End for the week, Page Up and Page Down for months, Shift with Page Up or Page Down for years. Enter or Space selects a date. Use the month and year buttons to jump directly. In the month or year choices, use arrow keys to move and Escape to return.
+        </p>
+        <span role="status" aria-live="polite" class="drp-sr-only" id="drp-status"></span>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load('400 14px Inter'),
+          document.fonts.load('500 14px Inter')
+        ]).catch(function () {});
+      }
+
+      var DAY_MS = 86400000;
+      var DEFAULT_TODAY = '2026-12-22';
+
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      var reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+      var hoverMq = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+      function shouldReduceMotion() {
+        return isStatic || reducedMq.matches;
+      }
+
+      /* Strict UTC Date Utilities */
+      function parseDate(str) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return NaN;
+        var t = Date.parse(str + 'T00:00:00Z');
+        if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== str) return NaN;
+        return t;
+      }
+
+      function isoDate(time) {
+        return new Date(time).toISOString().slice(0, 10);
+      }
+
+      function monthOf(dateStr) {
+        return dateStr.slice(0, 7) + '-01';
+      }
+
+      function shiftMonth(dateStr, offset) {
+        var dayObj = new Date(parseDate(dateStr));
+        var mObj = new Date(parseDate(monthOf(dateStr)));
+        mObj.setUTCMonth(mObj.getUTCMonth() + offset);
+        var endObj = new Date(mObj.getTime());
+        endObj.setUTCMonth(endObj.getUTCMonth() + 1);
+        endObj.setUTCDate(0);
+        mObj.setUTCDate(Math.min(dayObj.getUTCDate(), endObj.getUTCDate()));
+        return isoDate(mObj.getTime());
+      }
+
+      function orderedRange(a, b) {
+        return a <= b ? { from: a, to: b } : { from: b, to: a };
+      }
+
+      /* Intl UTC Formatters */
+      var fmtMonthYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      var fmtMonthLong = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' });
+      var fmtMonthShort = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
+      var fmtFullDate = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+      var fmtShort = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+      var fmtShortNoYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+      var fmtWeekdayLong = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' });
+      var fmtWeekdayShort = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
+
+      var WEEKDAYS = Array.from({ length: 7 }, function (_, idx) {
+        var d = Date.UTC(2026, 0, 4 + idx);
+        return { long: fmtWeekdayLong.format(d), short: fmtWeekdayShort.format(d) };
+      });
+
+      /* Resolve Deterministic Today */
+      var rawTodayParam = params.get('today');
+      var TODAY = (rawTodayParam && Number.isFinite(parseDate(rawTodayParam)))
+        ? rawTodayParam
+        : DEFAULT_TODAY;
+      var WEEK_START = isoDate(parseDate(TODAY) - 6 * DAY_MS);
+
+      /* Self-terminating Spring Helper (0 idle rAF) */
+      function runSpring(config, fromVal, toVal, onUpdate, onDone) {
+        var k = config.stiffness;
+        var d = config.damping;
+        var m = config.mass;
+        var x = fromVal;
+        var v = 0;
+        var span = Math.abs(toVal - fromVal);
+        var eps = span > 2 ? 0.35 : 0.0025;
+        var velEps = span > 2 ? 3.5 : 0.02;
+        var rafId = 0;
+        var lastTime = performance.now();
+        var startTime = lastTime;
+
+        function tick(now) {
+          rafId = 0;
+          var dt = Math.min(0.064, Math.max(0.001, (now - lastTime) / 1000));
+          lastTime = now;
+          var steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+          var h = dt / steps;
+          for (var i = 0; i < steps; i++) {
+            var a = (-k * (x - toVal) - d * v) / m;
+            v += a * h;
+            x += v * h;
+          }
+          if ((Math.abs(x - toVal) < eps && Math.abs(v) < velEps) || (now - startTime) > 600) {
+            onUpdate(toVal);
+            if (onDone) onDone();
+            return;
+          }
+          onUpdate(x);
+          rafId = requestAnimationFrame(tick);
+        }
+
+        rafId = requestAnimationFrame(tick);
+        return function cancel() {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        };
+      }
+
+      function cubicOut(t) {
+        /* Smooth approximation of cubic-bezier(0.16, 1, 0.3, 1) */
+        return 1 - Math.pow(1 - t, 3.4);
+      }
+
+      function runTween(durationMs, fromVal, toVal, onUpdate, onDone) {
+        var rafId = 0;
+        var start = performance.now();
+        function tick(now) {
+          rafId = 0;
+          var raw = Math.min(1, Math.max(0, (now - start) / durationMs));
+          var eased = cubicOut(raw);
+          var cur = fromVal + (toVal - fromVal) * eased;
+          if (raw >= 1) {
+            onUpdate(toVal);
+            if (onDone) onDone();
+            return;
+          }
+          onUpdate(cur);
+          rafId = requestAnimationFrame(tick);
+        }
+        rafId = requestAnimationFrame(tick);
+        return function cancel() {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        };
+      }
+
+      /* Dual Picker Models */
+      var pickers = {
+        single: {
+          id: 'single',
+          single: true,
+          label: 'Choose a date',
+          placeholder: 'Select a date',
+          closeOnSelect: true,
+          min: null,
+          max: TODAY,
+          value: { from: TODAY, to: TODAY },
+          month: monthOf(TODAY),
+          cursor: TODAY,
+          preview: null,
+          view: 'days',
+          yearPage: Math.max(0, Number(TODAY.slice(0, 4)) - 11),
+          triggerEl: document.getElementById('drp-trig-single'),
+          textEl: document.getElementById('drp-text-single'),
+          cancelWidthAnim: null
+        },
+        range: {
+          id: 'range',
+          single: false,
+          label: 'Reporting period',
+          placeholder: 'Select dates',
+          closeOnSelect: false,
+          min: null,
+          max: TODAY,
+          value: { from: WEEK_START, to: TODAY },
+          month: monthOf(TODAY),
+          cursor: WEEK_START,
+          preview: null,
+          view: 'days',
+          yearPage: Math.max(0, Number(TODAY.slice(0, 4)) - 11),
+          triggerEl: document.getElementById('drp-trig-range'),
+          textEl: document.getElementById('drp-text-range'),
+          cancelWidthAnim: null
+        }
+      };
+
+      var activePickerId = null;
+      var cancelPopoverAnim = null;
+      var currentPopoverProgress = 0;
+      var currentResolvedSide = 'bottom';
+      var currentAlign = 'start';
+
+      /* DOM Elements */
+      var popoverEl = document.getElementById('drp-popover');
+      var calendarSec = document.getElementById('drp-calendar-sec');
+      var liveHeading = document.getElementById('drp-live-heading');
+      var monthBtn = document.getElementById('drp-month-btn');
+      var monthText = document.getElementById('drp-month-text');
+      var yearBtn = document.getElementById('drp-year-btn');
+      var yearText = document.getElementById('drp-year-text');
+      var prevWrap = document.getElementById('drp-prev-wrap');
+      var prevBtn = document.getElementById('drp-prev-btn');
+      var prevTip = document.getElementById('drp-prev-tip');
+      var nextWrap = document.getElementById('drp-next-wrap');
+      var nextBtn = document.getElementById('drp-next-btn');
+      var nextTip = document.getElementById('drp-next-tip');
+      var gridWrap = document.getElementById('drp-grid-wrap');
+      var viewPane = document.getElementById('drp-view-pane');
+      var selectionEl = document.getElementById('drp-selection');
+      var clearBtn = document.getElementById('drp-clear-btn');
+      var statusEl = document.getElementById('drp-status');
+
+      function isUnavailable(p, dateStr) {
+        if (p.min && dateStr < p.min) return true;
+        if (p.max && dateStr > p.max) return true;
+        return false;
+      }
+
+      function formatTriggerSummary(p) {
+        if (!p.value) return p.placeholder;
+        if (p.single) return fmtShort.format(parseDate(p.value.from));
+        var sameYear = p.value.to && p.value.from.slice(0, 4) === p.value.to.slice(0, 4);
+        var startStr = (sameYear ? fmtShortNoYear : fmtShort).format(parseDate(p.value.from));
+        var endStr = p.value.to ? fmtShort.format(parseDate(p.value.to)) : 'Select end';
+        return startStr + ' – ' + endStr;
+      }
+
+      function updateTriggerText(p, animateWidth) {
+        var summary = formatTriggerSummary(p);
+        var prevText = p.textEl.textContent;
+        p.triggerEl.setAttribute('aria-label', p.label + ': ' + summary);
+
+        if (prevText === summary) return;
+        if (!animateWidth || shouldReduceMotion()) {
+          p.textEl.textContent = summary;
+          p.triggerEl.style.width = '';
+          if (activePickerId) positionPopover();
+          return;
+        }
+
+        if (p.cancelWidthAnim) {
+          p.cancelWidthAnim();
+          p.cancelWidthAnim = null;
+        }
+        var oldW = p.triggerEl.getBoundingClientRect().width;
+        p.triggerEl.style.width = '';
+        p.textEl.textContent = summary;
+        var newW = p.triggerEl.getBoundingClientRect().width;
+
+        if (Math.abs(newW - oldW) < 1) {
+          if (activePickerId) positionPopover();
+          return;
+        }
+
+        p.triggerEl.style.width = oldW.toFixed(2) + 'px';
+        p.cancelWidthAnim = runSpring(
+          { stiffness: 360, damping: 32, mass: 0.6 },
+          oldW,
+          newW,
+          function (w) {
+            p.triggerEl.style.width = w.toFixed(2) + 'px';
+            if (activePickerId) positionPopover();
+          },
+          function () {
+            p.cancelWidthAnim = null;
+            p.triggerEl.style.width = '';
+            if (activePickerId) positionPopover();
+          }
+        );
+      }
+
+      function positionPopover() {
+        if (!activePickerId || popoverEl.hidden) return;
+        var p = pickers[activePickerId];
+        var trigRect = p.triggerEl.getBoundingClientRect();
+        var popRect = popoverEl.getBoundingClientRect();
+        var popW = popRect.width || 320;
+        var popH = popRect.height || 368;
+        var gutter = 12;
+        var sideOffset = 8;
+
+        var below = Math.max(0, window.innerHeight - trigRect.bottom - sideOffset - gutter);
+        var above = Math.max(0, trigRect.top - sideOffset - gutter);
+        currentResolvedSide = (popH > below && above > below) ? 'top' : 'bottom';
+        currentAlign = 'start';
+
+        var preferredLeft = trigRect.left;
+        var left = Math.max(gutter, Math.min(preferredLeft, window.innerWidth - popW - gutter));
+        var top = currentResolvedSide === 'bottom'
+          ? (trigRect.bottom + sideOffset)
+          : Math.max(gutter, trigRect.top - popH - sideOffset);
+
+        popoverEl.style.left = Math.round(left) + 'px';
+        popoverEl.style.top = Math.round(top) + 'px';
+      }
+
+      function applyMorphProgress(prog) {
+        currentPopoverProgress = prog;
+        if (window.innerWidth < 640 || reducedMq.matches) {
+          popoverEl.style.clipPath = '';
+          popoverEl.style.opacity = Math.max(0, Math.min(1, prog)).toFixed(3);
+          return;
+        }
+        var opacity = Math.min(1, Math.max(0, prog / 0.15));
+        popoverEl.style.opacity = opacity.toFixed(3);
+        if (prog >= 0.999) {
+          popoverEl.style.clipPath = '';
+          return;
+        }
+        var inset = (92 * (1 - prog)).toFixed(2);
+        var topI = currentResolvedSide === 'top' ? inset : '0';
+        var rightI = currentAlign === 'start' ? inset : '0';
+        var bottomI = currentResolvedSide === 'bottom' ? inset : '0';
+        var leftI = currentAlign === 'end' ? inset : '0';
+        popoverEl.style.clipPath = 'inset(' + topI + '% ' + rightI + '% ' + bottomI + '% ' + leftI + '% round 16px)';
+      }
+
+      function getMonthDays(monthStr) {
+        var end = new Date(parseDate(monthStr));
+        end.setUTCMonth(end.getUTCMonth() + 1);
+        end.setUTCDate(0);
+        var count = end.getUTCDate();
+        var base = parseDate(monthStr);
+        return Array.from({ length: count }, function (_, i) {
+          return isoDate(base + i * DAY_MS);
+        });
+      }
+
+      function getActiveDateInMonth(p, dates) {
+        if (p.cursor && dates.indexOf(p.cursor) !== -1 && !isUnavailable(p, p.cursor)) {
+          return p.cursor;
+        }
+        for (var i = 0; i < dates.length; i++) {
+          if (!isUnavailable(p, dates[i])) return dates[i];
+        }
+        return null;
+      }
+
+      function getShownRange(p) {
+        if (p.value && !p.value.to && p.preview && !isUnavailable(p, p.preview)) {
+          return orderedRange(p.value.from, p.preview);
+        }
+        return p.value;
+      }
+
+      function updateRangeHighlightsInDom(p) {
+        if (p.view !== 'days') return;
+        var shown = getShownRange(p);
+        var cells = viewPane.querySelectorAll('td[data-date]');
+        Array.prototype.forEach.call(cells, function (td) {
+          var d = td.getAttribute('data-date');
+          var dayIdx = Number(td.getAttribute('data-col'));
+          var hasPrevInRow = td.getAttribute('data-has-prev') === '1';
+          var hasNextInRow = td.getAttribute('data-has-next') === '1';
+
+          var inRange = Boolean(
+            shown && d >= shown.from && d <= (shown.to || shown.from)
+          );
+          var selectedInVal = Boolean(
+            p.value && d >= p.value.from && d <= (p.value.to || p.value.from)
+          );
+          var endpoint = Boolean(
+            p.value && (d === p.value.from || d === p.value.to)
+          );
+
+          td.setAttribute('aria-selected', selectedInVal ? 'true' : 'false');
+          td.setAttribute('data-round-l', (inRange && (dayIdx === 0 || d === shown.from)) ? 'true' : 'false');
+          td.setAttribute('data-round-r', (inRange && (dayIdx === 6 || d === shown.to || !shown.to)) ? 'true' : 'false');
+
+          var band = td.querySelector('.drp-band');
+          if (band) {
+            band.setAttribute('data-in', inRange ? 'true' : 'false');
+            band.style.left = (endpoint && (d === (shown && shown.from) || !hasPrevInRow)) ? '50%' : '0';
+            band.style.right = (endpoint && (d === ((shown && (shown.to || shown.from))) || !hasNextInRow)) ? '50%' : '0';
+          }
+
+          var btn = td.querySelector('.drp-day');
+          if (btn) {
+            btn.setAttribute('data-endpoint', endpoint ? 'true' : 'false');
+            btn.setAttribute('data-in-range', inRange ? 'true' : 'false');
+          }
+        });
+      }
+
+      function renderCalendar(slideDir, focusTargetKind) {
+        if (!activePickerId) return;
+        var p = pickers[activePickerId];
+
+        calendarSec.setAttribute('aria-label', p.label);
+        popoverEl.setAttribute('aria-labelledby', p.triggerEl.id);
+        liveHeading.textContent = fmtMonthYear.format(parseDate(p.month));
+
+        var year = Number(p.month.slice(0, 4));
+        var monthIdx = Number(p.month.slice(5, 7)) - 1;
+        var minYear = p.min ? Number(p.min.slice(0, 4)) : 0;
+        var maxYear = p.max ? Number(p.max.slice(0, 4)) : 9999;
+        var firstYearPage = minYear;
+        var lastYearPage = Math.max(minYear, maxYear - 11);
+        p.yearPage = Math.min(lastYearPage, Math.max(firstYearPage, p.yearPage));
+        var yearPageEnd = Math.min(p.yearPage + 11, maxYear);
+
+        /* Header Buttons */
+        monthBtn.hidden = (p.view === 'years');
+        monthBtn.setAttribute('aria-expanded', p.view === 'months' ? 'true' : 'false');
+        monthText.textContent = fmtMonthLong.format(parseDate(p.month));
+
+        yearBtn.setAttribute('aria-expanded', p.view === 'years' ? 'true' : 'false');
+        yearText.textContent = p.view === 'years' ? (p.yearPage + '–' + yearPageEnd) : String(year);
+
+        var prevLabel = p.view === 'years' ? 'Previous years' : (p.view === 'months' ? 'Previous year' : 'Previous month');
+        var nextLabel = p.view === 'years' ? 'Next years' : (p.view === 'months' ? 'Next year' : 'Next month');
+        prevBtn.setAttribute('aria-label', prevLabel);
+        prevTip.textContent = prevLabel;
+        nextBtn.setAttribute('aria-label', nextLabel);
+        nextTip.textContent = nextLabel;
+
+        var prevDisabled = p.view === 'years'
+          ? (p.yearPage <= firstYearPage)
+          : p.view === 'months'
+            ? (year <= minYear)
+            : ((year === 0 && monthIdx === 0) || Boolean(p.min && monthOf(shiftMonth(p.month, -1)) < monthOf(p.min)));
+
+        var nextDisabled = p.view === 'years'
+          ? (p.yearPage >= lastYearPage)
+          : p.view === 'months'
+            ? (year >= maxYear)
+            : ((year === 9999 && monthIdx === 11) || Boolean(p.max && monthOf(shiftMonth(p.month, 1)) > monthOf(p.max)));
+
+        prevBtn.disabled = prevDisabled;
+        nextBtn.disabled = nextDisabled;
+        nextWrap.hidden = (p.view === 'years' && nextDisabled);
+
+        /* Slide Animation Attribute */
+        viewPane.removeAttribute('data-anim');
+        if (slideDir && !shouldReduceMotion()) {
+          void viewPane.offsetWidth;
+          viewPane.setAttribute('data-anim', slideDir > 0 ? 'next' : 'prev');
+        }
+
+        /* Grid or Choices */
+        if (p.view === 'days') {
+          var dates = getMonthDays(p.month);
+          var activeDate = getActiveDateInMonth(p, dates);
+          p.cursor = activeDate;
+          var leading = new Date(parseDate(p.month)).getUTCDay();
+          var cells = Array(leading).fill(null).concat(dates);
+          while (cells.length < 42) cells.push(null);
+
+          var shown = getShownRange(p);
+          var html = '<table class="drp-table" role="grid" aria-labelledby="drp-live-heading" aria-describedby="drp-help-text">';
+          html += '<thead><tr>';
+          WEEKDAYS.forEach(function (wd) {
+            html += '<th scope="col" abbr="' + wd.long + '" class="drp-th">' + wd.short + '</th>';
+          });
+          html += '</tr></thead><tbody>';
+
+          for (var r = 0; r < 6; r++) {
+            html += '<tr>';
+            var rowDates = cells.slice(r * 7, r * 7 + 7);
+            for (var c = 0; c < 7; c++) {
+              var d = rowDates[c];
+              if (!d) {
+                html += '<td role="gridcell" class="drp-td"></td>';
+                continue;
+              }
+              var unavail = isUnavailable(p, d);
+              var inRange = Boolean(shown && d >= shown.from && d <= (shown.to || shown.from));
+              var selectedInVal = Boolean(p.value && d >= p.value.from && d <= (p.value.to || p.value.from));
+              var endpoint = Boolean(p.value && (d === p.value.from || d === p.value.to));
+              var isToday = (d === TODAY);
+              var hasPrev = Boolean(rowDates[c - 1]);
+              var hasNext = Boolean(rowDates[c + 1]);
+              var roundL = inRange && (c === 0 || d === shown.from);
+              var roundR = inRange && (c === 6 || d === shown.to || !shown.to);
+              var bandLeft = (endpoint && (d === (shown && shown.from) || !hasPrev)) ? '50%' : '0';
+              var bandRight = (endpoint && (d === (shown && (shown.to || shown.from)) || !hasNext)) ? '50%' : '0';
+              var dayNum = new Date(parseDate(d)).getUTCDate();
+              var tabIdx = (d === activeDate) ? '0' : '-1';
+
+              html +=
+                '<td role="gridcell" class="drp-td"' +
+                  ' data-date="' + d + '"' +
+                  ' data-col="' + c + '"' +
+                  ' data-has-prev="' + (hasPrev ? '1' : '0') + '"' +
+                  ' data-has-next="' + (hasNext ? '1' : '0') + '"' +
+                  ' data-round-l="' + roundL + '"' +
+                  ' data-round-r="' + roundR + '"' +
+                  ' aria-selected="' + selectedInVal + '">' +
+                  '<span class="drp-band" aria-hidden="true" data-in="' + inRange + '" style="left:' + bandLeft + ';right:' + bandRight + ';"></span>' +
+                  '<button type="button" class="drp-day"' +
+                    ' data-date="' + d + '"' +
+                    ' data-endpoint="' + endpoint + '"' +
+                    ' data-in-range="' + inRange + '"' +
+                    ' data-today="' + isToday + '"' +
+                    (isToday ? ' aria-current="date"' : '') +
+                    ' aria-label="' + fmtFullDate.format(parseDate(d)) + '"' +
+                    ' tabindex="' + tabIdx + '"' +
+                    (unavail ? ' disabled' : '') +
+                  '>' + dayNum + '</button>' +
+                '</td>';
+            }
+            html += '</tr>';
+          }
+          html += '</tbody></table>';
+          viewPane.innerHTML = html;
+        } else {
+          var choices = [];
+          var selectedChoice = '';
+          var groupLabel = '';
+          if (p.view === 'months') {
+            selectedChoice = p.month;
+            groupLabel = 'Choose a month in ' + year;
+            for (var m = 0; m < 12; m++) {
+              var mDate = String(year).padStart(4, '0') + '-' + String(m + 1).padStart(2, '0') + '-01';
+              choices.push({
+                id: mDate,
+                label: fmtMonthLong.format(parseDate(mDate)),
+                short: fmtMonthShort.format(parseDate(mDate)),
+                disabled: Boolean((p.min && mDate < monthOf(p.min)) || (p.max && mDate > monthOf(p.max)))
+              });
+            }
+          } else {
+            selectedChoice = String(year);
+            groupLabel = 'Choose a year from ' + p.yearPage + ' to ' + yearPageEnd;
+            for (var y = p.yearPage; y <= yearPageEnd; y++) {
+              choices.push({
+                id: String(y),
+                label: String(y),
+                short: String(y),
+                disabled: y < minYear || y > maxYear
+              });
+            }
+          }
+
+          var enabledChoices = choices.filter(function (ch) { return !ch.disabled; });
+          var activeChoiceId = (enabledChoices.find(function (ch) { return ch.id === selectedChoice; }) || enabledChoices[0] || {}).id;
+
+          var chHtml = '<fieldset class="drp-choices" id="drp-choices-set" aria-label="' + groupLabel + '">';
+          choices.forEach(function (ch) {
+            var pressed = ch.id === selectedChoice;
+            var tab = ch.id === activeChoiceId ? '0' : '-1';
+            var ariaLbl = ch.label !== ch.short ? (' aria-label="' + ch.label + '"') : '';
+            chHtml +=
+              '<button type="button" class="drp-choice-btn"' +
+                ' data-choice="' + ch.id + '"' +
+                ' aria-pressed="' + pressed + '"' +
+                ' tabindex="' + tab + '"' +
+                ariaLbl +
+                (ch.disabled ? ' disabled' : '') +
+              '>' +
+                '<span class="drp-choice-pill">' + ch.short + '</span>' +
+              '</button>';
+          });
+          chHtml += '</fieldset>';
+          viewPane.innerHTML = chHtml;
+        }
+
+        /* Footer */
+        if (p.single) {
+          selectionEl.hidden = true;
+          clearBtn.setAttribute('aria-label', 'Clear date');
+        } else {
+          selectionEl.hidden = false;
+          clearBtn.setAttribute('aria-label', 'Clear date range');
+          if (p.value && p.value.to) {
+            var days = Math.round((parseDate(p.value.to) - parseDate(p.value.from)) / DAY_MS) + 1;
+            selectionEl.textContent = days === 1 ? '1 day selected' : (days + ' days selected');
+          } else if (p.value) {
+            selectionEl.textContent = 'Choose an end date';
+          } else {
+            selectionEl.textContent = 'Choose a start date';
+          }
+        }
+        clearBtn.disabled = !p.value;
+
+        positionPopover();
+
+        /* Manage Focus */
+        if (focusTargetKind === 'grid') {
+          var activeDayBtn = viewPane.querySelector('.drp-day[tabindex="0"]');
+          if (activeDayBtn) activeDayBtn.focus({ preventScroll: true });
+        } else if (focusTargetKind === 'choices') {
+          var activeChBtn = viewPane.querySelector('.drp-choice-btn[tabindex="0"]');
+          if (activeChBtn) activeChBtn.focus({ preventScroll: true });
+        } else if (focusTargetKind === 'monthTrigger') {
+          monthBtn.focus({ preventScroll: true });
+        } else if (focusTargetKind === 'yearTrigger') {
+          yearBtn.focus({ preventScroll: true });
+        }
+      }
+
+      function openPicker(id, immediate, presetView, focusGrid) {
+        if (cancelPopoverAnim) {
+          cancelPopoverAnim();
+          cancelPopoverAnim = null;
+        }
+
+        var prevId = activePickerId;
+        if (prevId && prevId !== id) {
+          pickers[prevId].triggerEl.setAttribute('aria-expanded', 'false');
+          pickers[prevId].triggerEl.removeAttribute('aria-controls');
+        }
+
+        var p = pickers[id];
+        activePickerId = id;
+        var baseInit = (id === 'range') ? TODAY : (p.value ? p.value.from : TODAY);
+        p.month = monthOf(p.value ? (id === 'range' ? TODAY : p.value.from) : baseInit);
+        if (p.max && p.month > monthOf(p.max)) p.month = monthOf(p.max);
+        p.cursor = p.value ? p.value.from : p.month;
+        p.preview = null;
+        p.view = (presetView === 'months' || presetView === 'years') ? presetView : 'days';
+        var yr = Number(p.month.slice(0, 4));
+        var maxYr = p.max ? Number(p.max.slice(0, 4)) : 9999;
+        p.yearPage = Math.min(Math.max(0, maxYr - 11), Math.floor(yr / 12) * 12);
+
+        p.triggerEl.setAttribute('aria-expanded', 'true');
+        p.triggerEl.setAttribute('aria-controls', 'drp-popover');
+
+        popoverEl.hidden = false;
+        renderCalendar(0, focusGrid ? (p.view === 'days' ? 'grid' : 'choices') : null);
+
+        if (immediate || shouldReduceMotion()) {
+          applyMorphProgress(1);
+          popoverEl.style.clipPath = '';
+          popoverEl.style.opacity = '1';
+          return;
+        }
+
+        applyMorphProgress(0);
+        /* Critically damped morph spring (~260ms, zero bounce: k=420, d=41, m=0.5) */
+        cancelPopoverAnim = runSpring(
+          { stiffness: 420, damping: 41, mass: 0.5 },
+          0,
+          1,
+          function (val) {
+            applyMorphProgress(val);
+          },
+          function () {
+            cancelPopoverAnim = null;
+            popoverEl.style.clipPath = '';
+            popoverEl.style.opacity = '1';
+          }
+        );
+      }
+
+      function closePicker(restoreFocus) {
+        if (!activePickerId) return;
+        var p = pickers[activePickerId];
+        var shouldFocus = restoreFocus || popoverEl.contains(document.activeElement);
+        p.triggerEl.setAttribute('aria-expanded', 'false');
+        p.triggerEl.removeAttribute('aria-controls');
+        p.preview = null;
+        activePickerId = null;
+
+        if (cancelPopoverAnim) {
+          cancelPopoverAnim();
+          cancelPopoverAnim = null;
+        }
+
+        if (shouldFocus) {
+          p.triggerEl.focus({ preventScroll: true });
+        }
+
+        if (shouldReduceMotion()) {
+          popoverEl.hidden = true;
+          popoverEl.style.clipPath = '';
+          popoverEl.style.opacity = '';
+          return;
+        }
+
+        var startP = currentPopoverProgress || 1;
+        cancelPopoverAnim = runTween(
+          200,
+          startP,
+          0,
+          function (val) {
+            applyMorphProgress(val);
+          },
+          function () {
+            cancelPopoverAnim = null;
+            if (!activePickerId) {
+              popoverEl.hidden = true;
+              popoverEl.style.clipPath = '';
+              popoverEl.style.opacity = '';
+            }
+          }
+        );
+      }
+
+      function selectDate(p, dateStr) {
+        if (isUnavailable(p, dateStr)) return;
+        p.cursor = dateStr;
+        p.preview = null;
+
+        if (p.single) {
+          p.value = { from: dateStr, to: dateStr };
+          statusEl.textContent = fmtFullDate.format(parseDate(dateStr)) + ' selected.';
+          updateTriggerText(p, true);
+          renderCalendar(0, null);
+          if (p.closeOnSelect) {
+            closePicker(true);
+          }
+          return;
+        }
+
+        if (!p.value || p.value.to) {
+          p.value = { from: dateStr };
+          statusEl.textContent = 'Start date ' + fmtFullDate.format(parseDate(dateStr)) + '. Choose an end date.';
+          updateTriggerText(p, true);
+          renderCalendar(0, 'grid');
+        } else {
+          var next = orderedRange(p.value.from, dateStr);
+          p.value = next;
+          statusEl.textContent = fmtShort.format(parseDate(next.from)) + ' to ' + fmtShort.format(parseDate(next.to)) + ' selected.';
+          updateTriggerText(p, true);
+          renderCalendar(0, 'grid');
+        }
+      }
+
+      /* Trigger Events */
+      Object.keys(pickers).forEach(function (id) {
+        var p = pickers[id];
+        updateTriggerText(p, false);
+        p.triggerEl.addEventListener('click', function () {
+          if (activePickerId === id) {
+            closePicker(false);
+          } else {
+            openPicker(id, false, 'days', true);
+          }
+        });
+      });
+
+      /* Header Controls */
+      monthBtn.addEventListener('click', function () {
+        if (!activePickerId) return;
+        var p = pickers[activePickerId];
+        if (p.view === 'months') {
+          p.view = 'days';
+          renderCalendar(-1, 'monthTrigger');
+        } else {
+          p.preview = null;
+          p.view = 'months';
+          renderCalendar(1, 'choices');
+        }
+      });
+
+      yearBtn.addEventListener('click', function () {
+        if (!activePickerId) return;
+        var p = pickers[activePickerId];
+        if (p.view === 'years') {
+          p.view = 'days';
+          renderCalendar(-1, 'yearTrigger');
+        } else {
+          p.preview = null;
+          var yr = Number(p.month.slice(0, 4));
+          var minYr = p.min ? Number(p.min.slice(0, 4)) : 0;
+          var maxYr = p.max ? Number(p.max.slice(0, 4)) : 9999;
+          var lastPage = Math.max(minYr, maxYr - 11);
+          p.yearPage = Math.min(lastPage, Math.max(minYr, minYr + Math.floor((yr - minYr) / 12) * 12));
+          p.view = 'years';
+          renderCalendar(1, 'choices');
+        }
+      });
+
+      function pageCalendar(step) {
+        if (!activePickerId) return;
+        var p = pickers[activePickerId];
+        var minYr = p.min ? Number(p.min.slice(0, 4)) : 0;
+        var maxYr = p.max ? Number(p.max.slice(0, 4)) : 9999;
+        var lastPage = Math.max(minYr, maxYr - 11);
+
+        if (p.view === 'years') {
+          p.yearPage = Math.min(lastPage, Math.max(minYr, p.yearPage + step * 12));
+          renderCalendar(step, (p.yearPage === minYr || p.yearPage === lastPage) ? 'yearTrigger' : null);
+        } else if (p.view === 'months') {
+          var nextM = monthOf(shiftMonth(p.month, step * 12));
+          if (p.min && nextM < monthOf(p.min)) nextM = monthOf(p.min);
+          if (p.max && nextM > monthOf(p.max)) nextM = monthOf(p.max);
+          p.month = nextM;
+          p.cursor = nextM;
+          var newYr = Number(nextM.slice(0, 4));
+          renderCalendar(step, (newYr === minYr || newYr === maxYr) ? 'monthTrigger' : null);
+        } else {
+          var target = shiftMonth(p.cursor || p.month, step);
+          var targetMonth = monthOf(target);
+          if ((p.min && targetMonth < monthOf(p.min)) || (p.max && targetMonth > monthOf(p.max))) return;
+          p.month = targetMonth;
+          p.cursor = target;
+          p.preview = null;
+          var hitEdge = (p.min && targetMonth === monthOf(p.min)) || (p.max && targetMonth === monthOf(p.max));
+          renderCalendar(step, hitEdge ? 'monthTrigger' : null);
+        }
+      }
+
+      prevBtn.addEventListener('click', function () { pageCalendar(-1); });
+      nextBtn.addEventListener('click', function () { pageCalendar(1); });
+
+      clearBtn.addEventListener('click', function () {
+        if (!activePickerId) return;
+        var p = pickers[activePickerId];
+        p.value = null;
+        p.preview = null;
+        statusEl.textContent = p.single ? 'Date cleared.' : 'Date range cleared.';
+        updateTriggerText(p, true);
+        renderCalendar(0, p.view === 'days' ? 'grid' : (p.view === 'years' ? 'yearTrigger' : 'monthTrigger'));
+      });
+
+      /* Day Press Spring & Grid Delegation */
+      var activeDayCancel = null;
+      var pressedDayEl = null;
+
+      function releasePressedDay() {
+        if (!pressedDayEl) return;
+        var el = pressedDayEl;
+        pressedDayEl = null;
+        if (activeDayCancel) activeDayCancel();
+        if (shouldReduceMotion()) {
+          el.style.transform = '';
+          return;
+        }
+        activeDayCancel = runSpring(
+          { stiffness: 500, damping: 30, mass: 0.6 },
+          0.9,
+          1,
+          function (s) {
+            if (!el.isConnected) return;
+            el.style.transform = Math.abs(s - 1) < 0.002 ? '' : 'scale(' + s.toFixed(4) + ')';
+          },
+          function () {
+            activeDayCancel = null;
+            if (el.isConnected) el.style.transform = '';
+          }
+        );
+      }
+
+      viewPane.addEventListener('pointerdown', function (e) {
+        var dayBtn = e.target.closest('.drp-day');
+        if (!dayBtn || dayBtn.disabled || shouldReduceMotion()) return;
+        if (activeDayCancel) activeDayCancel();
+        pressedDayEl = dayBtn;
+        activeDayCancel = runSpring(
+          { stiffness: 500, damping: 30, mass: 0.6 },
+          1,
+          0.9,
+          function (s) {
+            if (dayBtn.isConnected) dayBtn.style.transform = 'scale(' + s.toFixed(4) + ')';
+          }
+        );
+      });
+
+      window.addEventListener('pointerup', releasePressedDay);
+      viewPane.addEventListener('pointercancel', releasePressedDay);
+
+      viewPane.addEventListener('click', function (e) {
+        if (!activePickerId) return;
+        var p = pickers[activePickerId];
+
+        var dayBtn = e.target.closest('.drp-day');
+        if (dayBtn && !dayBtn.disabled) {
+          selectDate(p, dayBtn.getAttribute('data-date'));
+          return;
+        }
+
+        var choiceBtn = e.target.closest('.drp-choice-btn');
+        if (choiceBtn && !choiceBtn.disabled) {
+          var choiceId = choiceBtn.getAttribute('data-choice');
+          var prevView = p.view;
+          var targetMonth = prevView === 'months'
+            ? choiceId
+            : (choiceId.padStart(4, '0') + '-' + p.month.slice(5, 7) + '-01');
+          if (p.min && targetMonth < monthOf(p.min)) targetMonth = monthOf(p.min);
+          if (p.max && targetMonth > monthOf(p.max)) targetMonth = monthOf(p.max);
+          var dir = targetMonth >= p.month ? 1 : -1;
+          p.month = targetMonth;
+          p.cursor = targetMonth;
+          p.preview = null;
+          p.view = 'days';
+          renderCalendar(dir, prevView === 'years' ? 'yearTrigger' : 'monthTrigger');
+        }
+      });
+
+      /* Hover Range Preview */
+      viewPane.addEventListener('pointerover', function (e) {
+        if (!activePickerId || !hoverMq.matches || e.pointerType === 'touch') return;
+        var p = pickers[activePickerId];
+        if (p.view !== 'days' || !p.value || p.value.to) return;
+        var td = e.target.closest('td[data-date]');
+        if (!td) return;
+        var d = td.getAttribute('data-date');
+        if (d && !isUnavailable(p, d) && p.preview !== d) {
+          p.preview = d;
+          updateRangeHighlightsInDom(p);
+        }
+      });
+
+      gridWrap.addEventListener('pointerleave', function () {
+        if (!activePickerId) return;
+        var p = pickers[activePickerId];
+        if (p.preview !== null) {
+          p.preview = null;
+          updateRangeHighlightsInDom(p);
+        }
+      });
+
+      viewPane.addEventListener('focusin', function (e) {
+        if (!activePickerId) return;
+        var p = pickers[activePickerId];
+        var dayBtn = e.target.closest('.drp-day');
+        if (dayBtn) {
+          var d = dayBtn.getAttribute('data-date');
+          p.cursor = d;
+          Array.prototype.forEach.call(viewPane.querySelectorAll('.drp-day'), function (b) {
+            b.tabIndex = (b === dayBtn) ? 0 : -1;
+          });
+          if (p.value && !p.value.to) {
+            p.preview = d;
+            updateRangeHighlightsInDom(p);
+          }
+          return;
+        }
+        var chBtn = e.target.closest('.drp-choice-btn');
+        if (chBtn) {
+          Array.prototype.forEach.call(viewPane.querySelectorAll('.drp-choice-btn'), function (b) {
+            b.tabIndex = (b === chBtn) ? 0 : -1;
+          });
+        }
+      });
+
+      /* Full Keyboard Navigation */
+      popoverEl.addEventListener('keydown', function (e) {
+        if (!activePickerId) return;
+        var p = pickers[activePickerId];
+
+        /* Choices Grid Keyboard */
+        var chBtn = e.target.closest('.drp-choice-btn');
+        if (chBtn && p.view !== 'days') {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            var wasYears = p.view === 'years';
+            p.view = 'days';
+            renderCalendar(-1, wasYears ? 'yearTrigger' : 'monthTrigger');
+            return;
+          }
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          var buttons = Array.prototype.slice.call(viewPane.querySelectorAll('.drp-choice-btn'));
+          var idx = buttons.indexOf(chBtn);
+          var off = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' ? -3 : e.key === 'ArrowDown' ? 3 : null;
+          var targetIdx = e.key === 'Home' ? 0 : e.key === 'End' ? (buttons.length - 1) : (off === null ? null : idx + off);
+          if (targetIdx === null) return;
+          e.preventDefault();
+          var step = off === null ? (e.key === 'Home' ? 1 : -1) : Math.sign(off);
+          while (targetIdx >= 0 && targetIdx < buttons.length && buttons[targetIdx].disabled) {
+            targetIdx += step;
+          }
+          if (buttons[targetIdx] && !buttons[targetIdx].disabled) {
+            buttons[targetIdx].focus({ preventScroll: true });
+          }
+          return;
+        }
+
+        /* Escape from Popover */
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (p.view !== 'days') {
+            var fromYears = p.view === 'years';
+            p.view = 'days';
+            renderCalendar(-1, fromYears ? 'yearTrigger' : 'monthTrigger');
+          } else {
+            closePicker(true);
+          }
+          return;
+        }
+
+        /* Calendar Day Grid Keyboard */
+        var dayBtn = e.target.closest('.drp-day');
+        if (!dayBtn || e.altKey || e.ctrlKey || e.metaKey) return;
+        var curDate = dayBtn.getAttribute('data-date');
+
+        if (e.key === 'PageUp' || e.key === 'PageDown') {
+          e.preventDefault();
+          var monthDelta = (e.key === 'PageUp' ? -1 : 1) * (e.shiftKey ? 12 : 1);
+          var nextTarget = shiftMonth(curDate, monthDelta);
+          var nextM = monthOf(nextTarget);
+          if ((p.min && nextM < monthOf(p.min)) || (p.max && nextM > monthOf(p.max))) return;
+          p.month = nextM;
+          p.cursor = nextTarget;
+          p.preview = null;
+          renderCalendar(monthDelta > 0 ? 1 : -1, 'grid');
+          return;
+        }
+
+        var weekday = new Date(parseDate(curDate)).getUTCDay();
+        var dayOffset =
+          e.key === 'ArrowLeft' ? -1 :
+          e.key === 'ArrowRight' ? 1 :
+          e.key === 'ArrowUp' ? -7 :
+          e.key === 'ArrowDown' ? 7 :
+          e.key === 'Home' ? -weekday :
+          e.key === 'End' ? (6 - weekday) : null;
+
+        if (dayOffset === null) return;
+        e.preventDefault();
+
+        var candidate = isoDate(parseDate(curDate) + dayOffset * DAY_MS);
+        if (e.key !== 'Home' && e.key !== 'End') {
+          var dirStep = dayOffset < 0 ? -1 : 1;
+          for (var tries = 0; isUnavailable(p, candidate) && tries < 366; tries++) {
+            if ((p.min && candidate < p.min) || (p.max && candidate > p.max)) return;
+            candidate = isoDate(parseDate(candidate) + dirStep * DAY_MS);
+          }
+        }
+        if (isUnavailable(p, candidate)) return;
+
+        var candidateMonth = monthOf(candidate);
+        var changedMonth = candidateMonth !== p.month;
+        var slideDirection = candidateMonth >= p.month ? 1 : -1;
+        p.month = candidateMonth;
+        p.cursor = candidate;
+        p.preview = (p.value && !p.value.to) ? candidate : null;
+
+        if (changedMonth) {
+          renderCalendar(slideDirection, 'grid');
+        } else {
+          var nextFocusBtn = viewPane.querySelector('.drp-day[data-date="' + candidate + '"]');
+          if (nextFocusBtn) nextFocusBtn.focus({ preventScroll: true });
+          updateRangeHighlightsInDom(p);
+        }
+      });
+
+      /* Dismiss on Outside Pointer Down */
+      document.addEventListener('pointerdown', function (e) {
+        if (!activePickerId) return;
+        var t = e.target;
+        if (popoverEl.contains(t)) return;
+        if (pickers.single.triggerEl.contains(t) || pickers.range.triggerEl.contains(t)) return;
+        closePicker(false);
+      });
+
+      window.addEventListener('resize', positionPopover);
+      window.addEventListener('scroll', positionPopover, { passive: true });
+      darkMq.addEventListener('change', function () {
+        if (activePickerId) positionPopover();
+      });
+
+      /* URL Parameter Initialization (?open=single|range, ?view=days|months|years) */
+      var initOpen = params.get('open');
+      var initView = params.get('view') || 'days';
+      if (initOpen === 'single' || initOpen === 'range') {
+        openPicker(initOpen, true, initView, false);
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(positionPopover).catch(function () {});
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
