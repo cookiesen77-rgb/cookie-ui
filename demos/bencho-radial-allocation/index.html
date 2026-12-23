@@ -1,0 +1,962 @@
+<!doctype html>
+<!-- 技法复刻：参考 Bencho Finds「Radial allocation chart」（原设计 Theo，https://bencho.dev/finds/theopulsor-radial-chart），仅观测量取公开视频的正交点阵像素环形图、聚光微光场、外缘弧线卡尺与点阵乱码解码读数交互，产品渠道归因数据与文案全部原创自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radial Dot-Matrix Allocation Chart</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --radl-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --radl-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --radl-stage: #ECEEF2;
+  --radl-card: #FFFFFF;
+  --radl-card-border: rgba(18, 18, 24, 0.08);
+  --radl-card-shadow: 0 26px 64px rgba(15, 18, 28, 0.09), 0 4px 16px rgba(15, 18, 28, 0.04);
+  --radl-row-active: #F2F3F7;
+  --radl-row-hover: #F7F8FB;
+  --radl-fg: #141418;
+  --radl-muted: #585868;
+  --radl-dim: #717182;
+  --radl-tick: #606070;
+  --radl-pill-bg: #F3F4F8;
+  --radl-pill-border: rgba(18, 18, 24, 0.10);
+  --radl-focus: #2563EB;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --radl-stage: #070709;
+    --radl-card: #111114;
+    --radl-card-border: rgba(255, 255, 255, 0.06);
+    --radl-card-shadow: 0 32px 76px rgba(0, 0, 0, 0.68), 0 4px 18px rgba(0, 0, 0, 0.45);
+    --radl-row-active: #1C1C22;
+    --radl-row-hover: #17171C;
+    --radl-fg: #F4F4F7;
+    --radl-muted: #9494A4;
+    --radl-dim: #6E6E7E;
+    --radl-tick: #7E7E8E;
+    --radl-pill-bg: #19191F;
+    --radl-pill-border: rgba(255, 255, 255, 0.09);
+    --radl-focus: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --radl-stage: #070709;
+  --radl-card: #111114;
+  --radl-card-border: rgba(255, 255, 255, 0.06);
+  --radl-card-shadow: 0 32px 76px rgba(0, 0, 0, 0.68), 0 4px 18px rgba(0, 0, 0, 0.45);
+  --radl-row-active: #1C1C22;
+  --radl-row-hover: #17171C;
+  --radl-fg: #F4F4F7;
+  --radl-muted: #9494A4;
+  --radl-dim: #6E6E7E;
+  --radl-tick: #7E7E8E;
+  --radl-pill-bg: #19191F;
+  --radl-pill-border: rgba(255, 255, 255, 0.09);
+  --radl-focus: #60A5FA;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--radl-stage);
+  color: var(--radl-fg);
+  font-family: var(--radl-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.radl-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.radl-prewarm {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  left: 0;
+  top: 0;
+}
+
+.radl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.radl-card {
+  position: relative;
+  z-index: 1;
+  width: min(888px, calc(100vw - 32px));
+  background: var(--radl-card);
+  border: 1px solid var(--radl-card-border);
+  border-radius: 26px;
+  box-shadow: var(--radl-card-shadow);
+  padding: 44px 52px;
+  display: grid;
+  grid-template-columns: 364px minmax(0, 1fr);
+  gap: 56px;
+  align-items: center;
+}
+
+.radl-dial-col {
+  position: relative;
+  width: 364px;
+  height: 364px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.radl-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.radl-readout {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -48%);
+  width: 136px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.radl-cat-tag {
+  margin: 0 0 5px;
+  font-family: var(--radl-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--radl-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.radl-pct-big {
+  margin: 0;
+  font-family: var(--radl-sans);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--radl-fg);
+  font-variant-numeric: tabular-nums; /* tnum-checked: decimal percentage verified in Inter */
+}
+
+.radl-pct-unit {
+  margin-left: 1px;
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--radl-muted);
+}
+
+/* Right legend column */
+.radl-legend-col {
+  min-width: 0;
+}
+
+.radl-legend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px 10px;
+}
+
+.radl-legend-kicker {
+  font-family: var(--radl-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--radl-muted);
+}
+
+.radl-mask-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--radl-pill-border);
+  border-radius: 999px;
+  background: var(--radl-pill-bg);
+  color: var(--radl-muted);
+  font-family: var(--radl-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.radl-mask-btn:hover {
+  color: var(--radl-fg);
+}
+
+.radl-mask-btn[aria-pressed="true"] {
+  color: var(--radl-fg);
+  border-color: currentColor;
+}
+
+.radl-mask-btn:focus-visible {
+  outline: 2px solid var(--radl-focus);
+  outline-offset: 2px;
+}
+
+.radl-mask-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+.radl-mask-btn[aria-pressed="true"] .radl-mask-dot {
+  opacity: 1;
+}
+
+.radl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.radl-row {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--radl-muted);
+  font-family: var(--radl-sans);
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.radl-row:hover {
+  background: var(--radl-row-hover);
+  color: var(--radl-fg);
+}
+
+.radl-row[data-active="true"] {
+  background: var(--radl-row-active);
+  color: var(--radl-fg);
+}
+
+.radl-row:focus-visible {
+  outline: 2px solid var(--radl-focus);
+  outline-offset: 1px;
+}
+
+.radl-swatch {
+  width: 12px;
+  height: 12px;
+  display: block;
+  opacity: 0.45;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.radl-row[data-active="true"] .radl-swatch,
+.radl-row:hover .radl-swatch {
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+.radl-row-name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.radl-row-val {
+  font-family: var(--radl-mono);
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  text-align: right;
+  color: var(--radl-muted);
+  transition: color 0.14s ease;
+}
+
+.radl-row[data-active="true"] .radl-row-val {
+  color: var(--radl-fg);
+  font-weight: 500;
+}
+
+.radl-row[data-masked="true"]:not([data-active="true"]) .radl-row-val {
+  color: var(--radl-dim);
+  letter-spacing: 0.05em;
+}
+
+@media (max-width: 880px) {
+  .radl-card {
+    padding: 32px 28px;
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 28px;
+  }
+  .radl-dial-col {
+    width: 320px;
+    height: 320px;
+  }
+}
+
+@media (max-width: 680px) {
+  body {
+    padding: 16px 12px;
+  }
+  .radl-card {
+    width: calc(100vw - 24px);
+    grid-template-columns: minmax(0, 1fr);
+    padding: 26px 18px 22px;
+    gap: 20px;
+  }
+  .radl-dial-col {
+    width: min(316px, calc(100vw - 64px));
+    height: min(316px, calc(100vw - 64px));
+  }
+  .radl-pct-big {
+    font-size: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radl-row,
+  .radl-swatch,
+  .radl-mask-btn {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<canvas class="radl-backdrop" id="radlBackdrop" aria-hidden="true"></canvas>
+
+<div class="radl-prewarm" aria-hidden="true">
+  <span style="font-family:Inter;font-weight:400">Allocation</span>
+  <span style="font-family:Inter;font-weight:500">Organic referral</span>
+  <span style="font-family:Inter;font-weight:600">34.6</span>
+  <span style="font-family:'JetBrains Mono';font-weight:400">34.6%</span>
+  <span style="font-family:'JetBrains Mono';font-weight:500">ORGANIC REFERRAL</span>
+</div>
+
+<main class="radl-card" aria-label="Channel attribution radial dot-matrix chart">
+  <div class="radl-dial-col">
+    <canvas class="radl-canvas" id="radlCanvas" width="728" height="728" aria-label="Radial dot-matrix allocation ring"></canvas>
+    <div class="radl-readout" aria-hidden="true">
+      <p class="radl-cat-tag" id="radlCatTag">ORGANIC REFERRAL</p>
+      <p class="radl-pct-big"><span id="radlPctNum">34.6</span><span class="radl-pct-unit">%</span></p>
+    </div>
+  </div>
+
+  <div class="radl-legend-col">
+    <div class="radl-legend-head">
+      <span class="radl-legend-kicker">Channel share</span>
+      <button type="button" class="radl-mask-btn" id="radlMaskBtn" aria-pressed="false">
+        <span class="radl-mask-dot" aria-hidden="true"></span>
+        <span>Mask unpinned</span>
+      </button>
+    </div>
+    <div class="radl-list" id="radlList" role="listbox" aria-label="Attribution channels"></div>
+  </div>
+
+  <div class="radl-sr" id="radlLive" aria-live="polite"></div>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+
+  const CHANNELS = [
+    { name: 'Organic referral', short: 'ORGANIC REFERRAL', pct: 34.6, color: '#F59E2D', hi: '#FFE596' },
+    { name: 'Partner channels', short: 'PARTNER CHANNELS', pct: 19.4, color: '#22C57E', hi: '#8EFFC4' },
+    { name: 'Direct search', short: 'DIRECT SEARCH', pct: 14.2, color: '#E84B4B', hi: '#FFA3A3' },
+    { name: 'Community forums', short: 'COMMUNITY FORUMS', pct: 11.8, color: '#3B82F6', hi: '#9BC8FF' },
+    { name: 'Developer docs', short: 'DEVELOPER DOCS', pct: 8.5, color: '#6366F1', hi: '#B4C0FF' },
+    { name: 'Event showcases', short: 'EVENT SHOWCASES', pct: 6.4, color: '#9353F5', hi: '#D2B3FF' },
+    { name: 'Newsletter digest', short: 'NEWSLETTER', pct: 5.1, color: '#D9468F', hi: '#FCAEE0' }
+  ];
+
+  // Precompute clockwise angular spans in radians (0 at 12 o'clock, [0, 2*PI))
+  const TWO_PI = Math.PI * 2;
+  const GAP_RAD = (2.5 * Math.PI) / 180;
+  let accum = 0;
+  const SECTORS = CHANNELS.map((ch) => {
+    const span = (ch.pct / 100) * TWO_PI;
+    const start = accum;
+    const end = accum + span;
+    accum = end;
+    return {
+      ...ch,
+      start,
+      end,
+      drawStart: start + GAP_RAD * 0.5,
+      drawEnd: end - GAP_RAD * 0.5,
+      mid: start + span * 0.5,
+      rgb: hexToRgb(ch.color),
+      hiRgb: hexToRgb(ch.hi)
+    };
+  });
+
+  function hexToRgb(hex) {
+    const v = parseInt(hex.slice(1), 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+
+  function isDarkTheme() {
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit === 'dark') return true;
+    if (explicit === 'light') return false;
+    return darkMql.matches;
+  }
+
+  const initActiveRaw = parseInt(params.get('active') ?? '0', 10);
+  let pinnedIdx = Number.isFinite(initActiveRaw) && initActiveRaw >= 0 && initActiveRaw < SECTORS.length ? initActiveRaw : 0;
+  let activeIdx = pinnedIdx;
+  let maskUnpinned = params.get('mask') === '1';
+
+  // Pointer position in logical 364x364 coordinates (null when outside ring)
+  let hoverPt = null;
+
+  // Decode scramble animation state (strictly 0 idle rAF once 260ms wave finishes)
+  let decodeRaf = 0;
+  let decodeStart = 0;
+  const DECODE_MS = 260;
+  const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
+
+  const backdropCanvas = document.getElementById('radlBackdrop');
+  const dialCanvas = document.getElementById('radlCanvas');
+  const catTagEl = document.getElementById('radlCatTag');
+  const pctNumEl = document.getElementById('radlPctNum');
+  const maskBtn = document.getElementById('radlMaskBtn');
+  const listEl = document.getElementById('radlList');
+  const liveEl = document.getElementById('radlLive');
+
+  // Build 7 legend row buttons with 3x3 9-dot micro-matrix SVG swatches
+  const rowBtns = SECTORS.map((sec, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'radl-row';
+    btn.setAttribute('role', 'option');
+    btn.dataset.idx = String(idx);
+
+    // 3x3 micro-matrix swatch
+    const dots = [];
+    const alphas = [1, 0.72, 0.92, 0.84, 1, 0.68, 0.9, 0.78, 1];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const a = alphas[r * 3 + c];
+        dots.push(`<rect x="${c * 4.2}" y="${r * 4.2}" width="3.1" height="3.1" rx="0.8" fill="${sec.color}" fill-opacity="${a}"/>`);
+      }
+    }
+
+    btn.innerHTML =
+      `<svg class="radl-swatch" viewBox="0 0 12 12" aria-hidden="true">${dots.join('')}</svg>` +
+      `<span class="radl-row-name">${sec.name}</span>` +
+      `<span class="radl-row-val">${sec.pct.toFixed(1)}%</span>`;
+
+    btn.addEventListener('pointerenter', () => {
+      hoverPt = null;
+      setActiveSector(idx, false);
+    });
+    btn.addEventListener('pointerleave', () => {
+      if (activeIdx !== pinnedIdx) {
+        setActiveSector(pinnedIdx, false);
+      }
+    });
+    btn.addEventListener('click', () => {
+      pinnedIdx = idx;
+      setActiveSector(idx, true);
+    });
+
+    listEl.appendChild(btn);
+    return btn;
+  });
+
+  // Precompute orthogonal dot grid in logical 364x364 space
+  const LOGICAL = 364;
+  const CX = 182;
+  const CY = 182;
+  const R_IN = 72;
+  const R_OUT = 148;
+  const STEP = 6.5;
+
+  const RING_DOTS = [];
+  const HALO_DOTS = [];
+  for (let gx = CX - 26 * STEP; gx <= CX + 26 * STEP + 0.1; gx += STEP) {
+    for (let gy = CY - 26 * STEP; gy <= CY + 26 * STEP + 0.1; gy += STEP) {
+      const dx = gx - CX;
+      const dy = gy - CY;
+      const r = Math.hypot(dx, dy);
+      if (r >= R_IN && r <= R_OUT) {
+        // Clockwise angle from 12 o'clock: atan2(dx, -dy) in [0, 2*PI)
+        let ang = Math.atan2(dx, -dy);
+        if (ang < 0) ang += TWO_PI;
+
+        let sectorIdx = -1;
+        for (let i = 0; i < SECTORS.length; i++) {
+          if (ang >= SECTORS[i].drawStart && ang <= SECTORS[i].drawEnd) {
+            sectorIdx = i;
+            break;
+          }
+        }
+        if (sectorIdx !== -1) {
+          // Organic mottled shimmer texture matching video f_06
+          const m1 = Math.sin(gx * 0.085 + gy * 0.06) * Math.cos(gx * 0.05 - gy * 0.09);
+          const m2 = Math.sin(gx * 0.19 - gy * 0.17);
+          const mottle = Math.max(0, Math.min(1, 0.62 + 0.28 * m1 + 0.14 * m2));
+          RING_DOTS.push({ x: gx, y: gy, r, ang, sectorIdx, mottle });
+        }
+      } else if (r > R_OUT + 2.5 && r <= R_OUT + 13) {
+        HALO_DOTS.push({ x: gx, y: gy, alpha: 1 - (r - R_OUT) / 14 });
+      }
+    }
+  }
+
+  function roundRectFill(ctx, x, y, size, radius) {
+    const half = size * 0.5;
+    const x0 = x - half;
+    const y0 = y - half;
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, size, size, radius);
+    ctx.fill();
+  }
+
+  function drawDial() {
+    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    const px = Math.round(LOGICAL * dpr);
+    if (dialCanvas.width !== px || dialCanvas.height !== px) {
+      dialCanvas.width = px;
+      dialCanvas.height = px;
+    }
+    const ctx = dialCanvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, LOGICAL, LOGICAL);
+
+    const dark = isDarkTheme();
+    const activeSec = SECTORS[activeIdx];
+
+    // Focal hotspot: pointer when inside active sector, else natural mid-outer focal glow
+    const restFocusR = 114;
+    const fx = hoverPt ? hoverPt.x : CX + Math.sin(activeSec.mid) * restFocusR;
+    const fy = hoverPt ? hoverPt.y : CY - Math.cos(activeSec.mid) * restFocusR;
+
+    // 1. Subtle outer micro-dot halo
+    ctx.fillStyle = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(20, 22, 32, 0.09)';
+    for (let i = 0; i < HALO_DOTS.length; i++) {
+      const hd = HALO_DOTS[i];
+      ctx.globalAlpha = hd.alpha * (dark ? 0.55 : 0.65);
+      ctx.fillRect(hd.x - 0.6, hd.y - 0.6, 1.2, 1.2);
+    }
+    ctx.globalAlpha = 1;
+
+    // 2. Fine dotted reference ring at R_tick = 158
+    const R_TICK = 158;
+    const refDots = 128;
+    ctx.fillStyle = dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(20, 22, 32, 0.18)';
+    for (let i = 0; i < refDots; i++) {
+      const a = (i / refDots) * TWO_PI;
+      const rx = CX + Math.sin(a) * R_TICK;
+      const ry = CY - Math.cos(a) * R_TICK;
+      ctx.fillRect(rx - 0.55, ry - 0.55, 1.1, 1.1);
+    }
+
+    // 3. Cardinal ticks & labels: 00, 25, 50, 75
+    const ticks = [
+      { label: '00', ang: 0, tx: CX, ty: CY - 172, align: 'center', base: 'bottom' },
+      { label: '25', ang: Math.PI * 0.5, tx: CX + 171, ty: CY + 0.5, align: 'left', base: 'middle' },
+      { label: '50', ang: Math.PI, tx: CX, ty: CY + 173, align: 'center', base: 'top' },
+      { label: '75', ang: Math.PI * 1.5, tx: CX - 171, ty: CY + 0.5, align: 'right', base: 'middle' }
+    ];
+    ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.34)' : 'rgba(20, 22, 32, 0.36)';
+    ctx.lineWidth = 1.1;
+    ctx.font = '500 10.5px "JetBrains Mono", ui-monospace, Menlo, monospace';
+    ctx.fillStyle = dark ? '#7E7E8E' : '#606070';
+    for (const t of ticks) {
+      const sx = Math.sin(t.ang);
+      const cyDir = -Math.cos(t.ang);
+      ctx.beginPath();
+      ctx.moveTo(CX + sx * 159.5, CY + cyDir * 159.5);
+      ctx.lineTo(CX + sx * 165, CY + cyDir * 165);
+      ctx.stroke();
+
+      ctx.textAlign = t.align;
+      ctx.textBaseline = t.base;
+      ctx.fillText(t.label, t.tx, t.ty);
+    }
+
+    // 4. Orthogonal dot-matrix sectors
+    const inactiveAlpha = dark ? 0.28 : 0.36;
+    for (let i = 0; i < RING_DOTS.length; i++) {
+      const d = RING_DOTS[i];
+      const sec = SECTORS[d.sectorIdx];
+      if (d.sectorIdx !== activeIdx) {
+        const [r, g, b] = sec.rgb;
+        const a = inactiveAlpha * (0.72 + 0.28 * d.mottle);
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
+        roundRectFill(ctx, d.x, d.y, 2.75, 0.75);
+      } else {
+        const dist = Math.hypot(d.x - fx, d.y - fy);
+        const spot = dist < 66 ? Math.exp(-(dist * dist) / (2 * 26 * 26)) : 0;
+        const mix = Math.min(1, spot * 0.88 + (d.mottle - 0.5) * 0.22);
+        const [r0, g0, b0] = sec.rgb;
+        const [r1, g1, b1] = sec.hiRgb;
+        const t = Math.max(0, mix);
+        const rr = Math.round(r0 + (r1 - r0) * t);
+        const gg = Math.round(g0 + (g1 - g0) * t);
+        const bb = Math.round(b0 + (b1 - b0) * t);
+        const alpha = Math.min(1, (0.64 + 0.36 * d.mottle) + spot * 0.34);
+        const sz = 4.15 + d.mottle * 0.35 + spot * 0.65;
+        ctx.fillStyle = `rgba(${rr}, ${gg}, ${bb}, ${alpha.toFixed(3)})`;
+        roundRectFill(ctx, d.x, d.y, sz, 1.1);
+      }
+    }
+
+    // 5. Outer glowing caliper arc & 8px perpendicular end caps at R_arc = 156
+    const R_ARC = 156;
+    const canvasStart = activeSec.drawStart - Math.PI * 0.5;
+    const canvasEnd = activeSec.drawEnd - Math.PI * 0.5;
+
+    ctx.save();
+    ctx.strokeStyle = activeSec.color;
+    ctx.shadowColor = activeSec.color;
+    ctx.shadowBlur = dark ? 10 : 5;
+    ctx.lineWidth = 1.55;
+    ctx.beginPath();
+    ctx.arc(CX, CY, R_ARC, canvasStart, canvasEnd);
+    ctx.stroke();
+
+    // Radial end caps (length 8px centered across R_ARC)
+    for (const ang of [activeSec.drawStart, activeSec.drawEnd]) {
+      const sx = Math.sin(ang);
+      const cyDir = -Math.cos(ang);
+      ctx.beginPath();
+      ctx.moveTo(CX + sx * (R_ARC - 4), CY + cyDir * (R_ARC - 4));
+      ctx.lineTo(CX + sx * (R_ARC + 4), CY + cyDir * (R_ARC + 4));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawBackdrop() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    backdropCanvas.width = Math.round(vw * dpr);
+    backdropCanvas.height = Math.round(vh * dpr);
+    const ctx = backdropCanvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, vw, vh);
+
+    const dark = isDarkTheme();
+    const step = 11;
+    const cx = vw * 0.5;
+    const cy = vh * 0.5;
+    const maxR = Math.hypot(cx, cy) || 1;
+
+    ctx.fillStyle = dark ? '#FFFFFF' : '#181A24';
+    for (let x = (vw % step) * 0.5; x < vw; x += step) {
+      for (let y = (vh % step) * 0.5; y < vh; y += step) {
+        const norm = Math.hypot(x - cx, y - cy) / maxR;
+        if (norm < 0.44) continue;
+        // Deterministic halftone cluster variation at outer corners
+        const wave = 0.5 + 0.5 * Math.sin(x * 0.028) * Math.cos(y * 0.031);
+        const edge = Math.pow((norm - 0.44) / 0.56, 1.5);
+        const a = edge * wave * (dark ? 0.14 : 0.11);
+        if (a < 0.012) continue;
+        const r = 1.0 + edge * wave * 1.4;
+        ctx.globalAlpha = a;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function stopDecode() {
+    if (decodeRaf) {
+      cancelAnimationFrame(decodeRaf);
+      decodeRaf = 0;
+    }
+  }
+
+  function updateReadout(animate) {
+    const sec = SECTORS[activeIdx];
+    const targetCat = sec.short;
+    const targetNum = sec.pct.toFixed(1);
+
+    stopDecode();
+    if (!animate || isStatic || reducedMql.matches) {
+      catTagEl.textContent = targetCat;
+      pctNumEl.textContent = targetNum;
+      return;
+    }
+
+    decodeStart = performance.now();
+    const stepDecode = (now) => {
+      decodeRaf = 0;
+      const t = Math.min(1, (now - decodeStart) / DECODE_MS);
+      if (t >= 1) {
+        catTagEl.textContent = targetCat;
+        pctNumEl.textContent = targetNum;
+        return; // Strictly 0 idle rAF after 260ms wave
+      }
+
+      const revealCat = Math.floor(t * targetCat.length);
+      let outCat = '';
+      for (let i = 0; i < targetCat.length; i++) {
+        const ch = targetCat[i];
+        if (ch === ' ' || i < revealCat) {
+          outCat += ch;
+        } else {
+          outCat += GLYPHS[(i * 7 + Math.floor(t * 29)) % GLYPHS.length];
+        }
+      }
+      catTagEl.textContent = outCat;
+
+      const revealNum = Math.floor(t * targetNum.length);
+      let outNum = '';
+      for (let i = 0; i < targetNum.length; i++) {
+        const ch = targetNum[i];
+        if (ch === '.' || i < revealNum) {
+          outNum += ch;
+        } else {
+          outNum += String((i * 3 + Math.floor(t * 23)) % 10);
+        }
+      }
+      pctNumEl.textContent = outNum;
+
+      decodeRaf = requestAnimationFrame(stepDecode);
+    };
+    decodeRaf = requestAnimationFrame(stepDecode);
+  }
+
+  function syncLegendRows() {
+    maskBtn.setAttribute('aria-pressed', maskUnpinned ? 'true' : 'false');
+    rowBtns.forEach((btn, idx) => {
+      const isAct = idx === activeIdx;
+      btn.dataset.active = isAct ? 'true' : 'false';
+      btn.dataset.masked = maskUnpinned ? 'true' : 'false';
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      const valSpan = btn.querySelector('.radl-row-val');
+      valSpan.textContent = (!isAct && maskUnpinned)
+        ? '\u2022\u2022\u2022.\u2022%'
+        : `${SECTORS[idx].pct.toFixed(1)}%`;
+    });
+  }
+
+  function setActiveSector(nextIdx, announce, animateDecode = true) {
+    const changed = nextIdx !== activeIdx;
+    activeIdx = nextIdx;
+    syncLegendRows();
+    drawDial();
+    if (changed) {
+      updateReadout(animateDecode);
+    }
+    if (announce) {
+      liveEl.textContent = `${SECTORS[activeIdx].name}: ${SECTORS[activeIdx].pct.toFixed(1)}%`;
+    }
+  }
+
+  // Canvas pointer hover & click-to-pin
+  function pointerToSector(e) {
+    const rect = dialCanvas.getBoundingClientRect();
+    const scaleX = LOGICAL / rect.width;
+    const scaleY = LOGICAL / rect.height;
+    const lx = (e.clientX - rect.left) * scaleX;
+    const ly = (e.clientY - rect.top) * scaleY;
+    const dx = lx - CX;
+    const dy = ly - CY;
+    const r = Math.hypot(dx, dy);
+    if (r < R_IN - 8 || r > R_OUT + 14) {
+      return { idx: -1, pt: null };
+    }
+    let ang = Math.atan2(dx, -dy);
+    if (ang < 0) ang += TWO_PI;
+    for (let i = 0; i < SECTORS.length; i++) {
+      if (ang >= SECTORS[i].start && ang <= SECTORS[i].end) {
+        return { idx: i, pt: { x: lx, y: ly } };
+      }
+    }
+    return { idx: -1, pt: null };
+  }
+
+  dialCanvas.addEventListener('pointermove', (e) => {
+    const hit = pointerToSector(e);
+    if (hit.idx !== -1) {
+      hoverPt = hit.pt;
+      if (hit.idx !== activeIdx) {
+        setActiveSector(hit.idx, false, true);
+      } else {
+        drawDial();
+      }
+    } else if (hoverPt !== null || activeIdx !== pinnedIdx) {
+      hoverPt = null;
+      setActiveSector(pinnedIdx, false, true);
+    }
+  });
+
+  dialCanvas.addEventListener('pointerleave', () => {
+    hoverPt = null;
+    if (activeIdx !== pinnedIdx) {
+      setActiveSector(pinnedIdx, false, true);
+    } else {
+      drawDial();
+    }
+  });
+
+  dialCanvas.addEventListener('click', (e) => {
+    const hit = pointerToSector(e);
+    if (hit.idx !== -1) {
+      pinnedIdx = hit.idx;
+      hoverPt = hit.pt;
+      setActiveSector(hit.idx, true, false);
+    }
+  });
+
+  // Mask toggle
+  maskBtn.addEventListener('click', () => {
+    maskUnpinned = !maskUnpinned;
+    syncLegendRows();
+    liveEl.textContent = maskUnpinned ? 'Unpinned values masked' : 'All channel percentages visible';
+  });
+
+  // Keyboard navigation (Up / Down / Home / End) without dropping focus
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      pinnedIdx = (pinnedIdx + 1) % SECTORS.length;
+      hoverPt = null;
+      setActiveSector(pinnedIdx, true, true);
+      if (listEl.contains(document.activeElement)) {
+        rowBtns[pinnedIdx].focus({ preventScroll: true });
+      }
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      pinnedIdx = (pinnedIdx - 1 + SECTORS.length) % SECTORS.length;
+      hoverPt = null;
+      setActiveSector(pinnedIdx, true, true);
+      if (listEl.contains(document.activeElement)) {
+        rowBtns[pinnedIdx].focus({ preventScroll: true });
+      }
+    } else if (e.key === 'Home' && listEl.contains(document.activeElement)) {
+      e.preventDefault();
+      pinnedIdx = 0;
+      setActiveSector(0, true, true);
+      rowBtns[0].focus({ preventScroll: true });
+    } else if (e.key === 'End' && listEl.contains(document.activeElement)) {
+      e.preventDefault();
+      pinnedIdx = SECTORS.length - 1;
+      setActiveSector(pinnedIdx, true, true);
+      rowBtns[pinnedIdx].focus({ preventScroll: true });
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    drawBackdrop();
+    drawDial();
+  });
+
+  darkMql.addEventListener('change', () => {
+    if (!params.get('theme')) {
+      drawBackdrop();
+      drawDial();
+    }
+  });
+
+  window.addEventListener('cui:pause', () => {
+    stopDecode();
+  });
+
+  // Deterministic initialization (0 idle rAF)
+  syncLegendRows();
+  updateReadout(false);
+  drawBackdrop();
+  drawDial();
+
+  if (document.fonts && document.fonts.load) {
+    const loadAllFaces = () => Promise.all([...document.fonts].map((f) => f.load().catch(() => {})));
+    Promise.all([
+      document.fonts.load('400 14px Inter'),
+      document.fonts.load('500 14px Inter'),
+      document.fonts.load('600 40px Inter'),
+      document.fonts.load('400 13.5px "JetBrains Mono"'),
+      document.fonts.load('500 10.5px "JetBrains Mono"')
+    ]).then(loadAllFaces).then(() => {
+      drawDial();
+    }).catch(() => {});
+    window.addEventListener('load', () => { loadAllFaces().then(drawDial); }, { once: true });
+  }
+})();
+</script>
+</body>
+</html>
