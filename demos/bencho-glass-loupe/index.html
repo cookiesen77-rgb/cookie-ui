@@ -1,0 +1,1448 @@
+<!doctype html>
+<!-- 技法复刻：参考 Bencho Finds「Glass loupe」（原设计 Edo，https://bencho.dev/finds/edolunardi-glass-loupe），仅观测量取公开视频的光学折射、边缘棱镜色散与排版构图，波浪画作、文案与着色器代码全部原创自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Optical Glass Loupe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --glp-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --glp-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --glp-bg: #F6F7FA;
+  --glp-surface: #ECEEF4;
+  --glp-border: rgba(15, 23, 42, 0.10);
+  --glp-eyebrow: #5A6378;
+  --glp-fg: #11131A;
+  --glp-body: #3E4352;
+  --glp-link: #2563EB;
+  --glp-quote-bar: #D6602A;
+  --glp-muted: #686E7E;
+  --glp-dot-idle: #9CA3AF;
+  --glp-dot-active: #10B981;
+  --glp-focus: #2563EB;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --glp-bg: #151519;
+    --glp-surface: #0D0E12;
+    --glp-border: rgba(255, 255, 255, 0.08);
+    --glp-eyebrow: #8A92A8;
+    --glp-fg: #F5F6F9;
+    --glp-body: #B9BBC6;
+    --glp-link: #85A8F8;
+    --glp-quote-bar: #E07A47;
+    --glp-muted: #767A88;
+    --glp-dot-idle: #525666;
+    --glp-dot-active: #34D399;
+    --glp-focus: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --glp-bg: #151519;
+  --glp-surface: #0D0E12;
+  --glp-border: rgba(255, 255, 255, 0.08);
+  --glp-eyebrow: #8A92A8;
+  --glp-fg: #F5F6F9;
+  --glp-body: #B9BBC6;
+  --glp-link: #85A8F8;
+  --glp-quote-bar: #E07A47;
+  --glp-muted: #767A88;
+  --glp-dot-idle: #525666;
+  --glp-dot-active: #34D399;
+  --glp-focus: #60A5FA;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--glp-bg);
+  color: var(--glp-body);
+  font-family: var(--glp-sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.glp-scroller {
+  position: fixed;
+  inset: 0 0 34px 0;
+  overflow-y: auto;
+  overflow-x: clip;
+  background: var(--glp-bg);
+}
+
+.glp-article {
+  width: min(468px, 100%);
+  margin: 0 auto;
+  padding: 118px 20px 136px;
+}
+
+.glp-eyebrow {
+  margin: 0;
+  font-family: var(--glp-sans);
+  font-weight: 600;
+  font-size: 10.5px;
+  line-height: 14px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--glp-eyebrow);
+}
+
+.glp-h1 {
+  margin: 8px 0 12px;
+  font-family: var(--glp-sans);
+  font-weight: 600;
+  font-size: 25px;
+  line-height: 31px;
+  letter-spacing: -0.024em;
+  color: var(--glp-fg);
+}
+
+.glp-h2 {
+  margin: 0 0 10px;
+  font-family: var(--glp-sans);
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 21px;
+  letter-spacing: -0.012em;
+  color: var(--glp-fg);
+}
+
+.glp-p {
+  margin: 0 0 14px;
+  font-family: var(--glp-sans);
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 21.5px;
+  color: var(--glp-body);
+}
+
+.glp-link {
+  color: var(--glp-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.glp-link:focus-visible {
+  outline: 2px solid var(--glp-focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.glp-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 428 / 252;
+  border-radius: 13px;
+  margin: 14px 0 24px;
+  border: 1px solid var(--glp-border);
+}
+
+.glp-section {
+  margin: 0 0 22px;
+}
+
+.glp-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.glp-li {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-family: var(--glp-sans);
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 21px;
+  color: var(--glp-body);
+}
+
+.glp-marker {
+  flex: 0 0 auto;
+  min-width: 12px;
+  color: var(--glp-eyebrow);
+  font-weight: 500;
+}
+
+.glp-li-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.glp-callout {
+  background: var(--glp-surface);
+  border: 1px solid var(--glp-border);
+  border-radius: 11px;
+  padding: 14px 16px;
+  margin: 18px 0 26px;
+}
+
+.glp-callout-title {
+  margin: 0 0 4px;
+  font-family: var(--glp-sans);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--glp-fg);
+}
+
+.glp-callout-copy {
+  margin: 0;
+  font-family: var(--glp-sans);
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--glp-body);
+}
+
+.glp-quote {
+  margin: 18px 0;
+  padding: 2px 0 2px 14px;
+  border-left: 2.5px solid var(--glp-quote-bar);
+  font-family: var(--glp-sans);
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 21.5px;
+  color: var(--glp-body);
+}
+
+/* 悬浮水晶放大镜层 */
+.glp-loupe-host {
+  position: fixed;
+  inset: 0 0 34px 0;
+  pointer-events: none;
+  z-index: 15;
+  overflow: clip;
+}
+
+.glp-loupe-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.glp-loupe-hit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 999px;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+}
+
+.glp-loupe-hit[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.glp-loupe-hit:focus-visible {
+  outline: 2px solid var(--glp-focus);
+  outline-offset: 4px;
+}
+
+/* 底部固定状态栏 */
+.glp-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 34px;
+  background: var(--glp-surface);
+  border-top: 1px solid var(--glp-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  z-index: 20;
+}
+
+.glp-bar-hint {
+  font-family: var(--glp-sans);
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 1;
+  color: var(--glp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.glp-bar-hint-short {
+  display: none;
+}
+
+.glp-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.glp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--glp-mono);
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--glp-muted);
+}
+
+.glp-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--glp-dot-idle);
+  transition: background-color 140ms ease;
+}
+
+.glp-status[data-active="true"] .glp-status-dot {
+  background: var(--glp-dot-active);
+}
+
+.glp-btn {
+  appearance: none;
+  border: 1px solid var(--glp-border);
+  background: transparent;
+  color: var(--glp-body);
+  font-family: var(--glp-mono);
+  font-weight: 500;
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.glp-btn:hover {
+  color: var(--glp-fg);
+  background: rgba(127, 136, 156, 0.12);
+}
+
+.glp-btn:focus-visible {
+  outline: 2px solid var(--glp-focus);
+  outline-offset: 1px;
+}
+
+.glp-font-warm {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0.001;
+  pointer-events: none;
+}
+.glp-fw-400 { font-family: var(--glp-sans); font-weight: 400; }
+.glp-fw-400i { font-family: var(--glp-sans); font-weight: 400; font-style: italic; }
+.glp-fw-500 { font-family: var(--glp-sans); font-weight: 500; }
+.glp-fw-600 { font-family: var(--glp-sans); font-weight: 600; }
+.glp-fm-400 { font-family: var(--glp-mono); font-weight: 400; }
+.glp-fm-500 { font-family: var(--glp-mono); font-weight: 500; }
+
+@media (max-width: 600px) {
+  .glp-article {
+    padding: 48px 18px 120px;
+  }
+}
+
+@media (max-width: 520px) {
+  .glp-bar-hint-full {
+    display: none;
+  }
+  .glp-bar-hint-short {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glp-status-dot, .glp-btn {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="glp-font-warm" aria-hidden="true">
+  <span class="glp-fw-400">Refracting glass</span>
+  <span class="glp-fw-400i">red on the outer edge</span>
+  <span class="glp-fw-500">OPTICAL 1.</span>
+  <span class="glp-fw-600">How the bevel behaves</span>
+  <span class="glp-fm-400">idle active</span>
+  <span class="glp-fm-500">136px Reset</span>
+</div>
+
+<div class="glp-scroller" id="glp-scroller">
+  <article class="glp-article" id="glp-article">
+    <p class="glp-eyebrow">OPTICAL STUDY</p>
+    <h1 class="glp-h1">Refracting a live document</h1>
+    <p class="glp-p">
+      Curved glass does not blur what sits behind it — it redirects every ray. Light grazing the outer bevel exits at a steeper angle, so a line running beneath a thick lens <a class="glp-link" href="#bevel">curves toward the middle</a> before emerging cleanly on the far edge.
+    </p>
+
+    <canvas class="glp-art" id="glp-art" aria-label="Procedural layered ribbon wave artwork"></canvas>
+
+    <section class="glp-section" id="bevel">
+      <h2 class="glp-h2">How the bevel behaves</h2>
+      <ul class="glp-list">
+        <li class="glp-li">
+          <span class="glp-marker" aria-hidden="true">•</span>
+          <span class="glp-li-text">Pulls imagery from just outside the glass ring inward across the rim.</span>
+        </li>
+        <li class="glp-li">
+          <span class="glp-marker" aria-hidden="true">•</span>
+          <span class="glp-li-text">Splits white strokes into spectral channels, <em>red on the outer edge</em> and cyan-blue a hair further in.</span>
+        </li>
+        <li class="glp-li">
+          <span class="glp-marker" aria-hidden="true">•</span>
+          <span class="glp-li-text">Keeps the central aperture optically calm so body copy under it still reads.</span>
+        </li>
+      </ul>
+    </section>
+
+    <div class="glp-callout" id="glp-callout">
+      <h3 class="glp-callout-title">Scroll and inspect</h3>
+      <p class="glp-callout-copy">
+        Scroll this column while the loupe stays anchored, or drag the glass directly across headings, links, and layered waves.
+      </p>
+    </div>
+
+    <section class="glp-section">
+      <h2 class="glp-h2">Inside the live raster</h2>
+      <ol class="glp-list">
+        <li class="glp-li">
+          <span class="glp-marker">1.</span>
+          <span class="glp-li-text">The page ground, inset callout box, and rounded corner geometry.</span>
+        </li>
+        <li class="glp-li">
+          <span class="glp-marker">2.</span>
+          <span class="glp-li-text">Every visible line of text measured from live DOM ranges in its loaded font.</span>
+        </li>
+        <li class="glp-li">
+          <span class="glp-marker">3.</span>
+          <span class="glp-li-text">The procedural ribbon artwork composited cleanly inside its clipped frame.</span>
+        </li>
+      </ol>
+
+      <p class="glp-p">
+        Only the local neighborhood surrounding the glass disc is rasterized to the GPU texture, refreshing whenever the page scrolls or the lens moves and sleeping completely at rest.
+      </p>
+
+      <blockquote class="glp-quote" id="glp-quote">
+        True refraction bends what the layout itself describes — every glyph, underline, and color fold responds together as one continuous optical surface.
+      </blockquote>
+
+      <p class="glp-p">
+        Drag the glass toward any corner, tap the size toggle in the footer, or use the arrow keys while the lens is focused to step across fine print.
+      </p>
+    </section>
+  </article>
+</div>
+
+<div class="glp-loupe-host" id="glp-host">
+  <canvas class="glp-loupe-canvas" id="glp-loupe-canvas" aria-hidden="true"></canvas>
+  <div
+    class="glp-loupe-hit"
+    id="glp-loupe-hit"
+    role="application"
+    tabindex="0"
+    aria-label="Draggable optical glass loupe — drag or use arrow keys"
+  ></div>
+</div>
+
+<footer class="glp-bar">
+  <div class="glp-bar-hint">
+    <span class="glp-bar-hint-full">Scroll the article, or drag the loupe over it.</span>
+    <span class="glp-bar-hint-short">Scroll or drag loupe.</span>
+  </div>
+  <div class="glp-bar-controls">
+    <span class="glp-status" id="glp-status" data-active="false">
+      <span class="glp-status-dot" aria-hidden="true"></span>
+      <span id="glp-status-label">idle</span>
+    </span>
+    <button type="button" class="glp-btn" id="glp-size-btn" aria-label="Cycle loupe diameter">136px</button>
+    <button type="button" class="glp-btn" id="glp-reset-btn">Reset</button>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const SIZES = [112, 136, 164];
+  const SHADOW_PAD = 28;
+  const CAPTURE_MARGIN = 52;
+  const DT = 1 / 240;
+
+  const scroller = document.getElementById('glp-scroller');
+  const article = document.getElementById('glp-article');
+  const artCanvas = document.getElementById('glp-art');
+  const calloutEl = document.getElementById('glp-callout');
+  const quoteEl = document.getElementById('glp-quote');
+  const hostEl = document.getElementById('glp-host');
+  const loupeCanvas = document.getElementById('glp-loupe-canvas');
+  const loupeHit = document.getElementById('glp-loupe-hit');
+  const statusEl = document.getElementById('glp-status');
+  const statusLabel = document.getElementById('glp-status-label');
+  const sizeBtn = document.getElementById('glp-size-btn');
+  const resetBtn = document.getElementById('glp-reset-btn');
+
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+  function isDarkTheme() {
+    const attr = document.documentElement.dataset.theme;
+    if (attr === 'dark') return true;
+    if (attr === 'light') return false;
+    return darkMql.matches;
+  }
+
+  // 1. 程序化 6 层雕塑丝带波浪画作（零外链图，带软投影与顶部边缘高光）
+  function drawRibbonArtwork() {
+    const rect = artCanvas.getBoundingClientRect();
+    const w = Math.max(240, Math.round(rect.width || 428));
+    const h = Math.max(140, Math.round(rect.height || 252));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    artCanvas.width = Math.round(w * dpr);
+    artCanvas.height = Math.round(h * dpr);
+
+    const ctx = artCanvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    // 底层天际电光蓝 -> 柔和淡紫 -> 杏桃橙 -> 绯红对角底渐变
+    const baseG = ctx.createLinearGradient(0, 0, w, h * 0.58);
+    baseG.addColorStop(0, '#2977F6');
+    baseG.addColorStop(0.28, '#8BA3E8');
+    baseG.addColorStop(0.58, '#EA8D59');
+    baseG.addColorStop(0.85, '#DF4A38');
+    baseG.addColorStop(1, '#B31C22');
+    ctx.fillStyle = baseG;
+    ctx.fillRect(0, 0, w, h);
+
+    // 辅助函数：绘制带向下环境投影与上沿高光线的一条雕塑波浪丝带
+    function paintRibbon(upperCurveFn, fillGrad, rimOpacity = 0.48) {
+      ctx.save();
+      ctx.beginPath();
+      upperCurveFn(ctx);
+      ctx.lineTo(w + 20, h + 24);
+      ctx.lineTo(-20, h + 24);
+      ctx.closePath();
+
+      ctx.shadowColor = 'rgba(7, 9, 20, 0.48)';
+      ctx.shadowBlur = 20;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = -5;
+      ctx.fillStyle = fillGrad;
+      ctx.fill();
+      ctx.restore();
+
+      // 丝带立面明暗体积覆层
+      ctx.save();
+      ctx.beginPath();
+      upperCurveFn(ctx);
+      ctx.lineTo(w + 20, h + 24);
+      ctx.lineTo(-20, h + 24);
+      ctx.closePath();
+      const shade = ctx.createLinearGradient(0, 0, 0, h);
+      shade.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+      shade.addColorStop(1, 'rgba(6, 8, 18, 0.22)');
+      ctx.fillStyle = shade;
+      ctx.fill();
+      ctx.restore();
+
+      // 顶部 1.25px 锐利镜面高光边
+      ctx.save();
+      ctx.beginPath();
+      upperCurveFn(ctx);
+      const rimG = ctx.createLinearGradient(0, 0, w, 0);
+      rimG.addColorStop(0, `rgba(255, 255, 255, ${(rimOpacity * 0.65).toFixed(2)})`);
+      rimG.addColorStop(0.5, `rgba(255, 255, 255, ${rimOpacity.toFixed(2)})`);
+      rimG.addColorStop(1, `rgba(255, 255, 255, ${(rimOpacity * 0.55).toFixed(2)})`);
+      ctx.strokeStyle = rimG;
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 丝带 2：右上方深群青至亮钴蓝拱带
+    const g2 = ctx.createLinearGradient(w * 0.30, h * 0.14, w, h * 0.55);
+    g2.addColorStop(0, '#1B2D6B');
+    g2.addColorStop(0.52, '#2B62D9');
+    g2.addColorStop(1, '#4C92FA');
+    paintRibbon((c) => {
+      c.moveTo(-10, h * 0.30);
+      c.bezierCurveTo(w * 0.16, h * 0.52, w * 0.36, h * 0.30, w * 0.54, h * 0.17);
+      c.bezierCurveTo(w * 0.72, h * 0.06, w * 0.88, h * 0.04, w + 10, h * 0.03);
+    }, g2, 0.56);
+
+    // 丝带 3：左侧深红宝石至亮珊瑚橙波峰
+    const g3 = ctx.createLinearGradient(0, h * 0.32, w * 0.68, h * 0.78);
+    g3.addColorStop(0, '#9E1720');
+    g3.addColorStop(0.36, '#E84D38');
+    g3.addColorStop(0.70, '#F58553');
+    g3.addColorStop(1, '#583A5E');
+    paintRibbon((c) => {
+      c.moveTo(-10, h * 0.36);
+      c.bezierCurveTo(w * 0.14, h * 0.44, w * 0.26, h * 0.62, w * 0.46, h * 0.46);
+      c.bezierCurveTo(w * 0.66, h * 0.30, w * 0.84, h * 0.34, w + 10, h * 0.56);
+    }, g3, 0.44);
+
+    // 丝带 4：中段银灰薰衣草至湖蓝过渡折带
+    const g4 = ctx.createLinearGradient(w * 0.08, h * 0.66, w * 0.95, h * 0.52);
+    g4.addColorStop(0, '#204DC4');
+    g4.addColorStop(0.34, '#9B9AB8');
+    g4.addColorStop(0.68, '#7A96DA');
+    g4.addColorStop(1, '#223A84');
+    paintRibbon((c) => {
+      c.moveTo(-10, h * 0.66);
+      c.bezierCurveTo(w * 0.14, h * 0.84, w * 0.30, h * 0.77, w * 0.48, h * 0.60);
+      c.bezierCurveTo(w * 0.66, h * 0.42, w * 0.84, h * 0.47, w + 10, h * 0.64);
+    }, g4, 0.56);
+
+    // 丝带 5：左下方深钴蓝至柔蓝弧谷
+    const g5 = ctx.createLinearGradient(0, h * 0.72, w * 0.88, h * 0.92);
+    g5.addColorStop(0, '#1D49C0');
+    g5.addColorStop(0.45, '#5C79BD');
+    g5.addColorStop(0.78, '#A92A2A');
+    g5.addColorStop(1, '#C93835');
+    paintRibbon((c) => {
+      c.moveTo(-10, h * 0.75);
+      c.bezierCurveTo(w * 0.16, h * 0.95, w * 0.38, h * 0.92, w * 0.58, h * 0.78);
+      c.bezierCurveTo(w * 0.76, h * 0.66, w * 0.90, h * 0.68, w + 10, h * 0.74);
+    }, g5, 0.46);
+
+    // 丝带 6：右下暖桃珍珠光泽波坡
+    const g6 = ctx.createLinearGradient(w * 0.25, h, w, h * 0.76);
+    g6.addColorStop(0, '#2B364C');
+    g6.addColorStop(0.46, '#9B949A');
+    g6.addColorStop(0.78, '#E6B7A4');
+    g6.addColorStop(1, '#DC6862');
+    paintRibbon((c) => {
+      c.moveTo(-10, h * 0.99);
+      c.bezierCurveTo(w * 0.22, h * 1.02, w * 0.44, h * 0.84, w * 0.66, h * 0.80);
+      c.bezierCurveTo(w * 0.84, h * 0.77, w * 0.94, h * 0.82, w + 10, h * 0.88);
+    }, g6, 0.50);
+
+    ctx.restore();
+  }
+
+  // 2. 实时局部 DOM 栅格化离屏画布（仅绘制镜面邻域 D + 104px）
+  const offCanvas = document.createElement('canvas');
+  const offCtx = offCanvas.getContext('2d');
+  const measureRange = document.createRange();
+
+  let palette = {
+    bg: '#151519',
+    surface: '#0D0E12',
+    border: 'rgba(255,255,255,0.08)',
+    quoteBar: '#E07A47'
+  };
+
+  function refreshPalette() {
+    const cs = getComputedStyle(document.documentElement);
+    palette = {
+      bg: cs.getPropertyValue('--glp-bg').trim() || '#151519',
+      surface: cs.getPropertyValue('--glp-surface').trim() || '#0D0E12',
+      border: cs.getPropertyValue('--glp-border').trim() || 'rgba(255,255,255,0.08)',
+      quoteBar: cs.getPropertyValue('--glp-quote-bar').trim() || '#E07A47'
+    };
+  }
+
+  function roundedRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  // 收集正文文本块用于按视口垂直相交快速筛选
+  const textBlocks = [
+    ...article.querySelectorAll('.glp-eyebrow, .glp-h1, .glp-h2, .glp-p, .glp-li, .glp-callout-title, .glp-callout-copy, .glp-quote')
+  ];
+
+  function rasterizeNeighborhood(cx, cy, diameter, dpr) {
+    const texCss = diameter + CAPTURE_MARGIN * 2;
+    const texPx = Math.round(texCss * dpr);
+    if (offCanvas.width !== texPx || offCanvas.height !== texPx) {
+      offCanvas.width = texPx;
+      offCanvas.height = texPx;
+    }
+
+    const originX = cx - texCss * 0.5;
+    const originY = cy - texCss * 0.5;
+    const maxX = originX + texCss;
+    const maxY = originY + texCss;
+
+    offCtx.save();
+    offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 底色
+    offCtx.fillStyle = palette.bg;
+    offCtx.fillRect(0, 0, texCss, texCss);
+
+    // 提示卡片 .glp-callout
+    const cr = calloutEl.getBoundingClientRect();
+    if (cr.bottom >= originY && cr.top <= maxY) {
+      roundedRectPath(offCtx, cr.left - originX, cr.top - originY, cr.width, cr.height, 11);
+      offCtx.fillStyle = palette.surface;
+      offCtx.fill();
+      offCtx.strokeStyle = palette.border;
+      offCtx.lineWidth = 1;
+      offCtx.stroke();
+    }
+
+    // 引文左侧竖条 .glp-quote
+    const qr = quoteEl.getBoundingClientRect();
+    if (qr.bottom >= originY && qr.top <= maxY) {
+      offCtx.fillStyle = palette.quoteBar;
+      offCtx.fillRect(qr.left - originX, qr.top - originY, 2.5, qr.height);
+    }
+
+    // 波浪画作 .glp-art
+    const ar = artCanvas.getBoundingClientRect();
+    if (ar.bottom >= originY && ar.top <= maxY && ar.width > 0 && ar.height > 0) {
+      offCtx.save();
+      roundedRectPath(offCtx, ar.left - originX, ar.top - originY, ar.width, ar.height, 13);
+      offCtx.clip();
+      offCtx.drawImage(artCanvas, ar.left - originX, ar.top - originY, ar.width, ar.height);
+      offCtx.restore();
+
+      roundedRectPath(offCtx, ar.left - originX, ar.top - originY, ar.width, ar.height, 13);
+      offCtx.strokeStyle = palette.border;
+      offCtx.lineWidth = 1;
+      offCtx.stroke();
+    }
+
+    // 逐词测量并绘制真实 DOM 文本与蓝色链接下划线
+    offCtx.textBaseline = 'alphabetic';
+    const styleCache = new Map();
+
+    function getElStyle(el) {
+      let s = styleCache.get(el);
+      if (!s) {
+        const cs = getComputedStyle(el);
+        s = {
+          font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
+          fontSizeNum: parseFloat(cs.fontSize) || 13.5,
+          color: cs.color,
+          letterSpacing: cs.letterSpacing,
+          uppercase: cs.textTransform === 'uppercase',
+          isLink: Boolean(el.closest('a.glp-link'))
+        };
+        styleCache.set(el, s);
+      }
+      return s;
+    }
+
+    for (const block of textBlocks) {
+      const br = block.getBoundingClientRect();
+      if (br.bottom < originY - 12 || br.top > maxY + 12) continue;
+
+      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const raw = node.nodeValue;
+        if (!raw || !raw.trim()) continue;
+        const parentEl = node.parentElement || block;
+        const st = getElStyle(parentEl);
+
+        offCtx.font = st.font;
+        offCtx.fillStyle = st.color;
+        if ('letterSpacing' in offCtx) {
+          offCtx.letterSpacing = st.letterSpacing === 'normal' ? '0px' : st.letterSpacing;
+        }
+
+        const tokenRe = /\S+/g;
+        let match;
+        while ((match = tokenRe.exec(raw)) !== null) {
+          const start = match.index;
+          const end = start + match[0].length;
+          measureRange.setStart(node, start);
+          measureRange.setEnd(node, end);
+          const rr = measureRange.getBoundingClientRect();
+          if (rr.width <= 0 || rr.bottom < originY || rr.top > maxY || rr.right < originX || rr.left > maxX) {
+            continue;
+          }
+
+          const word = st.uppercase ? match[0].toUpperCase() : match[0];
+          const metrics = offCtx.measureText(word);
+          const asc = metrics.fontBoundingBoxAscent ?? st.fontSizeNum * 0.78;
+          const desc = metrics.fontBoundingBoxDescent ?? st.fontSizeNum * 0.22;
+          const drawX = rr.left - originX;
+          const baselineY = (rr.top - originY) + (rr.height - (asc + desc)) * 0.5 + asc;
+
+          offCtx.fillText(word, drawX, baselineY);
+
+          if (st.isLink) {
+            offCtx.fillRect(drawX, baselineY + 2.4, rr.width, 1);
+          }
+        }
+      }
+
+      // 链接内词间空白的下划线补连
+      for (const linkEl of block.querySelectorAll('a.glp-link')) {
+        const st = getElStyle(linkEl);
+        offCtx.font = st.font;
+        offCtx.fillStyle = st.color;
+        const metrics = offCtx.measureText('x');
+        const asc = metrics.fontBoundingBoxAscent ?? st.fontSizeNum * 0.78;
+        const desc = metrics.fontBoundingBoxDescent ?? st.fontSizeNum * 0.22;
+        for (const lr of linkEl.getClientRects()) {
+          if (lr.bottom < originY || lr.top > maxY) continue;
+          const baselineY = (lr.top - originY) + (lr.height - (asc + desc)) * 0.5 + asc;
+          offCtx.fillRect(lr.left - originX, baselineY + 2.4, lr.width, 1);
+        }
+      }
+    }
+
+    offCtx.restore();
+    return texCss;
+  }
+
+  // 3. WebGL2 球面弯月折射 + 5 通道光谱棱镜色散（外红内蓝）渲染器（附 Canvas 2D 像素级降级）
+  let gl = loupeCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
+  let glProgram = null;
+  let glTexture = null;
+  let glVao = null;
+  let glUniforms = null;
+  let fallback2dCtx = null;
+
+  function initWebGL() {
+    if (!gl) return false;
+
+    const vsSource = `#version 300 es
+      in vec2 a_pos;
+      out vec2 v_uv;
+      void main() {
+        v_uv = a_pos * 0.5 + 0.5;
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+      }
+    `;
+
+    const fsSource = `#version 300 es
+      precision highp float;
+      in vec2 v_uv;
+      out vec4 outColor;
+
+      uniform sampler2D u_tex;
+      uniform float u_canvasCss;
+      uniform float u_radius;
+      uniform float u_texCss;
+      uniform float u_dark;
+
+      vec3 sampleTex(vec2 offsetFromCenter) {
+        vec2 uv = vec2(0.5) + offsetFromCenter / u_texCss;
+        uv = clamp(uv, vec2(0.002), vec2(0.998));
+        return texture(u_tex, uv).rgb;
+      }
+
+      void main() {
+        // 将片元转为以镜心为原点、Y 轴向下的 CSS 像素坐标
+        vec2 fragCss = vec2(v_uv.x, 1.0 - v_uv.y) * u_canvasCss;
+        vec2 center = vec2(u_canvasCss * 0.5);
+        vec2 delta = fragCss - center;
+        float dist = length(delta);
+        float r = dist / u_radius;
+        vec2 dir = dist > 1e-4 ? delta / dist : vec2(0.0);
+
+        // 镜外柔和向下环境投影
+        vec2 shDelta = fragCss - (center + vec2(0.0, 6.5));
+        float shR = length(shDelta) / u_radius;
+        float shadowAlpha = (1.0 - smoothstep(0.94, 1.24, shR)) * (u_dark > 0.5 ? 0.36 : 0.16);
+
+        if (r > 1.008) {
+          outColor = vec4(0.0, 0.0, 0.0, shadowAlpha);
+          return;
+        }
+
+        // 球面厚边弯月折射曲线：中心澄澈微放大 (1.24x)，边缘斜边折射拉伸
+        // 5 波段色散系数递减：使 sampleR_red < sampleR_blue，物理呈现「外红 -> 橙黄 -> 绿 -> 内青蓝」
+        float t = max((r - 0.40) / 0.60, 0.0);
+        float bevel = 0.142 * pow(t, 2.38);
+        float baseR = r / 1.24;
+
+        float r0 = max(0.0, baseR - bevel * 1.26) * u_radius;
+        float r1 = max(0.0, baseR - bevel * 1.13) * u_radius;
+        float r2 = max(0.0, baseR - bevel * 1.00) * u_radius;
+        float r3 = max(0.0, baseR - bevel * 0.87) * u_radius;
+        float r4 = max(0.0, baseR - bevel * 0.74) * u_radius;
+
+        vec3 s0 = sampleTex(dir * r0);
+        vec3 s1 = sampleTex(dir * r1);
+        vec3 s2 = sampleTex(dir * r2);
+        vec3 s3 = sampleTex(dir * r3);
+        vec3 s4 = sampleTex(dir * r4);
+
+        vec3 glass;
+        glass.r = 0.65 * s0.r + 0.35 * s1.r;
+        glass.g = 0.18 * s1.g + 0.64 * s2.g + 0.18 * s3.g;
+        glass.b = 0.35 * s3.b + 0.65 * s4.b;
+
+        // 玻璃体通透微暗内壁渐晕 + 左上天光弧 + 1.3px 菲涅尔高光环
+        float innerVignette = smoothstep(0.68, 0.99, r) * (u_dark > 0.5 ? 0.07 : 0.045);
+        glass *= (1.0 - innerVignette);
+
+        float lightDiag = clamp(dot(dir, normalize(vec2(-0.66, -0.75))), 0.0, 1.0);
+        float sheen = pow(lightDiag, 2.2) * smoothstep(0.35, 0.96, r) * (u_dark > 0.5 ? 0.055 : 0.08);
+        glass += vec3(sheen);
+
+        float rimBand = smoothstep(0.955, 0.992, r) * (1.0 - smoothstep(0.994, 1.006, r));
+        float rimDirectional = 0.45 + 0.55 * pow(abs(dot(dir, normalize(vec2(-0.68, -0.73)))), 1.4);
+        float rimStrength = rimBand * rimDirectional * (u_dark > 0.5 ? 0.46 : 0.58);
+        vec3 rimTint = u_dark > 0.5 ? vec3(0.86, 0.91, 1.0) : vec3(1.0);
+        glass = mix(glass, rimTint, clamp(rimStrength, 0.0, 0.75));
+
+        // 1.2px 亚像素抗锯齿外沿与外部阴影合成
+        float aa = 1.2 / u_radius;
+        float discAlpha = 1.0 - smoothstep(1.0 - aa, 1.0 + aa * 0.5, r);
+
+        float finalA = discAlpha + shadowAlpha * (1.0 - discAlpha);
+        vec3 premulRgb = glass * discAlpha;
+        outColor = vec4(premulRgb, finalA);
+      }
+    `;
+
+    function compile(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    }
+
+    const vs = compile(gl.VERTEX_SHADER, vsSource);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSource);
+    if (!vs || !fs) return false;
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+
+    glProgram = prog;
+    glVao = gl.createVertexArray();
+    gl.bindVertexArray(glVao);
+
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'a_pos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    glTexture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, glTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    glUniforms = {
+      tex: gl.getUniformLocation(prog, 'u_tex'),
+      canvasCss: gl.getUniformLocation(prog, 'u_canvasCss'),
+      radius: gl.getUniformLocation(prog, 'u_radius'),
+      texCss: gl.getUniformLocation(prog, 'u_texCss'),
+      dark: gl.getUniformLocation(prog, 'u_dark')
+    };
+
+    return true;
+  }
+
+  const hasWebGL = initWebGL();
+  if (!hasWebGL) {
+    gl = null;
+    fallback2dCtx = loupeCanvas.getContext('2d');
+  }
+
+  // Canvas 2D 像素级降级渲染（仅在无 WebGL2 环境启用）
+  function renderFallback2D(canvasCss, radius, texCss, dpr, dark) {
+    const pxSize = loupeCanvas.width;
+    const srcData = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height).data;
+    const srcW = offCanvas.width;
+    const outImg = fallback2dCtx.createImageData(pxSize, pxSize);
+    const out = outImg.data;
+    const half = canvasCss * 0.5;
+    const srcHalf = srcW * 0.5;
+
+    function sampleCh(ox, oy, ch) {
+      const sx = clamp(Math.round(srcHalf + ox * dpr), 0, srcW - 1);
+      const sy = clamp(Math.round(srcHalf + oy * dpr), 0, srcW - 1);
+      return srcData[(sy * srcW + sx) * 4 + ch];
+    }
+
+    for (let py = 0; py < pxSize; py++) {
+      const fy = (py + 0.5) / dpr;
+      for (let px = 0; px < pxSize; px++) {
+        const fx = (px + 0.5) / dpr;
+        const dx = fx - half;
+        const dy = fy - half;
+        const dist = Math.hypot(dx, dy);
+        const r = dist / radius;
+        if (r > 1.01) continue;
+
+        const ux = dist > 1e-4 ? dx / dist : 0;
+        const uy = dist > 1e-4 ? dy / dist : 0;
+        const t = Math.max((r - 0.40) / 0.60, 0);
+        const bevel = 0.142 * Math.pow(t, 2.38);
+        const baseR = r / 1.24;
+
+        const r0 = Math.max(0, baseR - bevel * 1.26) * radius;
+        const r2 = Math.max(0, baseR - bevel * 1.00) * radius;
+        const r4 = Math.max(0, baseR - bevel * 0.74) * radius;
+
+        const idx = (py * pxSize + px) * 4;
+        out[idx] = sampleCh(ux * r0, uy * r0, 0);
+        out[idx + 1] = sampleCh(ux * r2, uy * r2, 1);
+        out[idx + 2] = sampleCh(ux * r4, uy * r4, 2);
+        out[idx + 3] = r > 0.985 ? Math.round(clamp((1.005 - r) * 50, 0, 1) * 255) : 255;
+      }
+    }
+    fallback2dCtx.putImageData(outImg, 0, 0);
+  }
+
+  // 4. 镜面坐标、物理弹簧（k=340, c=26）与零空转 rAF 控制
+  let sizeIndex = 1; // 默认 136px
+  let diameter = SIZES[sizeIndex];
+
+  const posSpring = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    tx: 0,
+    ty: 0,
+    k: 360,
+    c: 31
+  };
+
+  let isDragging = false;
+  let dragOffsetX = 0;
+  let dragOffsetY = 0;
+  let lastPtrTime = 0;
+  let lastPtrX = 0;
+  let lastPtrY = 0;
+  let releaseVx = 0;
+  let releaseVy = 0;
+
+  let rafId = 0;
+  let lastFrameTime = 0;
+  let accumulator = 0;
+  let idleBadgeTimer = 0;
+
+  function setStatusActive(active) {
+    statusEl.dataset.active = String(active);
+    statusLabel.textContent = active ? 'active' : 'idle';
+  }
+
+  function pulseStatusBriefly() {
+    setStatusActive(true);
+    clearTimeout(idleBadgeTimer);
+    idleBadgeTimer = window.setTimeout(() => {
+      if (!isDragging && !rafId) setStatusActive(false);
+    }, 180);
+  }
+
+  function getHostBounds() {
+    const w = hostEl.clientWidth || window.innerWidth;
+    const h = hostEl.clientHeight || (window.innerHeight - 34);
+    const pad = Math.round(diameter * 0.5) + 8;
+    return {
+      w,
+      h,
+      minX: Math.min(pad, w * 0.5),
+      maxX: Math.max(w - pad, w * 0.5),
+      minY: Math.min(pad, h * 0.5),
+      maxY: Math.max(h - pad, h * 0.5)
+    };
+  }
+
+  function clampLoupeTarget(x, y) {
+    const b = getHostBounds();
+    return {
+      x: clamp(x, b.minX, b.maxX),
+      y: clamp(y, b.minY, b.maxY)
+    };
+  }
+
+  function syncLoupeCanvasSize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const canvasCss = diameter + SHADOW_PAD * 2;
+    const px = Math.round(canvasCss * dpr);
+
+    loupeCanvas.style.width = `${canvasCss}px`;
+    loupeCanvas.style.height = `${canvasCss}px`;
+    if (loupeCanvas.width !== px || loupeCanvas.height !== px) {
+      loupeCanvas.width = px;
+      loupeCanvas.height = px;
+    }
+
+    loupeHit.style.width = `${diameter}px`;
+    loupeHit.style.height = `${diameter}px`;
+  }
+
+  function renderLoupeFrame() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const canvasCss = diameter + SHADOW_PAD * 2;
+    const radius = diameter * 0.5;
+    const cx = posSpring.x;
+    const cy = posSpring.y;
+
+    loupeCanvas.style.transform = `translate3d(${(cx - canvasCss * 0.5).toFixed(2)}px, ${(cy - canvasCss * 0.5).toFixed(2)}px, 0)`;
+    loupeHit.style.transform = `translate3d(${(cx - radius).toFixed(2)}px, ${(cy - radius).toFixed(2)}px, 0)`;
+
+    const texCss = rasterizeNeighborhood(cx, cy, diameter, dpr);
+    const dark = isDarkTheme() ? 1 : 0;
+
+    if (gl && glProgram) {
+      gl.viewport(0, 0, loupeCanvas.width, loupeCanvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      gl.useProgram(glProgram);
+      gl.bindVertexArray(glVao);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, glTexture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, offCanvas);
+
+      gl.uniform1i(glUniforms.tex, 0);
+      gl.uniform1f(glUniforms.canvasCss, canvasCss);
+      gl.uniform1f(glUniforms.radius, radius);
+      gl.uniform1f(glUniforms.texCss, texCss);
+      gl.uniform1f(glUniforms.dark, dark);
+
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    } else if (fallback2dCtx) {
+      renderFallback2D(canvasCss, radius, texCss, dpr, dark);
+    }
+  }
+
+  function isLoupeSettled() {
+    return (
+      Math.abs(posSpring.x - posSpring.tx) < 0.015 &&
+      Math.abs(posSpring.y - posSpring.ty) < 0.015 &&
+      Math.abs(posSpring.vx) < 0.08 &&
+      Math.abs(posSpring.vy) < 0.08
+    );
+  }
+
+  function tick(now) {
+    rafId = 0;
+    if (reducedMql.matches) {
+      posSpring.x = posSpring.tx;
+      posSpring.y = posSpring.ty;
+      posSpring.vx = 0;
+      posSpring.vy = 0;
+      renderLoupeFrame();
+      if (!isDragging) setStatusActive(false);
+      return;
+    }
+
+    const elapsed = Math.min((now - lastFrameTime) / 1000, 0.048);
+    lastFrameTime = now;
+    accumulator += elapsed;
+
+    while (accumulator >= DT) {
+      const fx = -posSpring.k * (posSpring.x - posSpring.tx) - posSpring.c * posSpring.vx;
+      const fy = -posSpring.k * (posSpring.y - posSpring.ty) - posSpring.c * posSpring.vy;
+      posSpring.vx += fx * DT;
+      posSpring.vy += fy * DT;
+      posSpring.x += posSpring.vx * DT;
+      posSpring.y += posSpring.vy * DT;
+      accumulator -= DT;
+    }
+
+    if (isLoupeSettled()) {
+      posSpring.x = posSpring.tx;
+      posSpring.y = posSpring.ty;
+      posSpring.vx = 0;
+      posSpring.vy = 0;
+      renderLoupeFrame();
+      if (!isDragging) setStatusActive(false);
+      return;
+    }
+
+    renderLoupeFrame();
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function wakeLoupe() {
+    if (reducedMql.matches) {
+      posSpring.x = posSpring.tx;
+      posSpring.y = posSpring.ty;
+      posSpring.vx = 0;
+      posSpring.vy = 0;
+      renderLoupeFrame();
+      return;
+    }
+    setStatusActive(true);
+    if (!rafId) {
+      lastFrameTime = performance.now();
+      accumulator = 0;
+      rafId = window.requestAnimationFrame(tick);
+    }
+  }
+
+  // 指针拖拽与松手轻惯性滑行
+  loupeHit.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    loupeHit.setPointerCapture(e.pointerId);
+    loupeHit.focus({ preventScroll: true });
+    isDragging = true;
+    loupeHit.dataset.dragging = 'true';
+    dragOffsetX = e.clientX - posSpring.x;
+    dragOffsetY = e.clientY - posSpring.y;
+    lastPtrTime = performance.now();
+    lastPtrX = e.clientX;
+    lastPtrY = e.clientY;
+    releaseVx = 0;
+    releaseVy = 0;
+    setStatusActive(true);
+  });
+
+  loupeHit.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const now = performance.now();
+    const dtMs = Math.max(now - lastPtrTime, 4);
+    const vx = ((e.clientX - lastPtrX) / dtMs) * 1000;
+    const vy = ((e.clientY - lastPtrY) / dtMs) * 1000;
+    releaseVx = releaseVx * 0.45 + vx * 0.55;
+    releaseVy = releaseVy * 0.45 + vy * 0.55;
+    lastPtrTime = now;
+    lastPtrX = e.clientX;
+    lastPtrY = e.clientY;
+
+    const clamped = clampLoupeTarget(e.clientX - dragOffsetX, e.clientY - dragOffsetY);
+    posSpring.tx = clamped.x;
+    posSpring.ty = clamped.y;
+    wakeLoupe();
+  });
+
+  function endLoupeDrag(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    loupeHit.dataset.dragging = 'false';
+    if (e && loupeHit.hasPointerCapture && loupeHit.hasPointerCapture(e.pointerId)) {
+      loupeHit.releasePointerCapture(e.pointerId);
+    }
+
+    if (!reducedMql.matches && (performance.now() - lastPtrTime) < 65) {
+      const glide = clampLoupeTarget(
+        posSpring.tx + releaseVx * 0.055,
+        posSpring.ty + releaseVy * 0.055
+      );
+      posSpring.tx = glide.x;
+      posSpring.ty = glide.y;
+      wakeLoupe();
+    } else if (isLoupeSettled()) {
+      setStatusActive(false);
+    }
+  }
+
+  loupeHit.addEventListener('pointerup', endLoupeDrag);
+  loupeHit.addEventListener('pointercancel', endLoupeDrag);
+
+  // 允许在镜面上滚动滚轮时顺畅驱动底层文章滚动
+  loupeHit.addEventListener('wheel', (e) => {
+    scroller.scrollBy({ top: e.deltaY, left: 0, behavior: 'auto' });
+  }, { passive: true });
+
+  // 文章滚动即时折射重绘（滚动停止立即回 idle，零空转 rAF）
+  scroller.addEventListener('scroll', () => {
+    pulseStatusBriefly();
+    renderLoupeFrame();
+  }, { passive: true });
+
+  // 键盘控制（Arrow 20px / Shift+Arrow 60px / R 重置）
+  function resetLoupeToCenter(animate = true) {
+    const b = getHostBounds();
+    const target = clampLoupeTarget(b.w * 0.51, b.h * 0.41);
+    posSpring.tx = target.x;
+    posSpring.ty = target.y;
+    if (!animate || reducedMql.matches) {
+      posSpring.x = target.x;
+      posSpring.y = target.y;
+      posSpring.vx = 0;
+      posSpring.vy = 0;
+      renderLoupeFrame();
+    } else {
+      wakeLoupe();
+    }
+  }
+
+  loupeHit.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 60 : 20;
+    let dx = 0;
+    let dy = 0;
+
+    if (e.key === 'ArrowLeft') dx = -step;
+    else if (e.key === 'ArrowRight') dx = step;
+    else if (e.key === 'ArrowUp') dy = -step;
+    else if (e.key === 'ArrowDown') dy = step;
+    else if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      resetLoupeToCenter(true);
+      return;
+    } else {
+      return;
+    }
+
+    e.preventDefault();
+    const next = clampLoupeTarget(posSpring.tx + dx, posSpring.ty + dy);
+    posSpring.tx = next.x;
+    posSpring.ty = next.y;
+    wakeLoupe();
+  });
+
+  // 底栏尺寸切换与重置按钮
+  sizeBtn.addEventListener('click', () => {
+    sizeIndex = (sizeIndex + 1) % SIZES.length;
+    diameter = SIZES[sizeIndex];
+    sizeBtn.textContent = `${diameter}px`;
+    syncLoupeCanvasSize();
+    const c = clampLoupeTarget(posSpring.tx, posSpring.ty);
+    posSpring.tx = c.x;
+    posSpring.ty = c.y;
+    if (!rafId) {
+      posSpring.x = c.x;
+      posSpring.y = c.y;
+    }
+    pulseStatusBriefly();
+    renderLoupeFrame();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    resetLoupeToCenter(true);
+  });
+
+  // 主题与视口尺寸监听（即时重建离屏纹理与波浪画作，零空闲 rAF）
+  function handleEnvironmentChange() {
+    refreshPalette();
+    drawRibbonArtwork();
+    syncLoupeCanvasSize();
+    const c = clampLoupeTarget(posSpring.tx, posSpring.ty);
+    posSpring.tx = c.x;
+    posSpring.ty = c.y;
+    if (!rafId) {
+      posSpring.x = c.x;
+      posSpring.y = c.y;
+    }
+    renderLoupeFrame();
+  }
+
+  darkMql.addEventListener('change', handleEnvironmentChange);
+  window.addEventListener('resize', handleEnvironmentChange);
+  new MutationObserver(handleEnvironmentChange).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme']
+  });
+
+  // 解析 URL 定格参数（?scroll=24&lx=0.51&ly=0.39&size=136&theme=dark）
+  const params = new URLSearchParams(window.location.search);
+  const sizeParam = Number(params.get('size'));
+  if (SIZES.includes(sizeParam)) {
+    sizeIndex = SIZES.indexOf(sizeParam);
+    diameter = sizeParam;
+    sizeBtn.textContent = `${diameter}px`;
+  }
+
+  const scrollParam = Number(params.get('scroll'));
+  const lxParam = params.get('lx');
+  const lyParam = params.get('ly');
+  const normX = lxParam !== null && Number.isFinite(Number(lxParam)) ? clamp(Number(lxParam), 0.05, 0.95) : 0.51;
+  const normY = lyParam !== null && Number.isFinite(Number(lyParam)) ? clamp(Number(lyParam), 0.08, 0.92) : 0.41;
+
+  refreshPalette();
+  drawRibbonArtwork();
+  syncLoupeCanvasSize();
+
+  if (Number.isFinite(scrollParam) && scrollParam > 0) {
+    scroller.scrollTop = scrollParam;
+  }
+
+  // URL 参数以整个 window 视口或宿主区域归一化定位：lx * innerWidth, ly * innerHeight
+  const initTarget = clampLoupeTarget(
+    normX * window.innerWidth,
+    normY * window.innerHeight
+  );
+  posSpring.x = posSpring.tx = initTarget.x;
+  posSpring.y = posSpring.ty = initTarget.y;
+
+  renderLoupeFrame();
+
+  // 字体加载完毕后同步刷新一次离屏排版纹理（仍保持 0 空转 rAF）
+  if (document.fonts && document.fonts.ready) {
+    Promise.all([
+      document.fonts.load('400 13.5px Inter'),
+      document.fonts.load('italic 400 13.5px Inter'),
+      document.fonts.load('500 13.5px Inter'),
+      document.fonts.load('600 25px Inter'),
+      document.fonts.load('400 11px "JetBrains Mono"'),
+      document.fonts.load('500 10.5px "JetBrains Mono"')
+    ]).catch(() => {}).finally(() => {
+      document.fonts.ready.then(() => {
+        if (Number.isFinite(scrollParam) && scrollParam > 0) {
+          scroller.scrollTop = scrollParam;
+        }
+        renderLoupeFrame();
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>
