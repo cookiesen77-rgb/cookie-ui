@@ -1,0 +1,863 @@
+<!doctype html>
+<!-- 技法复刻：参考 Bencho Finds「Gooey resize grip」（原设计 Adi，https://bencho.dev/finds/adi-resize-grip），仅观测量取公开视频的构图、配色与液态形变时序，文案与代码全部原创自写，MIT。 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gooey Resize Grip</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --grg-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --grg-bg: #F6F6F8;
+  --grg-field-bg: #FFFFFF;
+  --grg-field-border: #E0E0E6;
+  --grg-field-border-hover: #C8C8D2;
+  --grg-field-border-focus: #9A9AA6;
+  --grg-label: #52525B;
+  --grg-text: #18181B;
+  --grg-placeholder: #8A8A94;
+  --grg-helper: #71717A;
+  --grg-dot-rest: #9A9AA4;
+  --grg-dot-hover: #64646E;
+  --grg-dot-active: #18181B;
+  --grg-focus: #2563EB;
+  --grg-shadow: 0 1px 2px rgba(15, 18, 28, 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --grg-bg: #111111;
+    --grg-field-bg: #181818;
+    --grg-field-border: #252527;
+    --grg-field-border-hover: #323236;
+    --grg-field-border-focus: #48484E;
+    --grg-label: #9E9EA6;
+    --grg-text: #F2F2F5;
+    --grg-placeholder: #727278;
+    --grg-helper: #6A6A70;
+    --grg-dot-rest: #5B5B60;
+    --grg-dot-hover: #8C8C94;
+    --grg-dot-active: #DEDEE2;
+    --grg-focus: #60A5FA;
+    --grg-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --grg-bg: #111111;
+  --grg-field-bg: #181818;
+  --grg-field-border: #252527;
+  --grg-field-border-hover: #323236;
+  --grg-field-border-focus: #48484E;
+  --grg-label: #9E9EA6;
+  --grg-text: #F2F2F5;
+  --grg-placeholder: #727278;
+  --grg-helper: #6A6A70;
+  --grg-dot-rest: #5B5B60;
+  --grg-dot-hover: #8C8C94;
+  --grg-dot-active: #DEDEE2;
+  --grg-focus: #60A5FA;
+  --grg-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--grg-bg);
+  color: var(--grg-text);
+  font-family: var(--grg-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.grg-stage {
+  min-height: 100svh;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px 20px;
+  background: var(--grg-bg);
+  overflow-x: clip;
+}
+
+.grg-field {
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+}
+
+.grg-label {
+  font-family: var(--grg-font);
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.008em;
+  color: var(--grg-label);
+  margin: 0 0 8px 0;
+  user-select: none;
+}
+
+.grg-box {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  background: var(--grg-field-bg);
+  border: 1px solid var(--grg-field-border);
+  box-shadow: var(--grg-shadow);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.grg-box:hover {
+  border-color: var(--grg-field-border-hover);
+}
+
+.grg-box:focus-within {
+  border-color: var(--grg-field-border-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--grg-focus) 22%, transparent), var(--grg-shadow);
+}
+
+.grg-box[data-dragging="true"] {
+  border-color: var(--grg-field-border-focus);
+}
+
+.grg-textarea {
+  display: block;
+  width: 100%;
+  height: 118px;
+  min-height: 96px;
+  max-height: 332px;
+  resize: none;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 14px 16px 26px 16px;
+  font-family: var(--grg-font);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 22px;
+  letter-spacing: -0.006em;
+  color: var(--grg-text);
+}
+
+.grg-textarea::placeholder {
+  color: var(--grg-placeholder);
+  opacity: 1;
+}
+
+.grg-grip {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.grg-grip:focus-visible {
+  outline: 2px solid var(--grg-focus);
+  outline-offset: -2px;
+}
+
+.grg-grip-canvas {
+  position: absolute;
+  right: -10px;
+  bottom: -10px;
+  width: 60px;
+  height: 60px;
+  pointer-events: none;
+}
+
+.grg-footer {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.grg-helper {
+  font-family: var(--grg-font);
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--grg-helper);
+}
+
+.grg-size {
+  font-family: var(--grg-font);
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter verified */
+  color: var(--grg-helper);
+  opacity: 0.65;
+  transition: opacity 150ms ease, color 150ms ease;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.grg-size[data-active="true"] {
+  opacity: 1;
+  color: var(--grg-label);
+}
+
+.grg-font-warm {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0.001;
+  pointer-events: none;
+}
+.grg-fw-400 { font-family: var(--grg-font); font-weight: 400; }
+.grg-fw-500 { font-family: var(--grg-font); font-weight: 500; }
+
+@media (prefers-reduced-motion: reduce) {
+  .grg-box, .grg-size {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="grg-font-warm" aria-hidden="true">
+  <span class="grg-fw-400">Release 118</span>
+  <span class="grg-fw-500">Release 118</span>
+</div>
+
+<main class="grg-stage">
+  <div class="grg-field">
+    <label class="grg-label" for="grg-input">Release note</label>
+    <div class="grg-box" id="grg-box">
+      <textarea
+        id="grg-input"
+        class="grg-textarea"
+        placeholder="Draft a brief note for the studio..."
+        spellcheck="false"
+      ></textarea>
+      <button
+        type="button"
+        id="grg-grip"
+        class="grg-grip"
+        role="slider"
+        aria-label="Resize note height"
+        aria-orientation="vertical"
+        aria-valuemin="96"
+        aria-valuemax="320"
+        aria-valuenow="118"
+        aria-valuetext="118 pixels"
+      >
+        <canvas id="grg-canvas" class="grg-grip-canvas" aria-hidden="true"></canvas>
+      </button>
+    </div>
+    <div class="grg-footer">
+      <span class="grg-helper">Plain text and markdown supported.</span>
+      <span class="grg-size" id="grg-size" aria-live="off">118 px</span>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const MIN_H = 96;
+  const MAX_H = 320;
+  const DEFAULT_H = 118;
+  const CANVAS_CSS = 60;
+  const ANCHOR_X = 41.5;
+  const ANCHOR_Y = 41.5;
+  const DT = 1 / 240;
+
+  const box = document.getElementById('grg-box');
+  const textarea = document.getElementById('grg-input');
+  const grip = document.getElementById('grg-grip');
+  const canvas = document.getElementById('grg-canvas');
+  const sizeReadout = document.getElementById('grg-size');
+  const ctx = canvas.getContext('2d', { willReadFrequently: false });
+
+  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let pixelW = 0;
+  let pixelH = 0;
+  let imgData = null;
+
+  function setupCanvas() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(CANVAS_CSS * dpr);
+    const h = Math.round(CANVAS_CSS * dpr);
+    if (w !== pixelW || h !== pixelH) {
+      pixelW = w;
+      pixelH = h;
+      canvas.width = w;
+      canvas.height = h;
+      imgData = ctx.createImageData(w, h);
+    }
+  }
+
+  function parseHexOrRgb(str) {
+    const s = str.trim();
+    if (s.startsWith('#')) {
+      const hex = s.slice(1);
+      if (hex.length === 3) {
+        return [
+          parseInt(hex[0] + hex[0], 16),
+          parseInt(hex[1] + hex[1], 16),
+          parseInt(hex[2] + hex[2], 16)
+        ];
+      }
+      return [
+        parseInt(hex.slice(0, 2), 16),
+        parseInt(hex.slice(2, 4), 16),
+        parseInt(hex.slice(4, 6), 16)
+      ];
+    }
+    const m = s.match(/[\d.]+/g);
+    return m ? [Number(m[0]), Number(m[1]), Number(m[2])] : [140, 140, 148];
+  }
+
+  let palette = {
+    rest: [91, 91, 96],
+    hover: [140, 140, 148],
+    active: [222, 222, 226]
+  };
+
+  function refreshPalette() {
+    const cs = getComputedStyle(document.documentElement);
+    palette = {
+      rest: parseHexOrRgb(cs.getPropertyValue('--grg-dot-rest')),
+      hover: parseHexOrRgb(cs.getPropertyValue('--grg-dot-hover')),
+      active: parseHexOrRgb(cs.getPropertyValue('--grg-dot-active'))
+    };
+  }
+
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  function smin(a, b, k) {
+    if (k <= 0.001) return a < b ? a : b;
+    const diff = a - b;
+    const absDiff = diff < 0 ? -diff : diff;
+    const h = absDiff < k ? (k - absDiff) / k : 0;
+    return (a < b ? a : b) - h * h * k * 0.25;
+  }
+
+  // 弹簧物理状态：静止收敛后完全停止 rAF
+  const springs = {
+    hover: { x: 0, v: 0, target: 0, k: 320, c: 26, epsX: 0.001, epsV: 0.005 },
+    merge: { x: 0, v: 0, target: 0, k: 360, c: 24, epsX: 0.001, epsV: 0.005 },
+    lagX: { x: 0, v: 0, target: 0, k: 165, c: 18.5, epsX: 0.012, epsV: 0.06 },
+    lagY: { x: 0, v: 0, target: 0, k: 165, c: 18.5, epsX: 0.012, epsV: 0.06 },
+    squash: { x: 0, v: 0, target: 0, k: 300, c: 22, epsX: 0.001, epsV: 0.005 },
+    height: { x: DEFAULT_H, v: 0, target: DEFAULT_H, k: 320, c: 28, epsX: 0.02, epsV: 0.08, active: false }
+  };
+
+  let currentHeight = DEFAULT_H;
+  let isHovering = false;
+  let isDragging = false;
+  let dragStartY = 0;
+  let dragStartX = 0;
+  let dragStartHeight = DEFAULT_H;
+  let lastMoveTime = 0;
+  let lastMoveX = 0;
+  let lastMoveY = 0;
+  let instVx = 0;
+  let instVy = 0;
+
+  let rafId = 0;
+  let lastFrameTime = 0;
+  let accumulator = 0;
+
+  function applyHeight(h) {
+    currentHeight = h;
+    textarea.style.height = `${h.toFixed(2)}px`;
+    const rounded = Math.round(clamp(h, MIN_H, MAX_H));
+    grip.setAttribute('aria-valuenow', String(rounded));
+    grip.setAttribute('aria-valuetext', `${rounded} pixels`);
+    sizeReadout.textContent = `${rounded} px`;
+  }
+
+  function renderGrip() {
+    if (!imgData) setupCanvas();
+    const data = imgData.data;
+
+    const hv = clamp(springs.hover.x, 0, 1.15);
+    const mgRaw = springs.merge.x;
+    const mg = clamp(mgRaw, -0.18, 1.22);
+    const mgClamped = clamp(mgRaw, 0, 1);
+    const lx = springs.lagX.x;
+    const ly = springs.lagY.x;
+    const sq = clamp(springs.squash.x, -0.35, 0.35);
+
+    const lagLen = Math.hypot(lx, ly);
+    const align = clamp(lagLen / 4.2, 0, 1);
+
+    // 静止与悬停态三圆坐标（右下直角三角形）
+    const restDist = lerp(6.6, 5.81, clamp(hv, 0, 1));
+    const restR = lerp(2.05, 2.17, clamp(hv, 0, 1));
+
+    // 凝聚态基准坐标与拖尾耦合对齐（形成对称花生束腰，无侧凸）
+    const m0x = 0.3;
+    const m0y = 0.3;
+    const m0r = 3.44 - 0.16 * align;
+
+    const m1x = lerp(-0.26, 0, align) + lx;
+    const m1y = lerp(-0.96, 0, align) + ly;
+    const m1r = 3.04;
+
+    const m2x = lerp(-0.96, 0, align) + lx * 0.98;
+    const m2y = lerp(-0.26, 0, align) + ly * 0.98;
+    const m2r = 2.96;
+
+    const c0x = ANCHOR_X + lerp(0, m0x, mg);
+    const c0y = ANCHOR_Y + lerp(0, m0y, mg);
+    const r0 = Math.max(1.2, lerp(restR, m0r, mg));
+
+    const c1x = ANCHOR_X + lerp(0, m1x, mg);
+    const c1y = ANCHOR_Y + lerp(-restDist, m1y, mg);
+    const r1 = Math.max(1.2, lerp(restR, m1r, mg));
+
+    const c2x = ANCHOR_X + lerp(-restDist, m2x, mg);
+    const c2y = ANCHOR_Y + lerp(0, m2y, mg);
+    const r2 = Math.max(1.2, lerp(restR, m2r, mg));
+
+    // 平滑融合半径 k：松手分裂途中经过 L 形桥接后利落断开
+    const kHover = lerp(0.02, 1.38, clamp(hv, 0, 1));
+    const kMerged = 5.42 + 0.085 * Math.min(lagLen, 11);
+    const mgCurve = Math.pow(mgClamped, 1.42);
+    const kBlend = lerp(kHover, kMerged, mgCurve);
+
+    // 颜色插值：rest -> hover -> active
+    const midR = lerp(palette.rest[0], palette.hover[0], clamp(hv, 0, 1));
+    const midG = lerp(palette.rest[1], palette.hover[1], clamp(hv, 0, 1));
+    const midB = lerp(palette.rest[2], palette.hover[2], clamp(hv, 0, 1));
+    const colR = Math.round(clamp(lerp(midR, palette.active[0], mgClamped), 0, 255));
+    const colG = Math.round(clamp(lerp(midG, palette.active[1], mgClamped), 0, 255));
+    const colB = Math.round(clamp(lerp(midB, palette.active[2], mgClamped), 0, 255));
+
+    // 越界橡皮筋挤压系数
+    const scaleX = 1 + Math.abs(sq) * 0.22;
+    const scaleY = 1 - Math.abs(sq) * 0.18;
+    const invSX = 1 / scaleX;
+    const invSY = 1 / scaleY;
+
+    // 仅扫描包围盒提升性能，盒外清零
+    const pad = kBlend * 0.5 + 4.5;
+    const minCssX = Math.max(0, Math.min(c0x - r0, c1x - r1, c2x - r2) - pad);
+    const maxCssX = Math.min(CANVAS_CSS, Math.max(c0x + r0, c1x + r1, c2x + r2) + pad);
+    const minCssY = Math.max(0, Math.min(c0y - r0, c1y - r1, c2y - r2) - pad);
+    const maxCssY = Math.min(CANVAS_CSS, Math.max(c0y + r0, c1y + r1, c2y + r2) + pad);
+
+    data.fill(0);
+
+    const x0 = Math.max(0, Math.floor(minCssX * dpr));
+    const x1 = Math.min(pixelW - 1, Math.ceil(maxCssX * dpr));
+    const y0 = Math.max(0, Math.floor(minCssY * dpr));
+    const y1 = Math.min(pixelH - 1, Math.ceil(maxCssY * dpr));
+    const invDpr = 1 / dpr;
+
+    for (let py = y0; py <= y1; py++) {
+      const cy = (py + 0.5) * invDpr;
+      const sy = ANCHOR_Y + (cy - ANCHOR_Y) * invSY;
+      const dy0 = sy - c0y;
+      const dy1 = sy - c1y;
+      const dy2 = sy - c2y;
+      const rowOffset = py * pixelW;
+
+      for (let px = x0; px <= x1; px++) {
+        const cx = (px + 0.5) * invDpr;
+        const sx = ANCHOR_X + (cx - ANCHOR_X) * invSX;
+
+        const dx0 = sx - c0x;
+        const dx1 = sx - c1x;
+        const dx2 = sx - c2x;
+
+        const d0 = Math.hypot(dx0, dy0) - r0;
+        const d1 = Math.hypot(dx1, dy1) - r1;
+        const d2 = Math.hypot(dx2, dy2) - r2;
+
+        const d = smin(smin(d0, d1, kBlend), d2, kBlend);
+        const alpha = 0.5 - d * dpr;
+
+        if (alpha > 0) {
+          const idx = (rowOffset + px) * 4;
+          data[idx] = colR;
+          data[idx + 1] = colG;
+          data[idx + 2] = colB;
+          data[idx + 3] = alpha >= 1 ? 255 : Math.round(alpha * 255);
+        }
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  function stepSpring(s, dt) {
+    const force = -s.k * (s.x - s.target) - s.c * s.v;
+    s.v += force * dt;
+    s.x += s.v * dt;
+  }
+
+  function isSpringSettled(s) {
+    return Math.abs(s.x - s.target) < (s.epsX || 0.001) && Math.abs(s.v) < (s.epsV || 0.005);
+  }
+
+  function snapAllToTarget() {
+    for (const key of ['hover', 'merge', 'lagX', 'lagY', 'squash']) {
+      springs[key].x = springs[key].target;
+      springs[key].v = 0;
+    }
+    if (springs.height.active) {
+      springs.height.x = springs.height.target;
+      springs.height.v = 0;
+      springs.height.active = false;
+      applyHeight(springs.height.target);
+    }
+    renderGrip();
+  }
+
+  function tick(now) {
+    rafId = 0;
+    if (reducedMql.matches) {
+      instVx = 0;
+      instVy = 0;
+      springs.lagX.target = 0;
+      springs.lagY.target = 0;
+      springs.squash.target = 0;
+      snapAllToTarget();
+      return;
+    }
+
+    const elapsed = Math.min((now - lastFrameTime) / 1000, 0.048);
+    lastFrameTime = now;
+    accumulator += elapsed;
+
+    while (accumulator >= DT) {
+      if (isDragging) {
+        instVx *= 0.982;
+        instVy *= 0.982;
+        if (Math.abs(instVx) < 0.4) instVx = 0;
+        if (Math.abs(instVy) < 0.4) instVy = 0;
+        springs.lagY.target = clamp(-instVy * 0.022, -13.5, 13.5);
+        springs.lagX.target = clamp(
+          -instVx * 0.014 - Math.sign(instVy) * Math.min(Math.abs(instVy) * 0.0042, 2.4),
+          -6.5,
+          6.5
+        );
+      }
+
+      stepSpring(springs.hover, DT);
+      stepSpring(springs.merge, DT);
+      stepSpring(springs.lagX, DT);
+      stepSpring(springs.lagY, DT);
+      stepSpring(springs.squash, DT);
+      if (springs.height.active) {
+        stepSpring(springs.height, DT);
+      }
+      accumulator -= DT;
+    }
+
+    if (springs.height.active) {
+      applyHeight(springs.height.x);
+      if (isSpringSettled(springs.height)) {
+        springs.height.x = springs.height.target;
+        springs.height.v = 0;
+        springs.height.active = false;
+        applyHeight(springs.height.target);
+      }
+    }
+
+    const velocityIdle = Math.abs(instVx) < 0.5 && Math.abs(instVy) < 0.5;
+    const allSettled =
+      velocityIdle &&
+      !springs.height.active &&
+      isSpringSettled(springs.hover) &&
+      isSpringSettled(springs.merge) &&
+      isSpringSettled(springs.lagX) &&
+      isSpringSettled(springs.lagY) &&
+      isSpringSettled(springs.squash);
+
+    if (allSettled) {
+      instVx = 0;
+      instVy = 0;
+      snapAllToTarget();
+      return;
+    }
+
+    renderGrip();
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function wakePhysics() {
+    if (reducedMql.matches) {
+      snapAllToTarget();
+      return;
+    }
+    if (!rafId) {
+      lastFrameTime = performance.now();
+      accumulator = 0;
+      rafId = window.requestAnimationFrame(tick);
+    }
+  }
+
+  function setMergeTarget(val) {
+    springs.merge.target = val;
+    if (val > 0.5) {
+      springs.merge.k = 360;
+      springs.merge.c = 24;
+    } else {
+      springs.merge.k = 295;
+      springs.merge.c = 22.5;
+    }
+  }
+
+  // 指针交互
+  grip.addEventListener('pointerenter', () => {
+    isHovering = true;
+    springs.hover.target = 1;
+    wakePhysics();
+  });
+
+  grip.addEventListener('pointerleave', () => {
+    isHovering = false;
+    if (!isDragging) {
+      springs.hover.target = 0;
+      wakePhysics();
+    }
+  });
+
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    isDragging = true;
+    springs.height.active = false;
+    dragStartY = e.clientY;
+    dragStartX = e.clientX;
+    dragStartHeight = clamp(currentHeight, MIN_H, MAX_H);
+    lastMoveTime = performance.now();
+    lastMoveX = e.clientX;
+    lastMoveY = e.clientY;
+    instVx = 0;
+    instVy = 0;
+
+    box.dataset.dragging = 'true';
+    sizeReadout.dataset.active = 'true';
+    springs.hover.target = 1;
+    setMergeTarget(1);
+    wakePhysics();
+  });
+
+  grip.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const now = performance.now();
+    const dtMs = Math.max(now - lastMoveTime, 4);
+    const dx = e.clientX - lastMoveX;
+    const dy = e.clientY - lastMoveY;
+
+    const rawVx = (dx / dtMs) * 1000;
+    const rawVy = (dy / dtMs) * 1000;
+    instVx = instVx * 0.42 + rawVx * 0.58;
+    instVy = instVy * 0.42 + rawVy * 0.58;
+
+    lastMoveTime = now;
+    lastMoveX = e.clientX;
+    lastMoveY = e.clientY;
+
+    const rawHeight = dragStartHeight + (e.clientY - dragStartY);
+    const clamped = clamp(rawHeight, MIN_H, MAX_H);
+    let visualHeight = clamped;
+
+    if (rawHeight < MIN_H) {
+      const over = MIN_H - rawHeight;
+      visualHeight = MIN_H - Math.min(Math.log1p(over) * 1.5, 4.5);
+      springs.squash.target = clamp(over / 55, 0, 0.32);
+    } else if (rawHeight > MAX_H) {
+      const over = rawHeight - MAX_H;
+      visualHeight = MAX_H + Math.min(Math.log1p(over) * 1.5, 4.5);
+      springs.squash.target = clamp(over / 55, 0, 0.32);
+    } else {
+      springs.squash.target = 0;
+    }
+
+    applyHeight(visualHeight);
+    wakePhysics();
+  });
+
+  function endDrag(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    if (e && grip.hasPointerCapture && grip.hasPointerCapture(e.pointerId)) {
+      grip.releasePointerCapture(e.pointerId);
+    }
+    box.dataset.dragging = 'false';
+    sizeReadout.dataset.active = 'false';
+    instVx = 0;
+    instVy = 0;
+    springs.lagX.target = 0;
+    springs.lagY.target = 0;
+    springs.squash.target = 0;
+    setMergeTarget(0);
+    springs.hover.target = isHovering ? 1 : 0;
+
+    const clamped = clamp(currentHeight, MIN_H, MAX_H);
+    if (Math.abs(currentHeight - clamped) > 0.05) {
+      springs.height.x = currentHeight;
+      springs.height.v = 0;
+      springs.height.target = clamped;
+      springs.height.active = true;
+    }
+    wakePhysics();
+  }
+
+  grip.addEventListener('pointerup', endDrag);
+  grip.addEventListener('pointercancel', endDrag);
+
+  // 双击弹簧平滑重置为默认高度 118px
+  grip.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    springs.height.x = currentHeight;
+    springs.height.v = 0;
+    springs.height.target = DEFAULT_H;
+    springs.height.active = true;
+    if (!reducedMql.matches) {
+      springs.merge.v += 5.2;
+      springs.lagY.v += (DEFAULT_H < currentHeight ? 42 : -42);
+    }
+    wakePhysics();
+  });
+
+  // 键盘无障碍调整与液滴弹跳反馈
+  grip.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 40 : 16;
+    let next = null;
+    let impulseDir = 0;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      next = clamp(Math.round(springs.height.active ? springs.height.target : currentHeight) + step, MIN_H, MAX_H);
+      impulseDir = -1;
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      next = clamp(Math.round(springs.height.active ? springs.height.target : currentHeight) - step, MIN_H, MAX_H);
+      impulseDir = 1;
+    } else if (e.key === 'Home') {
+      next = MIN_H;
+      impulseDir = 1;
+    } else if (e.key === 'End') {
+      next = MAX_H;
+      impulseDir = -1;
+    }
+
+    if (next === null) return;
+    e.preventDefault();
+    springs.height.x = currentHeight;
+    springs.height.target = next;
+    springs.height.active = true;
+
+    if (!reducedMql.matches) {
+      springs.merge.x = Math.max(springs.merge.x, 0.72);
+      springs.merge.v = 3.5;
+      setMergeTarget(0);
+      springs.lagY.v += impulseDir * 56;
+      springs.lagX.v += impulseDir * 14;
+    }
+    wakePhysics();
+  });
+
+  grip.addEventListener('focus', () => {
+    sizeReadout.dataset.active = 'true';
+  });
+  grip.addEventListener('blur', () => {
+    if (!isDragging) sizeReadout.dataset.active = 'false';
+  });
+
+  // 主题与 DPR 响应（即时重绘，零空闲 rAF）
+  function handleThemeOrDprChange() {
+    setupCanvas();
+    refreshPalette();
+    renderGrip();
+  }
+
+  darkMql.addEventListener('change', handleThemeOrDprChange);
+  window.addEventListener('resize', handleThemeOrDprChange);
+  new MutationObserver(handleThemeOrDprChange).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme']
+  });
+
+  // 预热字体并解析 URL 定格态（?state=rest|hover|held|drag & ?height=96..320）
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 14px Inter'),
+      document.fonts.load('500 13px Inter')
+    ]).catch(() => {});
+  }
+
+  setupCanvas();
+  refreshPalette();
+
+  const params = new URLSearchParams(window.location.search);
+  const stateParam = params.get('state') || 'rest';
+  const heightParam = params.get('height');
+  const parsedH = heightParam !== null ? Number(heightParam) : NaN;
+
+  let initH = stateParam === 'drag' ? 176 : DEFAULT_H;
+  if (Number.isFinite(parsedH)) {
+    initH = clamp(parsedH, MIN_H, MAX_H);
+  }
+
+  applyHeight(initH);
+  springs.height.x = initH;
+  springs.height.target = initH;
+
+  if (stateParam === 'hover') {
+    springs.hover.x = springs.hover.target = 1;
+  } else if (stateParam === 'held') {
+    springs.hover.x = springs.hover.target = 1;
+    springs.merge.x = springs.merge.target = 1;
+    sizeReadout.dataset.active = 'true';
+  } else if (stateParam === 'drag') {
+    springs.hover.x = springs.hover.target = 1;
+    springs.merge.x = springs.merge.target = 1;
+    springs.lagX.x = springs.lagX.target = -2.9;
+    springs.lagY.x = springs.lagY.target = -8.9;
+    box.dataset.dragging = 'true';
+    sizeReadout.dataset.active = 'true';
+  }
+
+  renderGrip();
+})();
+</script>
+</body>
+</html>
