@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  技法复刻：参考 Open UI 条目 Score Gauge Needle Sweep Count（https://github.com/21ar/open-ui/blob/main/guides/shots/0602/DESIGN.md），仅观察公开视频与可见行为独立原创实现，零源码复用，MIT。
+  Technique study after Open UI: Score Gauge Needle Sweep Count (https://github.com/21ar/open-ui/blob/main/guides/shots/0602/DESIGN.md). Original implementation written from scratch based solely on public video observation and visible behavior, zero source code reuse, MIT.
+-->
+<title>Model Readiness Score Gauge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    var t = params.get('theme');
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.dataset.theme = t;
+    }
+    if (params.get('static') === '1' || (params.has('static') && params.get('static') !== '0')) {
+      document.documentElement.dataset.static = '1';
+    }
+  })();
+</script>
+<style>
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --bg: #F8F9FA;
+    --surface: #FFFFFF;
+    --hub-bg: #FFFFFF;
+    --border: rgba(15, 23, 42, 0.08);
+    --fg: #111827;
+    --fg-muted: #5B6472;
+    --pill-bg: #F1F3F6;
+    --pill-hover-bg: #E5E9EF;
+    --pill-active-bg: #111827;
+    --pill-active-fg: #FFFFFF;
+    --slider-track: #E5E7EB;
+    --slider-thumb-bg: #FFFFFF;
+    --slider-thumb-border: rgba(15, 23, 42, 0.24);
+    --focus-ring: rgba(17, 24, 39, 0.32);
+    --band-accent: #367A1A;
+    --slider-pct: 70.875%;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 12px 32px -8px rgba(15, 23, 42, 0.08);
+    --shadow-hub: 0 6px 18px rgba(15, 23, 42, 0.09), 0 1px 3px rgba(15, 23, 42, 0.06);
+    --shadow-thumb: 0 1px 3px rgba(15, 23, 42, 0.18);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #101214;
+      --surface: #171A1E;
+      --hub-bg: #1E2228;
+      --border: rgba(248, 250, 252, 0.09);
+      --fg: #F3F4F6;
+      --fg-muted: #9CA3AF;
+      --pill-bg: #22262E;
+      --pill-hover-bg: #2B303B;
+      --pill-active-bg: #F3F4F6;
+      --pill-active-fg: #111827;
+      --slider-track: #272C35;
+      --slider-thumb-bg: #F3F4F6;
+      --slider-thumb-border: rgba(0, 0, 0, 0.35);
+      --focus-ring: rgba(243, 244, 246, 0.40);
+      --band-accent: #A3E635;
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.42), 0 16px 36px -10px rgba(0, 0, 0, 0.52);
+      --shadow-hub: 0 8px 20px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.32);
+      --shadow-thumb: 0 1px 4px rgba(0, 0, 0, 0.45);
+    }
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101214;
+    --surface: #171A1E;
+    --hub-bg: #1E2228;
+    --border: rgba(248, 250, 252, 0.09);
+    --fg: #F3F4F6;
+    --fg-muted: #9CA3AF;
+    --pill-bg: #22262E;
+    --pill-hover-bg: #2B303B;
+    --pill-active-bg: #F3F4F6;
+    --pill-active-fg: #111827;
+    --slider-track: #272C35;
+    --slider-thumb-bg: #F3F4F6;
+    --slider-thumb-border: rgba(0, 0, 0, 0.35);
+    --focus-ring: rgba(243, 244, 246, 0.40);
+    --band-accent: #A3E635;
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.42), 0 16px 36px -10px rgba(0, 0, 0, 0.52);
+    --shadow-hub: 0 8px 20px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.32);
+    --shadow-thumb: 0 1px 4px rgba(0, 0, 0, 0.45);
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .sgs-preheat-400 { font-weight: 400; }
+  .sgs-preheat-500 { font-weight: 500; }
+  .sgs-preheat-600 { font-weight: 600; }
+  .sgs-preheat-700 { font-weight: 700; }
+
+  .sgs-stage {
+    min-height: 100vh;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: var(--bg);
+    color: var(--fg);
+    overflow-x: clip;
+  }
+
+  .sgs-card {
+    width: 100%;
+    max-width: 396px;
+    padding: 20px 24px 18px;
+    border-radius: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  @media (max-width: 399px) {
+    .sgs-card {
+      padding: 18px 16px 16px;
+    }
+  }
+
+  .sgs-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .sgs-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    letter-spacing: -0.01em;
+    color: var(--fg);
+  }
+
+  .sgs-head-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .sgs-band {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--band-accent);
+  }
+
+  .sgs-replay {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    background: var(--pill-bg);
+    color: var(--fg-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    outline: none;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 140ms ease;
+  }
+
+  .sgs-replay svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .sgs-replay:hover {
+      background: var(--pill-hover-bg);
+      color: var(--fg);
+    }
+  }
+
+  .sgs-replay:active {
+    transform: scale(0.92);
+  }
+
+  .sgs-replay:focus-visible {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  .sgs-gauge-box {
+    position: relative;
+    width: 224px;
+    height: 206px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    border-radius: 18px;
+    outline: none;
+    transition: box-shadow 140ms ease;
+  }
+
+  .sgs-gauge-box:focus-visible {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  .sgs-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 224px;
+    height: 224px;
+    display: block;
+    pointer-events: none;
+  }
+
+  .sgs-hub {
+    position: absolute;
+    top: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 92px;
+    height: 92px;
+    border-radius: 9999px;
+    background: var(--hub-bg);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-hub);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .sgs-score {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    color: var(--band-accent);
+    font-variant-numeric: tabular-nums; /* tnum-checked: bare integer without comma or colon */
+  }
+
+  .sgs-score-sub {
+    margin-top: 2px;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+
+  .sgs-scale {
+    position: absolute;
+    bottom: 2px;
+    left: 26px;
+    right: 26px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 14px;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums; /* tnum-checked: bare integer without comma or colon */
+    pointer-events: none;
+  }
+
+  .sgs-slider-wrap {
+    width: 100%;
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+  }
+
+  .sgs-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 22px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+  }
+
+  .sgs-slider::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--band-accent) 0%,
+      var(--band-accent) var(--slider-pct),
+      var(--slider-track) var(--slider-pct),
+      var(--slider-track) 100%
+    );
+  }
+
+  .sgs-slider::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--band-accent) 0%,
+      var(--band-accent) var(--slider-pct),
+      var(--slider-track) var(--slider-pct),
+      var(--slider-track) 100%
+    );
+  }
+
+  .sgs-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -6px;
+    border-radius: 9999px;
+    background: var(--slider-thumb-bg);
+    border: 2px solid var(--band-accent);
+    box-shadow: var(--shadow-thumb);
+    transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease;
+  }
+
+  .sgs-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: var(--slider-thumb-bg);
+    border: 2px solid var(--band-accent);
+    box-shadow: var(--shadow-thumb);
+    transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease;
+  }
+
+  .sgs-slider:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  .sgs-slider:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  .sgs-presets {
+    width: 100%;
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .sgs-pill {
+    min-width: 0;
+    height: 30px;
+    padding: 0 6px;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    background: var(--pill-bg);
+    color: var(--fg-muted);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    outline: none;
+    font-variant-numeric: tabular-nums; /* tnum-checked: space-separated label and integer without comma or colon */
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 140ms ease;
+  }
+
+  @media (max-width: 380px) {
+    .sgs-pill {
+      font-size: 11px;
+      padding: 0 4px;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .sgs-pill:hover:not([aria-pressed="true"]) {
+      background: var(--pill-hover-bg);
+      color: var(--fg);
+    }
+  }
+
+  .sgs-pill:active {
+    transform: scale(0.96);
+  }
+
+  .sgs-pill[aria-pressed="true"] {
+    background: var(--pill-active-bg);
+    color: var(--pill-active-fg);
+    border-color: transparent;
+  }
+
+  .sgs-pill:focus-visible {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sgs-replay,
+    .sgs-pill,
+    .sgs-slider::-webkit-slider-thumb,
+    .sgs-slider::-moz-range-thumb {
+      transition-duration: 0ms;
+    }
+    .sgs-replay:active,
+    .sgs-pill:active {
+      transform: none;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .sgs-card,
+    .sgs-hub,
+    .sgs-replay,
+    .sgs-pill {
+      border-color: currentColor;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="sr-only" aria-hidden="true">
+  <span class="sgs-preheat-400">Model Readiness</span>
+  <span class="sgs-preheat-500">SCORE 100 900</span>
+  <span class="sgs-preheat-600">Optimal Balanced Needs Tuning</span>
+  <span class="sgs-preheat-700">667 842</span>
+</div>
+
+<main class="sgs-stage">
+  <section class="sgs-card" aria-labelledby="sgsTitle">
+    <header class="sgs-head">
+      <h1 class="sgs-title" id="sgsTitle">Model Readiness</h1>
+      <div class="sgs-head-right">
+        <span class="sgs-band" id="sgsBand">Optimal</span>
+        <button
+          type="button"
+          class="sgs-replay"
+          id="sgsReplayBtn"
+          aria-label="Replay gauge sweep"
+          title="Replay gauge sweep"
+        >
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M13 8A5 5 0 1 1 11.4 4.35M13 3.2V6.2H10"
+              stroke="currentColor"
+              stroke-width="1.65"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div
+      class="sgs-gauge-box"
+      id="sgsGaugeBox"
+      tabindex="0"
+      role="button"
+      aria-label="Replay readiness gauge sweep"
+    >
+      <canvas class="sgs-canvas" id="sgsCanvas" width="224" height="224"></canvas>
+      <div class="sgs-hub">
+        <span class="sgs-score" id="sgsScore">667</span>
+        <span class="sgs-score-sub">SCORE</span>
+      </div>
+      <div class="sgs-scale" aria-hidden="true">
+        <span>100</span>
+        <span>900</span>
+      </div>
+    </div>
+
+    <div class="sgs-slider-wrap">
+      <input
+        type="range"
+        class="sgs-slider"
+        id="sgsSlider"
+        min="100"
+        max="900"
+        step="1"
+        value="667"
+        aria-label="Model readiness score"
+      >
+    </div>
+
+    <div class="sgs-presets" role="group" aria-label="Score presets">
+      <button type="button" class="sgs-pill" data-score="247" aria-pressed="false">Low 247</button>
+      <button type="button" class="sgs-pill" data-score="485" aria-pressed="false">Fair 485</button>
+      <button type="button" class="sgs-pill" data-score="667" aria-pressed="true">Optimal 667</button>
+      <button type="button" class="sgs-pill" data-score="842" aria-pressed="false">Peak 842</button>
+    </div>
+
+    <div class="sr-only" id="sgsLive" aria-live="polite" aria-atomic="true"></div>
+  </section>
+</main>
+
+<script>
+  (function () {
+    if (document.fonts && document.fonts.load) {
+      Promise.all([
+        document.fonts.load('400 16px Inter'),
+        document.fonts.load('500 16px Inter'),
+        document.fonts.load('600 16px Inter'),
+        document.fonts.load('700 16px Inter')
+      ]).catch(function () {});
+    }
+
+    var MIN_SCORE = 100;
+    var MAX_SCORE = 900;
+    var START_ANGLE = 0.75 * Math.PI;
+    var SWEEP_ANGLE = 1.5 * Math.PI;
+    var END_ANGLE = START_ANGLE + SWEEP_ANGLE;
+    var LOGICAL_SIZE = 224;
+    var CX = 112;
+    var CY = 112;
+    var R_OUTER = 98;
+    var R_INNER = 46;
+
+    var PALETTES = {
+      light: {
+        low: {
+          label: 'Needs Tuning',
+          track: [253, 236, 236],
+          stroke: [250, 204, 204],
+          c0: [252, 165, 165],
+          c1: [239, 68, 68],
+          c2: [220, 38, 38],
+          needle: [127, 29, 29],
+          num: [185, 28, 28],
+          tick: [185, 28, 28, 0.24]
+        },
+        mid: {
+          label: 'Balanced',
+          track: [254, 245, 225],
+          stroke: [251, 228, 180],
+          c0: [253, 230, 138],
+          c1: [245, 158, 11],
+          c2: [217, 119, 6],
+          needle: [120, 53, 15],
+          num: [180, 83, 9],
+          tick: [180, 83, 9, 0.24]
+        },
+        high: {
+          label: 'Optimal',
+          track: [236, 249, 226],
+          stroke: [212, 240, 191],
+          c0: [194, 242, 150],
+          c1: [126, 206, 76],
+          c2: [82, 168, 41],
+          needle: [39, 91, 18],
+          num: [54, 122, 26],
+          tick: [54, 122, 26, 0.24]
+        }
+      },
+      dark: {
+        low: {
+          label: 'Needs Tuning',
+          track: [44, 24, 26],
+          stroke: [71, 36, 40],
+          c0: [153, 27, 27],
+          c1: [220, 38, 38],
+          c2: [248, 113, 113],
+          needle: [254, 226, 226],
+          num: [252, 165, 165],
+          tick: [252, 165, 165, 0.28]
+        },
+        mid: {
+          label: 'Balanced',
+          track: [43, 34, 20],
+          stroke: [68, 52, 28],
+          c0: [146, 64, 14],
+          c1: [217, 119, 6],
+          c2: [251, 191, 36],
+          needle: [254, 243, 199],
+          num: [252, 211, 77],
+          tick: [252, 211, 77, 0.28]
+        },
+        high: {
+          label: 'Optimal',
+          track: [26, 41, 24],
+          stroke: [38, 63, 34],
+          c0: [78, 138, 46],
+          c1: [116, 201, 71],
+          c2: [155, 232, 109],
+          needle: [236, 252, 203],
+          num: [163, 230, 53],
+          tick: [163, 230, 53, 0.28]
+        }
+      }
+    };
+
+    var params = new URLSearchParams(window.location.search);
+    var isStatic = document.documentElement.dataset.static === '1';
+    var darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+    var reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    function clampScore(raw, fallback) {
+      if (raw === null || raw === '') return fallback;
+      var n = Number(raw);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.min(MAX_SCORE, Math.max(MIN_SCORE, Math.round(n)));
+    }
+
+    var targetScore = clampScore(params.get('score'), 667);
+
+    var cardEl = document.querySelector('.sgs-card');
+    var bandEl = document.getElementById('sgsBand');
+    var replayBtn = document.getElementById('sgsReplayBtn');
+    var gaugeBox = document.getElementById('sgsGaugeBox');
+    var canvas = document.getElementById('sgsCanvas');
+    var ctx = canvas.getContext('2d');
+    var scoreEl = document.getElementById('sgsScore');
+    var sliderEl = document.getElementById('sgsSlider');
+    var pillEls = Array.prototype.slice.call(document.querySelectorAll('.sgs-pill'));
+    var liveEl = document.getElementById('sgsLive');
+
+    function isDarkTheme() {
+      var explicit = document.documentElement.dataset.theme;
+      if (explicit === 'dark') return true;
+      if (explicit === 'light') return false;
+      return darkMql.matches;
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function rgbStr(arr) {
+      return 'rgb(' + Math.round(arr[0]) + ', ' + Math.round(arr[1]) + ', ' + Math.round(arr[2]) + ')';
+    }
+
+    function rgbaStr(arr) {
+      return (
+        'rgba(' +
+        Math.round(arr[0]) +
+        ', ' +
+        Math.round(arr[1]) +
+        ', ' +
+        Math.round(arr[2]) +
+        ', ' +
+        arr[3].toFixed(3) +
+        ')'
+      );
+    }
+
+    function mixArr(a, b, t) {
+      var out = [];
+      for (var i = 0; i < a.length; i++) {
+        out.push(lerp(a[i], b[i], t));
+      }
+      return out;
+    }
+
+    function blendBands(bA, bB, t, label) {
+      return {
+        label: label,
+        track: mixArr(bA.track, bB.track, t),
+        stroke: mixArr(bA.stroke, bB.stroke, t),
+        c0: mixArr(bA.c0, bB.c0, t),
+        c1: mixArr(bA.c1, bB.c1, t),
+        c2: mixArr(bA.c2, bB.c2, t),
+        needle: mixArr(bA.needle, bB.needle, t),
+        num: mixArr(bA.num, bB.num, t),
+        tick: mixArr(bA.tick, bB.tick, t)
+      };
+    }
+
+    function resolveBand(scoreVal) {
+      var pal = isDarkTheme() ? PALETTES.dark : PALETTES.light;
+      var rounded = Math.round(scoreVal);
+      var label = rounded >= 600 ? pal.high.label : rounded >= 400 ? pal.mid.label : pal.low.label;
+
+      if (scoreVal <= 385) return pal.low;
+      if (scoreVal < 415) {
+        var t1 = (scoreVal - 385) / 30;
+        return blendBands(pal.low, pal.mid, t1, label);
+      }
+      if (scoreVal <= 585) return pal.mid;
+      if (scoreVal < 615) {
+        var t2 = (scoreVal - 585) / 30;
+        return blendBands(pal.mid, pal.high, t2, label);
+      }
+      return pal.high;
+    }
+
+    var currentDpr = 0;
+    function syncCanvasResolution() {
+      var dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+      if (dpr !== currentDpr) {
+        currentDpr = dpr;
+        canvas.width = Math.round(LOGICAL_SIZE * dpr);
+        canvas.height = Math.round(LOGICAL_SIZE * dpr);
+      }
+    }
+
+    var spring = {
+      pos: isStatic || reducedMql.matches ? targetScore : MIN_SCORE,
+      vel: 0,
+      target: targetScore,
+      k: 88,
+      d: 18.2,
+      m: 1.0
+    };
+
+    var rafId = null;
+    var lastTs = 0;
+
+    function syncControls(targetVal, announce) {
+      sliderEl.value = String(targetVal);
+      var pct = ((targetVal - MIN_SCORE) / (MAX_SCORE - MIN_SCORE)) * 100;
+      cardEl.style.setProperty('--slider-pct', pct.toFixed(2) + '%');
+      for (var i = 0; i < pillEls.length; i++) {
+        var pScore = Number(pillEls[i].getAttribute('data-score'));
+        pillEls[i].setAttribute('aria-pressed', pScore === targetVal ? 'true' : 'false');
+      }
+      if (announce) {
+        var bandInfo = resolveBand(targetVal);
+        liveEl.textContent = 'Model readiness score ' + targetVal + ', ' + bandInfo.label;
+      }
+    }
+
+    function drawGauge() {
+      syncCanvasResolution();
+      var dpr = currentDpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, LOGICAL_SIZE, LOGICAL_SIZE);
+
+      var val = Math.min(MAX_SCORE, Math.max(MIN_SCORE, spring.pos));
+      var progress = (val - MIN_SCORE) / (MAX_SCORE - MIN_SCORE);
+      var band = resolveBand(val);
+      var accentCss = rgbStr(band.num);
+
+      cardEl.style.setProperty('--band-accent', accentCss);
+      bandEl.textContent = band.label;
+      scoreEl.textContent = String(Math.round(val));
+
+      // 1) Base 270-deg track ring sector + 1px outer arc border
+      ctx.beginPath();
+      ctx.arc(CX, CY, R_OUTER, START_ANGLE, END_ANGLE, false);
+      ctx.arc(CX, CY, R_INNER, END_ANGLE, START_ANGLE, true);
+      ctx.closePath();
+      ctx.fillStyle = rgbStr(band.track);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(CX, CY, R_OUTER - 0.5, START_ANGLE, END_ANGLE, false);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = rgbStr(band.stroke);
+      ctx.stroke();
+
+      // 2) Conic-gradient swept progress sector
+      var curAngle = START_ANGLE + progress * SWEEP_ANGLE;
+      if (progress > 0.002) {
+        var grad = ctx.createConicGradient(START_ANGLE, CX, CY);
+        grad.addColorStop(0, rgbStr(band.c0));
+        grad.addColorStop(0.375, rgbStr(band.c1));
+        grad.addColorStop(0.75, rgbStr(band.c2));
+        grad.addColorStop(1, rgbStr(band.c0));
+
+        ctx.beginPath();
+        ctx.arc(CX, CY, R_OUTER, START_ANGLE, curAngle, false);
+        ctx.arc(CX, CY, R_INNER, curAngle, START_ANGLE, true);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+
+      // 3) Inner 25 fine scale ticks
+      ctx.strokeStyle = rgbaStr(band.tick);
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      for (var i = 0; i < 25; i++) {
+        var tickAngle = START_ANGLE + (i / 24) * SWEEP_ANGLE;
+        var cosT = Math.cos(tickAngle);
+        var sinT = Math.sin(tickAngle);
+        ctx.beginPath();
+        ctx.moveTo(CX + (R_INNER + 4) * cosT, CY + (R_INNER + 4) * sinT);
+        ctx.lineTo(CX + (R_INNER + 10) * cosT, CY + (R_INNER + 10) * sinT);
+        ctx.stroke();
+      }
+
+      // 4) Damped leading-edge needle
+      var cosN = Math.cos(curAngle);
+      var sinN = Math.sin(curAngle);
+      ctx.save();
+      ctx.shadowColor = isDarkTheme() ? 'rgba(0, 0, 0, 0.36)' : 'rgba(15, 23, 42, 0.16)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1;
+      ctx.beginPath();
+      ctx.moveTo(CX + (R_INNER + 2) * cosN, CY + (R_INNER + 2) * sinN);
+      ctx.lineTo(CX + (R_INNER + 26) * cosN, CY + (R_INNER + 26) * sinN);
+      ctx.strokeStyle = rgbStr(band.needle);
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function stepGaugeSpring(dt) {
+      var sub = 4;
+      var h = (dt * 1.1) / sub;
+      for (var i = 0; i < sub; i++) {
+        var force = -spring.k * (spring.pos - spring.target) - spring.d * spring.vel;
+        var acc = force / spring.m;
+        spring.vel += acc * h;
+        spring.pos += spring.vel * h;
+      }
+      if (Math.abs(spring.pos - spring.target) < 0.08 && Math.abs(spring.vel) < 0.08) {
+        spring.pos = spring.target;
+        spring.vel = 0;
+        return true;
+      }
+      return false;
+    }
+
+    function tick(now) {
+      rafId = null;
+      var dt = lastTs ? Math.min(0.032, Math.max(0.001, (now - lastTs) / 1000)) : 0.016;
+      lastTs = now;
+
+      var settled = stepGaugeSpring(dt);
+      drawGauge();
+
+      if (!settled) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        lastTs = 0;
+      }
+    }
+
+    function ensureLoop() {
+      if (rafId === null) {
+        lastTs = 0;
+        rafId = window.requestAnimationFrame(tick);
+      }
+    }
+
+    function animateToScore(nextTarget, mode, announce) {
+      targetScore = Math.min(MAX_SCORE, Math.max(MIN_SCORE, Math.round(nextTarget)));
+      spring.target = targetScore;
+      syncControls(targetScore, announce);
+
+      if (isStatic || reducedMql.matches) {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        spring.pos = targetScore;
+        spring.vel = 0;
+        drawGauge();
+        return;
+      }
+
+      if (mode === 'drag') {
+        spring.k = 360;
+        spring.d = 34;
+      } else {
+        spring.k = 88;
+        spring.d = 18.2;
+      }
+
+      if (mode === 'replay') {
+        spring.pos = MIN_SCORE;
+        spring.vel = 0;
+        drawGauge();
+      }
+
+      if (Math.abs(spring.pos - spring.target) < 0.08 && Math.abs(spring.vel) < 0.08) {
+        spring.pos = spring.target;
+        spring.vel = 0;
+        drawGauge();
+        return;
+      }
+      ensureLoop();
+    }
+
+    // Initial render & optional initial sweep
+    syncControls(targetScore, false);
+    drawGauge();
+    if (!isStatic && !reducedMql.matches && spring.pos !== spring.target) {
+      ensureLoop();
+    }
+
+    sliderEl.addEventListener('input', function () {
+      animateToScore(Number(sliderEl.value), 'drag', false);
+    });
+
+    sliderEl.addEventListener('change', function () {
+      var bandInfo = resolveBand(targetScore);
+      liveEl.textContent = 'Model readiness score ' + targetScore + ', ' + bandInfo.label;
+    });
+
+    for (var i = 0; i < pillEls.length; i++) {
+      pillEls[i].addEventListener('click', function () {
+        var next = Number(this.getAttribute('data-score'));
+        animateToScore(next, 'sweep', true);
+      });
+    }
+
+    function replaySweep() {
+      animateToScore(targetScore, 'replay', true);
+    }
+
+    replayBtn.addEventListener('click', replaySweep);
+    gaugeBox.addEventListener('click', replaySweep);
+    gaugeBox.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        replaySweep();
+      }
+    });
+
+    window.addEventListener('keydown', function (e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        replaySweep();
+      } else if (e.key >= '1' && e.key <= '4' && document.activeElement !== sliderEl) {
+        var idx = Number(e.key) - 1;
+        if (pillEls[idx]) {
+          e.preventDefault();
+          animateToScore(Number(pillEls[idx].getAttribute('data-score')), 'sweep', true);
+        }
+      }
+    });
+
+    // Immediate Canvas redraw on system or attribute theme changes
+    darkMql.addEventListener('change', function () {
+      drawGauge();
+    });
+
+    var themeObserver = new MutationObserver(function () {
+      drawGauge();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme']
+    });
+
+    window.addEventListener('resize', function () {
+      drawGauge();
+    });
+
+    reducedMql.addEventListener('change', function () {
+      if (reducedMql.matches && rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+        spring.pos = spring.target;
+        spring.vel = 0;
+        drawGauge();
+      }
+    });
+  })();
+</script>
+</body>
+</html>
