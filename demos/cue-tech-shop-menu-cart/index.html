@@ -1,0 +1,2054 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<title>Loom — Art Prints, Pressed to Order</title>
+<!--
+  技法复刻：参考 Cue · ShopMenu Header With Cart（https://www.cuedesign.space/?c=cue411），代码、文案、品牌、艺术版画内联 SVG 插图与交互逻辑全部原创自写，MIT License。
+  核心技法：左右双胶囊顶栏带共享曲线滑动高亮块（0.5s cubic-bezier(0.165, 0.84, 0.44, 1)）、四面板一步互斥下拉浮层（Shop 双分组激活色互换、Series 叠层缩放交叉淡入、Studio 极简线稿说明切换、Cart 行内折叠步进与合计动态展开）及主展示 Bento 画廊缩放退后景深。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --sm-font: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --sm-page: #ffffff;
+  --sm-box: #f7f7f7;
+  --sm-card: #f0f0f0;
+  --sm-picked: #d9d9d9;
+  --sm-hover: #cfcfcf;
+  --sm-fg: #2b2b2b;
+  --sm-fg-inv: #ffffff;
+  --sm-muted: #6b6b6b;
+  --sm-ring: rgba(43, 43, 43, 0.42);
+  --sm-paper: #f2efe9;
+  --sm-paper-frame: #e5e1d9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --sm-page: #0b0b0b;
+    --sm-box: #131313;
+    --sm-card: #1a1a1a;
+    --sm-picked: #303030;
+    --sm-hover: #3c3c3c;
+    --sm-fg: #f1f1f1;
+    --sm-fg-inv: #0b0b0b;
+    --sm-muted: #9b9b9b;
+    --sm-ring: rgba(241, 241, 241, 0.5);
+    --sm-paper: #1c1b19;
+    --sm-paper-frame: #272522;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --sm-page: #0b0b0b;
+  --sm-box: #131313;
+  --sm-card: #1a1a1a;
+  --sm-picked: #303030;
+  --sm-hover: #3c3c3c;
+  --sm-fg: #f1f1f1;
+  --sm-fg-inv: #0b0b0b;
+  --sm-muted: #9b9b9b;
+  --sm-ring: rgba(241, 241, 241, 0.5);
+  --sm-paper: #1c1b19;
+  --sm-paper-frame: #272522;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--sm-page);
+  color: var(--sm-fg);
+  font-family: var(--sm-font);
+  font-size: 17px;
+  line-height: 1.15;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+button, input {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  font-weight: inherit;
+  color: inherit;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--sm-ring);
+  outline-offset: 2px;
+}
+
+ul, li, p, dl, dt, dd, h2 {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sm-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sm-font-w400 { font-weight: 400; }
+.sm-font-w500 { font-weight: 500; }
+
+/* Full-screen stage */
+.sm-wrap {
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  min-height: 560px;
+  display: flex;
+  flex-direction: column;
+  background: var(--sm-page);
+  color: var(--sm-fg);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Header bar */
+.sm-top {
+  padding: 20px 42px 0;
+  height: 62px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  position: relative;
+  z-index: 30;
+  flex-shrink: 0;
+}
+
+.sm-side {
+  position: relative;
+}
+
+.sm-left {
+  transition: opacity 0.25s ease;
+}
+
+.sm-bar {
+  height: 42px;
+  padding: 5px;
+  border-radius: 21px;
+  background: var(--sm-card);
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+
+.sm-pill-hl {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  height: 32px;
+  width: 0;
+  border-radius: 16px;
+  background: var(--sm-picked);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.5s cubic-bezier(0.165, 0.84, 0.44, 1),
+    width 0.5s cubic-bezier(0.165, 0.84, 0.44, 1),
+    opacity 0.25s ease;
+}
+
+.sm-pill-hl.is-on {
+  opacity: 1;
+}
+
+.sm-nav-btn {
+  height: 32px;
+  padding: 0 17px;
+  border-radius: 16px;
+  color: var(--sm-muted);
+  display: flex;
+  align-items: center;
+  position: relative;
+  z-index: 1;
+  white-space: nowrap;
+  transition: color 0.25s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-nav-btn:hover {
+    color: var(--sm-fg);
+  }
+}
+
+.sm-nav-btn.is-active {
+  color: var(--sm-fg);
+}
+
+.sm-zip {
+  height: 32px;
+  padding: 0 17px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  color: var(--sm-muted);
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  transition:
+    color 0.25s ease,
+    width 0.38s cubic-bezier(0.165, 0.84, 0.44, 1),
+    padding 0.38s cubic-bezier(0.165, 0.84, 0.44, 1),
+    opacity 0.25s ease;
+}
+
+.sm-zip:focus-within {
+  color: var(--sm-fg);
+}
+
+.sm-zip input {
+  width: 54px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular numerals verified without widened separators */
+}
+
+.sm-zip input:focus {
+  outline: none;
+}
+
+.sm-zip:focus-within {
+  outline: 2px solid var(--sm-ring);
+  outline-offset: -2px;
+}
+
+/* Center tagline */
+.sm-say {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 20px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  color: var(--sm-muted);
+  font-size: 17px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+  transition: opacity 0.3s ease;
+}
+
+.sm-wrap.has-menu .sm-say {
+  opacity: 0;
+}
+
+/* Click-outside veil */
+.sm-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: transparent;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.sm-wrap.has-menu .sm-veil {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* Main Bento Gallery */
+.sm-shop {
+  margin: 18px 42px 42px;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 13px;
+  position: relative;
+  z-index: 5;
+  transform-origin: center center;
+  transition:
+    opacity 0.45s cubic-bezier(0.165, 0.84, 0.44, 1),
+    transform 0.55s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.sm-wrap.has-menu .sm-shop {
+  opacity: 0.55;
+  transform: scale(0.985);
+}
+
+.sm-box {
+  background: var(--sm-box);
+  border-radius: 22px;
+  position: relative;
+  overflow: hidden;
+  transition: background-color 0.25s ease;
+}
+
+.sm-box-hero {
+  grid-row: 1 / 3;
+}
+
+.sm-art-stage {
+  position: absolute;
+  inset: 28px 28px 60px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.sm-art-mat {
+  height: 72%;
+  max-width: 72%;
+  aspect-ratio: 4 / 5;
+  background: var(--sm-paper);
+  border: 1px solid var(--sm-paper-frame);
+  border-radius: 4px;
+  padding: 12px;
+  display: grid;
+  place-items: center;
+  transition: transform 0.5s cubic-bezier(0.165, 0.84, 0.44, 1), opacity 0.3s ease;
+}
+
+.sm-box:not(.sm-box-hero) .sm-art-mat {
+  height: 68%;
+  aspect-ratio: 5 / 4;
+  padding: 9px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-box:hover .sm-art-mat {
+    transform: translateY(-3px) scale(1.012);
+  }
+}
+
+.sm-art-mat svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 2px;
+}
+
+.sm-meta {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 8px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 0.25s ease,
+    transform 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-meta {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  .sm-box:hover .sm-meta,
+  .sm-box:focus-within .sm-meta {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sm-meta-title {
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--sm-fg);
+}
+
+.sm-meta-price {
+  color: var(--sm-muted);
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular numerals verified without widened separators */
+}
+
+.sm-pill-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 19px;
+  background: var(--sm-picked);
+  color: var(--sm-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color 0.2s ease,
+    transform 0.15s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-pill-btn:hover {
+    background: var(--sm-hover);
+  }
+}
+
+.sm-pill-btn:active {
+  transform: scale(0.97);
+}
+
+/* Filter indicator chip when filtered */
+.sm-filter-tag {
+  position: fixed;
+  left: 42px;
+  bottom: 10px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 13px;
+  background: var(--sm-card);
+  color: var(--sm-muted);
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 15;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.sm-filter-tag.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* Dropdown panels — zero flow footprint when hidden */
+.sm-drop {
+  position: absolute;
+  top: 55px;
+  left: 0;
+  z-index: 35;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-8px);
+  transition:
+    opacity 0.28s ease,
+    transform 0.36s cubic-bezier(0.165, 0.84, 0.44, 1),
+    visibility 0s linear 0.36s;
+}
+
+.sm-drop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+  transition:
+    opacity 0.28s ease,
+    transform 0.36s cubic-bezier(0.165, 0.84, 0.44, 1),
+    visibility 0s;
+}
+
+/* 1. Shop dropdown */
+.sm-drop-shop {
+  width: 282px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.sm-grp-card {
+  height: 144.5px;
+  border-radius: 22px;
+  padding: 16px 16px 9px;
+  background: var(--sm-card);
+  color: var(--sm-muted);
+  position: relative;
+  transition:
+    background-color 0.3s cubic-bezier(0.165, 0.84, 0.44, 1),
+    color 0.3s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.sm-grp-card.is-active {
+  background: var(--sm-picked);
+  color: var(--sm-fg);
+}
+
+.sm-grp-label {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1;
+  letter-spacing: 0;
+  color: inherit;
+  opacity: 0.85;
+}
+
+.sm-grp-list {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.sm-grp-item-btn {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-grp-item-btn:hover {
+    color: var(--sm-fg);
+  }
+}
+
+.sm-pic {
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  width: 100px;
+  height: 121px;
+  border-radius: 13px;
+  background: var(--sm-picked);
+  overflow: hidden;
+}
+
+.sm-grp-card:not(.is-active) .sm-pic {
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.sm-grp-card.is-active .sm-pic {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.26s ease, transform 0.35s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.sm-pic-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(1.06);
+  transition:
+    opacity 0.35s ease,
+    transform 0.65s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.sm-pic-layer.is-on {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.sm-pic-layer svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 2. Series dropdown */
+.sm-drop-series {
+  width: 460px;
+}
+
+.sm-series-card {
+  width: 100%;
+  height: 262px;
+  border-radius: 22px;
+  padding: 11px 11px 11px 16px;
+  background: var(--sm-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.sm-series-list {
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sm-series-btn {
+  height: 44px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  font-size: 25px;
+  line-height: 28.75px;
+  letter-spacing: -0.625px;
+  color: var(--sm-muted);
+  transition: color 0.22s ease;
+}
+
+.sm-series-btn.is-on {
+  color: var(--sm-fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-series-btn:hover {
+    color: var(--sm-fg);
+  }
+}
+
+.sm-series-frame {
+  width: 180px;
+  height: 240px;
+  border-radius: 13px;
+  background: var(--sm-picked);
+  overflow: hidden;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.sm-series-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(1.06);
+  transition:
+    opacity 0.4s ease,
+    transform 0.8s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.sm-series-layer.is-on {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.sm-series-layer svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 3. Studio dropdown */
+.sm-drop-studio {
+  width: 430px;
+}
+
+.sm-studio-card {
+  width: 100%;
+  height: 184px;
+  border-radius: 22px;
+  padding: 10px 16px;
+  background: var(--sm-card);
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+}
+
+.sm-studio-topics {
+  width: 110px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sm-studio-btn {
+  height: 36px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  color: var(--sm-muted);
+  transition: color 0.2s ease;
+}
+
+.sm-studio-btn.is-on {
+  color: var(--sm-fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-studio-btn:hover {
+    color: var(--sm-fg);
+  }
+}
+
+.sm-studio-out {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0 5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sm-studio-graphic {
+  width: 160px;
+  height: 84px;
+  margin: 0 auto;
+  color: var(--sm-fg);
+  transition: opacity 0.24s ease;
+}
+
+.sm-studio-graphic svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sm-studio-copy {
+  font-size: 21px;
+  line-height: 26px;
+  letter-spacing: -0.42px;
+  color: var(--sm-fg);
+  transition: opacity 0.24s ease;
+}
+
+/* 4. Cart dropdown */
+.sm-drop-cart {
+  left: auto;
+  right: 0;
+  width: 383px;
+  max-height: calc(100vh - 82px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.sm-cart-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.sm-cart-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.sm-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-bottom: 13px;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.45s cubic-bezier(0.165, 0.84, 0.44, 1),
+    margin-bottom 0.45s cubic-bezier(0.165, 0.84, 0.44, 1),
+    opacity 0.25s ease;
+}
+
+.sm-fold.is-removing {
+  grid-template-rows: 0fr;
+  margin-bottom: 0;
+  opacity: 0;
+}
+
+.sm-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 22px;
+}
+
+.sm-cart-item {
+  height: 143px;
+  border-radius: 22px;
+  padding: 16px;
+  background: var(--sm-card);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.sm-item-top {
+  padding-right: 114px;
+}
+
+.sm-item-fmt {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--sm-fg);
+}
+
+.sm-item-name {
+  display: block;
+  margin-top: 16px;
+  font-size: 17px;
+  line-height: 1.08;
+  font-weight: 400;
+  color: var(--sm-fg);
+}
+
+.sm-item-pr {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-right: 114px;
+}
+
+.sm-item-price {
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular numerals verified without widened separators */
+  color: var(--sm-fg);
+}
+
+.sm-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 15px;
+  line-height: 1.15;
+  opacity: 1;
+  transition: opacity 0.2s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-qty {
+    opacity: 0;
+  }
+  .sm-cart-item:hover .sm-qty,
+  .sm-cart-item:focus-within .sm-qty {
+    opacity: 1;
+  }
+}
+
+.sm-qty-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--sm-picked);
+  color: var(--sm-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.18s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-qty-btn:hover {
+    background: var(--sm-hover);
+  }
+}
+
+.sm-qty-val {
+  min-width: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular numerals verified without widened separators */
+}
+
+.sm-cart-thumb {
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  width: 100px;
+  height: 121px;
+  border-radius: 13px;
+  background: var(--sm-picked);
+  overflow: hidden;
+}
+
+.sm-cart-thumb svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sm-cart-empty {
+  border-radius: 22px;
+  padding: 22px 18px;
+  margin-bottom: 13px;
+  background: var(--sm-card);
+  color: var(--sm-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Collapsible Total Summary Card */
+.sm-sum-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-bottom: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 0.42s cubic-bezier(0.165, 0.84, 0.44, 1),
+    margin-bottom 0.42s cubic-bezier(0.165, 0.84, 0.44, 1),
+    opacity 0.24s ease;
+}
+
+.sm-sum-fold.is-open {
+  grid-template-rows: 1fr;
+  margin-bottom: 13px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sm-sum-inner {
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 22px;
+}
+
+.sm-sum {
+  border-radius: 22px;
+  background: var(--sm-card);
+  padding: 13px 16px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 8px;
+  column-gap: 12px;
+}
+
+.sm-sum dt {
+  color: var(--sm-muted);
+}
+
+.sm-sum dd {
+  color: var(--sm-fg);
+  text-align: right;
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular numerals verified without widened separators */
+}
+
+/* Cart bottom buttons */
+.sm-acts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 13px;
+}
+
+.sm-acts.is-row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.sm-act-btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 19px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s ease,
+    opacity 0.2s ease,
+    transform 0.15s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.sm-act-btn:active {
+  transform: scale(0.97);
+}
+
+.sm-act-primary {
+  background: var(--sm-fg);
+  color: var(--sm-fg-inv);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-act-primary:hover {
+    opacity: 0.88;
+  }
+}
+
+.sm-act-secondary {
+  background: var(--sm-picked);
+  color: var(--sm-fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-act-secondary:hover {
+    background: var(--sm-hover);
+  }
+}
+
+/* Checkout confirmation card */
+.sm-order-card {
+  border-radius: 22px;
+  padding: 20px 18px;
+  background: var(--sm-card);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sm-order-tag {
+  font-size: 11.5px;
+  color: var(--sm-muted);
+}
+
+.sm-order-title {
+  font-size: 19px;
+  line-height: 1.25;
+  color: var(--sm-fg);
+  font-variant-numeric: tabular-nums; /* tnum-checked: Inter tabular numerals verified without widened separators */
+}
+
+.sm-order-sub {
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--sm-muted);
+  margin-bottom: 4px;
+}
+
+/* Fly-to-cart pulse badge */
+.sm-cart-btn.is-bumped {
+  transform: scale(1.05);
+}
+
+/* Theme switch button (bottom-right) */
+.sm-theme-btn {
+  position: fixed;
+  right: 12px;
+  bottom: 6px;
+  padding: 8px;
+  font-size: 13px;
+  line-height: 1.15;
+  color: var(--sm-muted);
+  z-index: 38;
+  border-radius: 8px;
+  transition: color 0.2s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sm-theme-btn:hover {
+    color: var(--sm-fg);
+  }
+}
+
+/* Medium viewport <= 960px (covers 800x600 cleanly) */
+@media (max-width: 960px) {
+  .sm-top {
+    padding: 18px 24px 0;
+  }
+  .sm-say {
+    top: 66px;
+    font-size: 15px;
+  }
+  .sm-shop {
+    margin: 44px 24px 36px;
+  }
+  .sm-filter-tag {
+    left: 24px;
+  }
+}
+
+/* Mobile viewport <= 640px (390x844 exact alignment) */
+@media (max-width: 640px) {
+  html, body {
+    font-size: 16px;
+  }
+  .sm-top {
+    padding: 20px 16px 0;
+  }
+  .sm-left {
+    position: absolute;
+    left: 16px;
+    top: 20px;
+  }
+  .sm-right {
+    margin-left: auto;
+  }
+  .sm-left .sm-nav-btn {
+    font-size: 15px;
+    padding: 0 9px;
+  }
+  .sm-right .sm-nav-btn {
+    font-size: 16px;
+    padding: 0 15px;
+  }
+  .sm-zip {
+    width: 0;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .sm-wrap.is-cart-open .sm-zip {
+    width: 82px;
+    padding: 0 14px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .sm-wrap.is-cart-open .sm-left {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .sm-say {
+    top: 66px;
+    font-size: 15px;
+  }
+  .sm-shop {
+    margin: 48px 16px 34px;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1.6fr 1fr;
+  }
+  .sm-box-hero {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .sm-box:not(.sm-box-hero) .sm-art-stage {
+    inset: 14px 14px 82px;
+  }
+  .sm-box:not(.sm-box-hero) .sm-meta {
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .sm-box-hero .sm-meta {
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+  }
+  .sm-meta-title {
+    font-size: 16px;
+  }
+  .sm-drop-shop,
+  .sm-drop-series,
+  .sm-drop-studio,
+  .sm-drop-cart {
+    left: 0 !important;
+    right: auto;
+    width: calc(100vw - 32px);
+  }
+  .sm-drop-cart {
+    left: auto !important;
+    right: 0;
+  }
+  .sm-series-card {
+    padding: 12px 12px 12px 14px;
+    gap: 12px;
+  }
+  .sm-series-btn {
+    font-size: 20px;
+    line-height: 24px;
+    height: 40px;
+  }
+  .sm-series-frame {
+    width: 132px;
+    height: 216px;
+  }
+  .sm-studio-card {
+    height: auto;
+    min-height: 184px;
+    gap: 12px;
+  }
+  .sm-studio-topics {
+    width: 96px;
+  }
+  .sm-studio-copy {
+    font-size: 18px;
+    line-height: 23px;
+  }
+  .sm-cart-item {
+    height: 132px;
+  }
+  .sm-cart-thumb {
+    height: 110px;
+  }
+  .sm-filter-tag {
+    left: 16px;
+  }
+}
+
+/* Static mode (?static=1) & Reduced motion */
+.sm-wrap.is-static *,
+.sm-wrap.is-static *::before,
+.sm-wrap.is-static *::after {
+  transition-duration: 0s !important;
+  animation-duration: 0s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="sm-sr-only" aria-hidden="true">
+  <span class="sm-font-w400">Loom 400</span>
+  <span class="sm-font-w500">Loom 500</span>
+</div>
+<div class="sm-sr-only" id="sm-live" role="status" aria-live="polite"></div>
+
+<div class="sm-wrap" id="sm-wrap">
+  <header class="sm-top">
+    <!-- Left Navigation Capsule -->
+    <nav class="sm-side sm-left" id="sm-left-side" aria-label="Loom sections">
+      <div class="sm-bar" id="sm-left-bar">
+        <i class="sm-pill-hl" id="sm-left-hl" aria-hidden="true"></i>
+        <button type="button" class="sm-nav-btn" id="sm-btn-home" data-nav="home">Loom</button>
+        <button type="button" class="sm-nav-btn" id="sm-btn-shop" data-menu="shop" aria-expanded="false" aria-controls="sm-drop-shop">Shop</button>
+        <button type="button" class="sm-nav-btn" id="sm-btn-series" data-menu="series" aria-expanded="false" aria-controls="sm-drop-series">Series</button>
+        <button type="button" class="sm-nav-btn" id="sm-btn-studio" data-menu="studio" aria-expanded="false" aria-controls="sm-drop-studio">Studio</button>
+      </div>
+
+      <!-- Dropdown 1: Shop -->
+      <div class="sm-drop sm-drop-shop" id="sm-drop-shop" role="region" aria-label="Shop filters">
+        <div class="sm-grp-card is-active" id="sm-grp-mood" data-group="mood">
+          <small class="sm-grp-label">By Mood</small>
+          <ul class="sm-grp-list">
+            <li><button type="button" class="sm-grp-item-btn" data-filter-type="mood" data-filter-val="Calm" data-art="cedarVase">Calm</button></li>
+            <li><button type="button" class="sm-grp-item-btn" data-filter-type="mood" data-filter-val="Warm" data-art="sunlitArch">Warm</button></li>
+            <li><button type="button" class="sm-grp-item-btn" data-filter-type="mood" data-filter-val="Still" data-art="tideStudy">Still</button></li>
+          </ul>
+          <div class="sm-pic" id="sm-mood-pic" aria-hidden="true"></div>
+        </div>
+
+        <div class="sm-grp-card" id="sm-grp-format" data-group="format">
+          <small class="sm-grp-label">By Format</small>
+          <ul class="sm-grp-list">
+            <li><button type="button" class="sm-grp-item-btn" data-filter-type="format" data-filter-val="Framed print" data-art="saltMarsh">Framed print</button></li>
+            <li><button type="button" class="sm-grp-item-btn" data-filter-type="format" data-filter-val="Poster" data-art="cobaltHorizon">Poster</button></li>
+            <li><button type="button" class="sm-grp-item-btn" data-filter-type="format" data-filter-val="Canvas" data-art="ridgeLantern">Canvas</button></li>
+          </ul>
+          <div class="sm-pic" id="sm-format-pic" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <!-- Dropdown 2: Series -->
+      <div class="sm-drop sm-drop-series" id="sm-drop-series" role="region" aria-label="Featured series">
+        <div class="sm-series-card">
+          <ul class="sm-series-list" id="sm-series-list">
+            <li><button type="button" class="sm-series-btn is-on" data-series="redCanyon">Red canyon</button></li>
+            <li><button type="button" class="sm-series-btn" data-series="byHarbor">By the harbor</button></li>
+            <li><button type="button" class="sm-series-btn" data-series="meadows">Meadows</button></li>
+            <li><button type="button" class="sm-series-btn" data-series="cobaltHorizon">Cobalt horizon</button></li>
+            <li><button type="button" class="sm-series-btn" data-series="tideStudy">Stone study</button></li>
+          </ul>
+          <div class="sm-series-frame" id="sm-series-frame" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <!-- Dropdown 3: Studio -->
+      <div class="sm-drop sm-drop-studio" id="sm-drop-studio" role="region" aria-label="Studio notes">
+        <div class="sm-studio-card">
+          <ul class="sm-studio-topics" id="sm-studio-topics">
+            <li><button type="button" class="sm-studio-btn is-on" data-topic="0">How we print</button></li>
+            <li><button type="button" class="sm-studio-btn" data-topic="1">Paper</button></li>
+            <li><button type="button" class="sm-studio-btn" data-topic="2">Shipping</button></li>
+            <li><button type="button" class="sm-studio-btn" data-topic="3">Returns</button></li>
+          </ul>
+          <div class="sm-studio-out">
+            <div class="sm-studio-graphic" id="sm-studio-graphic" aria-hidden="true"></div>
+            <p class="sm-studio-copy" id="sm-studio-copy">Mineral pigment on rag cotton, pressed one sheet at a time.</p>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Right Cart & ZIP Capsule -->
+    <section class="sm-side sm-right" id="sm-right-side" aria-label="Cart and delivery">
+      <div class="sm-bar" id="sm-right-bar">
+        <i class="sm-pill-hl" id="sm-right-hl" aria-hidden="true"></i>
+        <label class="sm-zip" id="sm-zip-label">
+          <input type="text" id="sm-zip-input" value="94107" maxlength="5" inputmode="numeric" aria-label="Delivery ZIP code" autocomplete="off">
+        </label>
+        <button type="button" class="sm-nav-btn sm-cart-btn" id="sm-btn-cart" data-menu="cart" aria-expanded="false" aria-controls="sm-drop-cart">
+          <span id="sm-cart-label">Cart (3)</span>
+        </button>
+      </div>
+
+      <!-- Dropdown 4: Cart -->
+      <div class="sm-drop sm-drop-cart" id="sm-drop-cart" role="region" aria-label="Shopping cart">
+        <div class="sm-cart-stack" id="sm-cart-stack">
+          <div class="sm-cart-list" id="sm-cart-list"></div>
+
+          <div class="sm-sum-fold" id="sm-sum-fold">
+            <div class="sm-sum-inner">
+              <dl class="sm-sum">
+                <dt>Prints</dt>
+                <dd id="sm-sum-prints">$150.00</dd>
+                <dt id="sm-sum-deliv-label">Delivery to 94107</dt>
+                <dd id="sm-sum-deliv">$6.00</dd>
+                <dt>Total</dt>
+                <dd id="sm-sum-total">$156.00</dd>
+              </dl>
+            </div>
+          </div>
+
+          <div class="sm-acts" id="sm-cart-acts">
+            <button type="button" class="sm-act-btn sm-act-primary" id="sm-btn-checkout">Quick Checkout</button>
+            <button type="button" class="sm-act-btn sm-act-secondary" id="sm-btn-total" aria-expanded="false">View Total</button>
+          </div>
+        </div>
+
+        <div class="sm-order-card" id="sm-order-card" hidden>
+          <span class="sm-order-tag">Pressed to order</span>
+          <p class="sm-order-title">Order placed · #LM-4812</p>
+          <p class="sm-order-sub" id="sm-order-sub">Preparing archival dispatch to 94107.</p>
+          <button type="button" class="sm-act-btn sm-act-secondary" id="sm-btn-keep">Keep browsing</button>
+        </div>
+      </div>
+    </section>
+  </header>
+
+  <div class="sm-say" id="sm-say">
+    <p>Art prints, pressed to order.</p>
+  </div>
+
+  <div class="sm-veil" id="sm-veil" aria-hidden="true"></div>
+
+  <main class="sm-shop" id="sm-shop" aria-label="Featured editions"></main>
+
+  <button type="button" class="sm-filter-tag" id="sm-filter-tag" aria-label="Clear active filter"></button>
+  <button type="button" class="sm-theme-btn" id="sm-theme-btn">Dark</button>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const darkMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  const elWrap = document.getElementById('sm-wrap');
+  const elLive = document.getElementById('sm-live');
+  if (isStatic) elWrap.classList.add('is-static');
+
+  // Dual-theme handling: read only ?theme=light|dark
+  let explicitTheme = params.get('theme');
+  if (explicitTheme !== 'light' && explicitTheme !== 'dark') {
+    explicitTheme = null;
+  }
+
+  const elThemeBtn = document.getElementById('sm-theme-btn');
+
+  function getEffectiveTheme() {
+    if (explicitTheme) return explicitTheme;
+    return darkMediaQuery.matches ? 'dark' : 'light';
+  }
+
+  function applyTheme() {
+    if (explicitTheme) {
+      document.documentElement.setAttribute('data-theme', explicitTheme);
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    elThemeBtn.textContent = getEffectiveTheme() === 'dark' ? 'Light' : 'Dark';
+  }
+
+  applyTheme();
+  darkMediaQuery.addEventListener('change', () => {
+    applyTheme();
+  });
+
+  elThemeBtn.addEventListener('click', () => {
+    explicitTheme = getEffectiveTheme() === 'dark' ? 'light' : 'dark';
+    applyTheme();
+  });
+
+  // Pre-warm fixed Google Font weights
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 17px Inter'),
+      document.fonts.load('500 17px Inter')
+    ]).then(() => {
+      syncHighlights();
+      alignDropdowns();
+    }).catch(() => {});
+  }
+
+  // Original museum-grade woodblock & risograph inline SVG art series
+  const ART_SVGS = {
+    cedarVase: `<svg viewBox="0 0 200 250" fill="none" aria-hidden="true">
+      <rect width="200" height="250" fill="#EAE6DE"/>
+      <circle cx="136" cy="58" r="19" fill="#D9C5A7" opacity="0.65"/>
+      <rect x="28" y="194" width="144" height="56" fill="#DDD7CC"/>
+      <path d="M52 194L66 178H134L148 194H52Z" fill="#C9C1B4"/>
+      <path d="M83 114H117C122 132 132 146 130 166C128 175 120 180 100 180C80 180 72 175 70 166C68 146 78 132 83 114Z" fill="#C47D5B"/>
+      <ellipse cx="100" cy="114" rx="17" ry="4.5" fill="#9E5E40"/>
+      <path d="M100 112V72" stroke="#4D5B4B" stroke-width="2.2" stroke-linecap="round"/>
+      <ellipse cx="86" cy="84" rx="19" ry="7.5" fill="#687864"/>
+      <ellipse cx="114" cy="74" rx="22" ry="8" fill="#546450"/>
+      <ellipse cx="97" cy="61" rx="15" ry="6" fill="#7D8C78"/>
+    </svg>`,
+    saltMarsh: `<svg viewBox="0 0 250 200" fill="none" aria-hidden="true">
+      <rect width="250" height="200" fill="#E6EAE7"/>
+      <rect y="114" width="250" height="86" fill="#CFD8D2"/>
+      <circle cx="184" cy="62" r="22" fill="#E5B996" opacity="0.8"/>
+      <path d="M0 132C58 124 92 144 152 136C198 130 222 138 250 134V152C212 156 178 146 136 152C82 160 44 144 0 150V132Z" fill="#EEF1EE"/>
+      <path d="M82 146V84M106 146V84" stroke="#485768" stroke-width="2.2"/>
+      <rect x="78" y="64" width="32" height="22" rx="3" fill="#485768"/>
+      <rect x="85" y="69" width="18" height="12" rx="1.5" fill="#F2D399"/>
+      <path d="M74 64L94 50L114 64H74Z" fill="#364352"/>
+    </svg>`,
+    ridgeLantern: `<svg viewBox="0 0 250 200" fill="none" aria-hidden="true">
+      <rect width="250" height="200" fill="#DCE2E8"/>
+      <path d="M0 146L68 102L134 128L196 92L250 124V200H0V146Z" fill="#788674"/>
+      <path d="M0 164L92 122L168 152L250 118V200H0V164Z" fill="#B97859"/>
+      <rect x="184" y="76" width="18" height="16" rx="2" fill="#F5E6C4" stroke="#394656" stroke-width="1.8"/>
+      <path d="M181 76L193 66L205 76H181Z" fill="#394656"/>
+      <circle cx="68" cy="54" r="13" fill="#F4EFE6"/>
+    </svg>`,
+    sunlitArch: `<svg viewBox="0 0 200 242" fill="none" aria-hidden="true">
+      <rect width="200" height="242" fill="#EDE5D8"/>
+      <path d="M0 0H116V242H0V0Z" fill="#C97352"/>
+      <path d="M116 0H200V242H116V0Z" fill="#D9CFC0"/>
+      <path d="M52 242V104C52 77.49 73.49 56 100 56C126.51 56 148 77.49 148 104V242H52Z" fill="#2A446E"/>
+      <circle cx="104" cy="108" r="19" fill="#F4EAD7"/>
+      <path d="M52 194L148 158V242H52V194Z" fill="#1C2E4C"/>
+      <rect x="34" y="206" width="132" height="12" fill="#E6DDD0"/>
+      <rect x="22" y="218" width="156" height="24" fill="#CFC4B4"/>
+    </svg>`,
+    cobaltHorizon: `<svg viewBox="0 0 200 242" fill="none" aria-hidden="true">
+      <rect width="200" height="242" fill="#E8E4DC"/>
+      <rect x="20" y="22" width="160" height="198" rx="4" fill="#233C67"/>
+      <circle cx="126" cy="78" r="26" fill="#F1EAE0"/>
+      <rect x="20" y="132" width="160" height="22" fill="#D2855C"/>
+      <path d="M20 154L92 118L180 154V220H20V154Z" fill="#3B5989"/>
+      <path d="M20 178L124 146L180 174V220H20V178Z" fill="#172845"/>
+      <line x1="42" y1="196" x2="158" y2="196" stroke="#E8E4DC" stroke-width="2" opacity="0.65"/>
+    </svg>`,
+    tideStudy: `<svg viewBox="0 0 200 242" fill="none" aria-hidden="true">
+      <rect width="200" height="242" fill="#ECE8DF"/>
+      <rect x="24" y="168" width="152" height="50" rx="3" fill="#D6B18E"/>
+      <line x1="38" y1="182" x2="162" y2="182" stroke="#F4EFE6" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="52" y1="195" x2="148" y2="195" stroke="#F4EFE6" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="68" y1="207" x2="132" y2="207" stroke="#F4EFE6" stroke-width="2.2" stroke-linecap="round"/>
+      <ellipse cx="100" cy="148" rx="46" ry="22" fill="#4C5850"/>
+      <ellipse cx="96" cy="112" rx="33" ry="17" fill="#8A8377"/>
+      <circle cx="104" cy="82" r="15" fill="#C46F4E"/>
+    </svg>`,
+    redCanyon: `<svg viewBox="0 0 200 250" fill="none" aria-hidden="true">
+      <rect width="200" height="250" fill="#EBD9CB"/>
+      <circle cx="100" cy="76" r="26" fill="#F6EDE4"/>
+      <path d="M0 118C42 104 72 126 100 156C128 126 158 104 200 118V250H0V118Z" fill="#C86D51"/>
+      <path d="M0 162C48 152 78 172 100 196C122 172 152 152 200 162V250H0V162Z" fill="#9E4B33"/>
+      <ellipse cx="100" cy="216" rx="44" ry="12" fill="#51687D"/>
+    </svg>`,
+    byHarbor: `<svg viewBox="0 0 200 250" fill="none" aria-hidden="true">
+      <rect width="200" height="250" fill="#E2E8EC"/>
+      <rect y="142" width="200" height="108" fill="#587089"/>
+      <path d="M72 148L102 74V148H72Z" fill="#F4F1EA"/>
+      <path d="M106 148L128 96V148H106Z" fill="#DFD6C7"/>
+      <path d="M64 152H138L128 164H74L64 152Z" fill="#2F3B47"/>
+      <path d="M58 182H142M72 198H126" stroke="#8CA3BA" stroke-width="2" stroke-linecap="round"/>
+    </svg>`,
+    meadows: `<svg viewBox="0 0 200 250" fill="none" aria-hidden="true">
+      <rect width="200" height="250" fill="#ECEBE4"/>
+      <path d="M0 154C68 138 132 144 200 162V250H0V154Z" fill="#8D9B7E"/>
+      <path d="M0 188C74 176 142 184 200 196V250H0V188Z" fill="#68775B"/>
+      <path d="M74 196C76 154 82 122 86 98M124 202C122 162 116 130 112 108" stroke="#3F4A38" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="86" cy="92" r="14" fill="#F4EFE4"/>
+      <circle cx="112" cy="102" r="11" fill="#E5DEC9"/>
+    </svg>`
+  };
+
+  // Studio minimal line-art geometric SVGs (160x84, stroke="currentColor" stroke-width="1.1")
+  const STUDIO_TOPICS = [
+    {
+      copy: 'Mineral pigment on rag cotton, pressed one sheet at a time.',
+      svg: `<svg viewBox="0 0 160 84" fill="none" aria-hidden="true">
+        <circle cx="48" cy="42" r="32" stroke="currentColor" stroke-width="1.1"/>
+        <circle cx="64" cy="42" r="32" stroke="currentColor" stroke-width="1.1"/>
+        <circle cx="80" cy="42" r="32" stroke="currentColor" stroke-width="1.1"/>
+        <circle cx="96" cy="42" r="32" stroke="currentColor" stroke-width="1.1"/>
+        <circle cx="112" cy="42" r="32" stroke="currentColor" stroke-width="1.1"/>
+      </svg>`
+    },
+    {
+      copy: '310 gsm cold-press cotton milled without optical brighteners.',
+      svg: `<svg viewBox="0 0 160 84" fill="none" aria-hidden="true">
+        <rect x="34" y="14" width="72" height="48" rx="4" stroke="currentColor" stroke-width="1.1"/>
+        <rect x="44" y="20" width="72" height="48" rx="4" stroke="currentColor" stroke-width="1.1"/>
+        <rect x="54" y="26" width="72" height="48" rx="4" stroke="currentColor" stroke-width="1.1"/>
+      </svg>`
+    },
+    {
+      copy: 'Packed flat in archival kraft sleeves and dispatched in 48 hours.',
+      svg: `<svg viewBox="0 0 160 84" fill="none" aria-hidden="true">
+        <rect x="28" y="18" width="104" height="48" rx="8" stroke="currentColor" stroke-width="1.1"/>
+        <path d="M28 34L80 54L132 34" stroke="currentColor" stroke-width="1.1"/>
+        <circle cx="80" cy="54" r="4.5" stroke="currentColor" stroke-width="1.1"/>
+      </svg>`
+    },
+    {
+      copy: 'Thirty-day studio exchange or full refund on any edition.',
+      svg: `<svg viewBox="0 0 160 84" fill="none" aria-hidden="true">
+        <path d="M44 42C44 25.43 57.43 12 74 12H90C106.57 12 120 25.43 120 42C120 58.57 106.57 72 90 72H62" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+        <path d="M52 28L44 42L36 28" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`
+    }
+  ];
+
+  // Catalog for the 3 Bento gallery slots
+  const CATALOG = [
+    { id: 'cedar-vase', title: 'Cedar Vase', price: 75, format: 'Framed print', mood: 'Calm', art: 'cedarVase' },
+    { id: 'salt-marsh', title: 'Salt Marsh Morning', price: 95, format: 'Framed print', mood: 'Still', art: 'saltMarsh' },
+    { id: 'ridge-lantern', title: 'Lantern on the Ridge', price: 80, format: 'Canvas', mood: 'Warm', art: 'ridgeLantern' },
+    { id: 'sunlit-arch', title: 'Sunlit Arch', price: 60, format: 'Framed print', mood: 'Warm', art: 'sunlitArch' },
+    { id: 'cobalt-horizon', title: 'Cobalt Horizon', price: 45, format: 'Poster', mood: 'Calm', art: 'cobaltHorizon' },
+    { id: 'tide-study', title: 'Tide Study', price: 45, format: 'Poster', mood: 'Still', art: 'tideStudy' },
+    { id: 'red-canyon', title: 'Red Canyon', price: 85, format: 'Canvas', mood: 'Warm', art: 'redCanyon' },
+    { id: 'by-harbor', title: 'By the Harbor', price: 70, format: 'Poster', mood: 'Calm', art: 'byHarbor' },
+    { id: 'meadows', title: 'Meadows', price: 65, format: 'Canvas', mood: 'Still', art: 'meadows' }
+  ];
+
+  // Initial cart items (3 items = $150.00)
+  let cartItems = [
+    { id: 'sunlit-arch', format: 'Framed print', title: 'Sunlit Arch', price: 60, qty: 1, art: 'sunlitArch' },
+    { id: 'cobalt-horizon', format: 'Poster', title: 'Cobalt Horizon', price: 45, qty: 1, art: 'cobaltHorizon' },
+    { id: 'tide-study', format: 'Poster', title: 'Tide Study', price: 45, qty: 1, art: 'tideStudy' }
+  ];
+
+  let activeMenu = null; // 'shop' | 'series' | 'studio' | 'cart' | null
+  let totalOpen = params.get('total') === '1';
+  let activeFilter = null; // { type, val } | null
+  let orderPlaced = false;
+
+  const elShopGrid = document.getElementById('sm-shop');
+  const elFilterTag = document.getElementById('sm-filter-tag');
+  const elLeftHl = document.getElementById('sm-left-hl');
+  const elRightHl = document.getElementById('sm-right-hl');
+  const elZipInput = document.getElementById('sm-zip-input');
+  const elCartLabel = document.getElementById('sm-cart-label');
+  const elCartList = document.getElementById('sm-cart-list');
+  const elSumFold = document.getElementById('sm-sum-fold');
+  const elSumPrints = document.getElementById('sm-sum-prints');
+  const elSumDelivLabel = document.getElementById('sm-sum-deliv-label');
+  const elSumDeliv = document.getElementById('sm-sum-deliv');
+  const elSumTotal = document.getElementById('sm-sum-total');
+  const elCartActs = document.getElementById('sm-cart-acts');
+  const elBtnCheckout = document.getElementById('sm-btn-checkout');
+  const elBtnTotal = document.getElementById('sm-btn-total');
+  const elCartStack = document.getElementById('sm-cart-stack');
+  const elOrderCard = document.getElementById('sm-order-card');
+  const elOrderSub = document.getElementById('sm-order-sub');
+  const elBtnKeep = document.getElementById('sm-btn-keep');
+
+  const menuTriggers = {
+    shop: document.getElementById('sm-btn-shop'),
+    series: document.getElementById('sm-btn-series'),
+    studio: document.getElementById('sm-btn-studio'),
+    cart: document.getElementById('sm-btn-cart')
+  };
+
+  const menuDrops = {
+    shop: document.getElementById('sm-drop-shop'),
+    series: document.getElementById('sm-drop-series'),
+    studio: document.getElementById('sm-drop-studio'),
+    cart: document.getElementById('sm-drop-cart')
+  };
+
+  function announce(msg) {
+    elLive.textContent = msg;
+  }
+
+  // Build stacked thumbnail layers inside Shop and Series dropdowns
+  function mountLayeredPics(container, keys, activeKey) {
+    container.innerHTML = keys.map((k) => (
+      `<div class="sm-pic-layer${k === activeKey ? ' is-on' : ''}" data-art-key="${k}">${ART_SVGS[k]}</div>`
+    )).join('');
+  }
+
+  const elMoodPic = document.getElementById('sm-mood-pic');
+  const elFormatPic = document.getElementById('sm-format-pic');
+  mountLayeredPics(elMoodPic, ['cedarVase', 'sunlitArch', 'tideStudy'], 'cedarVase');
+  mountLayeredPics(elFormatPic, ['saltMarsh', 'cobaltHorizon', 'ridgeLantern'], 'saltMarsh');
+
+  const elSeriesFrame = document.getElementById('sm-series-frame');
+  const seriesKeys = ['redCanyon', 'byHarbor', 'meadows', 'cobaltHorizon', 'tideStudy'];
+  elSeriesFrame.innerHTML = seriesKeys.map((k, idx) => (
+    `<div class="sm-series-layer${idx === 0 ? ' is-on' : ''}" data-series-key="${k}">${ART_SVGS[k]}</div>`
+  )).join('');
+
+  // Render Studio initial topic
+  const elStudioGraphic = document.getElementById('sm-studio-graphic');
+  const elStudioCopy = document.getElementById('sm-studio-copy');
+  function setStudioTopic(idx) {
+    const t = STUDIO_TOPICS[idx] || STUDIO_TOPICS[0];
+    elStudioGraphic.innerHTML = t.svg;
+    elStudioCopy.textContent = t.copy;
+    document.querySelectorAll('#sm-studio-topics .sm-studio-btn').forEach((btn, i) => {
+      btn.classList.toggle('is-on', i === idx);
+    });
+  }
+  setStudioTopic(0);
+
+  // Render 3 Bento cards based on active filter
+  function getGalleryPrints() {
+    if (!activeFilter) {
+      return [CATALOG[0], CATALOG[1], CATALOG[2]];
+    }
+    if (activeFilter.type === 'series') {
+      const hit = CATALOG.find((item) => item.art === activeFilter.val);
+      const rest = CATALOG.filter((item) => item !== hit);
+      return [hit || CATALOG[0], rest[0], rest[1]];
+    }
+    const matched = CATALOG.filter((item) => item[activeFilter.type] === activeFilter.val);
+    const others = CATALOG.filter((item) => item[activeFilter.type] !== activeFilter.val);
+    return [...matched, ...others].slice(0, 3);
+  }
+
+  function renderGallery() {
+    const items = getGalleryPrints();
+    elShopGrid.innerHTML = items.map((item, idx) => `
+      <article class="sm-box${idx === 0 ? ' sm-box-hero' : ''}" data-print-id="${item.id}">
+        <div class="sm-art-stage">
+          <div class="sm-art-mat">${ART_SVGS[item.art]}</div>
+        </div>
+        <div class="sm-meta">
+          <p class="sm-meta-title">${item.title}<span class="sm-meta-price">$${item.price}</span></p>
+          <button type="button" class="sm-pill-btn sm-add-btn" data-add-id="${item.id}" aria-label="Add to Cart: ${item.title}">Add to Cart</button>
+        </div>
+      </article>
+    `).join('');
+
+    elShopGrid.querySelectorAll('.sm-add-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        addToCart(btn.dataset.addId);
+      });
+    });
+
+    if (activeFilter) {
+      elFilterTag.textContent = `${activeFilter.label} ×`;
+      elFilterTag.classList.add('is-visible');
+    } else {
+      elFilterTag.classList.remove('is-visible');
+    }
+  }
+
+  // Delivery calculation based on ZIP first digit: 9 -> $6.00, 1 -> $8.00, others -> $7.00
+  function getCleanZip() {
+    const raw = elZipInput.value.replace(/\D/g, '');
+    return raw || '94107';
+  }
+
+  function getShippingFee(subtotal) {
+    if (subtotal <= 0) return 0;
+    const z = getCleanZip();
+    if (z[0] === '9') return 6;
+    if (z[0] === '1') return 8;
+    return 7;
+  }
+
+  function formatMoney(n) {
+    return `$${n.toFixed(2)}`;
+  }
+
+  function updateCartTotals() {
+    const totalCount = cartItems.reduce((acc, it) => acc + it.qty, 0);
+    const subtotal = cartItems.reduce((acc, it) => acc + it.price * it.qty, 0);
+    const ship = getShippingFee(subtotal);
+    const zip = getCleanZip();
+
+    elCartLabel.textContent = `Cart (${totalCount})`;
+    elSumPrints.textContent = formatMoney(subtotal);
+    elSumDelivLabel.textContent = `Delivery to ${zip}`;
+    elSumDeliv.textContent = formatMoney(ship);
+    elSumTotal.textContent = formatMoney(subtotal + ship);
+
+    elSumFold.classList.toggle('is-open', totalOpen && cartItems.length > 0);
+    elCartActs.classList.toggle('is-row', totalOpen && cartItems.length > 0);
+    elBtnTotal.textContent = totalOpen ? 'Hide Total' : 'View Total';
+    elBtnTotal.setAttribute('aria-expanded', totalOpen ? 'true' : 'false');
+    elCartActs.hidden = cartItems.length === 0;
+
+    if (activeMenu === 'cart') {
+      syncHighlights();
+    }
+  }
+
+  function renderCartList() {
+    if (cartItems.length === 0) {
+      elCartList.innerHTML = `
+        <div class="sm-cart-empty">
+          <p>Your edition sleeve is empty.</p>
+          <button type="button" class="sm-act-btn sm-act-secondary" id="sm-empty-browse">Browse prints</button>
+        </div>
+      `;
+      const browseBtn = document.getElementById('sm-empty-browse');
+      browseBtn.addEventListener('click', () => {
+        setMenu(null, true);
+      });
+      updateCartTotals();
+      return;
+    }
+
+    elCartList.innerHTML = cartItems.map((it) => `
+      <div class="sm-fold" data-cart-id="${it.id}">
+        <div class="sm-fold-inner">
+          <article class="sm-cart-item">
+            <div class="sm-item-top">
+              <small class="sm-item-fmt">${it.format}</small>
+              <b class="sm-item-name">${it.title}</b>
+            </div>
+            <div class="sm-item-pr">
+              <span class="sm-item-price">${formatMoney(it.price * it.qty)}</span>
+              <div class="sm-qty" role="group" aria-label="Quantity for ${it.title}">
+                <button type="button" class="sm-qty-btn" data-qty-id="${it.id}" data-delta="-1" aria-label="Decrease quantity of ${it.title}">−</button>
+                <span class="sm-qty-val">${it.qty}</span>
+                <button type="button" class="sm-qty-btn" data-qty-id="${it.id}" data-delta="1" aria-label="Increase quantity of ${it.title}">+</button>
+              </div>
+            </div>
+            <div class="sm-cart-thumb" aria-hidden="true">${ART_SVGS[it.art]}</div>
+          </article>
+        </div>
+      </div>
+    `).join('');
+
+    elCartList.querySelectorAll('.sm-qty-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        changeQty(btn.dataset.qtyId, Number(btn.dataset.delta));
+      });
+    });
+
+    updateCartTotals();
+  }
+
+  function changeQty(id, delta) {
+    const idx = cartItems.findIndex((it) => it.id === id);
+    if (idx < 0) return;
+    const item = cartItems[idx];
+    const nextQty = item.qty + delta;
+
+    if (nextQty > 0) {
+      item.qty = nextQty;
+      const fold = elCartList.querySelector(`.sm-fold[data-cart-id="${id}"]`);
+      if (fold) {
+        fold.querySelector('.sm-qty-val').textContent = String(item.qty);
+        fold.querySelector('.sm-item-price').textContent = formatMoney(item.price * item.qty);
+      }
+      updateCartTotals();
+      announce(`${item.title} quantity ${item.qty}`);
+      return;
+    }
+
+    // Quantity reached 0: smoothly fold out then remove without dropping focus to body
+    const fold = elCartList.querySelector(`.sm-fold[data-cart-id="${id}"]`);
+    const removeNow = () => {
+      cartItems = cartItems.filter((it) => it.id !== id);
+      renderCartList();
+      const nextMinus = elCartList.querySelector('.sm-qty-btn[data-delta="-1"]');
+      const emptyBrowse = document.getElementById('sm-empty-browse');
+      if (nextMinus) nextMinus.focus();
+      else if (emptyBrowse) emptyBrowse.focus();
+      else menuTriggers.cart.focus();
+      announce(`Removed ${item.title} from cart`);
+    };
+
+    if (!fold || isStatic || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      removeNow();
+    } else {
+      fold.classList.add('is-removing');
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        removeNow();
+      };
+      fold.addEventListener('transitionend', finish, { once: true });
+      setTimeout(finish, 480);
+    }
+  }
+
+  function addToCart(printId) {
+    const entry = CATALOG.find((c) => c.id === printId);
+    if (!entry) return;
+    orderPlaced = false;
+    elOrderCard.hidden = true;
+    elCartStack.hidden = false;
+
+    const existing = cartItems.find((it) => it.id === entry.id);
+    if (existing) {
+      existing.qty += 1;
+    } else {
+      cartItems.unshift({
+        id: entry.id,
+        format: entry.format,
+        title: entry.title,
+        price: entry.price,
+        qty: 1,
+        art: entry.art
+      });
+    }
+    renderCartList();
+    menuTriggers.cart.classList.add('is-bumped');
+    setTimeout(() => menuTriggers.cart.classList.remove('is-bumped'), 220);
+    announce(`Added ${entry.title} to cart`);
+  }
+
+  // Sliding highlight pill & dropdown horizontal alignment
+  function syncHighlights() {
+    if (activeMenu === 'shop' || activeMenu === 'series' || activeMenu === 'studio') {
+      const btn = menuTriggers[activeMenu];
+      elLeftHl.style.width = `${btn.offsetWidth}px`;
+      elLeftHl.style.transform = `translateX(${btn.offsetLeft}px)`;
+      elLeftHl.classList.add('is-on');
+    } else {
+      elLeftHl.classList.remove('is-on');
+    }
+
+    if (activeMenu === 'cart') {
+      const btn = menuTriggers.cart;
+      elRightHl.style.width = `${btn.offsetWidth}px`;
+      elRightHl.style.transform = `translateX(${btn.offsetLeft}px)`;
+      elRightHl.classList.add('is-on');
+    } else {
+      elRightHl.classList.remove('is-on');
+    }
+  }
+
+  function alignDropdowns() {
+    if (window.innerWidth <= 640) return;
+    const leftSideRect = document.getElementById('sm-left-side').getBoundingClientRect();
+    ['shop', 'series', 'studio'].forEach((key) => {
+      const btn = menuTriggers[key];
+      const drop = menuDrops[key];
+      const rawLeft = btn.offsetLeft;
+      const maxLeft = Math.max(0, window.innerWidth - 16 - leftSideRect.left - drop.offsetWidth);
+      drop.style.left = `${Math.min(rawLeft, maxLeft)}px`;
+    });
+  }
+
+  function setMenu(nextMenu, manageFocus) {
+    const prevMenu = activeMenu;
+    activeMenu = nextMenu;
+
+    elWrap.classList.toggle('has-menu', Boolean(activeMenu));
+    elWrap.classList.toggle('is-cart-open', activeMenu === 'cart');
+
+    Object.keys(menuTriggers).forEach((k) => {
+      const isOn = activeMenu === k;
+      menuTriggers[k].classList.toggle('is-active', isOn);
+      menuTriggers[k].setAttribute('aria-expanded', isOn ? 'true' : 'false');
+      menuDrops[k].classList.toggle('is-open', isOn);
+    });
+
+    if (activeMenu !== 'cart' && orderPlaced) {
+      orderPlaced = false;
+      elOrderCard.hidden = true;
+      elCartStack.hidden = false;
+    }
+
+    alignDropdowns();
+    syncHighlights();
+
+    if (manageFocus) {
+      if (activeMenu) {
+        const firstFocus = menuDrops[activeMenu].querySelector('button:not([hidden])');
+        if (firstFocus && !isStatic) firstFocus.focus();
+      } else if (prevMenu && menuTriggers[prevMenu]) {
+        menuTriggers[prevMenu].focus();
+      }
+    }
+  }
+
+  // Wire menu buttons (tap again to close, one-step mutual exclusion)
+  Object.keys(menuTriggers).forEach((key) => {
+    menuTriggers[key].addEventListener('click', () => {
+      setMenu(activeMenu === key ? null : key, true);
+    });
+  });
+
+  // Home ('Loom') resets filter and closes menus
+  const elBtnHome = document.getElementById('sm-btn-home');
+  elBtnHome.addEventListener('click', () => {
+    activeFilter = null;
+    renderGallery();
+    setMenu(null, false);
+    elBtnHome.focus();
+  });
+
+  elFilterTag.addEventListener('click', () => {
+    activeFilter = null;
+    renderGallery();
+    elBtnHome.focus();
+  });
+
+  // Veil click closes active menu and returns focus
+  document.getElementById('sm-veil').addEventListener('click', () => {
+    setMenu(null, true);
+  });
+
+  // Shop card hover/focus group swap + thumbnail switch
+  const elGrpMood = document.getElementById('sm-grp-mood');
+  const elGrpFormat = document.getElementById('sm-grp-format');
+
+  function setShopGroup(group) {
+    elGrpMood.classList.toggle('is-active', group === 'mood');
+    elGrpFormat.classList.toggle('is-active', group === 'format');
+  }
+
+  function showLayerPic(container, artKey) {
+    container.querySelectorAll('.sm-pic-layer').forEach((layer) => {
+      layer.classList.toggle('is-on', layer.dataset.artKey === artKey);
+    });
+  }
+
+  elGrpMood.addEventListener('pointerenter', () => setShopGroup('mood'));
+  elGrpMood.addEventListener('focusin', () => setShopGroup('mood'));
+  elGrpFormat.addEventListener('pointerenter', () => setShopGroup('format'));
+  elGrpFormat.addEventListener('focusin', () => setShopGroup('format'));
+
+  document.querySelectorAll('.sm-grp-item-btn').forEach((btn) => {
+    const picHost = btn.dataset.filterType === 'mood' ? elMoodPic : elFormatPic;
+    btn.addEventListener('pointerenter', () => showLayerPic(picHost, btn.dataset.art));
+    btn.addEventListener('focus', () => showLayerPic(picHost, btn.dataset.art));
+    btn.addEventListener('click', () => {
+      activeFilter = {
+        type: btn.dataset.filterType,
+        val: btn.dataset.filterVal,
+        label: btn.dataset.filterVal
+      };
+      renderGallery();
+      setMenu(null, false);
+      const firstAdd = elShopGrid.querySelector('.sm-add-btn');
+      if (firstAdd) firstAdd.focus();
+      announce(`Filtered gallery by ${btn.dataset.filterVal}`);
+    });
+  });
+
+  // Series hover/focus cross-fade & click filter
+  document.querySelectorAll('#sm-series-list .sm-series-btn').forEach((btn) => {
+    const activateSeries = () => {
+      document.querySelectorAll('#sm-series-list .sm-series-btn').forEach((b) => {
+        b.classList.toggle('is-on', b === btn);
+      });
+      elSeriesFrame.querySelectorAll('.sm-series-layer').forEach((layer) => {
+        layer.classList.toggle('is-on', layer.dataset.seriesKey === btn.dataset.series);
+      });
+    };
+    btn.addEventListener('pointerenter', activateSeries);
+    btn.addEventListener('focus', activateSeries);
+    btn.addEventListener('click', () => {
+      activateSeries();
+      activeFilter = {
+        type: 'series',
+        val: btn.dataset.series,
+        label: btn.textContent.trim()
+      };
+      renderGallery();
+      setMenu(null, false);
+      const firstAdd = elShopGrid.querySelector('.sm-add-btn');
+      if (firstAdd) firstAdd.focus();
+      announce(`Selected series ${btn.textContent.trim()}`);
+    });
+  });
+
+  // Studio topic buttons
+  document.querySelectorAll('#sm-studio-topics .sm-studio-btn').forEach((btn) => {
+    const idx = Number(btn.dataset.topic);
+    btn.addEventListener('pointerenter', () => setStudioTopic(idx));
+    btn.addEventListener('focus', () => setStudioTopic(idx));
+    btn.addEventListener('click', () => setStudioTopic(idx));
+  });
+
+  // ZIP code input dynamic shipping update
+  const onZipUpdate = () => {
+    elZipInput.value = elZipInput.value.replace(/\D/g, '').slice(0, 5);
+    updateCartTotals();
+  };
+  elZipInput.addEventListener('input', onZipUpdate);
+  elZipInput.addEventListener('change', onZipUpdate);
+
+  elZipInput.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (activeMenu !== 'cart') setMenu('cart', true);
+    }
+  });
+
+  // View / Hide Total
+  elBtnTotal.addEventListener('click', () => {
+    totalOpen = !totalOpen;
+    updateCartTotals();
+  });
+
+  // Quick Checkout & Keep browsing
+  elBtnCheckout.addEventListener('click', () => {
+    orderPlaced = true;
+    elOrderSub.textContent = `Preparing archival dispatch to ${getCleanZip()}.`;
+    elCartStack.hidden = true;
+    elOrderCard.hidden = false;
+    elBtnKeep.focus();
+    announce('Order placed #LM-4812');
+  });
+
+  elBtnKeep.addEventListener('click', () => {
+    orderPlaced = false;
+    elOrderCard.hidden = true;
+    elCartStack.hidden = false;
+    setMenu(null, true);
+  });
+
+  // Escape key closes open dropdown cleanly
+  window.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape' && activeMenu) {
+      e.preventDefault();
+      setMenu(null, true);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    alignDropdowns();
+    syncHighlights();
+  });
+
+  // Initial mount
+  renderGallery();
+  renderCartList();
+
+  const initialMenu = params.get('menu');
+  if (initialMenu && menuDrops[initialMenu]) {
+    setMenu(initialMenu, false);
+  } else {
+    alignDropdowns();
+    syncHighlights();
+  }
+})();
+</script>
+</body>
+</html>
