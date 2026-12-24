@@ -6,7 +6,7 @@
 
 ## 外部来源
 
-- [ ] https://github.com/oil-oil/oil-ui `references/`（`motion.md`、`visual-language.md`、`layout-and-viewport.md`、`visual-review.md`）— 本轮只读了 `oil-ux` — 多份 reference（2026-12-18）
+- [ ] https://github.com/oil-oil/oil-ui `skills/oil-motion-effect/references/`（`patterns-*.md`、`principles.md`、`check.md`）— 已读 `feel.md` 并吸收零初速弹簧判据，旧条目的 `motion.md` 等四份不存在 — 按需续读（2026-12-24）
 - [ ] https://github.com/meodai/skill.color-expert 、https://github.com/dominikmartn/hue — 配色与色彩空间 — 可能需要新建配色细则（2026-12-18）
 - [ ] https://github.com/addyosmani/web-quality-skills （`web-quality-audit`、`accessibility`）— 审计流程 — `qa-rubric.md`（2026-12-18）
 - [ ] https://github.com/wondelai/skills （`refactoring-ui`、`ux-heuristics`、`web-typography`）— 经典方法论的可检查版本 — `principles.md`、`ux-flow.md`（2026-12-18）

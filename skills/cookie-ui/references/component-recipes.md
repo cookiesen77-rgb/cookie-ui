@@ -85,6 +85,7 @@
 - 选择类菜单（Select）里已选项用行尾对勾，不用单选圆点；行首复选框只给多选。
 - 7 态要点：Hover 行底 `--surface-hover`，危险项悬停用 `--danger` 的浅底；键盘上下键高亮同 Hover；Disabled 行 `opacity: .45` 并在 handler 里拦截（不用 `pointer-events: none`，否则 `cursor` 不生效）；Loading 行尾放 12px spinner，行高不变。
 - 交互：触发钮 `aria-expanded`；再点触发钮收起；开 A 时点 B 一步切换（`micro-interactions.md` §2–§3）。
+- 毛玻璃面板里再开子浮层：父面板带 `backdrop-filter` 时它就是 Backdrop Root，子浮层只能模糊父面板里的内容，糊不到后面的页面。把父面板的模糊移到不裁切的 `::before` 上，子浮层自己保留 `backdrop-filter`。验收：子浮层打开时背后的页面是模糊的。
 
 ## 6. Tooltip
 
