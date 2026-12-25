@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clip-path tabs · 裁切换色标签</title>
+<!--
+  技法复刻：Emil Kowalski《The magic of clip-path》（https://emilkowal.ski/ui/the-magic-of-clip-path）的「Tabs transition」示例：
+  两份相同的标签列表上下叠放，上层是选中态配色（蓝底白字），用 clip-path: inset(0 R 0 L round 17px) 只露出选中项那一块；
+  切换时只动画 clip-path（0.25s ease，慢放 1.5s），文字跨过边界时颜色被裁切，而不是两套颜色交叉渐变。代码自写，MIT。
+-->
+<script>
+  (() => {
+    const t = new URLSearchParams(location.search).get('theme')
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
+  })()
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root, html[data-theme="light"] {
+  color-scheme: light;
+  --page: #fdfdfc; --card: #fff; --line: #e9e8e6; --fg: #21201c; --muted: #82827c;
+  --code-bg: #f9f9f8; --accent: #2090ff; --on-accent: #fdfdfc;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0a0a09; --card: #11110e; --line: #2a2a28; --fg: #eeeeec; --muted: #8f8f8a; --code-bg: #191917;
+  }
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0a0a09; --card: #11110e; --line: #2a2a28; --fg: #eeeeec; --muted: #8f8f8a; --code-bg: #191917;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px;
+  background: var(--page); color: var(--fg); font: 400 16px/24px Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 演示卡：按原文示例框实测（宽 644、圆角 12、1px 边、右上角两个 12px 控件） ---------- */
+.ct-card {
+  position: relative; width: min(644px, 100%); height: 256px; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+}
+.ct-tools { position: absolute; top: 16px; right: 16px; display: flex; align-items: center; }
+.ct-tool {
+  height: 20px; padding: 0 16px; border: 0; border-radius: 6px; background: none; color: var(--muted);
+  font: 400 12px/20px Inter, system-ui, sans-serif; cursor: pointer; transition: color .15s ease;
+}
+.ct-tool:last-child { padding: 0 8px; font-variant-numeric: tabular-nums; }
+.ct-tool:hover, .ct-tool[aria-pressed="true"] { color: var(--fg); }
+.ct-code {
+  position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: calc(100% - 32px);
+  padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg);
+  font: 400 12px/20px "JetBrains Mono", ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---------- 两层列表：底层常态，上层选中态；上层只靠 clip-path 露出一块 ---------- */
+.ct-tabs { position: relative; }
+.ct-list { display: flex; justify-content: center; margin: 0; padding: 0; list-style: none; }
+.ct-tab {
+  position: relative; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px;
+  border: 0; border-radius: 9999px; background: none; color: var(--fg);
+  font: 500 14px/20px Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: opacity .15s ease;
+}
+.ct-tab svg { flex-shrink: 0; width: 16px; height: 16px; }
+.ct-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ct-overlay {
+  position: absolute; inset: 0; z-index: 1; overflow: hidden;
+  clip-path: inset(0 100% 0 0 round 17px);
+  transition: clip-path var(--ct-dur, .25s) ease;
+}
+.ct-overlay .ct-list { background: var(--accent); }
+.ct-overlay .ct-tab { color: var(--on-accent); }
+.ct-tabs[data-clip="off"] .ct-overlay { clip-path: none; }
+.ct-tabs[data-instant] .ct-overlay { transition: none; }
+
+@media (max-width: 520px) {
+  .ct-card { height: 240px; }
+  /* 窄屏照原作收掉第 3 项，保证一行放下 */
+  .ct-list > li:nth-child(3) { display: none; }
+  .ct-tool { padding: 0 10px; }
+  .ct-code { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ct-overlay { transition: none; }
+}
+</style>
+</head>
+<body>
+<main class="ct-card">
+  <div class="ct-tools">
+    <button type="button" class="ct-tool" id="ct-toggle" aria-pressed="false">Toggle clip path</button>
+    <button type="button" class="ct-tool" id="ct-speed" aria-label="Playback speed">1x</button>
+  </div>
+
+  <div class="ct-tabs" id="ct-tabs">
+    <ul class="ct-list" id="ct-base" role="group" aria-label="Sections"></ul>
+    <div class="ct-overlay" id="ct-overlay" aria-hidden="true"><ul class="ct-list" id="ct-top"></ul></div>
+  </div>
+
+  <code class="ct-code" id="ct-code"></code>
+</main>
+
+<script>
+// 16px 线性图标，currentColor 描边：两层各渲染一份，颜色随所在层变化
+const ICON = {
+  invoices: '<path d="M4 2.5h8v11l-2-1.2-2 1.2-2-1.2-2 1.2z"/><path d="M6.5 6h3M6.5 8.5h3"/>',
+  payouts: '<rect x="1.5" y="4" width="13" height="8.5" rx="2"/><path d="M1.5 7h13M4.5 10h2"/>',
+  accounts: '<circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.5c.7-2.4 2.8-3.75 5.25-3.75s4.55 1.35 5.25 3.75"/>',
+  reports: '<path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V4M11.5 11V6.5"/>',
+}
+const TABS = [
+  { key: 'invoices', label: 'Invoices' },
+  { key: 'payouts', label: 'Payouts' },
+  { key: 'accounts', label: 'Accounts' },
+  { key: 'reports', label: 'Reports' },
+]
+const svg = (k) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`
+const row = (inert) => TABS.map((t, i) =>
+  `<li><button type="button" class="ct-tab" data-i="${i}" ${inert ? 'tabindex="-1"' : 'aria-pressed="false"'}>${svg(t.key)}<span>${t.label}</span></button></li>`).join('')
+
+const wrap = document.getElementById('ct-tabs')
+const base = document.getElementById('ct-base')
+const overlay = document.getElementById('ct-overlay')
+const code = document.getElementById('ct-code')
+base.innerHTML = row(false)
+document.getElementById('ct-top').innerHTML = row(true)
+const tabs = [...base.querySelectorAll('.ct-tab')]
+const visible = () => tabs.filter((b) => b.offsetParent !== null)
+
+// 选中项在整条列表中的左右占比；两层列表布局一致，所以底层按钮的位置就是上层要露出的位置
+const insetFor = (btn) => {
+  const W = base.offsetWidth
+  const li = btn.parentElement
+  const left = (li.offsetLeft / W) * 100
+  const right = 100 - ((li.offsetLeft + li.offsetWidth) / W) * 100
+  return { left, right }
+}
+const clipValue = ({ left, right }) => `inset(0 ${right.toFixed(2)}% 0 ${left.toFixed(2)}% round 17px)`
+
+let active = 0
+// pose：截图用的半途停帧 { from, at }；任何一次真实选择都会清掉它
+let pose = null
+const apply = (instant) => {
+  let target = insetFor(tabs[active])
+  if (pose) {
+    const a = insetFor(tabs[pose.from])
+    const mix = (x, y) => x + (y - x) * pose.at
+    target = { left: mix(a.left, target.left), right: mix(a.right, target.right) }
+  }
+  if (instant) wrap.dataset.instant = ''
+  else delete wrap.dataset.instant
+  overlay.style.clipPath = clipValue(target)
+  if (instant) { overlay.offsetWidth; if (!pose) delete wrap.dataset.instant }
+  code.textContent = `clip-path: ${clipValue(insetFor(tabs[active])).replace(/\.00%/g, '%')};`
+}
+const select = (i, { instant = false, focus = false } = {}) => {
+  active = i
+  pose = null
+  tabs.forEach((b, j) => {
+    b.setAttribute('aria-pressed', String(i === j))
+    b.tabIndex = i === j ? 0 : -1
+  })
+  apply(instant)
+  if (focus) tabs[i].focus()
+}
+
+// 上层也接点击：被裁掉的区域不参与命中测试，点到的只会是当前选中项本身
+wrap.addEventListener('click', (e) => {
+  const b = e.target.closest('.ct-tab')
+  if (b) select(+b.dataset.i)
+})
+base.addEventListener('keydown', (e) => {
+  const vis = visible()
+  const cur = vis.indexOf(document.activeElement)
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+  let next = step === undefined ? null : vis[(cur + step + vis.length) % vis.length]
+  if (e.key === 'Home') next = vis[0]
+  if (e.key === 'End') next = vis[vis.length - 1]
+  if (!next) return
+  e.preventDefault()
+  select(tabs.indexOf(next), { focus: true })
+})
+
+// 「Toggle clip path」去掉裁切，露出整条上层列表；「1x / 0.2x」把时长从 0.25s 放慢到 1.5s
+const toggle = document.getElementById('ct-toggle')
+toggle.addEventListener('click', () => {
+  const off = wrap.dataset.clip !== 'off'
+  wrap.dataset.clip = off ? 'off' : 'on'
+  toggle.setAttribute('aria-pressed', String(off))
+})
+const speed = document.getElementById('ct-speed')
+speed.addEventListener('click', () => {
+  const slow = speed.textContent === '1x'
+  speed.textContent = slow ? '0.2x' : '1x'
+  overlay.style.setProperty('--ct-dur', slow ? '1.5s' : '.25s')
+})
+
+// 窄屏会收掉一项、字体加载也会改宽度：宽度变化后按新布局重算（不做动画）；选中项被收掉时落到相邻可见项
+let lastWidth = 0
+new ResizeObserver(() => {
+  if (base.offsetWidth === lastWidth) return
+  lastWidth = base.offsetWidth
+  if (tabs[active].offsetParent === null) {
+    pose = null
+    active = tabs.indexOf(visible().find((b) => +b.dataset.i > active) ?? visible().at(-1))
+  }
+  apply(true)
+}).observe(base)
+
+// 截图参数：?tab=2 选中第 3 项；?from=1&at=0.5 停在从第 2 项切到第 3 项的半途（展示文字被边界裁切的瞬间）
+const q = new URLSearchParams(location.search)
+const pick = (k) => { const n = Number(q.get(k)); return q.has(k) && Number.isInteger(n) && n >= 0 && n < TABS.length ? n : null }
+select(pick('tab') ?? 0, { instant: true })
+const from = pick('from'), at = Number(q.get('at'))
+if (from !== null && at > 0 && at < 1) { pose = { from, at }; apply(true) }
+</script>
+</body>
+</html>

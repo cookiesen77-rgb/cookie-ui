@@ -31,6 +31,7 @@
 | `apple-design`：松手速度交给弹簧做初速，相对速度 = 速度 / 剩余距离 | `motion-and-polish.md` §5 |
 | `apple-design`：从第一次移动起并行识别手势、意图明确后取消其余的（与本仓库实践中的长按起抓、抓住后拦滚动合写） | `motion-and-polish.md` §5 |
 | `animate`：用户在读或操作的数据不为装饰而动，跟随指针类效果只放营销区；入视口揭示只播一次 | `motion-and-polish.md` §1 |
+| 文章 `/the-magic-of-clip-path` 的「Tabs transition」示例（2026-12-26 实测）：两层同构列表、上层 `clip-path: inset(0 R% 0 L% round 17px)` 只露选中项，`transition: clip-path .25s ease`，慢放档 1.5s；标签高 34px、左右 16px、强调蓝 `#2090ff` | `demos/emil-clip-path-tabs` |
 
 ## 没采用
 
