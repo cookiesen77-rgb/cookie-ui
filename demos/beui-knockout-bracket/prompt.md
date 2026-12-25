@@ -38,31 +38,31 @@
   - 其余俱乐部钴蓝：`--kbr-cobalt: #60a5fa`，`--kbr-cobalt-text: #93c5fd`，`--kbr-cobalt-bg: rgba(96, 165, 250, 0.13)`，`--kbr-cobalt-row: rgba(96, 165, 250, 0.14)`，`--kbr-cobalt-border: rgba(96, 165, 250, 0.46)`，`--kbr-cobalt-glow: rgba(96, 165, 250, 0.28)`
   - `--kbr-focus: #f4f4f5`
 
-## 3. 8 支虚构工作室俱乐部与赛程比分（零外部图片）
+## 3. 8 支城市俱乐部与赛程比分（零外部图片）
 
 每支俱乐部配 1 枚独立的 `24×24` 极简几何内联 SVG 队徽（浅/深两套高对比主题色）：
-1. `solaria` — **Solaria**（浅 `#d4880f` / 深 `#f5b82e`）：实心太阳圆核 + 虚线外环 + 四向射线
-2. `vektor` — **Vektor**（浅 `#355ce0` / 深 `#6e92ff`）：双层右向折线箭头
-3. `meridian` — **Meridian**（浅 `#0d9274` / 深 `#2dd4aa`）：经纬圆环 + 椭圆经线 + 赤道横线
-4. `kestrel` — **Kestrel**（浅 `#d44638` / 深 `#f87166`）：外描边菱翼 + 内实心菱形
-5. `aether` — **Aether**（浅 `#0a84b0` / 深 `#38bdf8`）：相交双轨道圆环 + 中心圆点
-6. `northstar` — **Northstar**（浅 `#6746f5` / 深 `#a18aff`）：实心四角星 + 中空圆芯
-7. `helios` — **Helios**（浅 `#d45d16` / 深 `#fb923c`）：半圆旭日 + 两条地平横线
-8. `obsidian` — **Obsidian**（浅 `#3f4654` / 深 `#9ca5b5`）：六边形棱晶外框 + 内切面线条
+1. `kyoto` — **Kyoto**（浅 `#d4880f` / 深 `#f5b82e`）：实心太阳圆核 + 虚线外环 + 四向射线
+2. `oslo` — **Oslo**（浅 `#355ce0` / 深 `#6e92ff`）：双层右向折线箭头
+3. `lisbon` — **Lisbon**（浅 `#0d9274` / 深 `#2dd4aa`）：经纬圆环 + 椭圆经线 + 赤道横线
+4. `brno` — **Brno**（浅 `#d44638` / 深 `#f87166`）：外描边菱翼 + 内实心菱形
+5. `ghent` — **Ghent**（浅 `#0a84b0` / 深 `#38bdf8`）：相交双轨道圆环 + 中心圆点
+6. `porto` — **Porto**（浅 `#6746f5` / 深 `#a18aff`）：实心四角星 + 中空圆芯
+7. `bern` — **Bern**（浅 `#d45d16` / 深 `#fb923c`）：半圆旭日 + 两条地平横线
+8. `lille` — **Lille**（浅 `#3f4654` / 深 `#9ca5b5`）：六边形棱晶外框 + 内切面线条
 
 单败淘汰赛程（4 栏：Quarterfinals → Semifinals → Final → Champion）：
 - **Quarterfinals**（`4 MATCHES`）：
-  - `qf-1`（`Fri, 10 Oct · 18:00`，`FT`）：**Solaria** `3` vs Vektor `1` → 胜 **Solaria**
-  - `qf-2`（`Fri, 10 Oct · 20:30`，`FT (P)`）：**Meridian** `1 (4)` vs Kestrel `1 (2)` → 胜 **Meridian**
-  - `qf-3`（`Sat, 11 Oct · 18:00`，`FT`）：**Aether** `2` vs Northstar `0` → 胜 **Aether**
-  - `qf-4`（`Sat, 11 Oct · 20:30`，`FT`）：Helios `1` vs **Obsidian** `2` → 胜 **Obsidian**
+  - `qf-1`（`Fri, 10 Oct · 18:00`，`FT`）：**Kyoto** `3` vs Oslo `1` → 胜 **Kyoto**
+  - `qf-2`（`Fri, 10 Oct · 20:30`，`FT (P)`）：**Lisbon** `1 (4)` vs Brno `1 (2)` → 胜 **Lisbon**
+  - `qf-3`（`Sat, 11 Oct · 18:00`，`FT`）：**Ghent** `2` vs Porto `0` → 胜 **Ghent**
+  - `qf-4`（`Sat, 11 Oct · 20:30`，`FT`）：Bern `1` vs **Lille** `2` → 胜 **Lille**
 - **Semifinals**（`2 MATCHES`）：
-  - `sf-1`（`Tue, 14 Oct · 19:00`，`FT`）：**Solaria** `2` vs Meridian `1` → 胜 **Solaria**
-  - `sf-2`（`Wed, 15 Oct · 19:00`，`FT (P)`）：Aether `2 (3)` vs **Obsidian** `2 (5)` → 胜 **Obsidian**
+  - `sf-1`（`Tue, 14 Oct · 19:00`，`FT`）：**Kyoto** `2` vs Lisbon `1` → 胜 **Kyoto**
+  - `sf-2`（`Wed, 15 Oct · 19:00`，`FT (P)`）：Ghent `2 (3)` vs **Lille** `2 (5)` → 胜 **Lille**
 - **Final**（`TITLE MATCH`）：
-  - `f-1`（`Sun, 19 Oct · 20:00`，`FT`）：**Solaria** `3` vs Obsidian `2` → 胜 **Solaria**
+  - `f-1`（`Sun, 19 Oct · 20:00`，`FT`）：**Kyoto** `3` vs Lille `2` → 胜 **Kyoto**
 - **Champion**（`2026 CUP`）：
-  - 冠军底座卡：**Solaria**，奖杯 SVG + `"CHAMPION"` 眉标 + `34×34` 队徽容器 + `"Solaria"`（`16px/700`）+ 等宽战绩 `"3W–0L · 8–4 (+4 GD)"`。
+  - 冠军底座卡：**Kyoto**，奖杯 SVG + `"CHAMPION"` 眉标 + `34×34` 队徽容器 + `"Kyoto"`（`16px/700`）+ 等宽战绩 `"3W–0L · 8–4 (+4 GD)"`。
 
 ## 4. 精确舞台布局与对阵几何
 
@@ -71,7 +71,7 @@
    - 左：`28×28` 对阵图线框图标 + `<h1>` `"Knockout Bracket"`（`14px/600`）+ `"8 CLUBS · SINGLE ELIM"`（`11px` JetBrains Mono）。
    - 中：分段轮次胶囊 `.kbr-rounds`（`Overview` / `Quarters` / `Semis` / `Final`），内置滑块 `.kbr-pill-indicator` 经 `SPRING_LAYOUT` 滑移。
    - 右：当前聚焦俱乐部胶囊 `.kbr-focus-chip`（点击清除聚焦）+ 缩放控制组 `.kbr-zoom-group`（`−` / `100%` 重置 / `+`）。
-2. **交互画布视口 `.kbr-viewport`**：`flex: 1; min-height: 0; overflow: hidden; touch-action: none;`，浅灰底配 `20px` 点阵（`radial-gradient`）。
+2. **交互画布视口 `.kbr-viewport`**：`flex: 1; min-height: 0; overflow: hidden; touch-action: none;`，浅灰底配 `20px` 点阵（`radial-gradient`），铺满顶栏以下全部剩余视口高度，不放置底栏快捷键提示条。
    - 世界坐标 `.kbr-world`：`952 × 494`（`transform-origin: 0 0`），经 `translate3d(tx, ty, 0) scale(s)` 驱动：
      - `CARD_W = 204`，`CARD_H = 98`，`CHAMP_W = 192`，`CHAMP_H = 136`，`GAP_X = 44`，`CHAMP_GAP_X = 36`，`GAP_Y = 16`，`ROW_STEP = 114`，`TOP_Y = 42`，`CORNER_R = 10`。
      - 4 列 `left`：`12`（QF）、`260`（SF）、`508`（Final）、`748`（Champion）。
@@ -81,16 +81,15 @@
    - **SVG 圆角正交连线层 `.kbr-connectors`**（`viewBox="0 0 952 494"`）：
      - 每条有向晋级枝干从上游卡右中点 `(xStart, yf)` 经 `xMid = xStart + 22`、`r = 10` 二次贝塞尔圆角折至下游卡左中点 `(xEnd, yc)`：`M xStart yf H (xMid-r) Q xMid yf xMid (yf±r) V (yc∓r) Q xMid yc (xMid+r) yc H xEnd`；决赛至冠军为水平直连 `M 712 262 H 748`。
      - 底层 `.kbr-branch-base`（`1.5px` 中性线）+ 顶层高亮 `.kbr-branch-active`（`2.25px` 暖金/钴蓝 + 柔光 `drop-shadow`）及 `r = 2.5` 端点圆点。
-3. **底栏 `.kbr-footer`**：`height: 38px; padding: 0 20px;`，左显示当前聚焦俱乐部完整晋级战绩（如 `Solaria · Champion — W 3–1 vs Vektor → W 2–1 vs Meridian → W 3–2 vs Obsidian`），右显示快捷键提示键帽（`1–4 Rounds`、`← → Step`、`0 Reset`、`Drag · Scroll zoom`）。
-4. **读屏无障碍**：隐藏 `.kbr-sr-only` 语义化赛程 `<table>` 与 `aria-live="polite"` 状态播报区。
+3. **读屏无障碍**：隐藏 `.kbr-sr-only` 语义化赛程 `<table>` 与 `aria-live="polite"` 状态播报区。
 
 ## 5. 弹簧视口、路径高亮与交互细节
 
-- **路径高亮**：悬停（`@media (hover: hover) and (pointer: fine)`）或点击任意俱乐部行、比赛卡或冠军卡，点亮该俱乐部参与的所有比赛卡与晋级枝干（冠军 `Solaria` 用暖金，其余俱乐部用钴蓝），同时将其余无关卡片与枝干压暗至 `opacity: 0.28`；点击空白画布、再次点击同一俱乐部或点顶栏清除胶囊恢复全亮。
-- **弹簧视口与轮次切换**：点击 `Overview` / `Quarters` / `Semis` / `Final` 或按 `1–4` / `ArrowLeft` / `ArrowRight` / `0`，视口 `(tx, ty, scale)` 与轮次指示胶囊以 `SPRING_LAYOUT (stiffness: 360, damping: 32, mass: 0.6)` 丝滑平移缩放对准目标轮次；支持指针拖拽平移（立即中断弹簧）、以光标为锚点的滚轮缩放（`0.34×–2.2×`）、`+`/`-` 缩放与 `Escape` 清除高亮。
+- **路径高亮**：悬停（`@media (hover: hover) and (pointer: fine)`）或点击任意俱乐部行、比赛卡或冠军卡，点亮该俱乐部参与的所有比赛卡与晋级枝干（冠军 `Kyoto` 用暖金，其余俱乐部用钴蓝），同时将其余无关卡片与枝干压暗至 `opacity: 0.28`；点击空白画布、再次点击同一俱乐部或点顶栏清除胶囊恢复全亮。
+- **弹簧视口与轮次切换**：点击 `Overview` / `Quarters` / `Semis` / `Final` 或原生键盘快捷键 `1–4` / `ArrowLeft` / `ArrowRight` / `0`，视口 `(tx, ty, scale)` 与轮次指示胶囊以 `SPRING_LAYOUT (stiffness: 360, damping: 32, mass: 0.6)` 丝滑平移缩放对准目标轮次；支持指针拖拽平移（立即中断弹簧）、以光标为锚点的滚轮缩放（`0.34×–2.2×`）、`+`/`-` 缩放与 `Escape` 清除高亮。
 - **零空转与降级**：弹簧收敛后立刻 `cancelAnimationFrame` 置空句柄；在 `?static=1` 或 `prefers-reduced-motion: reduce` 下所有变换同步到位，严格 **0 空转 `rAF`**。
 
 ## 6. URL 参数与封面取景
 
-- 支持 `?theme=light|dark`、`?static=1`、`?round=all|qf|sf|final`（默认 `all`）、`?focus=<team-id>|none`（默认 `solaria`）。
-- **封面验证参数**：视口 `1024×640`（`@1.25x` 输出 `1280×800`），URL `?static=1&round=all&focus=solaria`，浅色模式。
+- 支持 `?theme=light|dark`、`?static=1`、`?round=all|qf|sf|final`（默认 `all`）、`?team=<team-id>|none`（兼容 `?focus=`，默认 `kyoto`）。
+- **封面验证参数**：视口 `1024×640`（`@1.25x` 输出 `1280×800`），URL `?static=1&round=all&team=kyoto`，浅色模式。
