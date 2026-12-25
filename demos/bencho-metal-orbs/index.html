@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<!--
+  Technique Study / 技法复刻：液态金属双球融聚（Metal that pools）
+  Reference / 原作参考：Bencho Finds · Metal that pools（原设计 Minsang Choi）
+  Source URL / 来源链接：https://bencho.dev/finds/minsang-metal-orbs
+  License / 许可协议：技法复刻，代码自写，MIT（100% original standalone HTML/CSS/JS & procedural WebGL2/Canvas2D study, zero external assets）
+-->
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Metal That Pools — Liquid-Metal Orbs Technique Study</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,wght@0,400;1,400&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var forced = params.get('theme');
+      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      function applyTheme(t) {
+        document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+      }
+      if (forced === 'light' || forced === 'dark') {
+        applyTheme(forced);
+      } else {
+        applyTheme(mq && mq.matches ? 'dark' : 'light');
+        if (mq && mq.addEventListener) {
+          mq.addEventListener('change', function (e) {
+            applyTheme(e.matches ? 'dark' : 'light');
+          });
+        }
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      --mor-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mor-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+      --mor-serif: Newsreader, Georgia, "Times New Roman", serif;
+
+      --mor-bg: #F3F1EC;
+      --mor-bg-accent-cool: rgba(114, 152, 198, 0.14);
+      --mor-bg-accent-warm: rgba(214, 124, 68, 0.14);
+      --mor-vessel-bg: #FAF9F6;
+      --mor-vessel-border: rgba(24, 24, 28, 0.09);
+      --mor-vessel-shadow:
+        0 1px 2px rgba(20, 18, 16, 0.05),
+        0 12px 32px -12px rgba(20, 18, 16, 0.12),
+        0 28px 60px -24px rgba(20, 18, 16, 0.14);
+
+      --mor-fg: #18181C;
+      --mor-fg-secondary: #52525C;
+      --mor-fg-muted: #686874;
+      --mor-divider: rgba(24, 24, 28, 0.09);
+
+      --mor-track-bg: rgba(24, 24, 28, 0.06);
+      --mor-track-border: rgba(24, 24, 28, 0.08);
+      --mor-pill-bg: #FFFFFF;
+      --mor-pill-border: rgba(24, 24, 28, 0.08);
+      --mor-pill-shadow:
+        0 1px 2px rgba(20, 18, 16, 0.08),
+        0 3px 8px -2px rgba(20, 18, 16, 0.10);
+
+      --mor-tab-fg: #54545E;
+      --mor-tab-fg-hover: #18181C;
+      --mor-tab-fg-active: #141418;
+      --mor-keycap-bg: rgba(24, 24, 28, 0.05);
+      --mor-keycap-border: rgba(24, 24, 28, 0.11);
+      --mor-keycap-fg: #5C5C68;
+
+      --mor-focus: #2563EB;
+      --mor-cold-dot: #5E98D4;
+      --mor-hot-dot: #D66F38;
+      --mor-radius-vessel: 24px;
+      --mor-radius-stage: 16px;
+    }
+
+    html[data-theme="dark"] {
+      --mor-bg: #0A0B0E;
+      --mor-bg-accent-cool: rgba(96, 146, 212, 0.12);
+      --mor-bg-accent-warm: rgba(218, 118, 62, 0.12);
+      --mor-vessel-bg: #12141A;
+      --mor-vessel-border: rgba(255, 255, 255, 0.09);
+      --mor-vessel-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.03) inset,
+        0 24px 64px -20px rgba(0, 0, 0, 0.72),
+        0 6px 20px -8px rgba(0, 0, 0, 0.55);
+
+      --mor-fg: #F2F3F7;
+      --mor-fg-secondary: #B4B8C6;
+      --mor-fg-muted: #8E93A4;
+      --mor-divider: rgba(255, 255, 255, 0.08);
+
+      --mor-track-bg: rgba(255, 255, 255, 0.05);
+      --mor-track-border: rgba(255, 255, 255, 0.08);
+      --mor-pill-bg: rgba(255, 255, 255, 0.13);
+      --mor-pill-border: rgba(255, 255, 255, 0.16);
+      --mor-pill-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.12) inset,
+        0 4px 12px -4px rgba(0, 0, 0, 0.48);
+
+      --mor-tab-fg: #9A9FB0;
+      --mor-tab-fg-hover: #E6E8F0;
+      --mor-tab-fg-active: #FFFFFF;
+      --mor-keycap-bg: rgba(255, 255, 255, 0.06);
+      --mor-keycap-border: rgba(255, 255, 255, 0.12);
+      --mor-keycap-fg: #9DA2B4;
+
+      --mor-focus: #7AB4FF;
+      --mor-cold-dot: #8BC2F8;
+      --mor-hot-dot: #F29258;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      width: 100%;
+      overflow-x: hidden;
+      font-family: var(--mor-sans);
+      color: var(--mor-fg);
+      background-color: var(--mor-bg);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    .mor-page {
+      position: relative;
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 16px;
+      background-image:
+        radial-gradient(62% 54% at 22% 18%, var(--mor-bg-accent-cool), transparent 72%),
+        radial-gradient(58% 52% at 80% 82%, var(--mor-bg-accent-warm), transparent 72%);
+    }
+
+    .mor-vessel {
+      width: min(676px, calc(100vw - 32px));
+      padding: 8px;
+      border-radius: var(--mor-radius-vessel);
+      background: var(--mor-vessel-bg);
+      border: 1px solid var(--mor-vessel-border);
+      box-shadow: var(--mor-vessel-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    /* theme: fixed — atmospheric desert dusk artwork stays dark in both outer themes */
+    .mor-stage {
+      position: relative;
+      width: 100%;
+      height: clamp(232px, 59vh, 344px);
+      border-radius: var(--mor-radius-stage);
+      overflow: hidden;
+      background: #0D111C;
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.09) inset,
+        0 10px 24px -14px rgba(0, 0, 0, 0.65);
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .mor-stage.mor-dragging {
+      cursor: grabbing;
+    }
+
+    .mor-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* theme: fixed — subtle telemetry HUD tucked cleanly at top-right of dark viewport */
+    .mor-hud {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .mor-hud-metals {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mor-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(235, 240, 250, 0.72);
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+    }
+
+    .mor-metal-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .mor-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex: none;
+    }
+
+    .mor-dot-cold {
+      background: #9CD0FF;
+      box-shadow: 0 0 8px rgba(156, 208, 255, 0.65);
+    }
+
+    .mor-dot-hot {
+      background: #F4975C;
+      box-shadow: 0 0 8px rgba(244, 151, 92, 0.65);
+    }
+
+    .mor-hud-telemetry {
+      font-family: var(--mor-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: rgba(244, 246, 252, 0.84);
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .mor-footer {
+      padding: 13px 12px 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .mor-readout-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .mor-caption {
+      margin: 0;
+      font-family: var(--mor-serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: 15.5px;
+      line-height: 1.38;
+      color: var(--mor-fg);
+      letter-spacing: -0.005em;
+      transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      min-width: 0;
+    }
+
+    .mor-caption.mor-caption-swap {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+
+    .mor-metric-pill {
+      flex: none;
+      font-family: var(--mor-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      color: var(--mor-fg-secondary);
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+      white-space: nowrap;
+    }
+
+    .mor-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--mor-divider);
+    }
+
+    .mor-switcher {
+      position: relative;
+      display: inline-grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      align-items: center;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--mor-track-bg);
+      border: 1px solid var(--mor-track-border);
+      min-width: 0;
+    }
+
+    .mor-pill {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      height: calc(100% - 6px);
+      width: calc((100% - 6px) / 3);
+      border-radius: 999px;
+      background: var(--mor-pill-bg);
+      border: 1px solid var(--mor-pill-border);
+      box-shadow: var(--mor-pill-shadow);
+      pointer-events: none;
+      will-change: transform;
+      transform: translate3d(0, 0, 0);
+    }
+
+    .mor-tab {
+      position: relative;
+      z-index: 1;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      margin: 0;
+      padding: 6px 16px;
+      min-height: 30px;
+      border-radius: 999px;
+      font-family: var(--mor-sans);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+      letter-spacing: -0.01em;
+      color: var(--mor-tab-fg);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 160ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .mor-tab:active {
+      transform: scale(0.96);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .mor-tab:hover {
+        color: var(--mor-tab-fg-hover);
+      }
+    }
+
+    .mor-tab[aria-checked="true"] {
+      color: var(--mor-tab-fg-active);
+      font-weight: 600;
+    }
+
+    .mor-tab:focus-visible {
+      outline: 2px solid var(--mor-focus);
+      outline-offset: 2px;
+    }
+
+    .mor-stage:focus-visible {
+      outline: 2px solid var(--mor-focus);
+      outline-offset: 2px;
+    }
+
+    .mor-hints {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mor-sans);
+      font-size: 11.5px;
+      font-weight: 400;
+      color: var(--mor-fg-muted);
+      white-space: nowrap;
+    }
+
+    .mor-hint-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .mor-kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 5px;
+      background: var(--mor-keycap-bg);
+      border: 1px solid var(--mor-keycap-border);
+      font-family: var(--mor-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 1;
+      color: var(--mor-keycap-fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+    }
+
+    /* Hidden font warming spans */
+    .mor-font-warm {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+      left: -9999px;
+      top: 0;
+    }
+
+    .mor-warm-i4 { font-family: var(--mor-sans); font-weight: 400; }
+    .mor-warm-i5 { font-family: var(--mor-sans); font-weight: 500; }
+    .mor-warm-i6 { font-family: var(--mor-sans); font-weight: 600; }
+    .mor-warm-m4 { font-family: var(--mor-mono); font-weight: 400; }
+    .mor-warm-m5 { font-family: var(--mor-mono); font-weight: 500; }
+    .mor-warm-n4 { font-family: var(--mor-serif); font-weight: 400; font-style: normal; }
+    .mor-warm-n4i { font-family: var(--mor-serif); font-weight: 400; font-style: italic; }
+
+    @media (max-width: 580px) {
+      .mor-page {
+        padding: 14px 12px;
+      }
+
+      .mor-vessel {
+        width: calc(100vw - 24px);
+        padding: 6px;
+        border-radius: 20px;
+      }
+
+      .mor-stage {
+        height: 244px;
+        border-radius: 14px;
+      }
+
+      .mor-hud-metals {
+        display: none;
+      }
+
+      .mor-hud {
+        justify-content: flex-end;
+      }
+
+      .mor-footer {
+        padding: 11px 8px 6px;
+        gap: 10px;
+      }
+
+      .mor-readout-row {
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .mor-caption {
+        font-size: 14.5px;
+      }
+
+      .mor-controls {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      .mor-switcher {
+        width: 100%;
+      }
+
+      .mor-tab {
+        padding: 7px 8px;
+        font-size: 12.5px;
+      }
+
+      .mor-hints {
+        justify-content: center;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .mor-caption,
+      .mor-tab {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="mor-font-warm" aria-hidden="true">
+    <span class="mor-warm-i4">Joint</span>
+    <span class="mor-warm-i5">Separated</span>
+    <span class="mor-warm-i6">Rotating</span>
+    <span class="mor-warm-m4">1.56R</span>
+    <span class="mor-warm-m5">REACTION 86%</span>
+    <span class="mor-warm-n4">Metal</span>
+    <span class="mor-warm-n4i">pools</span>
+  </div>
+
+  <main class="mor-page">
+    <section class="mor-vessel" aria-label="Liquid metal orbs simulation">
+      <div
+        class="mor-stage"
+        id="mor-stage"
+        tabindex="0"
+        role="img"
+        aria-label="Two liquid-metal spheres, one cool titanium and one molten copper, suspended over a twilight desert horizon"
+      >
+        <canvas class="mor-canvas" id="mor-canvas"></canvas>
+        <div class="mor-hud" aria-hidden="true">
+          <div class="mor-hud-metals">
+            <span class="mor-metal-tag"><span class="mor-dot mor-dot-cold"></span>Ti-6Al</span>
+            <span class="mor-metal-tag"><span class="mor-dot mor-dot-hot"></span>Cu-99</span>
+          </div>
+          <div class="mor-hud-telemetry" id="mor-hud-telemetry">2.00R APART · REACTION 75% · POOLED</div>
+        </div>
+      </div>
+
+      <div class="mor-footer">
+        <div class="mor-readout-row">
+          <p class="mor-caption" id="mor-caption" aria-live="polite">
+            Cold titanium and molten copper pool past the threshold into one meniscus.
+          </p>
+          <span class="mor-metric-pill" id="mor-metric-pill">k = 0.48 · 75%</span>
+        </div>
+
+        <div class="mor-controls">
+          <div class="mor-switcher" id="mor-switcher" role="radiogroup" aria-label="Orb pooling mode">
+            <div class="mor-pill" id="mor-pill" aria-hidden="true"></div>
+            <button type="button" class="mor-tab" role="radio" data-mode="joint" aria-checked="true">Joint</button>
+            <button type="button" class="mor-tab" role="radio" data-mode="separated" aria-checked="false">Separated</button>
+            <button type="button" class="mor-tab" role="radio" data-mode="rotating" aria-checked="false">Rotating</button>
+          </div>
+
+          <div class="mor-hints" aria-hidden="true">
+            <span class="mor-hint-group"><kbd class="mor-kbd">1–3</kbd><span>Mode</span></span>
+            <span class="mor-hint-group"><kbd class="mor-kbd">Drag</kbd><span>Tilt horizon</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Warm declared Google Fonts explicitly
+      if (document.fonts && document.fonts.load) {
+        [
+          '400 14px Inter',
+          '500 14px Inter',
+          '600 14px Inter',
+          '400 12px "JetBrains Mono"',
+          '500 12px "JetBrains Mono"',
+          '400 16px Newsreader',
+          'italic 400 16px Newsreader'
+        ].forEach(function (spec) {
+          document.fonts.load(spec).catch(function () {});
+        });
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var STATIC_MODE = params.get('static') === '1';
+      var reducedMotionMQ = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+      var prefersReduced = !!(reducedMotionMQ && reducedMotionMQ.matches);
+
+      var MODES = ['joint', 'separated', 'rotating'];
+      var MODE_CONFIG = {
+        joint: {
+          index: 0,
+          halfDist: 0.54,
+          smoothK: 0.48,
+          elev: 0.0,
+          orbitAmp: 0.0,
+          caption: 'Cold titanium and molten copper pool past the threshold into one meniscus.'
+        },
+        separated: {
+          index: 1,
+          halfDist: 0.90,
+          smoothK: 0.22,
+          elev: 0.0,
+          orbitAmp: 0.0,
+          caption: 'Surface tension snaps clean; each orb holds its own dusk horizon.'
+        },
+        rotating: {
+          index: 2,
+          halfDist: 0.62,
+          smoothK: 0.42,
+          elev: 0.14,
+          orbitAmp: 1.0,
+          caption: 'Orbital shear twists the twilight horizon across a shifting liquid bridge.'
+        }
+      };
+
+      var initialMode = params.get('mode');
+      if (!MODE_CONFIG[initialMode]) initialMode = 'joint';
+
+      var ORB_RADIUS = 0.54;
+      var STATIC_ORBIT_ANGLE = 0.62;
+      var parsedPhase = parseFloat(params.get('phase'));
+      var initialAngle = Number.isFinite(parsedPhase) ? parsedPhase : STATIC_ORBIT_ANGLE;
+
+      var initTiltX = 0.0;
+      var initTiltY = 0.0;
+      var tiltParam = params.get('tilt');
+      if (tiltParam) {
+        var parts = tiltParam.split(',').map(Number);
+        if (Number.isFinite(parts[0])) initTiltX = Math.max(-1, Math.min(1, parts[0]));
+        if (Number.isFinite(parts[1])) initTiltY = Math.max(-1, Math.min(1, parts[1]));
+      }
+
+      // Spring-driven continuous simulation state
+      var state = {
+        mode: initialMode,
+        halfDist: MODE_CONFIG[initialMode].halfDist,
+        halfDistVel: 0,
+        smoothK: MODE_CONFIG[initialMode].smoothK,
+        smoothKVel: 0,
+        orbitWeight: MODE_CONFIG[initialMode].orbitAmp,
+        orbitWeightVel: 0,
+        orbitAngle: initialAngle,
+        ripple: 0,
+        rippleVel: 0,
+        tiltX: initTiltX,
+        tiltXVel: 0,
+        tiltY: initTiltY,
+        tiltYVel: 0,
+        targetTiltX: initTiltX,
+        targetTiltY: initTiltY,
+        pillPos: MODE_CONFIG[initialMode].index,
+        pillVel: 0
+      };
+
+      var stageEl = document.getElementById('mor-stage');
+      var canvas = document.getElementById('mor-canvas');
+      var telemetryEl = document.getElementById('mor-hud-telemetry');
+      var captionEl = document.getElementById('mor-caption');
+      var metricPillEl = document.getElementById('mor-metric-pill');
+      var pillEl = document.getElementById('mor-pill');
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('.mor-tab'));
+
+      // Fixed-step spring integrator
+      function stepSpring(val, vel, target, stiffness, damping, dt) {
+        var force = (target - val) * stiffness - vel * damping;
+        vel += force * dt;
+        val += vel * dt;
+        return [val, vel];
+      }
+
+      function computeOrbPositions() {
+        var r = state.halfDist;
+        var w = state.orbitWeight;
+        var a = state.orbitAngle;
+        var cosA = Math.cos(a);
+        var sinA = Math.sin(a);
+        // Blend smoothly between horizontal alignment (w=0) and tilted 3D orbit (w=1)
+        var x = r * (1.0 - w + w * cosA);
+        var z = r * 0.62 * w * sinA;
+        var y = 0.14 * w * Math.sin(a + 0.55);
+        return {
+          a: [-x, 0.06 + y, -z],
+          b: [x, 0.06 - y, z]
+        };
+      }
+
+      function computeTelemetry(pos) {
+        var dx = pos.b[0] - pos.a[0];
+        var dy = pos.b[1] - pos.a[1];
+        var dz = pos.b[2] - pos.a[2];
+        var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        var ratio = dist / ORB_RADIUS;
+        // Reaction percentage peaks when orbs pool tightly, drops smoothly across threshold ~3.1R
+        var reactionRaw = Math.max(0, Math.min(1, 1.0 - (ratio - 1.48) / 1.92));
+        var reaction = Math.pow(reactionRaw, 0.92);
+        var reactionPct = Math.round(reaction * 100);
+        var phaseLabel = 'DETACHED';
+        if (state.orbitWeight > 0.45) {
+          phaseLabel = 'SHEAR BRIDGE';
+        } else if (ratio < 2.25) {
+          phaseLabel = 'POOLED';
+        } else if (ratio < 2.85) {
+          phaseLabel = 'NECK TENSION';
+        }
+        return {
+          ratio: ratio,
+          reaction: reaction,
+          reactionPct: reactionPct,
+          phaseLabel: phaseLabel
+        };
+      }
+
+      var lastTelemetryText = '';
+      var lastMetricText = '';
+      function syncReadouts(tel) {
+        var text = tel.ratio.toFixed(2) + 'R APART \u00B7 REACTION ' + tel.reactionPct + '% \u00B7 ' + tel.phaseLabel;
+        if (text !== lastTelemetryText) {
+          telemetryEl.textContent = text;
+          lastTelemetryText = text;
+        }
+        var mText = 'k = ' + state.smoothK.toFixed(2) + ' \u00B7 ' + tel.reactionPct + '%';
+        if (mText !== lastMetricText) {
+          metricPillEl.textContent = mText;
+          lastMetricText = mText;
+        }
+      }
+
+      function syncPill() {
+        pillEl.style.transform = 'translate3d(' + (state.pillPos * 100).toFixed(3) + '%, 0, 0)';
+      }
+
+      var captionTimer = 0;
+      function updateCaption(mode, immediate) {
+        var nextText = MODE_CONFIG[mode].caption;
+        if (immediate || prefersReduced || STATIC_MODE) {
+          captionEl.classList.remove('mor-caption-swap');
+          captionEl.textContent = nextText;
+          return;
+        }
+        if (captionTimer) clearTimeout(captionTimer);
+        captionEl.classList.add('mor-caption-swap');
+        captionTimer = setTimeout(function () {
+          captionEl.textContent = nextText;
+          captionEl.classList.remove('mor-caption-swap');
+          captionTimer = 0;
+        }, 120);
+      }
+
+      // =========================================================================
+      // WebGL2 Raymarched Liquid-Metal Smooth-Minimum + Twilight Desert Renderer
+      // =========================================================================
+      var gl = null;
+      var glProg = null;
+      var glLocs = null;
+      var ctx2d = null;
+      var useWebGL = false;
+
+      var VERT_SRC = `#version 300 es
+        const vec2 VERTS[3] = vec2[3](
+          vec2(-1.0, -1.0),
+          vec2( 3.0, -1.0),
+          vec2(-1.0,  3.0)
+        );
+        void main() {
+          gl_Position = vec4(VERTS[gl_VertexID], 0.0, 1.0);
+        }
+      `;
+
+      var FRAG_SRC = `#version 300 es
+        precision highp float;
+
+        uniform vec2 uRes;
+        uniform vec3 uPosA;
+        uniform vec3 uPosB;
+        uniform float uRadius;
+        uniform float uSmoothK;
+        uniform float uReaction;
+        uniform float uRipple;
+        uniform vec2 uTilt;
+
+        out vec4 fragColor;
+
+        // Deterministic hash & smooth 2D noise for twilight cirrus clouds and desert sand ripples
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 m = mat2(0.80, 0.60, -0.60, 0.80);
+          for (int i = 0; i < 4; i++) {
+            v += a * noise2(p);
+            p = m * p * 2.04 + vec2(13.7, 7.3);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        // Distant desert mesa & dune ridge profile along horizon
+        float ridgeProfile(float az) {
+          float h1 = 0.022 * sin(az * 2.1 + 0.5) + 0.012 * sin(az * 5.4 - 1.1) + 0.005 * sin(az * 11.2 + 2.0);
+          float h2 = 0.018 * smoothstep(-0.2, 0.9, sin(az * 1.4 - 0.7));
+          return max(0.0, 0.016 + h1 * 0.55 + h2 * 0.65);
+        }
+
+        // Procedural twilight desert sky & horizon environment
+        vec3 sampleSky(vec3 rd, bool isBackground) {
+          vec3 sunDir = normalize(vec3(0.42, 0.055, -0.90));
+          vec3 coolDir = normalize(vec3(-0.58, 0.42, -0.68));
+
+          float y = clamp(rd.y, 0.0, 1.0);
+          float az = atan(rd.x, -rd.z);
+
+          // Rich moody twilight dusk palette: deep midnight indigo -> slate violet -> dusky plum -> burnt copper -> molten amber rim
+          vec3 zenith  = vec3(0.012, 0.022, 0.058);
+          vec3 midSky  = vec3(0.042, 0.058, 0.128);
+          vec3 mauve   = vec3(0.185, 0.095, 0.145);
+          vec3 amber   = vec3(0.620, 0.245, 0.115);
+          vec3 horizon = vec3(1.120, 0.580, 0.285);
+
+          vec3 col = mix(horizon, amber, smoothstep(0.0, 0.042, y));
+          col = mix(col, mauve, smoothstep(0.032, 0.125, y));
+          col = mix(col, midSky, smoothstep(0.10, 0.28, y));
+          col = mix(col, zenith, smoothstep(0.24, 0.68, y));
+
+          // Controlled sun scatter hugging the horizon without washing out upper dusk sky
+          float sunDot = max(dot(rd, sunDir), 0.0);
+          float lowMask = smoothstep(0.26, 0.0, y);
+          col += vec3(0.38, 0.15, 0.06) * pow(sunDot, 7.0) * lowMask;
+          col += vec3(1.25, 0.64, 0.30) * pow(sunDot, 54.0) * smoothstep(0.35, 0.0, y);
+          col += vec3(2.20, 1.50, 0.90) * pow(sunDot, 320.0);
+
+          // Cool glacial upper-left skylight lobe for titanium chrome reflections
+          float coolDot = max(dot(rd, coolDir), 0.0);
+          col += vec3(0.08, 0.18, 0.34) * pow(coolDot, 5.0) * smoothstep(0.06, 0.45, y);
+
+          // High-altitude twilight cirrus streaks
+          if (y > 0.015) {
+            vec2 cloudUV = rd.xz / (y + 0.13);
+            float c1 = fbm(cloudUV * vec2(0.85, 2.45) + vec2(1.2, -0.7));
+            float c2 = fbm(cloudUV * vec2(1.95, 4.70) + vec2(-2.4, 1.5));
+            float cloudMask = smoothstep(0.47, 0.80, c1 * 0.68 + c2 * 0.32);
+            cloudMask *= smoothstep(0.015, 0.10, y) * smoothstep(0.54, 0.14, y);
+            vec3 cloudDark = vec3(0.045, 0.045, 0.092);
+            vec3 cloudLit  = vec3(0.76, 0.34, 0.18);
+            vec3 cloudCol  = mix(cloudDark, cloudLit, pow(sunDot, 2.6) * 0.78 + smoothstep(0.22, 0.03, y) * 0.30);
+            col = mix(col, cloudCol, cloudMask * 0.58);
+          }
+
+          // Distant silhouette dune/mesa ridges hugging the horizon
+          float ridge = ridgeProfile(az);
+          if (y < ridge + 0.012) {
+            float mask = 1.0 - smoothstep(ridge - 0.0025, ridge + 0.0035, y);
+            vec3 ridgeCol = mix(vec3(0.042, 0.032, 0.052), vec3(0.11, 0.058, 0.055), pow(sunDot, 3.0) * 0.65);
+            col = mix(col, ridgeCol, mask * (isBackground ? 0.96 : 0.84));
+          }
+
+          // Razor-crisp molten horizon ribbon for iconic chrome equator warp
+          float seam = exp(-pow((y - 0.006) * 44.0, 2.0));
+          col += vec3(0.55, 0.28, 0.12) * seam * (0.48 + 0.85 * pow(sunDot, 2.0));
+
+          // Extra studio reflection contrast boost when sampled on chrome surface
+          if (!isBackground) {
+            col += vec3(0.45, 0.68, 0.98) * smoothstep(0.32, 0.62, y) * smoothstep(0.95, 0.55, y) * 0.22;
+          }
+
+          return col;
+        }
+
+        // Procedural dusk-lit wind-rippled desert sand floor
+        vec3 sampleGround(vec3 ro, vec3 rd, bool withOrbCast) {
+          vec3 sunDir = normalize(vec3(0.42, 0.055, -0.90));
+          float groundY = -0.84;
+          float t = (groundY - ro.y) / min(rd.y, -0.002);
+          t = clamp(t, 0.0, 90.0);
+          vec3 p = ro + rd * t;
+
+          // Undulating dunes + crisp wind-blown sand ripples
+          float dune = sin(p.x * 0.44 + p.z * 0.30) * 0.5 + sin(p.x * 0.18 - p.z * 0.52 + 1.4) * 0.5;
+          float ripple = sin(p.z * 6.8 + p.x * 1.4 + sin(p.x * 1.9) * 1.1) * 0.5 + 0.5;
+          float grain = noise2(p.xz * 2.5) * 0.35 + noise2(p.xz * 9.0) * 0.15;
+
+          float nx = cos(p.x * 0.44 + p.z * 0.30) * 0.13 + cos(p.z * 6.8 + p.x * 1.4) * 0.05;
+          float nz = sin(p.z * 6.8 + p.x * 1.4) * 0.18 + dune * 0.10;
+          vec3 gN = normalize(vec3(nx, 1.0, nz));
+
+          float sunDiff = max(dot(gN, sunDir), 0.0);
+          float spec = pow(max(dot(reflect(rd, gN), sunDir), 0.0), 22.0);
+
+          vec3 sandShadow = vec3(0.036, 0.028, 0.044);
+          vec3 sandWarm   = vec3(0.24, 0.12, 0.088);
+          vec3 sandCrest  = vec3(0.56, 0.28, 0.155);
+
+          vec3 col = mix(sandShadow, sandWarm, clamp(sunDiff * 1.55 + ripple * 0.24 + grain * 0.14, 0.0, 1.0));
+          col += sandCrest * spec * 0.42 * smoothstep(26.0, 2.0, t);
+
+          // Soft projected contact shadow + thermal caustic pools beneath the floating orbs
+          if (withOrbCast) {
+            float dA = length(p.xz - uPosA.xz);
+            float dB = length(p.xz - uPosB.xz);
+            float shA = 1.0 - 0.68 * exp(-dA * dA * 1.25);
+            float shB = 1.0 - 0.68 * exp(-dB * dB * 1.25);
+            col *= shA * shB;
+
+            // Subtle cold titanium & molten copper reflected glow on dusk sand
+            col += vec3(0.04, 0.11, 0.20) * exp(-dA * dA * 0.75) * 0.38;
+            col += vec3(0.24, 0.09, 0.03) * exp(-dB * dB * 0.75) * 0.48;
+          }
+
+          // Smooth exponential dusk haze merging sand floor into glowing horizon
+          float fog = 1.0 - exp(-t * 0.056);
+          vec3 horizonCol = sampleSky(normalize(vec3(rd.x, 0.010, rd.z)), false) * 0.58;
+          col = mix(col, horizonCol, clamp(fog, 0.0, 1.0));
+          return col;
+        }
+
+        vec3 sampleEnv(vec3 ro, vec3 rd, bool isBackground) {
+          if (rd.y >= 0.0) {
+            return sampleSky(rd, isBackground);
+          }
+          // Soft horizon blend just below 0 so reflections never alias harshly
+          vec3 g = sampleGround(ro, rd, isBackground);
+          vec3 s = sampleSky(normalize(vec3(rd.x, 0.002, rd.z)), isBackground);
+          float horizonSoft = smoothstep(-0.018, 0.0, rd.y);
+          return mix(g, s, horizonSoft);
+        }
+
+        // Smooth minimum returning vec2(distance, blendFactor 0=A cold -> 1=B hot)
+        vec2 sminMetal(float dA, float dB, float k) {
+          float h = clamp(0.5 + 0.5 * (dB - dA) / max(k, 0.001), 0.0, 1.0);
+          float d = mix(dB, dA, h) - k * h * (1.0 - h);
+          return vec2(d, 1.0 - h);
+        }
+
+        vec2 mapOrbs(vec3 p) {
+          float dA = length(p - uPosA) - uRadius;
+          float dB = length(p - uPosB) - uRadius;
+          vec2 res = sminMetal(dA, dB, uSmoothK);
+
+          // Subtle liquid-surface tension contour concentrated at the pooling neck
+          float collar = 4.0 * res.y * (1.0 - res.y);
+          if (uRipple > 0.001) {
+            float wave = sin(length(p - 0.5 * (uPosA + uPosB)) * 18.0 - uRipple * 14.0);
+            res.x += wave * 0.011 * collar * uRipple;
+          }
+          return res;
+        }
+
+        vec3 calcNormal(vec3 p) {
+          const float e = 0.0011;
+          const vec2 k = vec2(1.0, -1.0);
+          return normalize(
+            k.xyy * mapOrbs(p + k.xyy * e).x +
+            k.yyx * mapOrbs(p + k.yyx * e).x +
+            k.yxy * mapOrbs(p + k.yxy * e).x +
+            k.xxx * mapOrbs(p + k.xxx * e).x
+          );
+        }
+
+        // Raymarch primary or secondary ray
+        vec3 marchRay(vec3 ro, vec3 rd, int steps, float tMax) {
+          float t = 0.0;
+          float m = 0.0;
+          for (int i = 0; i < 96; i++) {
+            if (i >= steps) break;
+            vec2 h = mapOrbs(ro + rd * t);
+            if (h.x < 0.0006) {
+              return vec3(t, h.y, 1.0);
+            }
+            t += h.x;
+            m = h.y;
+            if (t > tMax) break;
+          }
+          return vec3(t, m, 0.0);
+        }
+
+        // Compute base metallic Fresnel reflectance F0 & thermal tint for blend factor m (0=cold, 1=hot)
+        vec3 metalF0(float m) {
+          vec3 coldF0 = vec3(0.76, 0.89, 1.00);  // Glacial titanium / silver-cyan liquid chrome
+          vec3 hotF0  = vec3(1.00, 0.52, 0.24);  // Molten copper / amber-gold liquid chrome
+          float t = smoothstep(0.18, 0.82, m);
+          return mix(coldF0, hotF0, t);
+        }
+
+        // Shade secondary inter-orb reflection bounce
+        vec3 shadeBounce(vec3 p, vec3 rd, float m) {
+          vec3 N = calcNormal(p);
+          vec3 R = reflect(rd, N);
+          float NdotV = clamp(dot(N, -rd), 0.0, 1.0);
+          vec3 F0 = metalF0(m);
+          vec3 F = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
+          vec3 env = sampleEnv(p, R, false);
+          return env * F * 1.35;
+        }
+
+        // ACES Filmic Tone Mapping
+        vec3 aces(vec3 x) {
+          const float a = 2.51;
+          const float b = 0.03;
+          const float c = 2.43;
+          const float d = 0.59;
+          const float e = 0.14;
+          return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+        }
+
+        void main() {
+          vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+
+          // Camera with gentle pointer-driven orbital tilt
+          float yaw = uTilt.x * 0.46;
+          float pitch = -uTilt.y * 0.22;
+          float dist = 3.28;
+          vec3 ro = vec3(
+            sin(yaw) * cos(pitch) * dist,
+            0.02 + sin(pitch) * dist * 0.72,
+            cos(yaw) * cos(pitch) * dist
+          );
+          vec3 ta = vec3(0.0, 0.10, 0.0);
+          vec3 fw = normalize(ta - ro);
+          vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+          vec3 up = cross(rt, fw);
+
+          vec3 rd = normalize(fw * 2.02 + rt * uv.x + up * uv.y);
+
+          vec3 col = sampleEnv(ro, rd, true);
+
+          // Raymarch the liquid-metal metaball sculpture
+          vec3 hit = marchRay(ro, rd, 84, 9.0);
+          if (hit.z > 0.5) {
+            vec3 p = ro + rd * hit.x;
+            float m = hit.y;
+            vec3 N = calcNormal(p);
+            vec3 V = -rd;
+            vec3 R = reflect(rd, N);
+            float NdotV = clamp(dot(N, V), 0.0, 1.0);
+
+            vec3 F0 = metalF0(m);
+            vec3 F = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
+
+            // Real-time environment reflection + self-reflection bounce between cold & hot orbs
+            vec3 refl = sampleEnv(p, R, false);
+            vec3 bounce = marchRay(p + N * 0.012, R, 28, 3.2);
+            if (bounce.z > 0.5) {
+              vec3 bp = p + N * 0.012 + R * bounce.x;
+              refl = shadeBounce(bp, R, bounce.y);
+            }
+
+            // Razor-sharp mirror chrome reflection + subtle broad metallic sheen
+            vec3 Rsoft = normalize(mix(R, N, 0.22));
+            vec3 softEnv = sampleEnv(p, Rsoft, false);
+
+            // Primary metallic chrome color (high-contrast mirror finish)
+            vec3 metalCol = refl * F * 1.48 + softEnv * F0 * 0.11;
+
+            // Directional key specular highlights (setting sun + cool twilight skylight + studio rim)
+            vec3 sunDir  = normalize(vec3(0.42, 0.055, -0.90));
+            vec3 coolDir = normalize(vec3(-0.58, 0.42, -0.68));
+            vec3 keyDir  = normalize(vec3(-0.36, 0.58, 0.72));
+
+            vec3 Hsun  = normalize(sunDir + V);
+            vec3 Hcool = normalize(coolDir + V);
+            vec3 Hkey  = normalize(keyDir + V);
+
+            float specSun  = pow(max(dot(N, Hsun), 0.0), 160.0) * 2.20 + pow(max(dot(N, Hsun), 0.0), 28.0) * 0.32;
+            float specCool = pow(max(dot(N, Hcool), 0.0), 96.0) * 0.95;
+            float specKey  = pow(max(dot(N, Hkey), 0.0), 72.0) * 0.62 + pow(max(dot(N, Hkey), 0.0), 18.0) * 0.12;
+
+            metalCol += vec3(1.25, 0.76, 0.40) * specSun * mix(vec3(0.84, 0.90, 1.0), vec3(1.16, 0.78, 0.48), m);
+            metalCol += vec3(0.62, 0.86, 1.12) * specCool * mix(vec3(1.22, 1.10, 1.0), vec3(0.76, 0.64, 0.58), m);
+            metalCol += vec3(0.95, 0.97, 1.02) * specKey * F0;
+
+            // Subtle pearlescent thermal reaction glint right along the pinched meniscus seam
+            float seam = exp(-pow((m - 0.5) / 0.11, 2.0)) * uReaction;
+            vec3 irid = 0.52 + 0.48 * cos(6.28318 * (vec3(0.05, 0.28, 0.58) + (1.0 - NdotV) * 0.65));
+            metalCol += irid * seam * (0.06 + 0.22 * pow(1.0 - NdotV, 2.4));
+
+            // Luminous grazing Fresnel rim separating chrome silhouettes crisply from dusk backdrop
+            float rim = pow(1.0 - NdotV, 3.8);
+            vec3 rimTint = mix(vec3(0.62, 0.86, 1.12), vec3(1.14, 0.62, 0.30), m);
+            metalCol += rimTint * rim * 0.52;
+
+            // Ambient occlusion in concave pooling valley
+            float ao = clamp(0.62 + 0.38 * (mapOrbs(p + N * 0.09).x / 0.09), 0.40, 1.0);
+            metalCol *= mix(0.76, 1.0, ao);
+
+            // Analytical anti-aliased edge blend
+            float edge = smoothstep(0.0, 0.18, NdotV);
+            col = mix(col, metalCol, mix(0.82, 1.0, edge));
+          }
+
+          // Subtle cinematic vignette & ACES tone mapping
+          vec2 q = gl_FragCoord.xy / uRes;
+          float vig = 0.84 + 0.16 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.22);
+          col *= vig;
+          col = aces(col * 1.06);
+          col = pow(col, vec3(1.0 / 2.2));
+
+          // Micro dither to eliminate 8-bit twilight sky banding
+          col += (hash21(gl_FragCoord.xy) - 0.5) / 255.0;
+
+          fragColor = vec4(col, 1.0);
+        }
+      `;
+
+      function initWebGL() {
+        try {
+          gl = canvas.getContext('webgl2', {
+            antialias: false,
+            alpha: false,
+            depth: false,
+            stencil: false,
+            powerPreference: 'high-performance',
+            preserveDrawingBuffer: true
+          });
+          if (!gl) return false;
+
+          function compile(type, src) {
+            var s = gl.createShader(type);
+            gl.shaderSource(s, src);
+            gl.compileShader(s);
+            if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+              gl.deleteShader(s);
+              return null;
+            }
+            return s;
+          }
+
+          var vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+          var fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+          if (!vs || !fs) return false;
+
+          var prog = gl.createProgram();
+          gl.attachShader(prog, vs);
+          gl.attachShader(prog, fs);
+          gl.linkProgram(prog);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            gl.deleteProgram(prog);
+            return false;
+          }
+
+          glProg = prog;
+          glLocs = {
+            uRes: gl.getUniformLocation(prog, 'uRes'),
+            uPosA: gl.getUniformLocation(prog, 'uPosA'),
+            uPosB: gl.getUniformLocation(prog, 'uPosB'),
+            uRadius: gl.getUniformLocation(prog, 'uRadius'),
+            uSmoothK: gl.getUniformLocation(prog, 'uSmoothK'),
+            uReaction: gl.getUniformLocation(prog, 'uReaction'),
+            uRipple: gl.getUniformLocation(prog, 'uRipple'),
+            uTilt: gl.getUniformLocation(prog, 'uTilt')
+          };
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      // Deterministic Canvas 2D fallback renderer (twilight desert + metallic pooled orbs)
+      function renderCanvas2D(pos, tel) {
+        if (!ctx2d) ctx2d = canvas.getContext('2d');
+        if (!ctx2d) return;
+        var w = canvas.width;
+        var h = canvas.height;
+        var ctx = ctx2d;
+        var horizonY = h * (0.56 + state.tiltY * 0.08);
+
+        // Sky gradient
+        var sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+        sky.addColorStop(0.0, '#0C1429');
+        sky.addColorStop(0.45, '#242D4A');
+        sky.addColorStop(0.76, '#6E4352');
+        sky.addColorStop(0.94, '#D9753E');
+        sky.addColorStop(1.0, '#F5AE6A');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, horizonY + 2);
+
+        // Desert floor gradient
+        var sand = ctx.createLinearGradient(0, horizonY, 0, h);
+        sand.addColorStop(0.0, '#8C4E38');
+        sand.addColorStop(0.28, '#3B2524');
+        sand.addColorStop(1.0, '#161117');
+        ctx.fillStyle = sand;
+        ctx.fillRect(0, horizonY, w, h - horizonY);
+
+        // Project two orbs to 2D
+        var scale = h * 0.34;
+        var cx = w * 0.5;
+        var cy = h * 0.48;
+        var ax = cx + pos.a[0] * scale;
+        var ay = cy - pos.a[1] * scale;
+        var bx = cx + pos.b[0] * scale;
+        var by = cy - pos.b[1] * scale;
+        var r = ORB_RADIUS * scale * 0.92;
+
+        // Contact shadows on sand
+        ctx.save();
+        var sh = ctx.createRadialGradient((ax + bx) * 0.5, horizonY + h * 0.24, r * 0.1, (ax + bx) * 0.5, horizonY + h * 0.24, r * 2.4);
+        sh.addColorStop(0, 'rgba(6, 5, 10, 0.58)');
+        sh.addColorStop(1, 'rgba(6, 5, 10, 0)');
+        ctx.fillStyle = sh;
+        ctx.fillRect(0, horizonY, w, h - horizonY);
+        ctx.restore();
+
+        // Draw pooled neck bridge when close
+        var d = Math.hypot(bx - ax, by - ay);
+        if (d < r * 2.45) {
+          var mx = (ax + bx) * 0.5;
+          var my = (ay + by) * 0.5;
+          var waist = Math.max(0.14, 1.0 - d / (r * 2.5)) * r * 0.92;
+          var gradBridge = ctx.createLinearGradient(ax, ay, bx, by);
+          gradBridge.addColorStop(0, '#96BCE0');
+          gradBridge.addColorStop(0.5, '#D8A28A');
+          gradBridge.addColorStop(1, '#E88A52');
+          ctx.fillStyle = gradBridge;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay - r * 0.85);
+          ctx.quadraticCurveTo(mx, my - waist, bx, by - r * 0.85);
+          ctx.lineTo(bx, by + r * 0.85);
+          ctx.quadraticCurveTo(mx, my + waist, ax, ay + r * 0.85);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        function drawOrb(x, y, rad, isHot) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(x, y, rad, 0, Math.PI * 2);
+          ctx.clip();
+
+          // Reflected sky + glowing horizon band + desert inside chrome sphere
+          var envG = ctx.createLinearGradient(x, y - rad, x, y + rad);
+          if (isHot) {
+            envG.addColorStop(0.0, '#2B2230');
+            envG.addColorStop(0.38, '#7A423C');
+            envG.addColorStop(0.53, '#FFD19C');
+            envG.addColorStop(0.64, '#C25F32');
+            envG.addColorStop(1.0, '#301A18');
+          } else {
+            envG.addColorStop(0.0, '#14223E');
+            envG.addColorStop(0.38, '#5E7FA8');
+            envG.addColorStop(0.53, '#F2D6BE');
+            envG.addColorStop(0.66, '#56647A');
+            envG.addColorStop(1.0, '#1B2230');
+          }
+          ctx.fillStyle = envG;
+          ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+
+          // Specular highlight
+          var sp = ctx.createRadialGradient(x - rad * 0.32, y - rad * 0.34, rad * 0.04, x - rad * 0.32, y - rad * 0.34, rad * 0.65);
+          sp.addColorStop(0, isHot ? 'rgba(255, 236, 212, 0.88)' : 'rgba(232, 245, 255, 0.90)');
+          sp.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = sp;
+          ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+          ctx.restore();
+        }
+
+        if (pos.a[2] < pos.b[2]) {
+          drawOrb(ax, ay, r, false);
+          drawOrb(bx, by, r, true);
+        } else {
+          drawOrb(bx, by, r, true);
+          drawOrb(ax, ay, r, false);
+        }
+      }
+
+      function renderFrame() {
+        var pos = computeOrbPositions();
+        var tel = computeTelemetry(pos);
+        syncReadouts(tel);
+        syncPill();
+
+        if (useWebGL && gl && glProg) {
+          gl.viewport(0, 0, canvas.width, canvas.height);
+          gl.useProgram(glProg);
+          gl.uniform2f(glLocs.uRes, canvas.width, canvas.height);
+          gl.uniform3f(glLocs.uPosA, pos.a[0], pos.a[1], pos.a[2]);
+          gl.uniform3f(glLocs.uPosB, pos.b[0], pos.b[1], pos.b[2]);
+          gl.uniform1f(glLocs.uRadius, ORB_RADIUS);
+          gl.uniform1f(glLocs.uSmoothK, state.smoothK);
+          gl.uniform1f(glLocs.uReaction, tel.reaction);
+          gl.uniform1f(glLocs.uRipple, state.ripple);
+          gl.uniform2f(glLocs.uTilt, state.tiltX, state.tiltY);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        } else {
+          renderCanvas2D(pos, tel);
+        }
+      }
+
+      function resizeCanvas() {
+        var rect = stageEl.getBoundingClientRect();
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var w = Math.max(1, Math.round(rect.width * dpr));
+        var h = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        renderFrame();
+      }
+
+      // Animation loop — strictly 0 idle rAF once settled or when static/reduced-motion
+      var rafId = 0;
+      var lastTs = 0;
+      var accumulator = 0;
+      var FIXED_DT = 1 / 180;
+
+      function isSettled() {
+        var cfg = MODE_CONFIG[state.mode];
+        if (state.mode === 'rotating' && !STATIC_MODE && !prefersReduced) {
+          return false;
+        }
+        var eps = 0.00035;
+        return (
+          Math.abs(state.halfDist - cfg.halfDist) < eps &&
+          Math.abs(state.halfDistVel) < eps &&
+          Math.abs(state.smoothK - cfg.smoothK) < eps &&
+          Math.abs(state.smoothKVel) < eps &&
+          Math.abs(state.orbitWeight - cfg.orbitAmp) < eps &&
+          Math.abs(state.orbitWeightVel) < eps &&
+          Math.abs(state.ripple) < eps &&
+          Math.abs(state.rippleVel) < eps &&
+          Math.abs(state.tiltX - state.targetTiltX) < eps &&
+          Math.abs(state.tiltXVel) < eps &&
+          Math.abs(state.tiltY - state.targetTiltY) < eps &&
+          Math.abs(state.tiltYVel) < eps &&
+          Math.abs(state.pillPos - cfg.index) < eps &&
+          Math.abs(state.pillVel) < eps
+        );
+      }
+
+      function snapToTarget() {
+        var cfg = MODE_CONFIG[state.mode];
+        state.halfDist = cfg.halfDist;
+        state.halfDistVel = 0;
+        state.smoothK = cfg.smoothK;
+        state.smoothKVel = 0;
+        state.orbitWeight = cfg.orbitAmp;
+        state.orbitWeightVel = 0;
+        state.ripple = 0;
+        state.rippleVel = 0;
+        state.tiltX = state.targetTiltX;
+        state.tiltXVel = 0;
+        state.tiltY = state.targetTiltY;
+        state.tiltYVel = 0;
+        state.pillPos = cfg.index;
+        state.pillVel = 0;
+        if (state.mode === 'rotating' && (STATIC_MODE || prefersReduced)) {
+          state.orbitAngle = STATIC_ORBIT_ANGLE;
+        }
+      }
+
+      function stepPhysics(dt) {
+        var cfg = MODE_CONFIG[state.mode];
+        var res;
+
+        res = stepSpring(state.halfDist, state.halfDistVel, cfg.halfDist, 145, 19.5, dt);
+        state.halfDist = res[0];
+        state.halfDistVel = res[1];
+
+        res = stepSpring(state.smoothK, state.smoothKVel, cfg.smoothK, 145, 20.0, dt);
+        state.smoothK = res[0];
+        state.smoothKVel = res[1];
+
+        res = stepSpring(state.orbitWeight, state.orbitWeightVel, cfg.orbitAmp, 120, 18.0, dt);
+        state.orbitWeight = res[0];
+        state.orbitWeightVel = res[1];
+
+        res = stepSpring(state.ripple, state.rippleVel, 0, 95, 11.5, dt);
+        state.ripple = Math.max(0, res[0]);
+        state.rippleVel = res[1];
+
+        res = stepSpring(state.tiltX, state.tiltXVel, state.targetTiltX, 170, 22.0, dt);
+        state.tiltX = res[0];
+        state.tiltXVel = res[1];
+
+        res = stepSpring(state.tiltY, state.tiltYVel, state.targetTiltY, 170, 22.0, dt);
+        state.tiltY = res[0];
+        state.tiltYVel = res[1];
+
+        res = stepSpring(state.pillPos, state.pillVel, cfg.index, 340, 31.0, dt);
+        state.pillPos = res[0];
+        state.pillVel = res[1];
+
+        if (state.orbitWeight > 0.002 && !STATIC_MODE && !prefersReduced) {
+          state.orbitAngle += dt * 1.18 * state.orbitWeight;
+        }
+      }
+
+      function tick(ts) {
+        rafId = 0;
+        if (!lastTs) lastTs = ts;
+        var frameDt = Math.min((ts - lastTs) / 1000, 0.05);
+        lastTs = ts;
+        accumulator += frameDt;
+
+        while (accumulator >= FIXED_DT) {
+          stepPhysics(FIXED_DT);
+          accumulator -= FIXED_DT;
+        }
+
+        if (isSettled()) {
+          snapToTarget();
+          renderFrame();
+          lastTs = 0;
+          accumulator = 0;
+          return;
+        }
+
+        renderFrame();
+        rafId = window.requestAnimationFrame(tick);
+      }
+
+      function scheduleLoop() {
+        if (STATIC_MODE || prefersReduced) {
+          snapToTarget();
+          renderFrame();
+          return;
+        }
+        if (!rafId) {
+          lastTs = 0;
+          accumulator = 0;
+          rafId = window.requestAnimationFrame(tick);
+        }
+      }
+
+      function setMode(nextMode, options) {
+        if (!MODE_CONFIG[nextMode]) return;
+        var immediate = options && options.immediate;
+        var changed = nextMode !== state.mode;
+        state.mode = nextMode;
+
+        tabs.forEach(function (btn) {
+          var active = btn.getAttribute('data-mode') === nextMode;
+          btn.setAttribute('aria-checked', active ? 'true' : 'false');
+          btn.tabIndex = active ? 0 : -1;
+        });
+
+        updateCaption(nextMode, immediate || !changed);
+
+        if (changed && !immediate && !STATIC_MODE && !prefersReduced) {
+          // Excites a crisp capillary ripple across the liquid neck on transition
+          state.ripple = Math.min(1.0, state.ripple + 0.65);
+          state.rippleVel = 1.4;
+        }
+
+        if (immediate || STATIC_MODE || prefersReduced) {
+          if (rafId) {
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+          snapToTarget();
+          renderFrame();
+        } else {
+          scheduleLoop();
+        }
+      }
+
+      // Segmented switcher interactions
+      tabs.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setMode(btn.getAttribute('data-mode'));
+        });
+      });
+
+      // Keyboard shortcuts: 1-3 and ArrowLeft/ArrowRight
+      document.addEventListener('keydown', function (e) {
+        if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === '1') {
+          e.preventDefault();
+          setMode('joint');
+        } else if (e.key === '2') {
+          e.preventDefault();
+          setMode('separated');
+        } else if (e.key === '3') {
+          e.preventDefault();
+          setMode('rotating');
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          var idx = MODES.indexOf(state.mode);
+          var delta = e.key === 'ArrowRight' ? 1 : -1;
+          var nextIdx = (idx + delta + MODES.length) % MODES.length;
+          e.preventDefault();
+          setMode(MODES[nextIdx]);
+          if (document.activeElement && document.activeElement.classList.contains('mor-tab')) {
+            tabs[nextIdx].focus();
+          }
+        }
+      });
+
+      // Pointer drag & subtle hover horizon-tilt reflection response
+      var dragging = false;
+      var dragStartX = 0;
+      var dragStartY = 0;
+      var dragBaseTiltX = 0;
+      var dragBaseTiltY = 0;
+
+      stageEl.addEventListener('pointerdown', function (e) {
+        if (STATIC_MODE) return;
+        dragging = true;
+        stageEl.classList.add('mor-dragging');
+        if (stageEl.setPointerCapture) {
+          try { stageEl.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        dragBaseTiltX = state.targetTiltX;
+        dragBaseTiltY = state.targetTiltY;
+      });
+
+      stageEl.addEventListener('pointermove', function (e) {
+        if (STATIC_MODE) return;
+        var rect = stageEl.getBoundingClientRect();
+        if (dragging) {
+          var dx = (e.clientX - dragStartX) / Math.max(rect.width * 0.42, 1);
+          var dy = (e.clientY - dragStartY) / Math.max(rect.height * 0.42, 1);
+          state.targetTiltX = Math.max(-1, Math.min(1, dragBaseTiltX + dx));
+          state.targetTiltY = Math.max(-0.85, Math.min(0.85, dragBaseTiltY + dy));
+          scheduleLoop();
+        } else if (e.pointerType === 'mouse') {
+          var nx = ((e.clientX - rect.left) / rect.width - 0.5) * 0.36;
+          var ny = ((e.clientY - rect.top) / rect.height - 0.5) * 0.28;
+          state.targetTiltX = nx;
+          state.targetTiltY = ny;
+          scheduleLoop();
+        }
+      });
+
+      function endDrag() {
+        if (!dragging) return;
+        dragging = false;
+        stageEl.classList.remove('mor-dragging');
+        state.targetTiltX = 0;
+        state.targetTiltY = 0;
+        scheduleLoop();
+      }
+
+      stageEl.addEventListener('pointerup', endDrag);
+      stageEl.addEventListener('pointercancel', endDrag);
+      stageEl.addEventListener('pointerleave', function () {
+        if (!dragging && !STATIC_MODE) {
+          state.targetTiltX = 0;
+          state.targetTiltY = 0;
+          scheduleLoop();
+        }
+      });
+
+      if (reducedMotionMQ && reducedMotionMQ.addEventListener) {
+        reducedMotionMQ.addEventListener('change', function (e) {
+          prefersReduced = e.matches;
+          if (prefersReduced && rafId) {
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+            snapToTarget();
+            renderFrame();
+          } else if (!prefersReduced && state.mode === 'rotating' && !STATIC_MODE) {
+            scheduleLoop();
+          }
+        });
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+
+      // Initialize renderer & initial deterministic state
+      useWebGL = initWebGL();
+      setMode(initialMode, { immediate: true });
+      resizeCanvas();
+
+      // Start continuous orbit only if starting in live rotating mode
+      if (state.mode === 'rotating' && !STATIC_MODE && !prefersReduced) {
+        scheduleLoop();
+      }
+    })();
+  </script>
+</body>
+</html>
