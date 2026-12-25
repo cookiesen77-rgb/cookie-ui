@@ -34,6 +34,7 @@
 | 上游 slug | demo 目录 | one-shot | 实测与改写摘要 |
 |---|---|---|---|
 | `text-morph` | [`smoothui-text-morph`](../demos/smoothui-text-morph/) | pass | 卡片 `padding 12px 16px`、`gap 12px`、圆角 16、描边 `#e1e1e1`；大字 600 30/36、字距 −0.75px；逐帧采样：退场 150ms ease-out（`translateY −6px`、`scale .95`），入场与位移是 250ms / bounce 0.1 弹簧（换算阻尼比 0.9），错峰 16ms 封顶 260ms，自动播放步长 780ms；`640×400 @2x`（`?from=Building&to=Deploying&t=70`）盲测差异 0.75%。 |
+| `stretch-stepper` | [`smoothui-stretch-stepper`](../demos/smoothui-stretch-stepper/) | pass | 胶囊 152×56、`padding 6px`，底板 `#222`、读数球 40×40 `#3d3d3d`、600 18/28 `tabular-nums`；按住时底板 `scaleX(1.13)`（锚点在对侧端）、读数球位移 42px，340ms 后每 94ms 连发（实测按住 1050ms 到 8），200ms 无回弹弹簧；松手回弹时保留锚点，不照搬上游的锚点瞬切；`640×400 @2x`（`?value=7&hold=plus`）盲测差异 0.04%。 |
 
 ## 声明 / Notice
 

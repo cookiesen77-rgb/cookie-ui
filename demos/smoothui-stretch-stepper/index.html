@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stretch Stepper · 拉伸步进器</title>
+<!--
+  技法复刻自 SmoothUI「Stretch Stepper」（https://smoothui.dev/docs/components/stretch-stepper ，MIT，Copyright (c) 2024 Eduardo Calvo）。
+  代码自写：按住加减时胶囊朝该方向从对侧端点拉长 13%，读数球跟着滑 42px；按住 340ms 后每 94ms 连发；
+  读数球可横拖步进、下拉露出归零钮。
+  Technique recreation of SmoothUI Stretch Stepper (MIT). Code written from scratch.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap">
+<script>
+  const qs = new URLSearchParams(location.search)
+  const theme = qs.get('theme')
+  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+  // 组件本体 152×56，按视口放大到约 60% 宽展示；?scale=1 回到 1:1 便于逐像素量
+  const fit = () => {
+    const k = qs.get('scale') ? Number(qs.get('scale')) : Math.min(3, Math.max(1, Math.min(innerWidth * 0.6 / 152, innerHeight * 0.45 / 56)))
+    document.documentElement.style.setProperty('--k', k.toFixed(3))
+  }
+  fit()
+  addEventListener('resize', fit)
+</script>
+<style>
+/* 组件本身恒为深色胶囊（原件强制 dark），页面背景随主题 */
+:root { color-scheme: light; --bg: #fafafa; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg: #0d0d0d; } }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #0d0d0d; }
+* { box-sizing: border-box; }
+html, body { overflow-x: hidden; }
+body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); font-family: Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.fit { zoom: var(--k, 1); padding: 48px 0; /* 下拉后读数球垂在胶囊下方，上下对称留出位置 */ }
+
+.stepper {
+  --track: #222; --knob: #3d3d3d; --fg: #f2f2f2; --muted: #cecece; --ring: rgb(198 198 198 / .8);
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: space-between;
+  width: 152px; height: 56px; padding: 6px; border-radius: 9999px; color: var(--fg);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.track {
+  position: absolute; inset: 0; z-index: -1; border-radius: 9999px; background: var(--track);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / .05); pointer-events: none; will-change: transform;
+}
+.btn {
+  position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9999px;
+  background: none; color: var(--muted); cursor: pointer; outline: none; touch-action: none;
+  transition: color .15s cubic-bezier(.23, 1, .32, 1);
+}
+@media (hover: hover) { .btn:hover { color: var(--fg); } }
+.btn svg { width: 20px; height: 20px; }
+.reset {
+  position: absolute; top: 4px; left: 0; right: 0; margin: 0 auto; display: grid; place-items: center;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9999px; background: none; color: var(--fg); cursor: pointer; outline: none;
+}
+.reset[hidden] { display: none; }
+.reset:disabled { cursor: default; }
+.reset svg { width: 20px; height: 20px; }
+.knob {
+  position: absolute; top: 8px; left: calc(50% - 20px); z-index: 10; display: grid; place-items: center;
+  width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9999px; overflow: hidden;
+  background: var(--knob); color: var(--fg); font: 600 18px/28px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  cursor: grab; outline: none; touch-action: none; will-change: transform;
+}
+.knob:active { cursor: grabbing; }
+.knob > span { grid-area: 1 / 1; }
+.btn:focus-visible, .reset:focus-visible, .knob:focus-visible { box-shadow: 0 0 0 3px var(--ring); }
+</style>
+</head>
+<body>
+<div class="fit">
+  <div class="stepper" id="stepper">
+    <div class="track" id="track" aria-hidden="true"></div>
+    <button class="btn" type="button" data-dir="-1" aria-label="Decrease">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+    </button>
+    <button class="btn" type="button" data-dir="1" aria-label="Increase">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+    </button>
+    <button class="reset" id="reset" type="button" aria-label="Reset to zero" hidden disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <button class="knob" id="knob" type="button" aria-label="Current value: 0"><span>0</span></button>
+  </div>
+</div>
+<script>
+const MIN = 0, MAX = 99
+const STRETCH = 1.13, HOLD_SHIFT = 42, DRAG_MAX = 48, PULL_MAX = 60, PULL_REST = 44
+const REPEAT_DELAY = 340, REPEAT_EVERY = 94, ROLL_MS = 160, ROLL_Y = 7
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const track = document.getElementById('track')
+const knob = document.getElementById('knob')
+const resetBtn = document.getElementById('reset')
+const zoom = () => Number(getComputedStyle(document.documentElement).getPropertyValue('--k')) || 1
+
+// 临界阻尼弹簧（时长 200ms、无回弹）：(1+ωT)e^(−ωT)=0.001 解得 ωT≈9.23，ω≈46 rad/s。
+// 用 rAF 积分而不是 CSS 过渡：拖拽中途要能随时改目标、或直接 jump 到指针位置
+function spring(apply) {
+  const w = 9.23 / 0.2
+  let x = 0, v = 0, target = 0, raf = 0, last = 0
+  const step = (now) => {
+    const dt = Math.min(0.032, (now - last) / 1000)
+    last = now
+    // 半隐式欧拉，按 4ms 子步积分保证稳定
+    for (let t = 0; t < dt; t += 0.004) {
+      const h = Math.min(0.004, dt - t)
+      v += (-w * w * (x - target) - 2 * w * v) * h
+      x += v * h
+    }
+    if (Math.abs(x - target) < 0.01 && Math.abs(v) < 0.1) { x = target; v = 0; raf = 0 } else raf = requestAnimationFrame(step)
+    apply(x)
+  }
+  return {
+    set(next) {
+      target = next
+      if (reduce.matches) return this.jump(next)
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(step) }
+    },
+    jump(next) { cancelAnimationFrame(raf); raf = 0; x = target = next; v = 0; apply(x) },
+  }
+}
+
+let shiftX = 0, pullY = 0, scaleX = 1
+const paintKnob = () => { knob.style.transform = `translate(${shiftX}px, ${pullY}px)` }
+const shift = spring((x) => { shiftX = x; paintKnob() })
+const pull = spring((y) => { pullY = y; paintKnob() })
+const stretch = spring((s) => { track.style.transform = `scaleX(${s})` })
+
+// 胶囊从按住方向的对侧端点拉长：按 + 时锚左端向右长，按 − 时锚右端向左长。
+// 松手回弹期间保留上一次的锚点，否则锚点瞬切会让胶囊横跳一下
+let side = 0
+const setSide = (dir) => {
+  side = dir
+  if (dir !== 0) track.style.transformOrigin = dir > 0 ? 'left center' : 'right center'
+  stretch.set(dir === 0 || reduce.matches ? 1 : STRETCH)
+}
+
+// 数字滚换：旧数字上移 7px 淡出，新数字从下方 7px 淡入，160ms ease-out；两层叠在同一格里
+let value = 0
+function render(next, animate) {
+  knob.setAttribute('aria-label', `Current value: ${next}`)
+  const old = knob.querySelector('span:not([data-exit])')
+  const fresh = document.createElement('span')
+  fresh.textContent = next
+  knob.append(fresh)
+  if (!animate || reduce.matches) { knob.querySelectorAll('span').forEach((s) => s !== fresh && s.remove()); return }
+  const opts = { duration: ROLL_MS, easing: 'cubic-bezier(.23, 1, .32, 1)', fill: 'forwards' }
+  old.dataset.exit = ''
+  old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-ROLL_Y}px)` }], opts).onfinish = () => old.remove()
+  fresh.animate([{ opacity: 0, transform: `translateY(${ROLL_Y}px)` }, { opacity: 1, transform: 'none' }], opts)
+}
+function change(n, animate = true) {
+  const next = Math.max(MIN, Math.min(MAX, n))
+  if (next === value) return
+  value = next
+  render(next, animate)
+}
+
+// 加减钮：按下立即 ±1，340ms 后每 94ms 连发；松手、丢失捕获、取消都收回
+let delayT = 0, repeatT = 0
+const stopRepeat = () => { clearTimeout(delayT); clearInterval(repeatT) }
+const release = () => { stopRepeat(); setSide(0); shift.set(0) }
+document.querySelectorAll('.btn').forEach((btn) => {
+  const dir = Number(btn.dataset.dir)
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return
+    btn.setPointerCapture(e.pointerId)
+    stopRepeat()
+    setSide(dir)
+    shift.set(reduce.matches ? 0 : dir * HOLD_SHIFT)
+    change(value + dir)
+    delayT = setTimeout(() => { repeatT = setInterval(() => change(value + dir), REPEAT_EVERY) }, REPEAT_DELAY)
+  })
+  btn.addEventListener('pointerup', release)
+  btn.addEventListener('pointercancel', release)
+  btn.addEventListener('lostpointercapture', release)
+  // 键盘 Enter/Space 触发的 click（detail 为 0）单步，不拉伸
+  btn.addEventListener('click', (e) => { if (e.detail === 0) change(value + dir) })
+})
+
+// 读数球：横拖 ≥30px 松手步进 1，下拉 >22px 松手停在 44px 露出归零钮。
+// 位移阈值按 CSS px 算，展示缩放下要把指针位移除以 --k
+let resetOpen = false, pulling = false, drag = null
+const showReset = () => {
+  resetBtn.hidden = !(resetOpen || pulling)
+  resetBtn.disabled = !resetOpen
+}
+const setReset = (open) => { resetOpen = open; showReset(); pull.set(open ? PULL_REST : 0) }
+const cancelDrag = () => {
+  if (!drag) return
+  drag = null
+  setSide(0); shift.set(0)
+  pulling = false
+  setReset(resetOpen)
+}
+knob.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || resetOpen) return
+  e.preventDefault()
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null }
+  knob.setPointerCapture(e.pointerId)
+})
+knob.addEventListener('pointermove', (e) => {
+  if (!drag || drag.id !== e.pointerId) return
+  const k = zoom()
+  const dx = (e.clientX - drag.x) / k, dy = (e.clientY - drag.y) / k
+  if (!drag.axis && Math.hypot(dx, dy) >= 6) drag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'
+  if (drag.axis === 'x') {
+    shift.jump(reduce.matches ? 0 : Math.max(-DRAG_MAX, Math.min(DRAG_MAX, dx)))
+    setSide(Math.abs(dx) >= 13 ? Math.sign(dx) : 0)
+  }
+  if (drag.axis === 'y') {
+    const d = Math.min(PULL_MAX, Math.max(0, dy))
+    pull.jump(d)
+    pulling = d > 15
+    showReset()
+  }
+})
+knob.addEventListener('pointerup', (e) => {
+  if (!drag || drag.id !== e.pointerId) return
+  const k = zoom()
+  const dx = (e.clientX - drag.x) / k
+  const keep = drag.axis === 'y' && (e.clientY - drag.y) / k > 22
+  if (drag.axis === 'x' && Math.abs(dx) >= 30) change(value + Math.sign(dx))
+  drag = null
+  shift.set(0); setSide(0)
+  pulling = false
+  setReset(keep)
+})
+knob.addEventListener('pointercancel', cancelDrag)
+knob.addEventListener('lostpointercapture', cancelDrag)
+knob.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); change(value + (e.key === 'ArrowRight' ? 1 : -1)) }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setReset(true) }
+  if (e.key === 'Escape') { drag = null; setSide(0); shift.set(0); pulling = false; setReset(false) }
+})
+resetBtn.addEventListener('click', () => { change(MIN); setReset(false); knob.focus({ preventScroll: true }) })
+
+// URL 参数（截图 / 复现用）：?value=N 初值；?hold=plus|minus 静止在按住状态；?reset 静止在下拉露出归零钮的状态
+const v0 = Number(qs.get('value'))
+if (Number.isFinite(v0) && v0 !== 0) change(v0, false)
+const hold = qs.get('hold')
+if (hold === 'plus' || hold === 'minus') {
+  const dir = hold === 'plus' ? 1 : -1
+  track.style.transformOrigin = dir > 0 ? 'left center' : 'right center'
+  if (!reduce.matches) { stretch.jump(STRETCH); shift.jump(dir * HOLD_SHIFT) }
+}
+if (qs.has('reset')) { resetOpen = true; showReset(); pull.jump(PULL_REST) }
+</script>
+</body>
+</html>
