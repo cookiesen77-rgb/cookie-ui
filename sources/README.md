@@ -32,4 +32,10 @@
 | [beUI](beui.md) | MIT | `demos/beui-*`（精选组件改写为原生单文件 demo） |
 | [interior.dev](interior.md) | MIT | `motion-and-polish.md` |
 | [NumberFlow](number-flow.md) | MIT | `principles.md` |
+| [SpinKit](spinkit.md) | MIT | `demos/spinkit-loaders` |
+| [micron](micron.md) | MIT | `demos/micron-attribute-motion` |
+| [react-rewards](react-rewards.md) | MIT | `demos/rewards-burst-button` |
+| [lucide-animated](lucide-animated.md) | MIT（图标路径属 Lucide，ISC） | `demos/lucide-animated-icons` |
+| [Meteocons](meteocons.md) | MIT | `demos/meteocons-weather-icons` |
+| [SmoothUI](smoothui.md) | MIT | `demos/smoothui-*` |
 | [Open UI](open-ui.md) | 未声明（默认保留所有权利，只做视频技法复刻，代码自写） | `demos/openui-*` |
