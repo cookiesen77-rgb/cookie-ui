@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layered animated weather icons · 分层动态天气图标</title>
+<!--
+  技法复刻：Meteocons（https://meteocons.com ，MIT）的分层动态天气图标——每个图标由若干 SVG 层叠成，
+  每层各自无限循环：太阳光芒 6s 匀速转、云 3s 上下 3px 呼吸、雨滴 1s 下落 20px 并在 0/15/85/100% 淡入淡出且错位、
+  雷电 2s 闪烁、风线 dashoffset 6s 流动、雾线 3s 左右漂、月亮 3s ±6° 摇。时长与曲线按原作 SVG 动画参数实测；
+  图形全部自绘（不使用原作路径），动画改用 CSS keyframes。代码自写，MIT。
+-->
+<script>
+  (() => {
+    const q = new URLSearchParams(location.search)
+    const t = q.get('theme')
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
+    if (q.has('static')) document.documentElement.classList.add('wx-static')
+  })()
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@300;700&display=swap">
+<style>
+:root, html[data-theme="light"] {
+  color-scheme: light;
+  --page: #f4f6f9;
+  --card: linear-gradient(135deg, #1b7fd4 0%, #0e94d4 50%, #2488c6 100%);
+  --card-shadow: 0 1px 2px rgb(15 40 80 / .08), 0 18px 40px -12px rgb(14 100 180 / .35);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0a0c10;
+    --card: linear-gradient(135deg, #0d3a63 0%, #0b4a6d 50%, #133b5e 100%);
+    --card-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), 0 18px 40px -12px rgb(0 0 0 / .6);
+  }
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0a0c10;
+  --card: linear-gradient(135deg, #0d3a63 0%, #0b4a6d 50%, #133b5e 100%);
+  --card-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), 0 18px 40px -12px rgb(0 0 0 / .6);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px;
+  background: var(--page); font: 400 16px/1.5 Outfit, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 卡片：尺寸按原作首页 Fill 天气卡实测（590×348、圆角 30、内边距 27） ---------- */
+.wx-card {
+  width: min(590px, 100%); padding: 27px; border-radius: 30px; color: #fff;
+  background: var(--card); box-shadow: var(--card-shadow);
+}
+.wx-chip {
+  display: inline-block; vertical-align: top; padding: 3px 12px; border-radius: 100px; background: rgb(255 255 255 / .15);
+  color: rgb(255 255 255 / .8); font-size: 11px; font-weight: 700; line-height: 18px; letter-spacing: .06em; text-transform: uppercase;
+}
+.wx-head { display: flex; justify-content: space-between; align-items: flex-start; height: 90px; }
+.wx-chip + .wx-city { margin-top: 6px; }
+.wx-city { margin: 0; font: 700 18px/29px "Plus Jakarta Sans", system-ui, sans-serif; }
+.wx-cond { font-size: 14px; line-height: 22px; }
+.wx-hero { width: 96px; height: 96px; flex-shrink: 0; margin-top: -6px; }
+.wx-hero svg { display: block; width: 100%; height: 100%; animation: wx-swap .32s cubic-bezier(.23, 1, .32, 1); }
+@keyframes wx-swap { from { opacity: 0; transform: scale(.9); } }
+.wx-now { display: flex; align-items: baseline; gap: 12px; height: 57px; }
+.wx-temp { font: 300 56px/56px "Plus Jakarta Sans", system-ui, sans-serif; letter-spacing: -.02em; }
+.wx-hl { font-size: 14px; font-weight: 500; line-height: 22px; opacity: .85; }
+
+/* ---------- 逐日条：8 种天气各占一格，可点选，方向键漫游 ---------- */
+.wx-days {
+  display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px;
+  margin: 15px 0 0; padding: 0; border-top: 1px solid rgb(255 255 255 / .14); padding-top: 10px;
+}
+.wx-day {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; border: 0; border-radius: 14px;
+  background: none; color: inherit; font: inherit; cursor: pointer;
+  transition: background-color .15s ease;
+}
+.wx-day:hover { background: rgb(255 255 255 / .08); }
+.wx-day[aria-checked="true"] { background: rgb(255 255 255 / .16); }
+.wx-day:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.wx-day-label { font-size: 12px; font-weight: 600; line-height: 19px; white-space: nowrap; }
+.wx-day svg { display: block; width: 40px; height: 40px; }
+.wx-day-temp { font-size: 14px; font-weight: 500; line-height: 22px; }
+.wx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- 分层动画：每层一个循环，参数照原作实测 ---------- */
+svg .wx-a { transform-box: view-box; }
+.wx-rays    { animation: wx-spin 6s linear infinite; }
+.wx-cloud   { animation: wx-bob 3s cubic-bezier(.42, 0, .58, 1) infinite; }
+.wx-cloud-back { animation: wx-bob-back 3s cubic-bezier(.42, 0, .58, 1) infinite; }
+.wx-drop    { animation: wx-fall 1s cubic-bezier(.42, 0, 1, 1) infinite, wx-fade 1s linear infinite; }
+.wx-bolt    { animation: wx-flash 2s linear infinite; }
+.wx-wind    { stroke-dasharray: 50; animation: wx-flow 6s linear infinite; }
+.wx-mist    { animation: wx-drift 3s cubic-bezier(.42, 0, .58, 1) infinite; }
+.wx-moon    { animation: wx-rock 3s cubic-bezier(.42, 0, .58, 1) infinite; }
+/* 错位：同一图标的同类层只靠负延迟错开相位（雨 0 / -0.6 / -0.2s，雪 -0.8 / -0.3 / -0.8s，雾 0 / -2.8s，风 0 / -5.8s） */
+.wx-a { animation-delay: calc(var(--d, 0s) + var(--t, 0s)); }
+@keyframes wx-spin { to { transform: rotate(360deg); } }
+@keyframes wx-bob { 50% { transform: translateY(-3px); } }
+@keyframes wx-bob-back { 0%, 100% { transform: translateY(-3px); } 50% { transform: none; } }
+@keyframes wx-fall { from { transform: none; } to { transform: translateY(20px); } }
+@keyframes wx-fade { 0% { opacity: 0; } 15%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wx-flash { 0%, 25% { opacity: 1; } 33% { opacity: 0; } 42% { opacity: 1; } 50% { opacity: 0; } 57% { opacity: 1; } 63% { opacity: 0; } 67%, 100% { opacity: 1; } }
+@keyframes wx-flow { to { stroke-dashoffset: 1000; } }
+@keyframes wx-drift { 50% { transform: translateX(3px); } }
+@keyframes wx-rock { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+
+/* 截图停帧：全体层统一前移 0.45s 后暂停，让雨滴处于下落中段、闪电为亮 */
+.wx-static .wx-a { --t: -.45s; animation-play-state: paused; }
+
+@media (max-width: 480px) {
+  .wx-card { padding: 22px 18px; border-radius: 26px; }
+  .wx-hero { width: 80px; height: 80px; }
+  .wx-day svg { width: 32px; height: 32px; }
+  .wx-day-label { font-size: 11px; }
+  .wx-days { gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wx-a, .wx-hero svg { animation: none; }
+}
+</style>
+</head>
+<body>
+<!-- 共享渐变、裁切与遮罩；各图标 SVG 通过 url(#id) 引用 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="wx-g-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f8af18"/></linearGradient>
+    <linearGradient id="wx-g-cloud" gradientUnits="userSpaceOnUse" x1="64" y1="39" x2="64" y2="89"><stop offset="0" stop-color="#f3f7fe"/><stop offset="1" stop-color="#e6effc"/></linearGradient>
+    <linearGradient id="wx-g-cloud-dark" gradientUnits="userSpaceOnUse" x1="92" y1="40" x2="92" y2="68"><stop offset="0" stop-color="#b0bccd"/><stop offset="1" stop-color="#94a3b8"/></linearGradient>
+    <linearGradient id="wx-g-bolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7b23b"/><stop offset="1" stop-color="#f6a823"/></linearGradient>
+    <linearGradient id="wx-g-moon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86c3db"/><stop offset="1" stop-color="#72b9d5"/></linearGradient>
+    <clipPath id="wx-horizon" clipPathUnits="userSpaceOnUse"><rect width="128" height="76"/></clipPath>
+    <mask id="wx-crescent" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+      <rect width="128" height="128" fill="#fff"/><circle cx="80" cy="50" r="22" fill="#000"/>
+    </mask>
+  </defs>
+</svg>
+
+<main class="wx-card" aria-labelledby="wx-city">
+  <div class="wx-head">
+    <div>
+      <span class="wx-chip">Week</span>
+      <h1 class="wx-city" id="wx-city">Bergen</h1>
+      <div class="wx-cond" id="wx-cond" aria-live="polite"></div>
+    </div>
+    <div class="wx-hero" id="wx-hero"></div>
+  </div>
+  <div class="wx-now">
+    <span class="wx-temp" id="wx-temp"></span>
+    <span class="wx-hl" id="wx-hl"></span>
+  </div>
+  <div class="wx-days" id="wx-days" role="radiogroup" aria-label="Forecast"></div>
+</main>
+
+<script>
+// 图形自绘：viewBox 128，层次 = 后景云 → 太阳/月亮 → 前景云 → 降水 / 闪电
+const sun = (cx, cy, r, inner, outer, w) => {
+  const rays = Array.from({ length: 8 }, (_, i) => {
+    const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a)
+    return `<line x1="${(cx + c * inner).toFixed(2)}" y1="${(cy + s * inner).toFixed(2)}" x2="${(cx + c * outer).toFixed(2)}" y2="${(cy + s * outer).toFixed(2)}"/>`
+  }).join('')
+  return `<g class="wx-a wx-rays" style="transform-origin:${cx}px ${cy}px" stroke="#f8af18" stroke-width="${w}" stroke-linecap="round">${rays}</g>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#wx-g-sun)" stroke="#f8af18"/>`
+}
+const cloud = `<g class="wx-a wx-cloud" fill="url(#wx-g-cloud)">
+    <circle cx="46" cy="72" r="17"/><circle cx="68" cy="62" r="23"/><circle cx="90" cy="73" r="16"/><rect x="46" y="70" width="44" height="19"/></g>`
+const cloudBack = `<g class="wx-a wx-cloud-back" fill="url(#wx-g-cloud-dark)">
+    <circle cx="80" cy="56" r="10"/><circle cx="94" cy="50" r="13"/><circle cx="106" cy="58" r="8"/><rect x="80" y="56" width="26" height="10"/></g>`
+const drops = (xs, delays) => xs.map((x, i) =>
+  `<line class="wx-a wx-drop" style="--d:${delays[i]}s" x1="${x}" y1="92" x2="${x - 2}" y2="100" stroke="#0a5ad4" stroke-width="4" stroke-linecap="round"/>`).join('')
+const flakes = (xs, delays) => xs.map((x, i) =>
+  `<g class="wx-a wx-drop" style="--d:${delays[i]}s" stroke="#86c3db" stroke-width="2.5" stroke-linecap="round">
+    <line x1="${x}" y1="91" x2="${x}" y2="101"/><line x1="${x - 4.3}" y1="93.5" x2="${x + 4.3}" y2="98.5"/><line x1="${x - 4.3}" y1="98.5" x2="${x + 4.3}" y2="93.5"/></g>`).join('')
+const bolt = `<path class="wx-a wx-bolt" d="M70 76 59 97h9l-5 18 17-25h-9l6-14z" fill="url(#wx-g-bolt)" stroke="#f6a823" stroke-linejoin="round"/>`
+
+const ICONS = {
+  'clear-day': sun(64, 64, 19.5, 31, 45, 6),
+  'clear-night': `<g class="wx-a wx-moon" style="transform-origin:64px 64px">
+      <circle cx="64" cy="64" r="28" fill="url(#wx-g-moon)" stroke="#72b9d5" mask="url(#wx-crescent)"/></g>`,
+  'partly-rain': sun(39, 51, 8.5, 13.5, 19.5, 3) + cloud + drops([54, 66, 78], [0, -.6, -.2]),
+  'thunderstorm': sun(39, 51, 8.5, 13.5, 19.5, 3) + cloud + drops([52, 82, 92], [0, -.6, -.2]) + bolt,
+  'overcast': cloudBack + sun(39, 51, 8.5, 13.5, 19.5, 3) + cloud,
+  'fog': `<g clip-path="url(#wx-horizon)">${sun(64, 72, 12.5, 19, 27, 4)}</g>
+    <g stroke="#e2e8f0" stroke-width="3" stroke-linecap="round">
+      <line class="wx-a wx-mist" x1="30" y1="84" x2="98" y2="84"/>
+      <line class="wx-a wx-mist" style="--d:-2.8s" x1="38" y1="94" x2="90" y2="94"/></g>`,
+  'wind': `<g fill="none" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round">
+      <path class="wx-a wx-wind" d="M18 56h62a12 12 0 1 0-12-12"/>
+      <path class="wx-a wx-wind" style="--d:-5.8s" d="M18 74h78a12 12 0 1 1-12 12"/></g>`,
+  'snow': cloud + flakes([52, 66, 80], [-.8, -.3, -.8]),
+}
+const svg = (k, label) => `<svg viewBox="0 0 128 128" fill="none" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${ICONS[k]}</svg>`
+
+const DAYS = [
+  { label: 'Today', icon: 'clear-day', cond: 'Sunny', t: 24, hi: 26, lo: 15 },
+  { label: 'Tonight', icon: 'clear-night', cond: 'Clear', t: 14, hi: 16, lo: 12 },
+  { label: 'Sat', icon: 'partly-rain', cond: 'Light Rain', t: 17, hi: 19, lo: 12 },
+  { label: 'Sun', icon: 'thunderstorm', cond: 'Thunderstorms', t: 16, hi: 18, lo: 11 },
+  { label: 'Mon', icon: 'overcast', cond: 'Overcast', t: 13, hi: 14, lo: 9 },
+  { label: 'Tue', icon: 'fog', cond: 'Morning Fog', t: 9, hi: 11, lo: 6 },
+  { label: 'Wed', icon: 'wind', cond: 'Windy', t: 6, hi: 8, lo: 3 },
+  { label: 'Thu', icon: 'snow', cond: 'Snow', t: -1, hi: 1, lo: -4 },
+]
+const fmt = (n) => `${n < 0 ? '\u2212' : ''}${Math.abs(n)}°`
+
+const list = document.getElementById('wx-days')
+list.innerHTML = DAYS.map((d, i) => `<button type="button" class="wx-day" role="radio" aria-checked="false" tabindex="-1" data-i="${i}">
+  <span class="wx-day-label">${d.label}</span>${svg(d.icon)}<span class="wx-day-temp">${fmt(d.t)}</span>
+  <span class="wx-sr">${d.cond}</span></button>`).join('')
+const buttons = [...list.children]
+
+const select = (i, focus = false) => {
+  const d = DAYS[i]
+  buttons.forEach((b, j) => { b.setAttribute('aria-checked', String(i === j)); b.tabIndex = i === j ? 0 : -1 })
+  document.getElementById('wx-hero').innerHTML = svg(d.icon, d.cond)
+  document.getElementById('wx-cond').textContent = d.cond
+  document.getElementById('wx-temp').textContent = fmt(d.t)
+  document.getElementById('wx-hl').textContent = `H:${fmt(d.hi)} L:${fmt(d.lo)}`
+  if (focus) buttons[i].focus()
+}
+list.addEventListener('click', (e) => {
+  const b = e.target.closest('.wx-day')
+  if (b) select(+b.dataset.i)
+})
+list.addEventListener('keydown', (e) => {
+  const cur = buttons.indexOf(document.activeElement)
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+  let next = step === undefined ? null : (cur + step + DAYS.length) % DAYS.length
+  if (e.key === 'Home') next = 0
+  if (e.key === 'End') next = DAYS.length - 1
+  if (next === null) return
+  e.preventDefault()
+  select(next, true)
+})
+const q = Number(new URLSearchParams(location.search).get('day'))
+select(Number.isInteger(q) && q >= 0 && q < DAYS.length ? q : 0)
+</script>
+</body>
+</html>
