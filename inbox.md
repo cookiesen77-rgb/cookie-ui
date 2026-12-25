@@ -7,8 +7,6 @@
 ## 外部来源
 
 - [ ] https://github.com/meta/astryx （文档 https://astryx.atmeta.com ）— Meta 开源 MIT 设计系统（CSS 变量无包裹换肤、开放内部原语与 swizzle、页面 Patterns、面向 Agent 的 CLI 与约定）— `component-recipes.md` / `project-contract.md` / `ux-flow.md`（2026-12-25）
-- [ ] https://github.com/ddoemonn/interior （站 https://interior.dev ）— 专注「点完那半秒」的 React 微交互与免费 MCP（MIT）— `micro-interactions.md` / demo 候选（2026-12-25）
-- [ ] https://github.com/barvian/number-flow （站 https://number-flow.barvian.me ）— 逐位滚动过渡数字组件（React/Vue/Svelte/JS，MIT）— `motion-and-polish.md` / demo 候选（2026-12-25）
 - [ ] https://github.com/thedevelobear/react-rewards （站 https://thedevelobear.github.io/react-rewards/ ）— 轻量撒花/表情奖励微交互（MIT）— `micro-interactions.md` / demo 候选（2026-12-25）
 - [ ] https://github.com/tobiasahlin/SpinKit （站 https://tobiasahlin.com/spinkit/ ）— 纯 CSS 加载指示器合集（MIT）— demo 候选（2026-12-25）
 - [ ] https://github.com/pqoqubbw/icons （站 https://lucide-animated.com ）— 带微动效的 Lucide 图标集（MIT）— `icon-design.md` / `micro-interactions.md`（2026-12-25）

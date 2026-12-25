@@ -30,4 +30,6 @@
 | [Cue](cue.md) | 付费商业库，保留所有权利（只做技法复刻，代码自写） | `demos/cue-tech-*` |
 | [Bencho](bencho.md) | 付费商业库，保留所有权利（只做技法复刻，代码自写） | `demos/bencho-*` |
 | [beUI](beui.md) | MIT | `demos/beui-*`（精选组件改写为原生单文件 demo） |
+| [interior.dev](interior.md) | MIT | `motion-and-polish.md` |
+| [NumberFlow](number-flow.md) | MIT | `principles.md` |
 | [Open UI](open-ui.md) | 未声明（默认保留所有权利，只做视频技法复刻，代码自写） | `demos/openui-*` |
