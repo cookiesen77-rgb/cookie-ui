@@ -5,6 +5,8 @@
 //   node scripts/check.mjs --tree <rev>    检查指定提交树下的全部文件（默认严格模式）
 //   node scripts/check.mjs --strict        严格模式（或 COOKIE_UI_STRICT=1）：缺私有词表直接失败
 //   node scripts/check.mjs --repo <dir>    检查别的 skill 仓库（如私有项目层），复用同一套规则
+//   node scripts/check.mjs --messages <range>     只查提交说明的泄漏（pre-push 用，如 origin/main..HEAD）
+//   node scripts/check.mjs --message-file <path>  只查一条待提交说明的泄漏（commit-msg 用）
 // 各仓库根目录的 skill-check.json 决定额外检查哪些项，字段见 AGENTS.md「门禁」。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -22,6 +24,9 @@ let repo = selfRepo
 let stagedMode = false
 let treeRev = null
 let strictFlag = false
+// 提交说明和文件一样会公开：只跑泄漏规则，不跑结构检查
+let messageRange = null
+let messageFile = null
 for (let i = 2; i < process.argv.length; i++) {
   const arg = process.argv[i]
   if (arg === '--repo') {
@@ -42,6 +47,14 @@ for (let i = 2; i < process.argv.length; i++) {
     treeRev = val
   } else if (arg === '--strict') {
     strictFlag = true
+  } else if (arg === '--messages' || arg === '--message-file') {
+    const val = process.argv[++i]
+    if (!val) {
+      console.error(`用法错误：${arg} 需要参数`)
+      process.exit(1)
+    }
+    if (arg === '--messages') messageRange = val
+    else messageFile = val
   } else {
     console.error(`未知参数：${arg}`)
     process.exit(1)
@@ -51,7 +64,8 @@ if (stagedMode && treeRev !== null) {
   console.error('用法错误：--staged 与 --tree 不能同时使用')
   process.exit(1)
 }
-const strict = strictFlag || process.env.COOKIE_UI_STRICT === '1' || treeRev !== null
+const messageMode = messageRange !== null || messageFile !== null
+const strict = strictFlag || process.env.COOKIE_UI_STRICT === '1' || treeRev !== null || messageRange !== null
 const configPath = path.join(repo, 'skill-check.json')
 const config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, 'utf8')) : {}
 
@@ -214,6 +228,52 @@ const GENERIC_LEAKS = [
   ),
 ]
 
+/** sink：严格模式下缺词表的错误记到哪个集合 */
+function loadLeakRules(sink) {
+  const commonGitDir = git('rev-parse', '--path-format=absolute', '--git-common-dir')
+  const denylistPath = process.env.SKILL_LEAK_DENYLIST ?? path.join(commonGitDir, 'info/leak-denylist')
+  const hasDenylistFile = fs.existsSync(denylistPath)
+  const denylist = hasDenylistFile
+    ? read(denylistPath)
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith('#'))
+        .map(makeDenylistRule)
+    : []
+  if (!hasDenylistFile || !denylist.length) {
+    const reason = !hasDenylistFile ? `没有找到私有词表 ${denylistPath}` : `私有词表为空 ${denylistPath}`
+    if (strict) {
+      sink.add(`严格模式：${reason}`)
+    } else {
+      console.warn(`提示：${reason}，只跑了通用泄漏规则`)
+    }
+  }
+  return [...GENERIC_LEAKS, ...denylist]
+}
+
+// 提交说明的泄漏检查（上面的结构检查结果不算在内），查完即退出
+if (messageMode) {
+  if (!config.public) process.exit(0)
+  const found = new Set()
+  const rules = loadLeakRules(found)
+  const messages = messageFile !== null
+    ? [{ label: '待提交说明', text: read(messageFile).replace(/^#.*$/gm, '') }]
+    : git('rev-list', messageRange).split('\n').filter(Boolean).map((sha) => ({ label: sha.slice(0, 7), text: git('log', '-1', '--format=%B', sha) }))
+  for (const { label, text } of messages) {
+    const lines = text.split(/\r?\n/)
+    for (const rule of rules) {
+      const i = lines.findIndex((l) => rule.match(l))
+      if (i >= 0) found.add(`提交说明泄漏：${label} 第 ${i + 1} 行 ${rule.why}`)
+    }
+  }
+  if (found.size) {
+    console.error(`提交说明检查：${found.size} 个问题（改写说明后再提交 / 推送）`)
+    for (const e of found) console.error(`  - ${e}`)
+    process.exit(1)
+  }
+  process.exit(0)
+}
+
 const isTextBuffer = (buf) => !buf.subarray(0, TEXT_PROBE_BYTES).includes(0)
 const LEAK_RULE_EXEMPT_RE = /\/\/\s*leak-rule\s*$/
 
@@ -249,25 +309,7 @@ function listLeakTargets() {
 }
 
 if (config.public) {
-  const commonGitDir = git('rev-parse', '--path-format=absolute', '--git-common-dir')
-  const denylistPath = process.env.SKILL_LEAK_DENYLIST ?? path.join(commonGitDir, 'info/leak-denylist')
-  const hasDenylistFile = fs.existsSync(denylistPath)
-  const denylist = hasDenylistFile
-    ? read(denylistPath)
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith('#'))
-        .map(makeDenylistRule)
-    : []
-  if (!hasDenylistFile || !denylist.length) {
-    const reason = !hasDenylistFile ? `没有找到私有词表 ${denylistPath}` : `私有词表为空 ${denylistPath}`
-    if (strict) {
-      errors.add(`严格模式：${reason}`)
-    } else {
-      console.warn(`提示：${reason}，只跑了通用泄漏规则`)
-    }
-  }
-  const allRules = [...GENERIC_LEAKS, ...denylist]
+  const allRules = loadLeakRules(errors)
   for (const { path: f, readBuf } of listLeakTargets()) {
     for (const { match, why } of allRules) {
       if (match(f)) errors.add(`泄漏：${f}（路径） ${why}`)

@@ -9,7 +9,7 @@
 - `demos/<slug>/`：demo 库；格式、入库标准、流程只写在 `skills/cookie-ui/references/demo-library.md`。
 - `sources/<name>.md`：吸收过的外部来源：顶部统一的「声明 / Notice」（格式见 `sources/README.md`），再写取用条目、落到哪一节、没采用什么。
 - `inbox.md`：待处理的链接和 demo 候选；每日进化先处理它，落地一条删一条。
-- `.githooks/pre-push`：推送前校验根提交必须是公开首发，防止旧私有历史经 merge / rebase 混进公开仓库。
+- `.githooks/pre-push`：推送前校验根提交必须是公开首发，防止旧私有历史经 merge / rebase 混进公开仓库；`commit-msg` 与 pre-push 还按同一套泄漏规则查提交说明（说明和文件一样公开）。
 - `scripts/check.mjs`：结构门禁，pre-commit 自动跑；`--repo <dir>` 检查别的 skill 仓库（项目层复用它，不复制）。
 - `scripts/build-index.mjs`：从各 `demo.json` 生成 `demos/INDEX.md`、`demos/index.json`、`demos/index.html`；`--dir <目录>` 给别的仓库（如私有层）的 demo 目录生成。
 - `scripts/install.sh`：把 skill 软链进 `~/.claude/skills`、`~/.agents/skills`、`~/.gemini/skills`；可传目录参数链接别的仓库的 skill。
@@ -30,7 +30,7 @@
 1. 本机路径：`/Users/<名>`、`/home/<名>/`、盘符 + `\Users\`、`~/<目录>` 等。
 2. 工作区路径变量：`$<名>/` 与 `${<名>}/`（`PWD`、`HOME`、`TMPDIR` 除外）。
 3. 疑似密钥：`sk-`、`ghp_`、`github_pat_`、`AKIA` 开头的长串。
-4. 私有词表：放 `<git-common-dir>/info/leak-denylist` 或由 `SKILL_LEAK_DENYLIST` 指定；`#` 为注释，字面量做 NFKC + 小写并视空白/连字符/下划线等价，`re:` 按正则加 `i`。默认缺词表只跑 1–3 条并提示；`--strict`、`COOKIE_UI_STRICT=1`、`--tree` 下缺词表即失败。钩子只对维护者（`git config cookie-ui.maintainer true`）开严格：pre-commit 加 `--strict`，pre-push 对推送的提交跑 `--tree`；外部贡献者不需要词表。
+4. 私有词表：放 `<git-common-dir>/info/leak-denylist` 或由 `SKILL_LEAK_DENYLIST` 指定；`#` 为注释，字面量做 NFKC + 小写并视空白/连字符/下划线等价，`re:` 按正则加 `i`。默认缺词表只跑 1–3 条并提示；`--strict`、`COOKIE_UI_STRICT=1`、`--tree` 下缺词表即失败。钩子只对维护者（`git config cookie-ui.maintainer true`）开严格：pre-commit 加 `--strict`，commit-msg 跑 `--message-file`，pre-push 对推送的提交跑 `--tree` 和 `--messages <区间>`；外部贡献者不需要词表。
 
 ## 规矩
 
