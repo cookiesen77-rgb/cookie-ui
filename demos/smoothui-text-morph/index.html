@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text Morph · 字形差分形变</title>
+<!--
+  技法复刻自 SmoothUI「Text Morph」（https://smoothui.dev/docs/components/text-morph ，MIT，Copyright (c) 2024 Eduardo Calvo）。
+  代码自写：按字素做键差分，共享字形用 FLIP + 弹簧滑到新位置，移除的原地脱离文档流缩小淡出，新增的从下方弹入。
+  Technique recreation of SmoothUI Text Morph (MIT). Code written from scratch.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500;14..32,600&display=swap">
+<script>
+  // 主题、展示缩放在首帧前定好，避免闪烁
+  const qs = new URLSearchParams(location.search)
+  const theme = qs.get('theme')
+  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+  const fit = () => {
+    // 组件本体只有 ~178×78，按视口放大到约 62% 宽展示；?scale=1 回到 1:1 便于逐像素量
+    const k = qs.get('scale') ? Number(qs.get('scale')) : Math.min(2.4, Math.max(1, Math.min(innerWidth * 0.62 / 180, innerHeight * 0.5 / 80)))
+    document.documentElement.style.setProperty('--k', k.toFixed(3))
+  }
+  fit()
+  addEventListener('resize', fit)
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fafafa; --card: #fff; --fg: #0d0d0d; --muted: #383838; --line: #e1e1e1;
+  --brand: #fd65b0; --success: #2cbb67; --chip: rgb(0 0 0 / .05); --chip-on: #0d0d0d; --chip-on-fg: #fafafa;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0d0d0d; --card: #181818; --fg: #f2f2f2; --muted: #cecece; --line: rgb(245 245 245 / .1);
+    --success: #46c473; --chip: rgb(255 255 255 / .06); --chip-on: #f2f2f2; --chip-on-fg: #0d0d0d;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d0d0d; --card: #181818; --fg: #f2f2f2; --muted: #cecece; --line: rgb(245 245 245 / .1);
+  --success: #46c473; --chip: rgb(255 255 255 / .06); --chip-on: #f2f2f2; --chip-on-fg: #0d0d0d;
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: hidden; }
+body {
+  margin: 0; min-height: 100dvh; display: grid; place-items: center; align-content: center; gap: 28px;
+  background: var(--bg); color: var(--fg); font: 16px/24px Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+}
+.fit { zoom: var(--k, 1); }
+
+/* 状态卡：圆点 + 两行（等宽小标签 / 形变大字） */
+.card {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--card);
+}
+.dot { width: 8px; height: 8px; flex: none; border-radius: 9999px; background: var(--brand); }
+.card[data-done] .dot { background: var(--success); }
+.col { display: grid; }
+.label { font: 400 12px/16px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: var(--muted); }
+.word {
+  display: grid; font-weight: 600; font-size: 24px; line-height: 32px; letter-spacing: -0.025em;
+  font-variation-settings: "opsz" 32; font-optical-sizing: none;
+}
+@media (min-width: 640px) { .word { font-size: 30px; line-height: 36px; } }
+/* 隐形的最长词占住宽度，卡片在形变时不跳 */
+.word > * { grid-area: 1 / 1; }
+.reserve { visibility: hidden; white-space: pre; }
+/* 行容器必须是定位父级：退场字形脱离文档流后相对它绝对定位，原地淡出 */
+.row { position: relative; display: inline-flex; flex-wrap: wrap; max-width: 100%; }
+.tok { display: inline-block; white-space: pre; }
+.tok[data-exit] { position: absolute; pointer-events: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 演示控件：选状态 / 重播（不属于组件本体） */
+.controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 0 16px; }
+.controls button {
+  height: 30px; padding: 0 12px; border: 0; border-radius: 9999px; background: var(--chip); color: var(--fg);
+  font: 500 12px/16px Inter, system-ui, sans-serif; cursor: pointer;
+  transition: background-color .15s var(--ease-out), color .15s var(--ease-out), transform .1s var(--ease-out);
+}
+.controls button:active { transform: scale(.97); }
+.controls button[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-fg); }
+.controls .replay { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.controls button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+@media (hover: hover) { .controls button[aria-pressed="false"]:hover { background: color-mix(in srgb, var(--chip) 100%, var(--fg) 6%); } }
+@media (prefers-reduced-motion: reduce) { .controls button, .controls button:active { transition: none; transform: none; } }
+</style>
+</head>
+<body>
+<div class="fit">
+  <div class="card" id="card">
+    <span class="dot" aria-hidden="true"></span>
+    <div class="col">
+      <span class="label">Production</span>
+      <div class="word">
+        <span class="reserve" aria-hidden="true">Deploying</span>
+        <span>
+          <span class="sr" id="sr" aria-live="polite"></span>
+          <span class="row" id="row" aria-hidden="true"></span>
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="controls" role="group" aria-label="Deployment state">
+  <button type="button" data-word="Queued" aria-pressed="false">Queued</button>
+  <button type="button" data-word="Building" aria-pressed="false">Building</button>
+  <button type="button" data-word="Deploying" aria-pressed="false">Deploying</button>
+  <button type="button" data-word="Deployed" aria-pressed="false">Deployed</button>
+  <button type="button" class="replay">Replay</button>
+</div>
+<script>
+const WORDS = ['Queued', 'Building', 'Deploying', 'Deployed']
+const STAGGER = 16, MAX_STAGGER = 260, EXIT_MS = 150, POP_SCALE = 0.95, POP_Y = 6, STEP_MS = 780
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const row = document.getElementById('row')
+const sr = document.getElementById('sr')
+const card = document.getElementById('card')
+const pills = [...document.querySelectorAll('[data-word]')]
+
+// 时长型弹簧（时长 250ms、bounce 0.1 → 阻尼比 0.9）：按「包络在 250ms 衰减到 0.001」解出 ω≈33.9 rad/s，
+// 采样成 CSS linear() 交给 WAAPI，过冲约 0.3%，300ms 内收敛到 0.05% 以内
+const spring = (() => {
+  const zeta = 0.9, omega = 33.9, ms = 300, wd = omega * Math.sqrt(1 - zeta * zeta)
+  const pts = []
+  for (let i = 0; i <= 40; i++) {
+    const t = (i / 40) * ms / 1000
+    pts.push((1 - Math.exp(-zeta * omega * t) * (Math.cos(wd * t) + (zeta * omega / wd) * Math.sin(wd * t))).toFixed(4))
+  }
+  pts[40] = '1'
+  return { easing: `linear(${pts.join(', ')})`, duration: ms }
+})()
+
+// 字素切分 + 「值-第几次出现」作键：同一字符第二次出现是另一个身份
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+const tokenize = (text) => {
+  const seen = new Map()
+  return Array.from(segmenter.segment(text), ({ segment }) => {
+    const n = seen.get(segment) ?? 0
+    seen.set(segment, n + 1)
+    return { key: `${segment}-${n}`, value: segment }
+  })
+}
+
+let live = new Map() // key → 在流内的 span
+let current = ''
+
+// 读字形此刻的视觉状态（含进行中的动画），打断时从这里接着走。
+// 用包围盒中心（缩放围绕中心，中心不受 scale 影响）并除以展示缩放 --k，得到行内 CSS px 的亚像素坐标；
+// offsetLeft 会取整，FLIP 时会抖半像素
+const zoom = () => Number(getComputedStyle(document.documentElement).getPropertyValue('--k')) || 1
+const visual = (el, origin, k) => {
+  const r = el.getBoundingClientRect()
+  const cs = getComputedStyle(el)
+  const s = cs.transform === 'none' ? 1 : new DOMMatrixReadOnly(cs.transform).a
+  const w = r.width / k / s, h = r.height / k / s
+  return { cx: (r.left + r.width / 2 - origin.left) / k, cy: (r.top + r.height / 2 - origin.top) / k, w, h, s, o: Number(cs.opacity) }
+}
+
+function morph(text, { animate = true } = {}) {
+  if (text === current) return
+  current = text
+  sr.textContent = text
+  const motion = animate && !reduce.matches
+  const tokens = tokenize(text)
+  const nextKeys = new Set(tokens.map((t) => t.key))
+  const before = new Map()
+  const k = zoom()
+  if (motion) {
+    const origin = row.getBoundingClientRect()
+    for (const [key, el] of live) before.set(key, visual(el, origin, k))
+  }
+
+  // 退场：钉在当前视觉位置后脱离文档流，不推挤其他字形
+  for (const [key, el] of live) {
+    if (nextKeys.has(key)) continue
+    live.delete(key)
+    if (!motion) { el.remove(); continue }
+    const v = before.get(key)
+    el.getAnimations().forEach((a) => a.cancel())
+    el.dataset.exit = ''
+    el.style.left = `${v.cx - v.w / 2}px`
+    el.style.top = `${v.cy - v.h / 2}px`
+    el.animate(
+      [{ opacity: v.o, transform: `scale(${v.s})` }, { opacity: 0, transform: `translateY(${-POP_Y}px) scale(${POP_SCALE})` }],
+      { duration: EXIT_MS, easing: 'cubic-bezier(.23, 1, .32, 1)', fill: 'forwards' },
+    ).onfinish = () => el.remove()
+  }
+
+  // 按新顺序排进流里：共享键复用原节点（身份不变），新增键建节点
+  const order = tokens.map(({ key, value }) => {
+    let el = live.get(key)
+    if (!el) {
+      el = document.createElement('span')
+      el.className = 'tok'
+      el.textContent = value
+      live.set(key, el)
+    }
+    return el
+  })
+  const exiting = [...row.querySelectorAll('[data-exit]')]
+  row.replaceChildren(...order, ...exiting)
+  if (!motion) return
+
+  // 先撤掉共享字形上进行中的动画，量到的才是新布局位置
+  order.forEach((el) => el.getAnimations().forEach((a) => a.cancel()))
+  const origin = row.getBoundingClientRect()
+
+  // FLIP：共享字形从旧视觉位置弹簧滑到新位置；新增字形从下方 6px、0.95 倍弹入。错峰 16ms/个，封顶 260ms
+  order.forEach((el, i) => {
+    const key = tokens[i].key
+    const delay = Math.min(i * STAGGER, MAX_STAGGER)
+    const prev = before.get(key)
+    let from
+    if (prev) {
+      const now = visual(el, origin, k)
+      const dx = prev.cx - now.cx, dy = prev.cy - now.cy
+      if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && prev.s === 1 && prev.o === 1) return
+      from = { opacity: prev.o, transform: `translate(${dx}px, ${dy}px) scale(${prev.s})` }
+    } else {
+      from = { opacity: 0, transform: `translateY(${POP_Y}px) scale(${POP_SCALE})` }
+    }
+    el.animate([from, { opacity: 1, transform: 'none' }], { duration: spring.duration, easing: spring.easing, delay, fill: 'backwards' })
+  })
+}
+
+function setWord(word, opts) {
+  morph(word, opts)
+  card.toggleAttribute('data-done', word === WORDS[WORDS.length - 1])
+  pills.forEach((p) => p.setAttribute('aria-pressed', String(p.dataset.word === word)))
+}
+
+// 自动播放：进入视口后每 780ms 推进一步，停在最后一个状态；手动选状态即停
+let timer = 0, playing = true, visible = false
+const schedule = () => {
+  clearTimeout(timer)
+  const i = WORDS.indexOf(current)
+  if (!playing || !visible || reduce.matches || i === WORDS.length - 1) return
+  timer = setTimeout(() => { setWord(WORDS[i + 1]); schedule() }, STEP_MS)
+}
+pills.forEach((p) => p.addEventListener('click', () => { playing = false; clearTimeout(timer); setWord(p.dataset.word) }))
+document.querySelector('.replay').addEventListener('click', () => { playing = true; setWord(WORDS[0]); schedule() })
+
+// URL 参数：?state=<词> 静止在该状态；?from=A&to=B&t=毫秒 冻结在形变中途的某一帧（截图用）
+const from = qs.get('from'), to = qs.get('to'), state = qs.get('state')
+if (from && to) {
+  playing = false
+  setWord(from, { animate: false })
+  document.fonts.ready.then(() => {
+    setWord(to)
+    const t = Number(qs.get('t') ?? 90)
+    row.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = t })
+  })
+} else if (state && WORDS.includes(state)) {
+  playing = false
+  setWord(state, { animate: false })
+} else {
+  setWord(WORDS[0], { animate: false })
+  if (qs.has('static')) playing = false
+  new IntersectionObserver(([e]) => { visible = e.intersectionRatio >= 0.65; schedule() }, { threshold: [0, 0.65] }).observe(card)
+}
+</script>
+</body>
+</html>
