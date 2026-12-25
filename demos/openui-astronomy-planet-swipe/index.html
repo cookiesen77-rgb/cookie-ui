@@ -1,0 +1,2128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  技法复刻：参考 Open UI 条目 Astronomy 3D Planets Morph（https://github.com/21ar/open-ui/blob/main/guides/shots/1881/DESIGN.md），仅观察公开视频与可见行为独立原创实现，零源码复用，MIT。
+  Technique study after Open UI: Astronomy 3D Planets Morph (https://github.com/21ar/open-ui/blob/main/guides/shots/1881/DESIGN.md). Original implementation written from scratch based solely on public video observation and visible behavior, zero source code reuse, MIT.
+-->
+<title>Orbital Observatory · 3D Planet Morph Switcher</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    var t = params.get('theme');
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.dataset.theme = t;
+    }
+    if (params.get('static') === '1' || (params.has('static') && params.get('static') !== '0')) {
+      document.documentElement.dataset.static = '1';
+    }
+  })();
+</script>
+<style>
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --aps-font-sans: 'Inter', ui-sans-serif, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --aps-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --aps-bg: #E7ECF3;
+    --aps-bg-accent: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.72), rgba(226, 232, 242, 0.92) 72%);
+    --aps-frame-bg: #F5F7FB;
+    --aps-frame-border: rgba(15, 23, 42, 0.11);
+    --aps-frame-inner: rgba(255, 255, 255, 0.85);
+    --aps-frame-shadow:
+      0 28px 64px -18px rgba(15, 23, 42, 0.22),
+      0 10px 24px -8px rgba(15, 23, 42, 0.10),
+      0 1px 3px rgba(15, 23, 42, 0.08);
+    --aps-focus-ring: #38BDF8;
+    --aps-space-bg: #04060C; /* theme: fixed */
+    --aps-accent: #56D4FF;
+    --aps-title-start: #E4F7FF;
+    --aps-title-end: #6BC6F5;
+    --aps-title-glow: rgba(86, 212, 255, 0.26);
+    --aps-hud-fg: rgba(240, 246, 255, 0.92); /* theme: fixed */
+    --aps-hud-muted: rgba(196, 210, 232, 0.64); /* theme: fixed */
+    --aps-hud-subtle: rgba(196, 210, 232, 0.36); /* theme: fixed */
+    --aps-glass-bg: rgba(14, 19, 32, 0.62); /* theme: fixed */
+    --aps-glass-hover: rgba(26, 35, 56, 0.78); /* theme: fixed */
+    --aps-glass-border: rgba(255, 255, 255, 0.13); /* theme: fixed */
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --aps-bg: #05070C;
+      --aps-bg-accent: radial-gradient(circle at 50% 42%, rgba(20, 29, 48, 0.56), rgba(5, 7, 12, 0.98) 72%);
+      --aps-frame-bg: #0D111A;
+      --aps-frame-border: rgba(255, 255, 255, 0.12);
+      --aps-frame-inner: rgba(255, 255, 255, 0.06);
+      --aps-frame-shadow:
+        0 34px 80px -16px rgba(0, 0, 0, 0.86),
+        0 12px 30px -10px rgba(0, 0, 0, 0.64),
+        0 0 0 1px rgba(255, 255, 255, 0.04);
+      --aps-focus-ring: #7DD3FC;
+    }
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --aps-bg: #05070C;
+    --aps-bg-accent: radial-gradient(circle at 50% 42%, rgba(20, 29, 48, 0.56), rgba(5, 7, 12, 0.98) 72%);
+    --aps-frame-bg: #0D111A;
+    --aps-frame-border: rgba(255, 255, 255, 0.12);
+    --aps-frame-inner: rgba(255, 255, 255, 0.06);
+    --aps-frame-shadow:
+      0 34px 80px -16px rgba(0, 0, 0, 0.86),
+      0 12px 30px -10px rgba(0, 0, 0, 0.64),
+      0 0 0 1px rgba(255, 255, 255, 0.04);
+    --aps-focus-ring: #7DD3FC;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background-color: var(--aps-bg);
+    font-family: var(--aps-font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  .aps-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .aps-stage {
+    min-height: 100vh;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: var(--aps-bg-accent), var(--aps-bg);
+    overflow-x: clip;
+  }
+
+  .aps-frame {
+    position: relative;
+    width: 100%;
+    max-width: 688px;
+    padding: 6px;
+    border-radius: 32px;
+    background: var(--aps-frame-bg);
+    border: 1px solid var(--aps-frame-border);
+    box-shadow: var(--aps-frame-shadow), inset 0 1px 0 var(--aps-frame-inner);
+  }
+
+  .aps-viewport {
+    position: relative;
+    width: 100%;
+    height: 432px;
+    border-radius: 26px;
+    background: var(--aps-space-bg); /* theme: fixed */
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: pan-y;
+    cursor: grab;
+    outline: none;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  .aps-viewport.aps-is-dragging {
+    cursor: grabbing;
+  }
+
+  .aps-viewport:focus-visible {
+    box-shadow:
+      inset 0 0 0 2px var(--aps-focus-ring),
+      0 0 0 3px rgba(56, 189, 248, 0.25);
+  }
+
+  .aps-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+
+  .aps-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(180deg, rgba(4, 6, 12, 0.56) 0%, rgba(4, 6, 12, 0) 24%, rgba(4, 6, 12, 0) 76%, rgba(4, 6, 12, 0.68) 100%);
+  }
+
+  /* Top Observatory HUD */
+  .aps-topbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px 0;
+    pointer-events: none;
+  }
+
+  .aps-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--aps-font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--aps-hud-muted);
+    white-space: nowrap;
+  }
+
+  .aps-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--aps-accent);
+    box-shadow: 0 0 10px var(--aps-accent);
+    flex-shrink: 0;
+  }
+
+  .aps-telemetry {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-family: var(--aps-font-mono);
+    font-size: 10.5px;
+    font-weight: 400;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    /* tnum-checked: verified clean separator spacing */
+    color: var(--aps-hud-fg);
+    min-width: 0;
+  }
+
+  .aps-metric {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .aps-metric-label {
+    font-size: 9.5px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    color: var(--aps-hud-subtle);
+  }
+
+  .aps-metric-val {
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--aps-hud-fg);
+    font-variant-numeric: tabular-nums;
+    /* tnum-checked: verified clean separator spacing */
+  }
+
+  .aps-metric-sep {
+    width: 1px;
+    height: 10px;
+    background: rgba(255, 255, 255, 0.14);
+    flex-shrink: 0;
+  }
+
+  /* Upper Color-Synced Ephemeris Header */
+  .aps-ephemeris {
+    position: absolute;
+    top: 38px;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    pointer-events: none;
+    padding: 0 20px;
+  }
+
+  .aps-subtitle {
+    margin: 0 0 3px;
+    font-family: var(--aps-font-sans);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: 0.17em;
+    text-transform: uppercase;
+    color: var(--aps-accent);
+    opacity: 0.88;
+  }
+
+  .aps-clock {
+    position: relative;
+    margin: 0;
+    display: inline-flex;
+    align-items: baseline;
+  }
+
+  .aps-clock-time {
+    font-family: var(--aps-font-sans);
+    font-size: 42px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    /* tnum-checked: verified clean separator spacing */
+    background-image: linear-gradient(180deg, var(--aps-title-start) 12%, var(--aps-title-end) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 6px 20px var(--aps-title-glow));
+  }
+
+  .aps-clock-unit {
+    position: absolute;
+    left: calc(100% + 7px);
+    bottom: 4px;
+    font-family: var(--aps-font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    color: var(--aps-accent);
+    opacity: 0.72;
+  }
+
+  /* Bottom Floating Pill & Pagination Dock */
+  .aps-dock {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 14px;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+    padding: 0 16px;
+    pointer-events: none;
+  }
+
+  .aps-controls-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+  }
+
+  .aps-nav-btn {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    border: 1px solid var(--aps-glass-border);
+    background: var(--aps-glass-bg);
+    color: var(--aps-hud-fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition:
+      background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+      border-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+      transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 160ms ease;
+  }
+
+  .aps-nav-btn::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+
+  .aps-nav-btn svg {
+    width: 14px;
+    height: 14px;
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .aps-nav-btn[data-dir="prev"] svg {
+    transform: translateX(-0.5px);
+  }
+
+  .aps-nav-btn[data-dir="next"] svg {
+    transform: translateX(0.5px);
+  }
+
+  .aps-nav-btn:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+
+  .aps-nav-btn:disabled {
+    opacity: 0.34;
+    cursor: default;
+  }
+
+  .aps-nav-btn:focus-visible {
+    outline: 2px solid var(--aps-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .aps-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    height: 32px;
+    padding: 0 14px 0 11px;
+    border-radius: 9999px;
+    border: 1px solid var(--aps-glass-border);
+    background: var(--aps-glass-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .aps-pill-orb {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--aps-accent);
+    box-shadow: 0 0 12px var(--aps-accent);
+    flex-shrink: 0;
+  }
+
+  .aps-pill-name {
+    font-family: var(--aps-font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    color: var(--aps-hud-fg);
+    min-width: 84px;
+    text-align: center;
+  }
+
+  .aps-pill-idx {
+    font-family: var(--aps-font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--aps-hud-muted);
+    font-variant-numeric: tabular-nums;
+    /* tnum-checked: verified clean separator spacing */
+    padding-left: 8px;
+    border-left: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .aps-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: auto;
+  }
+
+  .aps-dot {
+    position: relative;
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.28);
+    cursor: pointer;
+    transition:
+      width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 220ms ease,
+      box-shadow 220ms ease,
+      transform 140ms ease;
+  }
+
+  .aps-dot::before {
+    content: "";
+    position: absolute;
+    inset: -8px -4px;
+  }
+
+  .aps-dot[aria-selected="true"] {
+    width: 22px;
+    background: var(--aps-accent);
+    box-shadow: 0 0 12px var(--aps-accent);
+  }
+
+  .aps-dot:focus-visible {
+    outline: 2px solid var(--aps-focus-ring);
+    outline-offset: 3px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .aps-nav-btn:hover:not(:disabled) {
+      background: var(--aps-glass-hover);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .aps-dot:hover:not([aria-selected="true"]) {
+      background: rgba(255, 255, 255, 0.56);
+    }
+  }
+
+  @media (max-width: 540px) {
+    .aps-stage {
+      padding: 12px;
+    }
+
+    .aps-frame {
+      padding: 5px;
+      border-radius: 28px;
+    }
+
+    .aps-viewport {
+      height: 468px;
+      border-radius: 23px;
+    }
+
+    .aps-topbar {
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      padding: 14px 14px 0;
+    }
+
+    .aps-telemetry {
+      gap: 10px;
+      font-size: 10px;
+    }
+
+    .aps-ephemeris {
+      top: 56px;
+    }
+
+    .aps-clock-time {
+      font-size: 40px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .aps-nav-btn,
+    .aps-dot {
+      transition: none;
+    }
+  }
+</style>
+</head>
+<body>
+  <!-- Font-warming spans for deterministic loading across all required weights -->
+  <span class="aps-sr-only" aria-hidden="true" style="font-family: var(--aps-font-sans); font-weight: 400;">Terra Luna Sol</span>
+  <span class="aps-sr-only" aria-hidden="true" style="font-family: var(--aps-font-sans); font-weight: 500;">Terra Luna Sol</span>
+  <span class="aps-sr-only" aria-hidden="true" style="font-family: var(--aps-font-sans); font-weight: 600;">Terra Luna Sol</span>
+  <span class="aps-sr-only" aria-hidden="true" style="font-family: var(--aps-font-sans); font-weight: 700;">08:42</span>
+  <span class="aps-sr-only" aria-hidden="true" style="font-family: var(--aps-font-mono); font-weight: 400;">LAT DIST PHASE</span>
+  <span class="aps-sr-only" aria-hidden="true" style="font-family: var(--aps-font-mono); font-weight: 500;">24.8 1.00 AU</span>
+
+  <main class="aps-stage">
+    <div class="aps-frame">
+      <section
+        class="aps-viewport"
+        id="aps-viewport"
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="Astronomical planet observatory switcher"
+        tabindex="0"
+      >
+        <canvas class="aps-canvas" id="aps-canvas" aria-hidden="true"></canvas>
+        <div class="aps-vignette" aria-hidden="true"></div>
+
+        <header class="aps-topbar">
+          <div class="aps-badge">
+            <span class="aps-badge-dot" aria-hidden="true"></span>
+            <span>EPHEMERIS · J2000</span>
+          </div>
+          <div class="aps-telemetry" aria-label="Orbital telemetry">
+            <span class="aps-metric">
+              <span class="aps-metric-label">LAT</span>
+              <span class="aps-metric-val" id="aps-lat">24.8° N</span>
+            </span>
+            <span class="aps-metric-sep" aria-hidden="true"></span>
+            <span class="aps-metric">
+              <span class="aps-metric-label">DIST</span>
+              <span class="aps-metric-val" id="aps-dist">1.00 AU</span>
+            </span>
+            <span class="aps-metric-sep" aria-hidden="true"></span>
+            <span class="aps-metric">
+              <span class="aps-metric-label">PHASE</span>
+              <span class="aps-metric-val" id="aps-phase">88.4%</span>
+            </span>
+          </div>
+        </header>
+
+        <div class="aps-ephemeris">
+          <p class="aps-subtitle" id="aps-subtitle">BLUE MARBLE · ORBITAL VIEW</p>
+          <div class="aps-clock" aria-label="Observatory sidereal time">
+            <span class="aps-clock-time" id="aps-clock-time">08:42</span>
+            <span class="aps-clock-unit">UTC</span>
+          </div>
+        </div>
+
+        <div class="aps-dock">
+          <div class="aps-controls-row">
+            <button
+              type="button"
+              class="aps-nav-btn"
+              id="aps-prev"
+              data-dir="prev"
+              aria-label="Previous celestial view"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 3.5L5.5 8L10 12.5" />
+              </svg>
+            </button>
+
+            <div class="aps-pill" aria-live="polite">
+              <span class="aps-pill-orb" aria-hidden="true"></span>
+              <span class="aps-pill-name" id="aps-pill-name">Terra</span>
+              <span class="aps-pill-idx" id="aps-pill-idx">1 / 5</span>
+            </div>
+
+            <button
+              type="button"
+              class="aps-nav-btn"
+              id="aps-next"
+              data-dir="next"
+              aria-label="Next celestial view"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 3.5L10.5 8L6 12.5" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="aps-dots" id="aps-dots" role="tablist" aria-label="Select celestial view">
+            <button type="button" class="aps-dot" role="tab" data-index="0" aria-selected="true" aria-label="View 1: Terra"></button>
+            <button type="button" class="aps-dot" role="tab" data-index="1" aria-selected="false" aria-label="View 2: Terra Detail"></button>
+            <button type="button" class="aps-dot" role="tab" data-index="2" aria-selected="false" aria-label="View 3: Luna"></button>
+            <button type="button" class="aps-dot" role="tab" data-index="3" aria-selected="false" aria-label="View 4: Sol System"></button>
+            <button type="button" class="aps-dot" role="tab" data-index="4" aria-selected="false" aria-label="View 5: Ringed Giant"></button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------
+     1. Celestial Catalog & Color-Synced Palette
+  ------------------------------------------------------------ */
+  var VIEWS = [
+    {
+      id: 'terra',
+      name: 'Terra',
+      subtitle: 'BLUE MARBLE · ORBITAL VIEW',
+      time: '08:42',
+      lat: '24.8° N',
+      dist: '1.00 AU',
+      phase: '88.4%',
+      accent: [86, 212, 255],
+      titleStart: [232, 248, 255],
+      titleEnd: [98, 200, 248],
+      glow: [24, 150, 232]
+    },
+    {
+      id: 'terra-detail',
+      name: 'Terra Detail',
+      subtitle: 'LOW ORBIT · HORIZON LIMB',
+      time: '08:42',
+      lat: '18.2° N',
+      dist: '420 KM',
+      phase: '94.1%',
+      accent: [255, 198, 108],
+      titleStart: [255, 246, 224],
+      titleEnd: [244, 186, 104],
+      glow: [236, 152, 62]
+    },
+    {
+      id: 'luna',
+      name: 'Luna',
+      subtitle: 'SELENOGRAPHIC · MARE RELIEF',
+      time: '08:42',
+      lat: '11.4° S',
+      dist: '384K KM',
+      phase: '76.2%',
+      accent: [212, 222, 238],
+      titleStart: [245, 248, 254],
+      titleEnd: [164, 178, 202],
+      glow: [158, 174, 206]
+    },
+    {
+      id: 'sol-system',
+      name: 'Sol System',
+      subtitle: 'HELIOCENTRIC · ECLIPTIC MAP',
+      time: '08:42',
+      lat: '0.0° ECL',
+      dist: '30.1 AU',
+      phase: '100.0%',
+      accent: [255, 206, 114],
+      titleStart: [255, 249, 230],
+      titleEnd: [246, 176, 72],
+      glow: [234, 146, 44]
+    },
+    {
+      id: 'ringed-giant',
+      name: 'Ringed Giant',
+      subtitle: 'GAS GIANT · RING PLANE',
+      time: '08:42',
+      lat: '19.6° S',
+      dist: '9.54 AU',
+      phase: '91.8%',
+      accent: [242, 184, 104],
+      titleStart: [255, 243, 218],
+      titleEnd: [222, 154, 78],
+      glow: [216, 142, 62]
+    }
+  ];
+
+  /* ------------------------------------------------------------
+     2. Deterministic PRNG & 3D Value Noise (Zero External Assets)
+  ------------------------------------------------------------ */
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hash3(ix, iy, iz, seed) {
+    var h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(iz, 2147483647) + Math.imul(seed, 1597334677);
+    h = (h ^ (h >>> 13)) >>> 0;
+    h = Math.imul(h, 1274126177) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  function smoothstep(t) {
+    return t * t * (3 - 2 * t);
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function noise3(x, y, z, seed) {
+    var ix = Math.floor(x);
+    var iy = Math.floor(y);
+    var iz = Math.floor(z);
+    var fx = smoothstep(x - ix);
+    var fy = smoothstep(y - iy);
+    var fz = smoothstep(z - iz);
+
+    var n000 = hash3(ix, iy, iz, seed);
+    var n100 = hash3(ix + 1, iy, iz, seed);
+    var n010 = hash3(ix, iy + 1, iz, seed);
+    var n110 = hash3(ix + 1, iy + 1, iz, seed);
+    var n001 = hash3(ix, iy, iz + 1, seed);
+    var n101 = hash3(ix + 1, iy, iz + 1, seed);
+    var n011 = hash3(ix, iy + 1, iz + 1, seed);
+    var n111 = hash3(ix + 1, iy + 1, iz + 1, seed);
+
+    var nx00 = lerp(n000, n100, fx);
+    var nx10 = lerp(n010, n110, fx);
+    var nx01 = lerp(n001, n101, fx);
+    var nx11 = lerp(n011, n111, fx);
+
+    var nxy0 = lerp(nx00, nx10, fy);
+    var nxy1 = lerp(nx01, nx11, fy);
+    return lerp(nxy0, nxy1, fz);
+  }
+
+  function fbm3(x, y, z, octaves, seed) {
+    var val = 0;
+    var amp = 0.5;
+    var freq = 1;
+    var norm = 0;
+    for (var i = 0; i < octaves; i++) {
+      val += amp * noise3(x * freq, y * freq, z * freq, seed + i * 31);
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2.04;
+    }
+    return val / norm;
+  }
+
+  function lerpRgb(c1, c2, t) {
+    return [
+      Math.round(lerp(c1[0], c2[0], t)),
+      Math.round(lerp(c1[1], c2[1], t)),
+      Math.round(lerp(c1[2], c2[2], t))
+    ];
+  }
+
+  function rgbStr(c, a) {
+    if (a === undefined) return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+    return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a.toFixed(3) + ')';
+  }
+
+  /* ------------------------------------------------------------
+     3. Pre-Rendered High-Craft Procedural Celestial Buffers
+  ------------------------------------------------------------ */
+  function buildTerraBuffer(size, opts) {
+    var cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    var g = cv.getContext('2d');
+    var img = g.createImageData(size, size);
+    var data = img.data;
+
+    var half = size * 0.5;
+    var rad = size * 0.468;
+    var lx = opts.lx, ly = opts.ly, lz = opts.lz;
+    var lLen = Math.hypot(lx, ly, lz);
+    lx /= lLen; ly /= lLen; lz /= lLen;
+
+    // Half vector for ocean specular
+    var hx = lx, hy = ly, hz = lz + 1;
+    var hLen = Math.hypot(hx, hy, hz);
+    hx /= hLen; hy /= hLen; hz /= hLen;
+
+    var rot = opts.rot;
+    var cosR = Math.cos(rot);
+    var sinR = Math.sin(rot);
+    var tilt = opts.tilt;
+    var cosT = Math.cos(tilt);
+    var sinT = Math.sin(tilt);
+    var detailMode = !!opts.detail;
+
+    for (var py = 0; py < size; py++) {
+      var ny = (py + 0.5 - half) / rad;
+      var ny2 = ny * ny;
+      for (var px = 0; px < size; px++) {
+        var nx = (px + 0.5 - half) / rad;
+        var r2 = nx * nx + ny2;
+        if (r2 > 1.03) continue;
+
+        var dist = Math.sqrt(r2);
+        var edgeAlpha = clamp((1.012 - dist) / 0.022, 0, 1);
+        if (edgeAlpha <= 0) continue;
+
+        var nz = Math.sqrt(Math.max(0, 1 - Math.min(1, r2)));
+
+        // Apply axial tilt and longitude rotation for world coordinates
+        var ty = ny * cosT - nz * sinT;
+        var tz = ny * sinT + nz * cosT;
+        var wx = nx * cosR + tz * sinR;
+        var wz = -nx * sinR + tz * cosR;
+        var wy = ty;
+
+        // Domain-warped continents with anti-aliased smooth coastline transition
+        var w1 = fbm3(wx * 1.85 + 2.1, wy * 1.85 - 1.4, wz * 1.85 + 0.7, 3, 17);
+        var w2 = fbm3(wx * 2.15 - 3.3, wy * 2.15 + 2.2, wz * 2.15 - 1.8, 3, 41);
+        var cont = fbm3(
+          wx * 2.35 + (w1 - 0.5) * 0.96,
+          wy * 2.35 + (w2 - 0.5) * 0.88,
+          wz * 2.35 + (w1 - w2) * 0.68,
+          5,
+          101
+        );
+        var ridge = fbm3(wx * 7.8, wy * 7.8, wz * 7.8, 3, 211);
+        var latAbs = Math.abs(wy);
+
+        var seaLevel = 0.506;
+        var landBlend = smoothstep(clamp((cont - (seaLevel - 0.012)) / 0.024, 0, 1));
+        var isOcean = landBlend < 0.5;
+        var polarMask = clamp((latAbs - 0.79 + (w1 - 0.5) * 0.12) / 0.12, 0, 1);
+
+        // Ocean color (deep sapphire abyss -> cerulean -> luminous turquoise shelf)
+        var depth = clamp((seaLevel - cont) / 0.24, 0, 1);
+        var shelf = Math.pow(1 - depth, 3.0);
+        var oR = lerp(4, 14, 1 - depth) + shelf * 24;
+        var oG = lerp(22, 86, 1 - depth) + shelf * 106;
+        var oB = lerp(64, 156, 1 - depth) + shelf * 68;
+
+        // Land color (coastal emerald -> lush jade -> ochre highland plateaus -> alpine peaks)
+        var elev = clamp((cont - seaLevel) / 0.24, 0, 1);
+        var arid = clamp(1 - Math.abs(latAbs - 0.28) / 0.24, 0, 1) * clamp((w2 - 0.36) / 0.34, 0, 1);
+        var lR = lerp(22, 58, elev) + ridge * 24;
+        var lG = lerp(124, 168, elev) - elev * 20 + ridge * 16;
+        var lB = lerp(98, 86, elev) - elev * 16;
+
+        lR = lerp(lR, 194 + ridge * 28, arid * 0.72);
+        lG = lerp(lG, 162 + ridge * 22, arid * 0.72);
+        lB = lerp(lB, 104 + ridge * 14, arid * 0.72);
+
+        var peak = clamp((elev + ridge * 0.30 - 0.76) / 0.22, 0, 1);
+        lR = lerp(lR, 232, peak * 0.65);
+        lG = lerp(lG, 240, peak * 0.65);
+        lB = lerp(lB, 246, peak * 0.65);
+
+        var r = lerp(oR, lR, landBlend);
+        var gr = lerp(oG, lG, landBlend);
+        var b = lerp(oB, lB, landBlend);
+
+        // Polar ice caps
+        if (polarMask > 0) {
+          r = lerp(r, 226, polarMask * 0.88);
+          gr = lerp(gr, 242, polarMask * 0.88);
+          b = lerp(b, 255, polarMask * 0.88);
+        }
+
+        // Swirling wispy cloud veil
+        var swirl = fbm3(wx * 2.9 + 4.1, wy * 2.9, wz * 2.9 - 2.3, 3, 307);
+        var cloudRaw = fbm3(
+          wx * 3.6 + (swirl - 0.5) * 1.45 + 1.2,
+          wy * 4.8 + (w2 - 0.5) * 0.8,
+          wz * 3.6 - (swirl - 0.5) * 1.15,
+          5,
+          409
+        );
+        var cloud = clamp((cloudRaw - 0.525) / 0.21, 0, 1);
+        cloud = cloud * cloud * (3 - 2 * cloud) * 0.82;
+
+        // Subtle cloud shadow offset
+        var cloudShadRaw = fbm3(
+          (wx - lx * 0.03) * 3.6 + (swirl - 0.5) * 1.45 + 1.2,
+          (wy - ly * 0.03) * 4.8 + (w2 - 0.5) * 0.8,
+          (wz - lz * 0.03) * 3.6 - (swirl - 0.5) * 1.15,
+          3,
+          409
+        );
+        var cloudShadow = clamp((cloudShadRaw - 0.54) / 0.21, 0, 1) * 0.24;
+        r *= (1 - cloudShadow);
+        gr *= (1 - cloudShadow);
+        b *= (1 - cloudShadow);
+
+        // Lighting & terminator
+        var ndotl = nx * lx + ny * ly + nz * lz;
+        var wrap = clamp((ndotl + 0.14) / 1.14, 0, 1);
+        var diffuse = Math.pow(wrap, 0.86);
+        var ambient = detailMode ? 0.055 : 0.04;
+        var lit = ambient + diffuse * 1.05;
+
+        // Ocean specular glint
+        var spec = 0;
+        if (landBlend < 0.35 && ndotl > 0) {
+          var ndoth = Math.max(0, nx * hx + ny * hy + nz * hz);
+          spec = Math.pow(ndoth, 38) * (1 - cloud * 0.85) * (1 - landBlend) * 0.44;
+        }
+
+        // Compose clouds onto surface
+        var cr = 242, cg = 249, cb = 255;
+        if (detailMode) {
+          var dawnBand = clamp(1 - Math.abs(ndotl - 0.22) / 0.46, 0, 1);
+          cr = lerp(242, 255, dawnBand);
+          cg = lerp(248, 224, dawnBand * 0.72);
+          cb = lerp(255, 174, dawnBand * 0.78);
+        }
+
+        r = lerp(r * lit + spec * 190, cr * (ambient + diffuse * 1.06), cloud);
+        gr = lerp(gr * lit + spec * 228, cg * (ambient + diffuse * 1.06), cloud);
+        b = lerp(b * lit + spec * 255, cb * (ambient + diffuse * 1.08), cloud);
+
+        // Warm terminator scatter & night-side city glints
+        var termBand = clamp(1 - Math.abs(ndotl + 0.02) / 0.24, 0, 1);
+        if (detailMode) {
+          r += termBand * 68 * (0.4 + 0.6 * (1 - nz));
+          gr += termBand * 38 * (0.4 + 0.6 * (1 - nz));
+          b += termBand * 12;
+        } else {
+          r += termBand * 12;
+          gr += termBand * 10;
+          b += termBand * 18;
+        }
+
+        if (!isOcean && ndotl < -0.06 && polarMask < 0.3 && cloud < 0.4) {
+          var cityNoise = hash3(Math.floor(wx * 52), Math.floor(wy * 52), Math.floor(wz * 52), 777);
+          if (cityNoise > 0.945) {
+            var nightVis = clamp((-ndotl - 0.06) / 0.25, 0, 1) * (1 - cloud * 1.8);
+            var cityBright = (cityNoise - 0.945) / 0.055 * nightVis;
+            r += cityBright * 255;
+            gr += cityBright * 195;
+            b += cityBright * 105;
+          }
+        }
+
+        // Atmospheric Fresnel limb scattering
+        var fresnel = Math.pow(clamp(1 - nz, 0, 1), detailMode ? 2.2 : 2.5);
+        var sunRim = clamp((ndotl + 0.34) / 1.15, 0.08, 1);
+        if (detailMode) {
+          var goldMix = clamp(1 - Math.abs(nx + 0.14) * 1.35, 0, 1) * clamp((ndotl + 0.25) / 0.9, 0, 1);
+          var ar = lerp(52, 255, goldMix * 0.78);
+          var ag = lerp(218, 208, goldMix * 0.48);
+          var ab = lerp(255, 126, goldMix * 0.68);
+          r = lerp(r, ar, fresnel * sunRim * 0.94);
+          gr = lerp(gr, ag, fresnel * sunRim * 0.94);
+          b = lerp(b, ab, fresnel * sunRim * 0.94);
+        } else {
+          r = lerp(r, 64, fresnel * sunRim * 0.86);
+          gr = lerp(gr, 214, fresnel * sunRim * 0.90);
+          b = lerp(b, 255, fresnel * sunRim * 0.95);
+        }
+
+        var idx = (py * size + px) * 4;
+        data[idx] = clamp(Math.round(r), 0, 255);
+        data[idx + 1] = clamp(Math.round(gr), 0, 255);
+        data[idx + 2] = clamp(Math.round(b), 0, 255);
+        data[idx + 3] = Math.round(edgeAlpha * 255);
+      }
+    }
+
+    g.putImageData(img, 0, 0);
+    return cv;
+  }
+
+  function buildLunaBuffer(size) {
+    var cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    var g = cv.getContext('2d');
+    var img = g.createImageData(size, size);
+    var data = img.data;
+
+    var half = size * 0.5;
+    var rad = size * 0.468;
+
+    var lx = -0.62, ly = -0.26, lz = 0.74;
+    var lLen = Math.hypot(lx, ly, lz);
+    lx /= lLen; ly /= lLen; lz /= lLen;
+
+    // Seeded lunar craters distributed across visible hemisphere (naturalistic multi-scale)
+    var rng = mulberry32(90210);
+    var craters = [];
+    for (var c = 0; c < 84; c++) {
+      var u = rng() * 2 - 1;
+      var theta = rng() * Math.PI * 2;
+      var s = Math.sqrt(Math.max(0, 1 - u * u));
+      var cx = s * Math.cos(theta);
+      var cy = u;
+      var cz = Math.abs(s * Math.sin(theta)) * 0.96 + 0.04;
+      var cl = Math.hypot(cx, cy, cz);
+      var cr = c < 6 ? (0.085 + rng() * 0.055) : c < 26 ? (0.036 + rng() * 0.042) : (0.014 + rng() * 0.024);
+      craters.push({
+        x: cx / cl,
+        y: cy / cl,
+        z: cz / cl,
+        r: cr,
+        depth: 0.26 + rng() * 0.34,
+        ray: c < 5
+      });
+    }
+
+    function craterHeight(px, py, pz) {
+      var h = 0;
+      for (var i = 0; i < craters.length; i++) {
+        var cr = craters[i];
+        var dx = px - cr.x;
+        var dy = py - cr.y;
+        var dz = pz - cr.z;
+        var d2 = dx * dx + dy * dy + dz * dz;
+        var outer = cr.r * 1.44;
+        if (d2 >= outer * outer) continue;
+        var d = Math.sqrt(d2) / cr.r;
+        if (d < 0.84) {
+          var t = d / 0.84;
+          h -= Math.pow(1 - t * t, 1.25) * cr.depth * 0.24;
+        } else if (d < 1.38) {
+          var rt = (d - 0.84) / 0.54;
+          h += Math.sin(rt * Math.PI) * cr.depth * 0.11;
+        }
+      }
+      return h;
+    }
+
+    for (var py = 0; py < size; py++) {
+      var ny = (py + 0.5 - half) / rad;
+      var ny2 = ny * ny;
+      for (var px = 0; px < size; px++) {
+        var nx = (px + 0.5 - half) / rad;
+        var r2 = nx * nx + ny2;
+        if (r2 > 1.03) continue;
+
+        var dist = Math.sqrt(r2);
+        var edgeAlpha = clamp((1.012 - dist) / 0.022, 0, 1);
+        if (edgeAlpha <= 0) continue;
+
+        var nz = Math.sqrt(Math.max(0, 1 - Math.min(1, r2)));
+
+        // Basaltic maria basins vs bright silver-alabaster highlands
+        var mariaN = fbm3(nx * 2.15 + 1.3, ny * 2.15 - 0.8, nz * 2.15 + 0.5, 4, 521);
+        var regolith = fbm3(nx * 11.0, ny * 11.0, nz * 11.0, 4, 613);
+        var microPit = fbm3(nx * 24.0, ny * 24.0, nz * 24.0, 2, 701);
+        var mariaMask = clamp((0.51 - mariaN) / 0.17, 0, 1);
+        mariaMask = smoothstep(mariaMask);
+
+        // Crater height & crisp finite-difference relief slope along light vector
+        var eps = 0.011;
+        var h0 = craterHeight(nx, ny, nz) + (regolith - 0.5) * 0.055 + (microPit - 0.5) * 0.02;
+        var hx = craterHeight(nx + lx * eps, ny + ly * eps, nz + lz * eps) +
+                 (fbm3((nx + lx * eps) * 11.0, (ny + ly * eps) * 11.0, (nz + lz * eps) * 11.0, 2, 613) - 0.5) * 0.055;
+        var slope = clamp((h0 - hx) / eps, -1.8, 1.8);
+
+        // Delicate ejecta rays around major craters
+        var rayBoost = 0;
+        for (var j = 0; j < 5; j++) {
+          var rc = craters[j];
+          var d = Math.hypot(nx - rc.x, ny - rc.y, nz - rc.z);
+          if (d < rc.r * 3.4 && d > rc.r * 0.72) {
+            var ang = Math.atan2(ny - rc.y, nx - rc.x);
+            var spokes = Math.pow(0.5 + 0.5 * Math.cos(ang * (9 + j * 2) + j), 5);
+            rayBoost += spokes * (1 - d / (rc.r * 3.4)) * 0.13;
+          }
+        }
+
+        var baseAlb = lerp(214, 96, mariaMask) + (regolith - 0.5) * 38 + (microPit - 0.5) * 16 + rayBoost * 76 + h0 * 52;
+        var ndotl = nx * lx + ny * ly + nz * lz;
+        var relLit = clamp(ndotl + slope * 0.16, 0, 1.25);
+        var lunarDiff = Math.pow(clamp(relLit, 0, 1.2), 0.76);
+        var termCut = smoothstep(clamp((ndotl + 0.08) / 0.24, 0, 1));
+        var lit = 0.036 + lunarDiff * termCut * 1.05;
+
+        // Subtle cool-silver rim bounce on lit limb
+        var rim = Math.pow(clamp(1 - nz, 0, 1), 3.0) * clamp(ndotl + 0.24, 0, 1) * 26;
+
+        var r = baseAlb * lit * 0.985 + rim * 0.94;
+        var gr = baseAlb * lit * 1.00 + rim * 0.97;
+        var b = baseAlb * lit * 1.045 + rim * 1.06;
+
+        var idx = (py * size + px) * 4;
+        data[idx] = clamp(Math.round(r), 0, 255);
+        data[idx + 1] = clamp(Math.round(gr), 0, 255);
+        data[idx + 2] = clamp(Math.round(b), 0, 255);
+        data[idx + 3] = Math.round(edgeAlpha * 255);
+      }
+    }
+
+    g.putImageData(img, 0, 0);
+    return cv;
+  }
+
+  function buildRingedGiantBuffer(size) {
+    var cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    var g = cv.getContext('2d');
+    var img = g.createImageData(size, size);
+    var data = img.data;
+
+    var half = size * 0.5;
+    var rad = size * 0.468;
+
+    var lx = -0.54, ly = -0.36, lz = 0.76;
+    var lLen = Math.hypot(lx, ly, lz);
+    lx /= lLen; ly /= lLen; lz /= lLen;
+
+    // Gas giant zonal palette stops (north pole to south pole)
+    var bandPalette = [
+      [0.00, [112, 104, 94]],
+      [0.14, [168, 144, 108]],
+      [0.24, [218, 184, 132]],
+      [0.34, [186, 128, 72]],
+      [0.44, [242, 214, 166]],
+      [0.52, [212, 152, 86]],
+      [0.60, [162, 102, 52]],
+      [0.69, [234, 198, 142]],
+      [0.78, [196, 142, 84]],
+      [0.88, [146, 114, 82]],
+      [1.00, [94, 88, 82]]
+    ];
+
+    function sampleBands(t) {
+      t = clamp(t, 0, 1);
+      for (var i = 0; i < bandPalette.length - 1; i++) {
+        var a = bandPalette[i];
+        var b = bandPalette[i + 1];
+        if (t >= a[0] && t <= b[0]) {
+          var f = (t - a[0]) / (b[0] - a[0]);
+          return [
+            lerp(a[1][0], b[1][0], f),
+            lerp(a[1][1], b[1][1], f),
+            lerp(a[1][2], b[1][2], f)
+          ];
+        }
+      }
+      return bandPalette[bandPalette.length - 1][1];
+    }
+
+    var tilt = -0.30; // Matches tilted ring plane
+    var cosT = Math.cos(tilt);
+    var sinT = Math.sin(tilt);
+
+    for (var py = 0; py < size; py++) {
+      var ny = (py + 0.5 - half) / rad;
+      var ny2 = ny * ny;
+      for (var px = 0; px < size; px++) {
+        var nx = (px + 0.5 - half) / rad;
+        // Slight oblateness characteristic of gas giants
+        var r2 = nx * nx * 0.96 + ny2 * 1.06;
+        if (r2 > 1.03) continue;
+
+        var dist = Math.sqrt(r2);
+        var edgeAlpha = clamp((1.012 - dist) / 0.022, 0, 1);
+        if (edgeAlpha <= 0) continue;
+
+        var nz = Math.sqrt(Math.max(0, 1 - Math.min(1, r2)));
+
+        // Rotate coordinates to align zonal bands with ring tilt
+        var bx = nx * cosT - ny * sinT;
+        var by = nx * sinT + ny * cosT;
+
+        var turb = fbm3(bx * 3.4 + 2.0, by * 7.2, nz * 3.4, 4, 809);
+        var eddy = fbm3(bx * 8.2 + (turb - 0.5) * 1.4, by * 14.0, nz * 8.2, 3, 919);
+
+        var bandPos = 0.5 + by * 0.48 + (turb - 0.5) * 0.085 + (eddy - 0.5) * 0.025;
+        var col = sampleBands(bandPos);
+        var r = col[0], gr = col[1], b = col[2];
+
+        // Subtle oval anticyclone storm on lower-left belt
+        var sdx = (bx + 0.24) / 0.17;
+        var sdy = (by - 0.24) / 0.085;
+        var sd = sdx * sdx + sdy * sdy;
+        if (sd < 1) {
+          var sm = Math.pow(1 - sd, 1.4);
+          r = lerp(r, 232, sm * 0.55);
+          gr = lerp(gr, 138, sm * 0.48);
+          b = lerp(b, 84, sm * 0.45);
+        }
+
+        // Subtle dark ring shadow cast across the upper-mid northern band
+        var ringShadowBand = clamp(1 - Math.abs(by + 0.09) / 0.085, 0, 1);
+        var ringShadow = ringShadowBand * clamp((nz + 0.2), 0, 1) * 0.34;
+
+        var ndotl = nx * lx + ny * ly + nz * lz;
+        var wrap = clamp((ndotl + 0.20) / 1.20, 0, 1);
+        var lit = (0.045 + Math.pow(wrap, 0.82) * 1.04) * (1 - ringShadow);
+
+        // Warm golden-amber atmospheric limb scatter
+        var fresnel = Math.pow(clamp(1 - nz, 0, 1), 2.55) * clamp((ndotl + 0.35) / 1.15, 0.08, 1);
+        r = lerp(r * lit, 255, fresnel * 0.58);
+        gr = lerp(gr * lit, 208, fresnel * 0.52);
+        b = lerp(b * lit, 132, fresnel * 0.42);
+
+        var idx = (py * size + px) * 4;
+        data[idx] = clamp(Math.round(r), 0, 255);
+        data[idx + 1] = clamp(Math.round(gr), 0, 255);
+        data[idx + 2] = clamp(Math.round(b), 0, 255);
+        data[idx + 3] = Math.round(edgeAlpha * 255);
+      }
+    }
+
+    g.putImageData(img, 0, 0);
+    return cv;
+  }
+
+  function buildRingDiskBuffer(size) {
+    var cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    var g = cv.getContext('2d');
+    var img = g.createImageData(size, size);
+    var data = img.data;
+
+    var half = size * 0.5;
+    // Normalized outer radius = 1.0 corresponds to 2.38 * planetRadius
+    // Planet radius in ring texture coordinates = 1 / 2.38 = 0.420
+    var rPlanet = 1 / 2.38;
+
+    for (var py = 0; py < size; py++) {
+      var dy = (py + 0.5 - half) / half;
+      for (var px = 0; px < size; px++) {
+        var dx = (px + 0.5 - half) / half;
+        var dist = Math.hypot(dx, dy);
+        if (dist < 0.52 || dist > 0.995) continue;
+
+        // Normalized radial position across ring system
+        var rn = (dist - 0.52) / (0.995 - 0.52);
+
+        // Multi-band concentric ring profile: C-ring, B-ring, Cassini Division, A-ring, Encke gap, F-ring
+        var density = 0;
+        var colR = 236, colG = 212, colB = 172;
+
+        if (rn < 0.14) {
+          // Dusky translucent inner C-ring
+          density = smoothstep(rn / 0.14) * 0.24;
+          colR = 178; colG = 152; colB = 122;
+        } else if (rn < 0.56) {
+          // Bright dense B-ring with crisp concentric ice ringlets
+          var bLocal = (rn - 0.14) / 0.42;
+          var ripples = 0.80 + 0.20 * Math.sin(bLocal * 46) * Math.cos(bLocal * 17);
+          density = (0.72 + 0.22 * Math.sin(bLocal * Math.PI)) * ripples;
+          colR = lerp(228, 250, bLocal);
+          colG = lerp(196, 228, bLocal);
+          colB = lerp(146, 186, bLocal);
+        } else if (rn < 0.64) {
+          // Cassini Division dark gap
+          var gapCenter = Math.abs(rn - 0.60) / 0.04;
+          density = 0.04 + Math.pow(clamp(gapCenter, 0, 1), 3) * 0.24;
+          colR = 148; colG = 132; colB = 112;
+        } else if (rn < 0.93) {
+          // Translucent champagne A-ring + Encke gap
+          var aLocal = (rn - 0.64) / 0.29;
+          var encke = Math.abs(rn - 0.865) < 0.011 ? 0.14 : 1.0;
+          var aRipples = 0.84 + 0.16 * Math.sin(aLocal * 38 + 1.2);
+          density = lerp(0.62, 0.42, aLocal) * aRipples * encke;
+          colR = lerp(226, 204, aLocal);
+          colG = lerp(206, 186, aLocal);
+          colB = lerp(176, 162, aLocal);
+        } else {
+          // Gossamer outer F-ring hairline
+          var fDist = Math.abs(rn - 0.968) / 0.014;
+          density = fDist < 1 ? (1 - fDist) * 0.36 : 0;
+          colR = 242; colG = 224; colB = 196;
+        }
+
+        // Fine concentric micro-texture
+        var micro = 0.90 + 0.10 * Math.sin(dist * 340);
+        density *= micro;
+
+        // Cast authentic planetary eclipse shadow across rear-right ring quadrant (dy < 0, dx > 0)
+        // Sun comes from upper-left (-0.54, -0.36), so shadow projects toward lower-right / back-right
+        var sx = 0.72, sy = -0.69; // Shadow axis in ring plane
+        var projAlong = dx * sx + dy * sy;
+        var projPerp = Math.abs(-dx * sy + dy * sx);
+        var shadowFactor = 1.0;
+        if (projAlong > 0) {
+          var penumbra = smoothstep(clamp((projPerp - rPlanet * 0.84) / (rPlanet * 0.22), 0, 1));
+          shadowFactor = lerp(0.11, 1.0, penumbra);
+        }
+
+        // Subtle forward-scattering brightness modulation
+        var phaseBoost = 0.88 + 0.16 * clamp(-dx * 0.6 + dy * 0.5, -0.5, 0.8);
+
+        var idx = (py * size + px) * 4;
+        data[idx] = clamp(Math.round(colR * shadowFactor * phaseBoost), 0, 255);
+        data[idx + 1] = clamp(Math.round(colG * shadowFactor * phaseBoost), 0, 255);
+        data[idx + 2] = clamp(Math.round(colB * shadowFactor * phaseBoost), 0, 255);
+        data[idx + 3] = clamp(Math.round(density * 238), 0, 255);
+      }
+    }
+
+    g.putImageData(img, 0, 0);
+    return cv;
+  }
+
+  /* ------------------------------------------------------------
+     4. Deterministic Starfield & Sol System Data
+  ------------------------------------------------------------ */
+  var starRng = mulberry32(20261225);
+  var STARS = [];
+  for (var si = 0; si < 320; si++) {
+    var layer = si < 210 ? 0 : si < 295 ? 1 : 2;
+    var tintRoll = starRng();
+    var tint = tintRoll < 0.28 ? [184, 218, 255] : tintRoll < 0.48 ? [255, 232, 198] : [238, 244, 255];
+    STARS.push({
+      x: starRng(),
+      y: starRng(),
+      r: layer === 0 ? (0.45 + starRng() * 0.55) : layer === 1 ? (0.8 + starRng() * 0.75) : (1.35 + starRng() * 0.85),
+      a: layer === 0 ? (0.22 + starRng() * 0.34) : layer === 1 ? (0.42 + starRng() * 0.42) : (0.72 + starRng() * 0.28),
+      depth: layer === 0 ? 18 : layer === 1 ? 42 : 76,
+      tint: tint,
+      sparkle: layer === 2
+    });
+  }
+
+  var SOL_PLANETS = [
+    { name: 'Mercury', orbit: 0.18, angle: 0.82, r: 2.3, color: '#C6BEB4', glow: 'rgba(198,190,180,0.45)' },
+    { name: 'Venus',   orbit: 0.27, angle: 2.35, r: 3.2, color: '#F0CFA0', glow: 'rgba(240,207,160,0.45)' },
+    { name: 'Terra',   orbit: 0.37, angle: -2.42, r: 3.8, color: '#4CC8FF', glow: 'rgba(76,200,255,0.65)', moon: true },
+    { name: 'Mars',    orbit: 0.47, angle: 1.15, r: 3.0, color: '#E27252', glow: 'rgba(226,114,82,0.55)' },
+    { name: 'Jupiter', orbit: 0.62, angle: -1.68, r: 6.2, color: '#E0AE74', glow: 'rgba(224,174,116,0.52)' },
+    { name: 'Saturn',  orbit: 0.76, angle: 0.14, r: 5.0, color: '#E6C284', glow: 'rgba(230,194,132,0.52)', ringed: true },
+    { name: 'Uranus',  orbit: 0.88, angle: -0.96, r: 4.0, color: '#7EE2F0', glow: 'rgba(126,226,240,0.50)' },
+    { name: 'Neptune', orbit: 0.99, angle: 0.24, r: 3.9, color: '#5088F8', glow: 'rgba(80,136,248,0.58)' }
+  ];
+
+  var beltRng = mulberry32(441122);
+  var ASTEROIDS = [];
+  for (var ai = 0; ai < 140; ai++) {
+    ASTEROIDS.push({
+      ang: beltRng() * Math.PI * 2,
+      rad: 0.525 + beltRng() * 0.048,
+      a: 0.14 + beltRng() * 0.24,
+      s: 0.6 + beltRng() * 0.8
+    });
+  }
+
+  /* ------------------------------------------------------------
+     5. Build Offscreen Planet Buffers Once on Startup
+  ------------------------------------------------------------ */
+  var texTerra = buildTerraBuffer(380, { lx: -0.52, ly: -0.34, lz: 0.78, rot: 0.42, tilt: 0.26, detail: false });
+  var texTerraDetail = buildTerraBuffer(540, { lx: -0.26, ly: -0.82, lz: 0.52, rot: 0.78, tilt: 0.34, detail: true });
+  var texLuna = buildLunaBuffer(380);
+  var texGiant = buildRingedGiantBuffer(380);
+  var texRings = buildRingDiskBuffer(540);
+
+  /* ------------------------------------------------------------
+     6. DOM References & State
+  ------------------------------------------------------------ */
+  var root = document.documentElement;
+  var viewportEl = document.getElementById('aps-viewport');
+  var canvas = document.getElementById('aps-canvas');
+  var ctx = canvas.getContext('2d');
+
+  var elLat = document.getElementById('aps-lat');
+  var elDist = document.getElementById('aps-dist');
+  var elPhase = document.getElementById('aps-phase');
+  var elSubtitle = document.getElementById('aps-subtitle');
+  var elClockTime = document.getElementById('aps-clock-time');
+  var elPillName = document.getElementById('aps-pill-name');
+  var elPillIdx = document.getElementById('aps-pill-idx');
+  var btnPrev = document.getElementById('aps-prev');
+  var btnNext = document.getElementById('aps-next');
+  var dotEls = Array.prototype.slice.call(document.querySelectorAll('.aps-dot'));
+
+  var params = new URLSearchParams(window.location.search);
+  var isStatic = root.dataset.static === '1';
+  var mqMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var mqDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function reducedMotion() {
+    return isStatic || mqMotion.matches;
+  }
+
+  var initialView = parseInt(params.get('view'), 10);
+  if (isNaN(initialView) || initialView < 0 || initialView >= VIEWS.length) {
+    initialView = 4; // Default to Ringed Giant
+  }
+
+  // Spring physics parameters: k = 190, d = 24
+  var SPRING_K = 190;
+  var SPRING_D = 24;
+
+  var state = {
+    targetIndex: initialView,
+    pos: initialView,
+    vel: 0,
+    shownIndex: -1,
+    dragging: false,
+    pointerId: null,
+    dragStartX: 0,
+    dragStartPos: initialView,
+    lastX: 0,
+    lastTime: 0,
+    dragVx: 0,
+    rafId: 0,
+    lastFrameTime: 0,
+    width: 0,
+    height: 0,
+    dpr: 1
+  };
+
+  /* ------------------------------------------------------------
+     7. Color-Synced Typography & Telemetry Updates
+  ------------------------------------------------------------ */
+  function syncPalette(visualPos) {
+    var clamped = clamp(visualPos, 0, VIEWS.length - 1);
+    var i0 = Math.floor(clamped);
+    var i1 = Math.min(VIEWS.length - 1, i0 + 1);
+    var f = clamped - i0;
+
+    var v0 = VIEWS[i0];
+    var v1 = VIEWS[i1];
+
+    var acc = lerpRgb(v0.accent, v1.accent, f);
+    var ts = lerpRgb(v0.titleStart, v1.titleStart, f);
+    var te = lerpRgb(v0.titleEnd, v1.titleEnd, f);
+    var gl = lerpRgb(v0.glow, v1.glow, f);
+
+    root.style.setProperty('--aps-accent', rgbStr(acc));
+    root.style.setProperty('--aps-title-start', rgbStr(ts));
+    root.style.setProperty('--aps-title-end', rgbStr(te));
+    root.style.setProperty('--aps-title-glow', rgbStr(gl, 0.34));
+  }
+
+  function syncHudText(idx) {
+    if (idx === state.shownIndex) return;
+    state.shownIndex = idx;
+    var v = VIEWS[idx];
+    elLat.textContent = v.lat;
+    elDist.textContent = v.dist;
+    elPhase.textContent = v.phase;
+    elSubtitle.textContent = v.subtitle;
+    elClockTime.textContent = v.time;
+    elPillName.textContent = v.name;
+    elPillIdx.textContent = (idx + 1) + ' / ' + VIEWS.length;
+
+    btnPrev.disabled = idx <= 0;
+    btnNext.disabled = idx >= VIEWS.length - 1;
+
+    for (var i = 0; i < dotEls.length; i++) {
+      var active = i === idx;
+      dotEls[i].setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+  }
+
+  /* ------------------------------------------------------------
+     8. Canvas 2D Celestial Scene Renderer
+  ------------------------------------------------------------ */
+  function resizeCanvas() {
+    var rect = viewportEl.getBoundingClientRect();
+    var w = Math.max(1, Math.round(rect.width));
+    var h = Math.max(1, Math.round(rect.height));
+    var dpr = Math.min(window.devicePixelRatio || 1, 3);
+    if (w !== state.width || h !== state.height || dpr !== state.dpr) {
+      state.width = w;
+      state.height = h;
+      state.dpr = dpr;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+  }
+
+  function drawStarfield(w, h, visualPos, glowRgb) {
+    // Pitch-velvet deep cosmic backdrop with subtle central planetary nebula radiance
+    ctx.fillStyle = '#04060C';
+    ctx.fillRect(0, 0, w, h);
+
+    var bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.56, 8, w * 0.5, h * 0.54, Math.max(w, h) * 0.62);
+    bgGrad.addColorStop(0, rgbStr(glowRgb, 0.20));
+    bgGrad.addColorStop(0.45, rgbStr(glowRgb, 0.065));
+    bgGrad.addColorStop(1, rgbStr(glowRgb, 0));
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle diagonal Milky Way cosmic dust band
+    ctx.save();
+    ctx.translate(w * 0.5 - visualPos * 14, h * 0.5);
+    ctx.rotate(-0.34);
+    var dust = ctx.createLinearGradient(0, -h * 0.32, 0, h * 0.32);
+    dust.addColorStop(0, 'rgba(130, 170, 235, 0)');
+    dust.addColorStop(0.5, 'rgba(148, 186, 245, 0.042)');
+    dust.addColorStop(1, 'rgba(130, 170, 235, 0)');
+    ctx.fillStyle = dust;
+    ctx.fillRect(-w, -h * 0.32, w * 2, h * 0.64);
+    ctx.restore();
+
+    // Multi-plane parallax stars
+    for (var i = 0; i < STARS.length; i++) {
+      var st = STARS[i];
+      var sx = ((st.x * (w + 180) - visualPos * st.depth) % (w + 180) + (w + 180)) % (w + 180) - 90;
+      var sy = st.y * h;
+      ctx.fillStyle = rgbStr(st.tint, st.a);
+      ctx.beginPath();
+      ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (st.sparkle) {
+        ctx.strokeStyle = rgbStr(st.tint, st.a * 0.38);
+        ctx.lineWidth = 0.7;
+        var sp = st.r * 3.4;
+        ctx.beginPath();
+        ctx.moveTo(sx - sp, sy);
+        ctx.lineTo(sx + sp, sy);
+        ctx.moveTo(sx, sy - sp);
+        ctx.lineTo(sx, sy + sp);
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawTerraView(w, h, weight, morphToDetail, slidePx) {
+    if (weight <= 0.002) return;
+    var minDim = Math.min(w, h);
+    var baseR = minDim * 0.268;
+    var detailR = Math.max(w * 0.54, minDim * 0.86);
+
+    var r = lerp(baseR, detailR, morphToDetail);
+    var cx = w * 0.5 + slidePx;
+    var cy = lerp(h * 0.562, h * 1.215, morphToDetail);
+
+    ctx.save();
+    ctx.globalAlpha = weight;
+
+    // Atmospheric corona glow
+    var glowR = r * (morphToDetail > 0.5 ? 1.18 : 1.46);
+    var atm = ctx.createRadialGradient(cx, cy, r * 0.88, cx, cy, glowR);
+    if (morphToDetail > 0.02) {
+      var gC = lerpRgb([48, 198, 255], [255, 196, 102], morphToDetail * 0.62);
+      var gO = lerpRgb([18, 108, 224], [46, 186, 252], morphToDetail);
+      atm.addColorStop(0, rgbStr(gC, 0.58));
+      atm.addColorStop(0.35, rgbStr(gO, 0.24));
+      atm.addColorStop(1, rgbStr(gO, 0));
+    } else {
+      atm.addColorStop(0, 'rgba(72, 212, 255, 0.46)');
+      atm.addColorStop(0.38, 'rgba(24, 134, 232, 0.16)');
+      atm.addColorStop(1, 'rgba(24, 134, 232, 0)');
+    }
+    ctx.fillStyle = atm;
+    ctx.beginPath();
+    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Exact sphere draw size: buffer radius = 0.468 * bufferWidth => drawSize = r / 0.468
+    var drawSize = r / 0.468;
+    if (morphToDetail < 0.995) {
+      ctx.save();
+      ctx.globalAlpha = weight * (1 - smoothstep(clamp((morphToDetail - 0.15) / 0.72, 0, 1)));
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.14 * morphToDetail);
+      ctx.drawImage(texTerra, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+      ctx.restore();
+    }
+    if (morphToDetail > 0.005) {
+      ctx.save();
+      ctx.globalAlpha = weight * smoothstep(clamp(morphToDetail / 0.78, 0, 1));
+      ctx.translate(cx, cy);
+      ctx.rotate(0.10 * (1 - morphToDetail));
+      ctx.drawImage(texTerraDetail, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+      ctx.restore();
+    }
+
+    // Blazing golden-cyan sunlit horizon crescent flare in Terra Detail
+    if (morphToDetail > 0.15) {
+      var rimAlpha = smoothstep(clamp((morphToDetail - 0.15) / 0.85, 0, 1)) * weight;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      var sunX = cx - r * 0.13;
+      var sunY = cy - r * 0.985;
+      var flare = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, r * 0.44);
+      flare.addColorStop(0, 'rgba(255, 248, 220, ' + (0.86 * rimAlpha).toFixed(3) + ')');
+      flare.addColorStop(0.24, 'rgba(255, 192, 98, ' + (0.42 * rimAlpha).toFixed(3) + ')');
+      flare.addColorStop(0.58, 'rgba(66, 206, 255, ' + (0.16 * rimAlpha).toFixed(3) + ')');
+      flare.addColorStop(1, 'rgba(66, 206, 255, 0)');
+      ctx.fillStyle = flare;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, r * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawLunaView(w, h, weight, scale, slidePx, rotOffset) {
+    if (weight <= 0.002) return;
+    var minDim = Math.min(w, h);
+    var r = minDim * 0.264 * scale;
+    var cx = w * 0.5 + slidePx;
+    var cy = h * 0.568;
+
+    ctx.save();
+    ctx.globalAlpha = weight;
+
+    // Cool silver-alabaster lunar halo
+    var halo = ctx.createRadialGradient(cx - r * 0.22, cy - r * 0.14, r * 0.65, cx, cy, r * 1.44);
+    halo.addColorStop(0, 'rgba(220, 230, 248, 0.24)');
+    halo.addColorStop(0.45, 'rgba(156, 174, 208, 0.08)');
+    halo.addColorStop(1, 'rgba(156, 174, 208, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.44, 0, Math.PI * 2);
+    ctx.fill();
+
+    var drawSize = r / 0.468;
+    ctx.translate(cx, cy);
+    ctx.rotate(rotOffset);
+    ctx.drawImage(texLuna, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+    ctx.restore();
+  }
+
+  function drawSolSystemView(w, h, weight, scale, slidePx, rotOffset) {
+    if (weight <= 0.002) return;
+    var minDim = Math.min(w, h);
+    var maxRx = Math.min(w * 0.36, minDim * 0.37) * scale;
+    var tiltY = 0.76;
+    var cx = w * 0.5 + slidePx;
+    var cy = h * 0.565;
+
+    ctx.save();
+    ctx.globalAlpha = weight;
+
+    // Heliocentric ambient radiance
+    var sunBg = ctx.createRadialGradient(cx, cy, 4, cx, cy, maxRx * 1.12);
+    sunBg.addColorStop(0, 'rgba(255, 214, 132, 0.34)');
+    sunBg.addColorStop(0.26, 'rgba(232, 146, 54, 0.12)');
+    sunBg.addColorStop(0.66, 'rgba(232, 146, 54, 0.03)');
+    sunBg.addColorStop(1, 'rgba(232, 146, 54, 0)');
+    ctx.fillStyle = sunBg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, maxRx * 1.12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Concentric hairline orbital ellipses
+    for (var i = 0; i < SOL_PLANETS.length; i++) {
+      var p = SOL_PLANETS[i];
+      var rx = maxRx * p.orbit;
+      var ry = rx * tiltY;
+      ctx.strokeStyle = 'rgba(255, 240, 216, ' + (0.17 - i * 0.008).toFixed(3) + ')';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Luminous trailing wake arc behind each planet
+      var ang = p.angle + rotOffset * (1.2 - i * 0.08);
+      ctx.strokeStyle = p.glow;
+      ctx.lineWidth = 1.35;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, ang - 0.54, ang);
+      ctx.stroke();
+    }
+
+    // Stippled asteroid belt between Mars and Jupiter
+    for (var a = 0; a < ASTEROIDS.length; a++) {
+      var ast = ASTEROIDS[a];
+      var aa = ast.ang + rotOffset * 0.4;
+      var ax = cx + Math.cos(aa) * maxRx * ast.rad;
+      var ay = cy + Math.sin(aa) * maxRx * ast.rad * tiltY;
+      ctx.fillStyle = 'rgba(220, 206, 186, ' + ast.a.toFixed(3) + ')';
+      ctx.fillRect(ax, ay, ast.s, ast.s);
+    }
+
+    // Golden Sun core + soft optical crossflare
+    var sunR = Math.max(7, maxRx * 0.08);
+    var corona = ctx.createRadialGradient(cx, cy, sunR * 0.25, cx, cy, sunR * 3.5);
+    corona.addColorStop(0, '#FFFFFF');
+    corona.addColorStop(0.24, '#FFF2BE');
+    corona.addColorStop(0.52, 'rgba(255, 174, 62, 0.58)');
+    corona.addColorStop(1, 'rgba(255, 130, 32, 0)');
+    ctx.fillStyle = corona;
+    ctx.beginPath();
+    ctx.arc(cx, cy, sunR * 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 242, 204, 0.28)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(cx - sunR * 3.2, cy);
+    ctx.lineTo(cx + sunR * 3.2, cy);
+    ctx.moveTo(cx, cy - sunR * 2.4);
+    ctx.lineTo(cx, cy + sunR * 2.4);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFDF4';
+    ctx.beginPath();
+    ctx.arc(cx, cy, sunR * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing planet markers
+    for (var j = 0; j < SOL_PLANETS.length; j++) {
+      var pl = SOL_PLANETS[j];
+      var pAng = pl.angle + rotOffset * (1.2 - j * 0.08);
+      var px = cx + Math.cos(pAng) * maxRx * pl.orbit;
+      var py = cy + Math.sin(pAng) * maxRx * pl.orbit * tiltY;
+      var pr = pl.r * scale;
+
+      var pg = ctx.createRadialGradient(px, py, 0.5, px, py, pr * 2.9);
+      pg.addColorStop(0, pl.glow);
+      pg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(px, py, pr * 2.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (pl.ringed) {
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(-0.32);
+        ctx.strokeStyle = 'rgba(246, 224, 184, 0.86)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pr * 2.35, pr * 0.68, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = pl.color;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (pl.moon) {
+        ctx.fillStyle = 'rgba(230, 238, 250, 0.9)';
+        ctx.beginPath();
+        ctx.arc(px + pr * 1.9, py - pr * 1.2, 1.3 * scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawRingedGiantView(w, h, weight, scale, slidePx, rotOffset) {
+    if (weight <= 0.002) return;
+    var minDim = Math.min(w, h);
+    // Guarantee full sweeping ring span (2.38 * r) fits comfortably on both desktop and mobile
+    var r = Math.min(minDim * 0.228, w * 0.184) * scale;
+    var cx = w * 0.5 + slidePx;
+    var cy = h * 0.568;
+    var ringTilt = -0.30 + rotOffset * 0.22;
+    var ringSquash = 0.295;
+    var ringOuterR = r * 2.38;
+
+    ctx.save();
+    ctx.globalAlpha = weight;
+
+    // Warm ochre-amber atmospheric radiance
+    var aura = ctx.createRadialGradient(cx - r * 0.16, cy - r * 0.14, r * 0.52, cx, cy, r * 1.95);
+    aura.addColorStop(0, 'rgba(242, 184, 102, 0.28)');
+    aura.addColorStop(0.46, 'rgba(206, 134, 58, 0.10)');
+    aura.addColorStop(1, 'rgba(206, 134, 58, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.95, 0, Math.PI * 2);
+    ctx.fill();
+
+    // PASS 1: Back half of translucent concentric ice rings (behind sphere)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ringTilt);
+    ctx.scale(1, ringSquash);
+    ctx.beginPath();
+    ctx.rect(-ringOuterR - 4, -ringOuterR - 4, (ringOuterR + 4) * 2, ringOuterR + 4);
+    ctx.clip();
+    ctx.drawImage(texRings, -ringOuterR, -ringOuterR, ringOuterR * 2, ringOuterR * 2);
+    ctx.restore();
+
+    // PASS 2: Banded gas giant sphere (exact radius match: drawSize = r / 0.468)
+    var drawSize = r / 0.468;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotOffset * 0.22);
+    ctx.drawImage(texGiant, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+    ctx.restore();
+
+    // PASS 3: Front half of translucent concentric ice rings (in front of sphere)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ringTilt);
+    ctx.scale(1, ringSquash);
+    ctx.beginPath();
+    ctx.rect(-ringOuterR - 4, 0, (ringOuterR + 4) * 2, ringOuterR + 4);
+    ctx.clip();
+    ctx.drawImage(texRings, -ringOuterR, -ringOuterR, ringOuterR * 2, ringOuterR * 2);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function renderScene() {
+    resizeCanvas();
+    var w = state.width;
+    var h = state.height;
+    var dpr = state.dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    var vp = state.pos;
+    var clampedVp = clamp(vp, 0, VIEWS.length - 1);
+    var i0 = Math.floor(clampedVp);
+    var i1 = Math.min(VIEWS.length - 1, i0 + 1);
+    var frac = clampedVp - i0;
+    var glowRgb = lerpRgb(VIEWS[i0].glow, VIEWS[i1].glow, frac);
+
+    syncPalette(clampedVp);
+    syncHudText(clamp(Math.round(clampedVp), 0, VIEWS.length - 1));
+
+    drawStarfield(w, h, vp, glowRgb);
+
+    var slideSpan = Math.min(w * 0.34, 210);
+
+    // Seamless camera zoom morph between View 0 (Terra) and View 1 (Terra Detail)
+    if (vp < 1.98) {
+      var terraWeight = 1;
+      var morphToDetail = 0;
+      var terraSlide = 0;
+      if (vp <= 0) {
+        // Rubber-band left edge overscroll
+        terraSlide = -vp * slideSpan * 0.55;
+      } else if (vp <= 1) {
+        morphToDetail = smoothstep(vp);
+        terraWeight = 1;
+      } else {
+        // Exiting Terra Detail toward Luna
+        morphToDetail = 1;
+        var exitF = clamp(vp - 1, 0, 1);
+        terraWeight = Math.pow(1 - exitF, 1.45);
+        terraSlide = -exitF * slideSpan * 0.85;
+      }
+      drawTerraView(w, h, terraWeight, morphToDetail, terraSlide);
+    }
+
+    // View 2: Luna
+    var dLuna = Math.abs(vp - 2);
+    if (dLuna < 1.02) {
+      var wLuna = Math.pow(clamp(1 - dLuna, 0, 1), 1.35);
+      var sLuna = lerp(0.74, 1.0, wLuna);
+      var slideLuna = (2 - vp) * slideSpan;
+      drawLunaView(w, h, wLuna, sLuna, slideLuna, (2 - vp) * 0.28);
+    }
+
+    // View 3: Sol System
+    var dSol = Math.abs(vp - 3);
+    if (dSol < 1.02) {
+      var wSol = Math.pow(clamp(1 - dSol, 0, 1), 1.35);
+      var sSol = lerp(0.76, 1.0, wSol);
+      var slideSol = (3 - vp) * slideSpan;
+      drawSolSystemView(w, h, wSol, sSol, slideSol, (3 - vp) * 0.55);
+    }
+
+    // View 4: Ringed Giant
+    var dGiant = Math.abs(vp - 4);
+    if (dGiant < 1.02 || vp > 4) {
+      var wGiant = vp > 4 ? 1 : Math.pow(clamp(1 - dGiant, 0, 1), 1.35);
+      var sGiant = vp > 4 ? 1 : lerp(0.76, 1.0, wGiant);
+      var slideGiant = vp > 4 ? -(vp - 4) * slideSpan * 0.55 : (4 - vp) * slideSpan;
+      drawRingedGiantView(w, h, wGiant, sGiant, slideGiant, (4 - vp) * 0.24);
+    }
+  }
+
+  /* ------------------------------------------------------------
+     9. Spring Loop (Strictly 0 Idle rAF When Settled or Static)
+  ------------------------------------------------------------ */
+  function stopLoop() {
+    if (state.rafId) {
+      cancelAnimationFrame(state.rafId);
+      state.rafId = 0;
+    }
+  }
+
+  function stepSpring(now) {
+    state.rafId = 0;
+    var dt = state.lastFrameTime ? Math.min(0.032, (now - state.lastFrameTime) / 1000) : 0.016;
+    state.lastFrameTime = now;
+
+    if (!state.dragging) {
+      var disp = state.pos - state.targetIndex;
+      var acc = -SPRING_K * disp - SPRING_D * state.vel;
+      state.vel += acc * dt;
+      state.pos += state.vel * dt;
+
+      if (Math.abs(state.targetIndex - state.pos) < 0.0006 && Math.abs(state.vel) < 0.0006) {
+        state.pos = state.targetIndex;
+        state.vel = 0;
+        renderScene();
+        return; // Settled -> 0 idle rAF
+      }
+    }
+
+    renderScene();
+    if (state.dragging || Math.abs(state.targetIndex - state.pos) >= 0.0006 || Math.abs(state.vel) >= 0.0006) {
+      state.rafId = requestAnimationFrame(stepSpring);
+    }
+  }
+
+  function ensureRunning() {
+    if (reducedMotion()) {
+      stopLoop();
+      state.pos = state.targetIndex;
+      state.vel = 0;
+      renderScene();
+      return;
+    }
+    if (!state.rafId) {
+      state.lastFrameTime = performance.now();
+      state.rafId = requestAnimationFrame(stepSpring);
+    }
+  }
+
+  function goTo(index, injectVelocity) {
+    var clamped = clamp(index, 0, VIEWS.length - 1);
+    state.targetIndex = clamped;
+    if (typeof injectVelocity === 'number' && !reducedMotion()) {
+      state.vel = clamp(injectVelocity, -9, 9);
+    }
+    if (reducedMotion()) {
+      stopLoop();
+      state.pos = clamped;
+      state.vel = 0;
+      renderScene();
+    } else {
+      ensureRunning();
+    }
+  }
+
+  /* ------------------------------------------------------------
+     10. Pointer Swipe, Wheel, Click & Full Keyboard Interactions
+  ------------------------------------------------------------ */
+  function rubberBand(val, lo, hi) {
+    if (val < lo) return lo - (lo - val) * 0.28;
+    if (val > hi) return hi + (val - hi) * 0.28;
+    return val;
+  }
+
+  viewportEl.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0) return;
+    if (e.target.closest('button')) return;
+    state.dragging = true;
+    state.pointerId = e.pointerId;
+    state.dragStartX = e.clientX;
+    state.dragStartPos = state.pos;
+    state.lastX = e.clientX;
+    state.lastTime = performance.now();
+    state.dragVx = 0;
+    state.vel = 0;
+    viewportEl.classList.add('aps-is-dragging');
+    viewportEl.setPointerCapture(e.pointerId);
+    stopLoop();
+  });
+
+  viewportEl.addEventListener('pointermove', function (e) {
+    if (!state.dragging || e.pointerId !== state.pointerId) return;
+    var now = performance.now();
+    var dt = Math.max(1, now - state.lastTime);
+    var dxStep = e.clientX - state.lastX;
+    state.dragVx = state.dragVx * 0.45 + (dxStep / dt) * 0.55;
+    state.lastX = e.clientX;
+    state.lastTime = now;
+
+    var dragSpan = Math.max(180, state.width * 0.42);
+    var rawPos = state.dragStartPos - (e.clientX - state.dragStartX) / dragSpan;
+    state.pos = rubberBand(rawPos, 0, VIEWS.length - 1);
+    renderScene();
+  });
+
+  function finishDrag(e) {
+    if (!state.dragging || (e && e.pointerId !== state.pointerId)) return;
+    state.dragging = false;
+    viewportEl.classList.remove('aps-is-dragging');
+
+    var dragSpan = Math.max(180, state.width * 0.42);
+    var totalDx = (e ? e.clientX : state.lastX) - state.dragStartX;
+    var nextIdx = state.targetIndex;
+
+    // Fast flick commits; short drag cancels cleanly back to anchor
+    if (Math.abs(state.dragVx) > 0.34) {
+      nextIdx = state.dragStartPos + (state.dragVx < 0 ? 1 : -1);
+      nextIdx = Math.round(nextIdx);
+    } else if (Math.abs(totalDx) > dragSpan * 0.22) {
+      nextIdx = Math.round(state.pos);
+    } else {
+      nextIdx = Math.round(state.dragStartPos);
+    }
+
+    var viewVel = -(state.dragVx * 1000) / dragSpan;
+    goTo(nextIdx, viewVel);
+  }
+
+  viewportEl.addEventListener('pointerup', finishDrag);
+  viewportEl.addEventListener('pointercancel', finishDrag);
+
+  // Wheel / trackpad horizontal & vertical navigation with clean debounce
+  var wheelLockUntil = 0;
+  viewportEl.addEventListener('wheel', function (e) {
+    var delta = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(delta) < 12) return;
+    e.preventDefault();
+    var now = performance.now();
+    if (now < wheelLockUntil) return;
+    wheelLockUntil = now + 260;
+    goTo(state.targetIndex + (delta > 0 ? 1 : -1));
+  }, { passive: false });
+
+  btnPrev.addEventListener('click', function () {
+    goTo(state.targetIndex - 1);
+  });
+
+  btnNext.addEventListener('click', function () {
+    goTo(state.targetIndex + 1);
+  });
+
+  for (var di = 0; di < dotEls.length; di++) {
+    dotEls[di].addEventListener('click', function () {
+      var idx = parseInt(this.dataset.index, 10);
+      goTo(idx);
+    });
+  }
+
+  // Full keyboard accessibility: ArrowLeft / ArrowRight / Home / End / 1-5
+  window.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      goTo(state.targetIndex + 1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      goTo(state.targetIndex - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      goTo(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      goTo(VIEWS.length - 1);
+    } else if (e.key >= '1' && e.key <= '5') {
+      e.preventDefault();
+      goTo(parseInt(e.key, 10) - 1);
+    }
+  });
+
+  // Resize & Theme listeners (re-render 1 crisp frame, 0 idle rAF)
+  window.addEventListener('resize', function () {
+    renderScene();
+  });
+
+  if (mqDark.addEventListener) {
+    mqDark.addEventListener('change', function () {
+      renderScene();
+    });
+  } else if (mqDark.addListener) {
+    mqDark.addListener(function () {
+      renderScene();
+    });
+  }
+
+  if (mqMotion.addEventListener) {
+    mqMotion.addEventListener('change', function () {
+      if (reducedMotion()) {
+        stopLoop();
+        state.pos = state.targetIndex;
+        state.vel = 0;
+        renderScene();
+      }
+    });
+  }
+
+  // Warm Google Fonts explicitly and render deterministic initial frame
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 14px Inter'),
+      document.fonts.load('500 14px Inter'),
+      document.fonts.load('600 14px Inter'),
+      document.fonts.load('700 46px Inter'),
+      document.fonts.load('400 11px "JetBrains Mono"'),
+      document.fonts.load('500 11px "JetBrains Mono"')
+    ]).then(function () {
+      renderScene();
+    }).catch(function () {});
+  }
+
+  renderScene();
+})();
+</script>
+</body>
+</html>
