@@ -1,6 +1,6 @@
 # beUI
 
-开源的 React / Next.js / React Native 动效组件库（Framer Motion + Tailwind CSS）。本仓库精选其中 56 个高价值交互组件，改写为零依赖的原生单文件 HTML/CSS/JS demo，收在 `demos/beui-<slug>/`。
+开源的 React / Next.js / React Native 动效组件库（Framer Motion + Tailwind CSS）。本仓库精选其中 60 个高价值交互组件，改写为零依赖的原生单文件 HTML/CSS/JS demo，收在 `demos/beui-<slug>/`。
 
 ## 链接与许可
 
@@ -77,6 +77,10 @@
 | `preview-rail` | [`beui-preview-rail`](../demos/beui-preview-rail/) | pass | 原生单文件重写（MIT，© 2026 Saurabh Chauhan）：6 节中性设计文档配右侧紧凑竖向刻痕导航轨，悬停或聚焦由 `SPRING_LAYOUT (k=360, d=32, m=0.6)` 展开悬浮预览目录卡并联动鱼眼缩放刻痕与滑动选中胶囊，支持点击/键盘漫游跳转、滚视联动高亮与 `Esc`/外点收起；Google Fonts `Inter 400/500/600` 真加载（已注 `tnum-checked`）；`800×500 @1.6x`（`?static=1&open=1&active=typography`）r1 盲测 `diff.mjs` 4.3914%，4/4 视口浅/深零溢出 0 报错、静止与收敛后 0 空转 `rAF`。 |
 | `morphing-search` | [`beui-morphing-search`](../demos/beui-morphing-search/) | pass | 原生单文件重写（MIT，© 2026 Saurabh Chauhan）：紧凑 `Search… / ⌘K` 触发条经共享表面弹簧形变展为磨砂玻璃检索浮层，内置 `Pages / Commands / Assets` 7 项原创工作区条目与内联几何 SVG 图标、实时模糊过滤、`SPRING_LAYOUT` 滑动活动行胶囊、无结果空态、中文输入法 `isComposing` 保护及选中回执并归还焦点；Google Fonts `Inter 400/500/600` 真加载（已注 `tnum-checked`）；`800×500 @1.6x`（`?static=1&open=1&active=1`）r1 盲测 `diff.mjs` 1.2705%，4/4 视口浅/深零溢出 0 报错、静止与收敛后 0 空转 `rAF`。 |
 | `image-generation` | [`beui-image-generation`](../demos/beui-image-generation/) | pass | 原生单文件重写（MIT，© 2026 Saurabh Chauhan）：零外链图片，原创暖阳石膏庭院赤陶方碑与悬浮钴蓝球内联 SVG 静物画，完整呈现 `Queued → Generating`（径向斥力交互点阵 Canvas + 渐进清晰去模糊 + 斜向流光 + 3px 进度条与 `Step 18/28 · 64%` 读数）`→ Complete`（悬停磨砂操作栏）与 `Error`（重试），配 `SPRING_LAYOUT` 四态分段条与 `Replay`；Google Fonts `Inter 400/500/600` + `JetBrains Mono 400/500` 真加载（已注 `tnum-checked`）；`800×500 @1.6x`（`?static=1&state=generating&progress=64`）r1 盲测 `diff.mjs` 2.6633%，4/4 视口浅/深零溢出 0 报错、静止与 `?static=1` 0 空转 `rAF`。 |
+| `color-picker` | [`beui-color-picker`](../demos/beui-color-picker/) | pass | 原生单文件重写（MIT，© 2026 Saurabh Chauhan）：色块胶囊触发钮经 FLIP 物理弹簧展为悬浮取色面板，内置 2D 饱和度/明度色域与方向键 1%/5% 微调放大镜、彩虹色相滑轨、`HEX / RGB / HSL` 分段切换与实时校验复制、6 枚工作室预设色板弹簧选中环及 `Esc`/外点收起归还焦点；Google Fonts `Inter 400/500/600` + `JetBrains Mono 400/500` 真加载（已注 `tnum-checked`）；`800×500 @1.6x`（`?static=1&open=1&color=4F6BFF`）r1 盲测 `diff.mjs` 0.2307%，4/4 视口浅/深零溢出 0 报错、静止与收敛后 0 空转 `rAF`。 |
+| `project-folder` | [`beui-project-folder`](../demos/beui-project-folder/) | pass | 原生单文件重写（MIT，© 2026 Saurabh Chauhan）：零外链图片，3 组工作室文件夹（`Brand System / Spatial Kit / Field Notes`）内嵌 9 张原创主题自适应内联 SVG 缩略卡，悬停/聚焦/点击触发 3D 透视前襟倾掀（`rotateX(-24deg)`）与 `SPRING_LAYOUT` 34ms 错峰扇形弹卡、点击固定单卡检视底栏及 `Esc`/外点收拢；Google Fonts `Inter 400/500/600` 真加载（已注 `tnum-checked`）；`800×500 @1.6x`（`?static=1&open=1`）r1 盲测 `diff.mjs` 2.8644%，4/4 视口浅/深零溢出 0 报错、静止与收敛后 0 空转 `rAF`。 |
+| `dynamic-island` | [`beui-dynamic-island`](../demos/beui-dynamic-island/) | pass | 原生单文件重写（MIT，© 2026 Saurabh Chauhan）：零真实品牌与手机边框，哑光黑曜石悬浮岛由可中断 `SHELL_SPRING (k=260, d=24, m=0.85)` 同步形变宽高圆角并叠加顶部锚定跨模糊切换，覆盖 `Idle / Timer / Audio`（原创几何 SVG 封面 + 6 柱均衡器 + 播控）`/ Deploy / Alert` 五态，配 `SPRING_LAYOUT` 五态切换栏与 `1–5 / 方向键 / Space` 快捷键；Google Fonts `Inter 400/500/600` + `JetBrains Mono 400/500` 真加载（已注 `tnum-checked`）；`800×500 @1.6x`（`?static=1&view=audio`）r1 盲测 `diff.mjs` 0.7962%，4/4 视口浅/深零溢出 0 报错、静止与 `?static=1` 0 空转 `rAF`。 |
+| `todo-list` | [`beui-todo-list`](../demos/beui-todo-list/) | pass | 原生单文件重写（MIT，© 2026 Saurabh Chauhan）：可折叠智能体 5 步任务计划卡，头部含动态 SVG 进度圆环、`2 / 5` 等宽计数与旋转折展箭标，面板由 `clip-path` 弹簧平滑启闭并呈现 `pending / in_progress / completed` 状态图标变形，支持点击行轮换、`Step` 步进、`Run plan` 自动推进与 `Reset` 复位；Google Fonts `Inter 400/500/600` + `JetBrains Mono 400/500` 真加载（已注 `tnum-checked`）；`640×400 @2x`（`?static=1&open=1&done=2`）r1 盲测 `diff.mjs` 1.6669%，4/4 视口浅/深零溢出 0 报错、静止与收敛后 0 空转 `rAF`。 |
 <!-- /inventory -->
 
 ## 声明 / Notice
