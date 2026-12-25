@@ -1,0 +1,1530 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Todo List（https://beui.dev/agents/todo-list · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Todo List (https://beui.dev/agents/todo-list · https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Zero-dependency standalone vanilla HTML/CSS/JS rewrite.
+  -->
+  <title>Agent Todo List — Collapsible Task Plan</title>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      } else if (window.matchMedia) {
+        var mql = window.matchMedia('(prefers-color-scheme: dark)');
+        var onSystemTheme = function () {
+          document.documentElement.removeAttribute('data-theme');
+        };
+        if (mql.addEventListener) mql.addEventListener('change', onSystemTheme);
+        else if (mql.addListener) mql.addListener(onSystemTheme);
+      }
+      if (params.get('static') === '1') {
+        document.documentElement.setAttribute('data-static', '1');
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --tdl-font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --tdl-font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+      --tdl-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+      --tdl-bg: #fcfcfc;
+      --tdl-card: #ffffff;
+      --tdl-card-hover: #f6f6f6;
+      --tdl-muted: #f2f2f2;
+      --tdl-fg: #171717;
+      --tdl-muted-fg: #666666;
+      --tdl-muted-fg-70: #737373;
+      --tdl-completed-fg: #767676;
+      --tdl-border: rgba(23, 23, 23, 0.09);
+      --tdl-border-subtle: rgba(23, 23, 23, 0.06);
+      --tdl-border-strong: rgba(23, 23, 23, 0.16);
+
+      --tdl-primary: #171717;
+      --tdl-primary-fg: #fafafa;
+      --tdl-primary-hover: #2c2c2c;
+
+      --tdl-cobalt: #2563eb;
+      --tdl-cobalt-shimmer: #93c5fd;
+      --tdl-cobalt-tint: rgba(37, 99, 235, 0.065);
+      --tdl-cobalt-track: rgba(37, 99, 235, 0.22);
+
+      --tdl-emerald: #059669;
+      --tdl-emerald-text: #047857;
+      --tdl-emerald-tint: rgba(16, 185, 129, 0.12);
+
+      --tdl-pending-stroke: #a3a3a3;
+      --tdl-ring-track: rgba(23, 23, 23, 0.10);
+      --tdl-card-shadow: 0 1px 2px rgba(23, 23, 23, 0.04), 0 8px 24px -10px rgba(23, 23, 23, 0.08);
+      --tdl-focus: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --tdl-bg: #151515;
+        --tdl-card: #1c1c1c;
+        --tdl-card-hover: #242424;
+        --tdl-muted: #262626;
+        --tdl-fg: #f2f2f2;
+        --tdl-muted-fg: #9a9a9a;
+        --tdl-muted-fg-70: #8e8e8e;
+        --tdl-completed-fg: #878787;
+        --tdl-border: rgba(255, 255, 255, 0.09);
+        --tdl-border-subtle: rgba(255, 255, 255, 0.06);
+        --tdl-border-strong: rgba(255, 255, 255, 0.16);
+
+        --tdl-primary: #f5f5f5;
+        --tdl-primary-fg: #151515;
+        --tdl-primary-hover: #e2e2e2;
+
+        --tdl-cobalt: #60a5fa;
+        --tdl-cobalt-shimmer: #dbeafe;
+        --tdl-cobalt-tint: rgba(96, 165, 250, 0.09);
+        --tdl-cobalt-track: rgba(96, 165, 250, 0.24);
+
+        --tdl-emerald: #34d399;
+        --tdl-emerald-text: #34d399;
+        --tdl-emerald-tint: rgba(52, 211, 153, 0.14);
+
+        --tdl-pending-stroke: #666666;
+        --tdl-ring-track: rgba(255, 255, 255, 0.12);
+        --tdl-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -12px rgba(0, 0, 0, 0.55);
+        --tdl-focus: #f2f2f2;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --tdl-bg: #151515;
+      --tdl-card: #1c1c1c;
+      --tdl-card-hover: #242424;
+      --tdl-muted: #262626;
+      --tdl-fg: #f2f2f2;
+      --tdl-muted-fg: #9a9a9a;
+      --tdl-muted-fg-70: #8e8e8e;
+      --tdl-completed-fg: #878787;
+      --tdl-border: rgba(255, 255, 255, 0.09);
+      --tdl-border-subtle: rgba(255, 255, 255, 0.06);
+      --tdl-border-strong: rgba(255, 255, 255, 0.16);
+
+      --tdl-primary: #f5f5f5;
+      --tdl-primary-fg: #151515;
+      --tdl-primary-hover: #e2e2e2;
+
+      --tdl-cobalt: #60a5fa;
+      --tdl-cobalt-shimmer: #dbeafe;
+      --tdl-cobalt-tint: rgba(96, 165, 250, 0.09);
+      --tdl-cobalt-track: rgba(96, 165, 250, 0.24);
+
+      --tdl-emerald: #34d399;
+      --tdl-emerald-text: #34d399;
+      --tdl-emerald-tint: rgba(52, 211, 153, 0.14);
+
+      --tdl-pending-stroke: #666666;
+      --tdl-ring-track: rgba(255, 255, 255, 0.12);
+      --tdl-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -12px rgba(0, 0, 0, 0.55);
+      --tdl-focus: #f2f2f2;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: var(--tdl-bg);
+      color: var(--tdl-fg);
+      font-family: var(--tdl-font-sans);
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: clip;
+    }
+
+    .tdl-sr-only,
+    .tdl-font-warm {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+      pointer-events: none;
+    }
+
+    .tdl-warm-s400 { font-family: var(--tdl-font-sans); font-weight: 400; }
+    .tdl-warm-s500 { font-family: var(--tdl-font-sans); font-weight: 500; }
+    .tdl-warm-s600 { font-family: var(--tdl-font-sans); font-weight: 600; }
+    .tdl-warm-m400 { font-family: var(--tdl-font-mono); font-weight: 400; }
+    .tdl-warm-m500 { font-family: var(--tdl-font-mono); font-weight: 500; }
+
+    .tdl-stage {
+      min-height: 100vh;
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px;
+      background: var(--tdl-bg);
+      color: var(--tdl-fg);
+      overflow-x: clip;
+    }
+
+    @media (max-width: 479px) {
+      .tdl-stage {
+        padding: 20px 14px;
+      }
+    }
+
+    .tdl-shell {
+      width: 100%;
+      max-width: 448px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Card Frame */
+    .tdl-card {
+      width: 100%;
+      min-width: 0;
+      border-radius: 16px;
+      border: 1px solid var(--tdl-border);
+      background: var(--tdl-card);
+      box-shadow: var(--tdl-card-shadow);
+      overflow: hidden;
+    }
+
+    /* Header Trigger */
+    .tdl-header {
+      appearance: none;
+      width: 100%;
+      height: 48px;
+      padding: 0 14px;
+      border: 0;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: inherit;
+      color: var(--tdl-fg);
+      text-align: left;
+      cursor: pointer;
+      outline: none;
+      transition: background-color 160ms var(--tdl-ease-out);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tdl-header:hover {
+        background: var(--tdl-card-hover);
+      }
+      .tdl-header:hover .tdl-chevron {
+        color: var(--tdl-fg);
+      }
+    }
+
+    .tdl-header:focus-visible {
+      outline: 2px solid var(--tdl-focus);
+      outline-offset: -2px;
+      border-radius: 15px;
+    }
+
+    /* Animated Circular Completion Ring */
+    .tdl-ring-wrap {
+      position: relative;
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+    }
+
+    .tdl-ring-svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+      overflow: visible;
+    }
+
+    .tdl-ring-track {
+      fill: none;
+      stroke: var(--tdl-ring-track);
+      stroke-width: 2;
+    }
+
+    .tdl-ring-arc {
+      fill: none;
+      stroke: var(--tdl-cobalt);
+      stroke-width: 2;
+      stroke-linecap: round;
+      transition: stroke 220ms var(--tdl-ease-out);
+    }
+
+    .tdl-card[data-complete="true"] .tdl-ring-arc {
+      stroke: var(--tdl-emerald);
+    }
+
+    .tdl-ring-core {
+      fill: var(--tdl-cobalt);
+      transition: opacity 180ms var(--tdl-ease-out);
+    }
+
+    .tdl-ring-done-group {
+      transform-origin: 12px 12px;
+      opacity: 0;
+    }
+
+    .tdl-ring-done-bg {
+      fill: var(--tdl-emerald);
+    }
+
+    .tdl-ring-done-check {
+      fill: none;
+      stroke: #ffffff;
+      stroke-width: 2.25;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+      transition: stroke-dashoffset 240ms var(--tdl-ease-out);
+    }
+
+    .tdl-card[data-complete="true"] .tdl-ring-done-check {
+      stroke-dashoffset: 0;
+    }
+
+    /* Header Copy */
+    .tdl-title-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .tdl-plan-name {
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--tdl-fg);
+      flex-shrink: 0;
+    }
+
+    .tdl-plan-dot {
+      font-size: 13px;
+      line-height: 20px;
+      color: var(--tdl-muted-fg-70);
+      flex-shrink: 0;
+    }
+
+    .tdl-plan-summary {
+      font-size: 13px;
+      line-height: 20px;
+      font-weight: 400;
+      color: var(--tdl-muted-fg);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+    }
+
+    /* Live Status Shimmer */
+    @keyframes tdl-shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .tdl-live-status {
+      flex-shrink: 0;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      letter-spacing: -0.005em;
+    }
+
+    .tdl-live-status[data-state="running"] {
+      background: linear-gradient(110deg, var(--tdl-cobalt) 22%, var(--tdl-cobalt-shimmer) 50%, var(--tdl-cobalt) 78%);
+      background-size: 220% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: tdl-shimmer 2s linear infinite;
+    }
+
+    .tdl-live-status[data-state="done"] {
+      color: var(--tdl-emerald-text);
+    }
+
+    html[data-static="1"] .tdl-live-status[data-state="running"] {
+      animation: none;
+      background: none;
+      -webkit-background-clip: border-box;
+      background-clip: border-box;
+      color: var(--tdl-cobalt);
+    }
+
+    /* Rolling Fraction */
+    .tdl-fraction {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--tdl-font-mono);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--tdl-muted-fg);
+      transition: color 200ms var(--tdl-ease-out);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+    }
+
+    .tdl-card[data-complete="true"] .tdl-fraction {
+      color: var(--tdl-emerald-text);
+    }
+
+    .tdl-roll-slot {
+      position: relative;
+      display: inline-block;
+      width: 1ch;
+      height: 16px;
+      overflow: hidden;
+      vertical-align: top;
+    }
+
+    .tdl-roll-digit {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      will-change: transform, opacity;
+    }
+
+    .tdl-frac-sep {
+      margin: 0 2px;
+      opacity: 0.6;
+    }
+
+    /* Chevron */
+    .tdl-chevron {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      color: var(--tdl-muted-fg-70);
+      transition: color 150ms var(--tdl-ease-out);
+      will-change: transform;
+    }
+
+    /* Clip-Path Disclosure Panel */
+    .tdl-panel-wrap {
+      overflow: hidden;
+      will-change: height, clip-path;
+    }
+
+    .tdl-panel-inner {
+      border-top: 1px solid var(--tdl-border-subtle);
+      padding: 6px 8px 8px;
+      transition: opacity 200ms var(--tdl-ease-out);
+    }
+
+    .tdl-panel-wrap[data-closing="true"] .tdl-panel-inner {
+      transition: opacity 140ms var(--tdl-ease-out);
+    }
+
+    .tdl-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .tdl-item {
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Task Row Button */
+    .tdl-row {
+      appearance: none;
+      width: 100%;
+      min-height: 38px;
+      padding: 6px 8px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 20px;
+      color: var(--tdl-fg);
+      text-align: left;
+      cursor: pointer;
+      outline: none;
+      transition: background-color 160ms var(--tdl-ease-out), transform 120ms var(--tdl-ease-out);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tdl-row:hover {
+        background: var(--tdl-card-hover);
+      }
+      .tdl-row[data-status="in_progress"]:hover {
+        background: var(--tdl-cobalt-tint);
+      }
+    }
+
+    .tdl-row:active {
+      transform: scale(0.992);
+    }
+
+    .tdl-row:focus-visible {
+      outline: 2px solid var(--tdl-focus);
+      outline-offset: -2px;
+    }
+
+    .tdl-row[data-status="in_progress"] {
+      background: var(--tdl-cobalt-tint);
+    }
+
+    /* Morphing Status Icon SVG */
+    .tdl-icon-svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      display: block;
+      overflow: visible;
+    }
+
+    .tdl-icon-pending {
+      fill: none;
+      stroke: var(--tdl-pending-stroke);
+      stroke-width: 1.5;
+      stroke-dasharray: 2.2 2.8;
+      stroke-linecap: round;
+      opacity: 0;
+      transition: opacity 180ms var(--tdl-ease-out);
+    }
+
+    .tdl-row[data-status="pending"] .tdl-icon-pending {
+      opacity: 1;
+    }
+
+    .tdl-icon-spin-track {
+      fill: none;
+      stroke: var(--tdl-cobalt-track);
+      stroke-width: 1.75;
+      opacity: 0;
+      transition: opacity 180ms var(--tdl-ease-out);
+    }
+
+    @keyframes tdl-spin {
+      from { transform: rotate(-90deg); }
+      to { transform: rotate(270deg); }
+    }
+
+    .tdl-icon-spin-arc {
+      fill: none;
+      stroke: var(--tdl-cobalt);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-dasharray: 0.62 0.38;
+      transform-origin: 12px 12px;
+      transform: rotate(-90deg);
+      opacity: 0;
+      transition: opacity 180ms var(--tdl-ease-out);
+    }
+
+    .tdl-row[data-status="in_progress"] .tdl-icon-spin-track,
+    .tdl-row[data-status="in_progress"] .tdl-icon-spin-arc {
+      opacity: 1;
+    }
+
+    .tdl-row[data-status="in_progress"] .tdl-icon-spin-arc {
+      animation: tdl-spin 1.1s linear infinite;
+    }
+
+    html[data-static="1"] .tdl-row[data-status="in_progress"] .tdl-icon-spin-arc {
+      animation: none;
+      transform: rotate(-35deg);
+    }
+
+    .tdl-icon-done-bg {
+      fill: var(--tdl-emerald-tint);
+      stroke: var(--tdl-emerald);
+      stroke-width: 1.5;
+      opacity: 0;
+      transition: opacity 180ms var(--tdl-ease-out);
+    }
+
+    .tdl-icon-check {
+      fill: none;
+      stroke: var(--tdl-emerald);
+      stroke-width: 2.1;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+      opacity: 0;
+      transition: stroke-dashoffset 240ms var(--tdl-ease-out), opacity 160ms var(--tdl-ease-out);
+    }
+
+    .tdl-row[data-status="completed"] .tdl-icon-done-bg {
+      opacity: 1;
+    }
+
+    .tdl-row[data-status="completed"] .tdl-icon-check {
+      opacity: 1;
+      stroke-dashoffset: 0;
+    }
+
+    /* Row Text & Strikethrough */
+    .tdl-row-text-wrap {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tdl-row-text {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      vertical-align: bottom;
+      transition: color 200ms var(--tdl-ease-out);
+    }
+
+    .tdl-row[data-status="pending"] .tdl-row-text {
+      color: var(--tdl-muted-fg);
+      font-weight: 400;
+    }
+
+    .tdl-row[data-status="in_progress"] .tdl-row-text {
+      font-weight: 500;
+      background: linear-gradient(110deg, var(--tdl-fg) 25%, var(--tdl-cobalt) 50%, var(--tdl-fg) 75%);
+      background-size: 220% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: tdl-shimmer 2.2s linear infinite;
+    }
+
+    html[data-static="1"] .tdl-row[data-status="in_progress"] .tdl-row-text {
+      animation: none;
+      background: none;
+      -webkit-background-clip: border-box;
+      background-clip: border-box;
+      color: var(--tdl-fg);
+    }
+
+    .tdl-row[data-status="completed"] .tdl-row-text {
+      color: var(--tdl-completed-fg);
+      font-weight: 400;
+    }
+
+    .tdl-strike {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 52%;
+      height: 1px;
+      background: currentColor;
+      opacity: 0;
+      transform-origin: left center;
+      transform: scaleX(0);
+      pointer-events: none;
+      transition: transform 280ms var(--tdl-ease-out) 60ms, opacity 200ms var(--tdl-ease-out) 60ms;
+    }
+
+    .tdl-row[data-status="completed"] .tdl-strike {
+      opacity: 0.7;
+      transform: scaleX(1);
+    }
+
+    /* Row Right Meta */
+    .tdl-row-meta {
+      flex-shrink: 0;
+      font-family: var(--tdl-font-mono);
+      font-size: 11.5px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--tdl-muted-fg-70);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+    }
+
+    .tdl-row[data-status="in_progress"] .tdl-row-meta {
+      color: var(--tdl-cobalt);
+      font-weight: 500;
+    }
+
+    /* Interactive Controls Bar */
+    .tdl-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 0 2px;
+    }
+
+    .tdl-btn-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tdl-btn {
+      appearance: none;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 9999px;
+      border: 1px solid var(--tdl-border);
+      background: var(--tdl-card);
+      color: var(--tdl-fg);
+      font-family: var(--tdl-font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      outline: none;
+      user-select: none;
+      transition: background-color 150ms var(--tdl-ease-out), border-color 150ms var(--tdl-ease-out), color 150ms var(--tdl-ease-out), transform 110ms var(--tdl-ease-out);
+    }
+
+    .tdl-btn svg {
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .tdl-play-icon {
+      transform: translateX(0.5px);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tdl-btn:not(:disabled):hover {
+        background: var(--tdl-card-hover);
+        border-color: var(--tdl-border-strong);
+      }
+    }
+
+    .tdl-btn:not(:disabled):active {
+      transform: scale(0.97);
+    }
+
+    .tdl-btn:focus-visible {
+      outline: 2px solid var(--tdl-focus);
+      outline-offset: 2px;
+    }
+
+    .tdl-btn:disabled {
+      cursor: not-allowed;
+      background: var(--tdl-muted);
+      border-color: var(--tdl-border-subtle);
+      color: var(--tdl-muted-fg-70);
+    }
+
+    .tdl-btn-primary {
+      background: var(--tdl-primary);
+      border-color: var(--tdl-primary);
+      color: var(--tdl-primary-fg);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tdl-btn-primary:not(:disabled):hover {
+        background: var(--tdl-primary-hover);
+        border-color: var(--tdl-primary-hover);
+      }
+    }
+
+    .tdl-btn-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--tdl-muted-fg);
+      padding: 0 9px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tdl-btn-ghost:not(:disabled):hover {
+        background: var(--tdl-muted);
+        border-color: transparent;
+        color: var(--tdl-fg);
+      }
+    }
+
+    .tdl-hint {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--tdl-muted-fg-70);
+      white-space: nowrap;
+    }
+
+    html[data-static="1"] *,
+    html[data-static="1"] *::before,
+    html[data-static="1"] *::after {
+      transition-duration: 0ms !important;
+      transition-delay: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0ms !important;
+        transition-delay: 0ms !important;
+        animation-duration: 0ms !important;
+      }
+
+      .tdl-live-status[data-state="running"] {
+        animation: none;
+        background: none;
+        -webkit-background-clip: border-box;
+        background-clip: border-box;
+        color: var(--tdl-cobalt);
+      }
+
+      .tdl-row[data-status="in_progress"] .tdl-row-text {
+        animation: none;
+        background: none;
+        -webkit-background-clip: border-box;
+        background-clip: border-box;
+        color: var(--tdl-fg);
+      }
+
+      .tdl-row[data-status="in_progress"] .tdl-icon-spin-arc {
+        animation: none;
+        transform: rotate(-35deg);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="tdl-font-warm" aria-hidden="true">
+    <span class="tdl-warm-s400">Audit layout tokens completed</span>
+    <span class="tdl-warm-s500">Refactor focus trap Running</span>
+    <span class="tdl-warm-s600">Plan</span>
+    <span class="tdl-warm-m400">0.8s 1.4s</span>
+    <span class="tdl-warm-m500">2 / 5 active</span>
+  </div>
+
+  <main class="tdl-stage">
+    <div class="tdl-shell">
+      <section class="tdl-card" id="tdl-card" aria-label="Agent task plan" data-complete="false">
+        <button
+          type="button"
+          class="tdl-header"
+          id="tdl-trigger"
+          aria-expanded="true"
+          aria-controls="tdl-panel"
+        >
+          <span class="tdl-ring-wrap" aria-hidden="true">
+            <svg class="tdl-ring-svg" viewBox="0 0 24 24">
+              <circle class="tdl-ring-track" cx="12" cy="12" r="9"></circle>
+              <circle
+                class="tdl-ring-arc"
+                id="tdl-ring-arc"
+                cx="12"
+                cy="12"
+                r="9"
+                transform="rotate(-90 12 12)"
+                stroke-dasharray="56.5487"
+                stroke-dashoffset="33.9292"
+              ></circle>
+              <circle class="tdl-ring-core" id="tdl-ring-core" cx="12" cy="12" r="2.25"></circle>
+              <g class="tdl-ring-done-group" id="tdl-ring-done">
+                <circle class="tdl-ring-done-bg" cx="12" cy="12" r="9"></circle>
+                <path class="tdl-ring-done-check" pathLength="1" d="M7.75 12.25 10.6 15.1 16.5 9"></path>
+              </g>
+            </svg>
+          </span>
+
+          <span class="tdl-title-wrap">
+            <span class="tdl-plan-name">Plan</span>
+            <span class="tdl-plan-dot" aria-hidden="true">·</span>
+            <span class="tdl-plan-summary" id="tdl-summary">2 of 5 completed</span>
+          </span>
+
+          <span class="tdl-live-status" id="tdl-live-status" data-state="running">Running</span>
+
+          <span class="tdl-fraction" aria-hidden="true">
+            <span class="tdl-roll-slot" id="tdl-roll-slot">
+              <span class="tdl-roll-digit" id="tdl-roll-prev" style="opacity:0">2</span>
+              <span class="tdl-roll-digit" id="tdl-roll-cur">2</span>
+            </span>
+            <span class="tdl-frac-sep">/</span>
+            <span class="tdl-frac-total">5</span>
+          </span>
+
+          <span class="tdl-chevron" id="tdl-chevron" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m6 9 6 6 6-6"></path>
+            </svg>
+          </span>
+        </button>
+
+        <div class="tdl-panel-wrap" id="tdl-panel" role="region" aria-labelledby="tdl-trigger">
+          <div class="tdl-panel-inner" id="tdl-panel-inner">
+            <ol class="tdl-list" id="tdl-list" aria-live="polite"></ol>
+          </div>
+        </div>
+      </section>
+
+      <div class="tdl-controls" role="toolbar" aria-label="Task plan controls">
+        <div class="tdl-btn-group">
+          <button type="button" class="tdl-btn" id="tdl-step">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14"></path>
+              <path d="m13 6 6 6-6 6"></path>
+            </svg>
+            <span>Step</span>
+          </button>
+
+          <button type="button" class="tdl-btn tdl-btn-primary" id="tdl-run" aria-pressed="false">
+            <svg class="tdl-play-icon" id="tdl-run-icon-play" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+              <path d="M6 4.75a1.25 1.25 0 0 1 1.9-1.07l11.25 7.25a1.25 1.25 0 0 1 0 2.14L7.9 20.32A1.25 1.25 0 0 1 6 19.25V4.75Z"></path>
+            </svg>
+            <svg id="tdl-run-icon-stop" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" hidden>
+              <rect x="5" y="5" width="14" height="14" rx="2.5"></rect>
+            </svg>
+            <span id="tdl-run-label">Run plan</span>
+          </button>
+
+          <button type="button" class="tdl-btn tdl-btn-ghost" id="tdl-reset">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+              <path d="M3 3v5h5"></path>
+            </svg>
+            <span>Reset</span>
+          </button>
+        </div>
+
+        <span class="tdl-hint">Click row to cycle</span>
+      </div>
+
+      <span class="tdl-sr-only" aria-live="polite" id="tdl-live-announce"></span>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      var reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var paused = false;
+
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load('400 14px "Inter"'),
+          document.fonts.load('500 14px "Inter"'),
+          document.fonts.load('600 14px "Inter"'),
+          document.fonts.load('400 12px "JetBrains Mono"'),
+          document.fonts.load('500 12px "JetBrains Mono"')
+        ]).catch(function () {});
+      }
+
+      function skipMotion() {
+        return isStatic || paused || reduceMql.matches;
+      }
+
+      /* Motion constants from beUI ease.ts */
+      var SPRING_LAYOUT = { stiffness: 360, damping: 32, mass: 0.6 };
+      var SPRING_SWAP = { stiffness: 460, damping: 30, mass: 0.55 };
+      var RING_RADIUS = 9;
+      var RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+      var TASKS = [
+        { id: 'tokens', title: 'Audit layout tokens', duration: '0.8s' },
+        { id: 'springs', title: 'Extract spring curves', duration: '1.4s' },
+        { id: 'focus', title: 'Refactor focus trap', duration: '2.1s' },
+        { id: 'viewports', title: 'Verify narrow viewports', duration: '1.1s' },
+        { id: 'report', title: 'Generate build report', duration: '0.6s' }
+      ];
+
+      var STATUS_LABELS = {
+        pending: 'Pending',
+        in_progress: 'In progress',
+        completed: 'Completed'
+      };
+
+      /* Parse URL params */
+      var openParam = params.get('open');
+      var isOpen = openParam === '0' ? false : true;
+
+      var doneParam = params.get('done');
+      var initialDone = 2;
+      if (doneParam !== null && doneParam !== '') {
+        var parsedDone = parseInt(doneParam, 10);
+        if (!isNaN(parsedDone)) {
+          initialDone = Math.max(0, Math.min(TASKS.length, parsedDone));
+        }
+      }
+
+      var statuses = TASKS.map(function (_, idx) {
+        if (idx < initialDone) return 'completed';
+        if (idx === initialDone && initialDone < TASKS.length) return 'in_progress';
+        return 'pending';
+      });
+
+      /* DOM refs */
+      var cardEl = document.getElementById('tdl-card');
+      var triggerEl = document.getElementById('tdl-trigger');
+      var ringArcEl = document.getElementById('tdl-ring-arc');
+      var ringCoreEl = document.getElementById('tdl-ring-core');
+      var ringDoneEl = document.getElementById('tdl-ring-done');
+      var summaryEl = document.getElementById('tdl-summary');
+      var liveStatusEl = document.getElementById('tdl-live-status');
+      var rollPrevEl = document.getElementById('tdl-roll-prev');
+      var rollCurEl = document.getElementById('tdl-roll-cur');
+      var chevronEl = document.getElementById('tdl-chevron');
+      var panelWrapEl = document.getElementById('tdl-panel');
+      var panelInnerEl = document.getElementById('tdl-panel-inner');
+      var listEl = document.getElementById('tdl-list');
+      var stepBtn = document.getElementById('tdl-step');
+      var runBtn = document.getElementById('tdl-run');
+      var runPlayIcon = document.getElementById('tdl-run-icon-play');
+      var runStopIcon = document.getElementById('tdl-run-icon-stop');
+      var runLabelEl = document.getElementById('tdl-run-label');
+      var resetBtn = document.getElementById('tdl-reset');
+      var announceEl = document.getElementById('tdl-live-announce');
+
+      /* Build 5 task rows */
+      var SVG_NS = 'http://www.w3.org/2000/svg';
+      function makeSvgEl(tag, attrs) {
+        var el = document.createElementNS(SVG_NS, tag);
+        Object.keys(attrs).forEach(function (k) {
+          el.setAttribute(k, String(attrs[k]));
+        });
+        return el;
+      }
+
+      var rowRefs = TASKS.map(function (task, idx) {
+        var li = document.createElement('li');
+        li.className = 'tdl-item';
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tdl-row';
+        btn.setAttribute('data-index', String(idx));
+        btn.setAttribute('data-status', statuses[idx]);
+
+        var svg = makeSvgEl('svg', {
+          class: 'tdl-icon-svg',
+          viewBox: '0 0 24 24',
+          'aria-hidden': 'true'
+        });
+        svg.appendChild(makeSvgEl('circle', { class: 'tdl-icon-pending', cx: 12, cy: 12, r: 8.5 }));
+        svg.appendChild(makeSvgEl('circle', { class: 'tdl-icon-spin-track', cx: 12, cy: 12, r: 8.5 }));
+        svg.appendChild(makeSvgEl('circle', { class: 'tdl-icon-spin-arc', cx: 12, cy: 12, r: 8.5, pathLength: 1 }));
+        svg.appendChild(makeSvgEl('circle', { class: 'tdl-icon-done-bg', cx: 12, cy: 12, r: 8.5 }));
+        svg.appendChild(makeSvgEl('path', { class: 'tdl-icon-check', pathLength: 1, d: 'M8 12.25 10.65 14.9 16.25 9.25' }));
+
+        var textWrap = document.createElement('span');
+        textWrap.className = 'tdl-row-text-wrap';
+
+        var textSpan = document.createElement('span');
+        textSpan.className = 'tdl-row-text';
+        textSpan.textContent = task.title;
+
+        var strike = document.createElement('span');
+        strike.className = 'tdl-strike';
+        strike.setAttribute('aria-hidden', 'true');
+        textSpan.appendChild(strike);
+        textWrap.appendChild(textSpan);
+
+        var meta = document.createElement('span');
+        meta.className = 'tdl-row-meta';
+
+        btn.appendChild(svg);
+        btn.appendChild(textWrap);
+        btn.appendChild(meta);
+        li.appendChild(btn);
+        listEl.appendChild(li);
+
+        return { btn: btn, meta: meta, task: task };
+      });
+
+      /* Spring Solver */
+      function stepSpring(s, cfg, dt, tolPos, tolVel) {
+        var rem = Math.min(dt, 0.064);
+        var h = 0.004;
+        while (rem > 0) {
+          var step = rem < h ? rem : h;
+          var f = -cfg.stiffness * (s.pos - s.target) - cfg.damping * s.vel;
+          s.vel += (f / cfg.mass) * step;
+          s.pos += s.vel * step;
+          rem -= step;
+        }
+        if (Math.abs(s.target - s.pos) < (tolPos || 0.002) && Math.abs(s.vel) < (tolVel || 0.01)) {
+          s.pos = s.target;
+          s.vel = 0;
+          return false;
+        }
+        return true;
+      }
+
+      function countCompleted() {
+        var n = 0;
+        for (var i = 0; i < statuses.length; i++) {
+          if (statuses[i] === 'completed') n++;
+        }
+        return n;
+      }
+
+      function hasRunningTask() {
+        for (var i = 0; i < statuses.length; i++) {
+          if (statuses[i] === 'in_progress') return true;
+        }
+        return false;
+      }
+
+      /* Animated states */
+      var lastDoneCount = countCompleted();
+      var ringSpring = { pos: lastDoneCount / TASKS.length, target: lastDoneCount / TASKS.length, vel: 0 };
+      var donePopSpring = { pos: lastDoneCount === TASKS.length ? 1 : 0, target: lastDoneCount === TASKS.length ? 1 : 0, vel: 0 };
+      var chevronSpring = { pos: isOpen ? 180 : 0, target: isOpen ? 180 : 0, vel: 0 };
+      var rollSpring = { pos: 1, target: 1, vel: 0 };
+      var rollDir = 1;
+      var clipSpring = { pos: 0, target: 0, vel: 0 };
+      var clipAnimating = false;
+      var fullPanelHeight = 0;
+
+      var rafId = 0;
+      var lastTime = 0;
+      var runTimerId = 0;
+      var isAutoRunning = false;
+
+      function measurePanelHeight() {
+        var wasHidden = panelWrapEl.hidden;
+        var prevH = panelWrapEl.style.height;
+        var prevClip = panelWrapEl.style.clipPath;
+        if (wasHidden) panelWrapEl.hidden = false;
+        panelWrapEl.style.height = 'auto';
+        panelWrapEl.style.clipPath = 'none';
+        var h = panelInnerEl.offsetHeight;
+        if (wasHidden) panelWrapEl.hidden = true;
+        panelWrapEl.style.height = prevH;
+        panelWrapEl.style.clipPath = prevClip;
+        return h;
+      }
+
+      function applyVisualFrame() {
+        /* Header circular ring */
+        var p = Math.max(0, Math.min(1, ringSpring.pos));
+        ringArcEl.setAttribute('stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - p)).toFixed(3));
+
+        /* Complete badge pop */
+        var dp = Math.max(0, donePopSpring.pos);
+        var scaleVal = 0.72 + 0.28 * dp;
+        ringDoneEl.style.opacity = Math.min(1, dp).toFixed(3);
+        ringDoneEl.style.transform = 'scale(' + scaleVal.toFixed(3) + ')';
+
+        /* Chevron rotation */
+        chevronEl.style.transform = 'rotate(' + chevronSpring.pos.toFixed(2) + 'deg)';
+
+        /* Rolling fraction digit */
+        var rp = rollSpring.pos;
+        if (rp >= 0.999 && rollSpring.vel === 0) {
+          rollCurEl.style.transform = 'translate3d(0, 0, 0)';
+          rollCurEl.style.opacity = '1';
+          rollPrevEl.style.opacity = '0';
+        } else {
+          var enterY = (1 - rp) * 16 * rollDir;
+          var exitY = -rp * 16 * rollDir;
+          rollCurEl.style.transform = 'translate3d(0, ' + enterY.toFixed(2) + 'px, 0)';
+          rollCurEl.style.opacity = Math.max(0, Math.min(1, rp)).toFixed(3);
+          rollPrevEl.style.transform = 'translate3d(0, ' + exitY.toFixed(2) + 'px, 0)';
+          rollPrevEl.style.opacity = Math.max(0, Math.min(1, 1 - rp)).toFixed(3);
+        }
+
+        /* Clip-path disclosure height */
+        if (clipAnimating) {
+          var curH = Math.max(0, clipSpring.pos);
+          var clipBottom = Math.max(0, fullPanelHeight - curH);
+          panelWrapEl.style.height = curH.toFixed(2) + 'px';
+          panelWrapEl.style.clipPath = 'inset(0 0 ' + clipBottom.toFixed(2) + 'px 0)';
+        }
+      }
+
+      function tick(now) {
+        rafId = 0;
+        if (skipMotion()) {
+          snapAll();
+          return;
+        }
+        var dt = lastTime ? (now - lastTime) / 1000 : 0.016;
+        lastTime = now;
+        var active = false;
+
+        if (stepSpring(ringSpring, SPRING_LAYOUT, dt, 0.001, 0.004)) active = true;
+        if (stepSpring(donePopSpring, SPRING_SWAP, dt, 0.002, 0.008)) active = true;
+        if (stepSpring(chevronSpring, SPRING_SWAP, dt, 0.15, 0.5)) active = true;
+        if (stepSpring(rollSpring, SPRING_SWAP, dt, 0.002, 0.008)) active = true;
+
+        if (clipAnimating) {
+          var clipStillGoing = stepSpring(clipSpring, SPRING_LAYOUT, dt, 0.35, 1.2);
+          if (clipStillGoing) {
+            active = true;
+          } else {
+            clipAnimating = false;
+            panelWrapEl.removeAttribute('data-closing');
+            if (isOpen) {
+              panelWrapEl.hidden = false;
+              panelWrapEl.style.height = 'auto';
+              panelWrapEl.style.clipPath = 'none';
+              panelInnerEl.style.opacity = '1';
+            } else {
+              panelWrapEl.hidden = true;
+              panelWrapEl.style.height = '0px';
+              panelWrapEl.style.clipPath = 'none';
+              panelInnerEl.style.opacity = '0';
+            }
+          }
+        }
+
+        applyVisualFrame();
+
+        if (active) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          lastTime = 0;
+        }
+      }
+
+      function ensureLoop() {
+        if (rafId || skipMotion()) return;
+        lastTime = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function syncDOM(announceMsg) {
+        var done = countCompleted();
+        var allDone = done === TASKS.length;
+        var running = hasRunningTask();
+
+        cardEl.setAttribute('data-complete', allDone ? 'true' : 'false');
+        triggerEl.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        summaryEl.textContent = done + ' of ' + TASKS.length + ' completed';
+
+        ringCoreEl.style.opacity = (!allDone && running) ? '1' : '0';
+
+        if (allDone) {
+          liveStatusEl.hidden = false;
+          liveStatusEl.setAttribute('data-state', 'done');
+          liveStatusEl.textContent = 'Done';
+        } else if (running) {
+          liveStatusEl.hidden = false;
+          liveStatusEl.setAttribute('data-state', 'running');
+          liveStatusEl.textContent = 'Running';
+        } else {
+          liveStatusEl.hidden = true;
+          liveStatusEl.setAttribute('data-state', 'idle');
+          liveStatusEl.textContent = '';
+        }
+
+        /* Update rolling digit if count changed */
+        if (done !== lastDoneCount) {
+          rollDir = done > lastDoneCount ? 1 : -1;
+          rollPrevEl.textContent = String(lastDoneCount);
+          rollCurEl.textContent = String(done);
+          lastDoneCount = done;
+          if (!skipMotion()) {
+            rollSpring.pos = 0;
+            rollSpring.target = 1;
+            rollSpring.vel = 0;
+          } else {
+            rollSpring.pos = 1;
+            rollSpring.target = 1;
+            rollSpring.vel = 0;
+          }
+        } else {
+          rollCurEl.textContent = String(done);
+        }
+
+        /* Rows */
+        rowRefs.forEach(function (ref, idx) {
+          var st = statuses[idx];
+          ref.btn.setAttribute('data-status', st);
+          ref.btn.setAttribute(
+            'aria-label',
+            ref.task.title + ' — ' + STATUS_LABELS[st] + '. Click to cycle status.'
+          );
+          if (st === 'completed') {
+            ref.meta.textContent = ref.task.duration;
+          } else if (st === 'in_progress') {
+            ref.meta.textContent = 'active';
+          } else {
+            ref.meta.textContent = '';
+          }
+        });
+
+        /* Controls */
+        stepBtn.disabled = allDone || isAutoRunning;
+        runBtn.setAttribute('aria-pressed', isAutoRunning ? 'true' : 'false');
+        runPlayIcon.hidden = isAutoRunning;
+        runStopIcon.hidden = !isAutoRunning;
+        runLabelEl.textContent = isAutoRunning ? 'Stop' : 'Run plan';
+
+        /* Spring targets */
+        ringSpring.target = done / TASKS.length;
+        donePopSpring.target = allDone ? 1 : 0;
+        chevronSpring.target = isOpen ? 180 : 0;
+
+        if (announceMsg) {
+          announceEl.textContent = announceMsg;
+        }
+      }
+
+      function snapAll() {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        lastTime = 0;
+        clipAnimating = false;
+        panelWrapEl.removeAttribute('data-closing');
+
+        var done = countCompleted();
+        var allDone = done === TASKS.length;
+
+        ringSpring.pos = ringSpring.target = done / TASKS.length;
+        ringSpring.vel = 0;
+
+        donePopSpring.pos = donePopSpring.target = allDone ? 1 : 0;
+        donePopSpring.vel = 0;
+
+        chevronSpring.pos = chevronSpring.target = isOpen ? 180 : 0;
+        chevronSpring.vel = 0;
+
+        rollSpring.pos = rollSpring.target = 1;
+        rollSpring.vel = 0;
+
+        if (isOpen) {
+          panelWrapEl.hidden = false;
+          panelWrapEl.style.height = 'auto';
+          panelWrapEl.style.clipPath = 'none';
+          panelInnerEl.style.opacity = '1';
+        } else {
+          panelWrapEl.hidden = true;
+          panelWrapEl.style.height = '0px';
+          panelWrapEl.style.clipPath = 'none';
+          panelInnerEl.style.opacity = '0';
+        }
+
+        syncDOM();
+        applyVisualFrame();
+      }
+
+      function setOpen(nextOpen, announce) {
+        if (nextOpen === isOpen) return;
+        isOpen = nextOpen;
+
+        if (skipMotion()) {
+          snapAll();
+          if (announce) announceEl.textContent = isOpen ? 'Task list expanded' : 'Task list collapsed';
+          return;
+        }
+
+        var startH = panelWrapEl.hidden ? 0 : panelWrapEl.getBoundingClientRect().height;
+        fullPanelHeight = measurePanelHeight();
+
+        panelWrapEl.hidden = false;
+        clipAnimating = true;
+        clipSpring.pos = startH;
+        clipSpring.target = isOpen ? fullPanelHeight : 0;
+
+        if (isOpen) {
+          panelWrapEl.removeAttribute('data-closing');
+          panelInnerEl.style.opacity = '1';
+        } else {
+          panelWrapEl.setAttribute('data-closing', 'true');
+          panelInnerEl.style.opacity = '0';
+        }
+
+        syncDOM(announce ? (isOpen ? 'Task list expanded' : 'Task list collapsed') : '');
+        ensureLoop();
+      }
+
+      function stopAutoRun() {
+        if (runTimerId) {
+          clearTimeout(runTimerId);
+          runTimerId = 0;
+        }
+        isAutoRunning = false;
+      }
+
+      function stepForward() {
+        var inProgIdx = statuses.indexOf('in_progress');
+        var nextPendingIdx = -1;
+        var msg = '';
+
+        if (inProgIdx !== -1) {
+          statuses[inProgIdx] = 'completed';
+          nextPendingIdx = statuses.indexOf('pending');
+          if (nextPendingIdx !== -1) {
+            statuses[nextPendingIdx] = 'in_progress';
+            msg = 'Completed ' + TASKS[inProgIdx].title + '. Started ' + TASKS[nextPendingIdx].title + '.';
+          } else {
+            msg = 'Completed ' + TASKS[inProgIdx].title + '. All tasks completed.';
+          }
+        } else {
+          nextPendingIdx = statuses.indexOf('pending');
+          if (nextPendingIdx === -1) return false;
+          statuses[nextPendingIdx] = 'in_progress';
+          msg = 'Started ' + TASKS[nextPendingIdx].title + '.';
+        }
+
+        syncDOM(msg);
+        if (skipMotion()) {
+          snapAll();
+        } else {
+          ensureLoop();
+        }
+        return countCompleted() < TASKS.length;
+      }
+
+      function scheduleNextAutoStep() {
+        if (!isAutoRunning || isStatic || paused) {
+          stopAutoRun();
+          syncDOM();
+          return;
+        }
+        runTimerId = setTimeout(function () {
+          runTimerId = 0;
+          if (!isAutoRunning) return;
+          var moreLeft = stepForward();
+          if (moreLeft) {
+            scheduleNextAutoStep();
+          } else {
+            stopAutoRun();
+            syncDOM('Plan complete: 5 of 5 tasks completed.');
+            if (!skipMotion()) ensureLoop();
+          }
+        }, 720);
+      }
+
+      function toggleRunPlan() {
+        if (isStatic) return;
+        if (isAutoRunning) {
+          stopAutoRun();
+          syncDOM('Plan run paused.');
+          return;
+        }
+        if (countCompleted() === TASKS.length) {
+          for (var i = 0; i < statuses.length; i++) statuses[i] = 'pending';
+        }
+        if (!isOpen) setOpen(true, false);
+        isAutoRunning = true;
+        if (!hasRunningTask()) {
+          stepForward();
+        } else {
+          syncDOM('Running task plan.');
+        }
+        scheduleNextAutoStep();
+      }
+
+      function resetPlan() {
+        stopAutoRun();
+        for (var i = 0; i < statuses.length; i++) {
+          statuses[i] = 'pending';
+        }
+        if (!isOpen) {
+          setOpen(true, false);
+        }
+        syncDOM('Plan reset. 0 of 5 tasks completed.');
+        if (skipMotion()) {
+          snapAll();
+        } else {
+          ensureLoop();
+        }
+      }
+
+      /* Event bindings */
+      triggerEl.addEventListener('click', function () {
+        setOpen(!isOpen, true);
+      });
+
+      rowRefs.forEach(function (ref, idx) {
+        ref.btn.addEventListener('click', function () {
+          stopAutoRun();
+          var cur = statuses[idx];
+          var next = cur === 'pending' ? 'in_progress' : (cur === 'in_progress' ? 'completed' : 'pending');
+          statuses[idx] = next;
+          syncDOM(ref.task.title + ' set to ' + STATUS_LABELS[next] + '.');
+          if (skipMotion()) {
+            snapAll();
+          } else {
+            ensureLoop();
+          }
+        });
+      });
+
+      stepBtn.addEventListener('click', function () {
+        stopAutoRun();
+        if (!isOpen) setOpen(true, false);
+        stepForward();
+      });
+
+      runBtn.addEventListener('click', toggleRunPlan);
+      resetBtn.addEventListener('click', resetPlan);
+
+      if (reduceMql.addEventListener) {
+        reduceMql.addEventListener('change', function () {
+          if (reduceMql.matches) snapAll();
+        });
+      }
+
+      window.addEventListener('cui:pause', function () {
+        paused = true;
+        stopAutoRun();
+        snapAll();
+      });
+
+      window.addEventListener('cui:resume', function () {
+        paused = false;
+      });
+
+      /* Initial render (0 idle rAF) */
+      snapAll();
+    })();
+  </script>
+</body>
+</html>
