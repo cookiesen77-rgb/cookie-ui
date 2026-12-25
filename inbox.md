@@ -6,6 +6,8 @@
 
 ## 外部来源
 
+- [ ] https://github.com/meta/astryx （文档 https://astryx.atmeta.com ）— Meta 开源 MIT 设计系统（CSS 变量无包裹换肤、开放内部原语与 swizzle、页面 Patterns、面向 Agent 的 CLI 与约定）— `component-recipes.md` / `project-contract.md` / `ux-flow.md`（2026-12-25）
+
 - [ ] https://github.com/oil-oil/oil-ui `skills/oil-motion-effect/references/`（`patterns-*.md`、`principles.md`、`check.md`）— 已读 `feel.md` 并吸收零初速弹簧判据，旧条目的 `motion.md` 等四份不存在 — 按需续读（2026-12-24）
 - [ ] https://github.com/meodai/skill.color-expert 、https://github.com/dominikmartn/hue — 配色与色彩空间 — 可能需要新建配色细则（2026-12-18）
 - [ ] https://github.com/addyosmani/web-quality-skills （`web-quality-audit`、`accessibility`）— 审计流程 — `qa-rubric.md`（2026-12-18）
