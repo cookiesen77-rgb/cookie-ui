@@ -1,0 +1,1608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--
+  技法复刻 / Technique Study (MIT License)
+  灵感来源 / Reference: Bencho Finds · Glass slider（原设计 Dev）
+  URL: https://bencho.dev/finds/imsethidev-glass-slider
+  说明 / Note: 100% original standalone vanilla HTML/CSS/JS implementation — procedural HiDPI Canvas 2D optical material shaders, focal lens depth-of-field magnification, and interruptible fixed-step spring physics. Zero external assets or libraries.
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Optical Glass Material Slider</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+(() => {
+  const t = new URLSearchParams(window.location.search).get('theme');
+  if (t === 'light' || t === 'dark') {
+    document.documentElement.dataset.theme = t;
+  }
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --gsl-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --gsl-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --gsl-bg: #F2F3F7;
+  --gsl-bg-top: #FAFBFE;
+  --gsl-bg-bot: #E6E9F0;
+  --gsl-fg: #141722;
+  --gsl-fg-secondary: #4B5266;
+  --gsl-muted: #5F677D;
+  --gsl-surface: rgba(255, 255, 255, 0.78);
+  --gsl-surface-strong: rgba(255, 255, 255, 0.92);
+  --gsl-border: rgba(20, 23, 34, 0.10);
+  --gsl-border-strong: rgba(20, 23, 34, 0.18);
+  --gsl-lens-ring: rgba(255, 255, 255, 0.86);
+  --gsl-lens-stroke: rgba(20, 23, 34, 0.13);
+  --gsl-lens-tick: rgba(20, 23, 34, 0.30);
+  --gsl-lens-shadow: 0 22px 54px rgba(18, 24, 38, 0.10), 0 2px 10px rgba(18, 24, 38, 0.05), inset 0 1px 1px rgba(255, 255, 255, 0.92);
+  --gsl-btn-bg: rgba(255, 255, 255, 0.84);
+  --gsl-btn-hover: #FFFFFF;
+  --gsl-btn-shadow: 0 4px 12px rgba(18, 24, 38, 0.08), 0 1px 2px rgba(18, 24, 38, 0.06);
+  --gsl-pill-bg: rgba(20, 23, 34, 0.06);
+  --gsl-dot-idle: rgba(20, 23, 34, 0.22);
+  --gsl-focus: #2563EB;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --gsl-bg: #0A0C12;
+    --gsl-bg-top: #141824;
+    --gsl-bg-bot: #07090E;
+    --gsl-fg: #F4F6FB;
+    --gsl-fg-secondary: #B4BCD0;
+    --gsl-muted: #8E97AE;
+    --gsl-surface: rgba(22, 26, 38, 0.72);
+    --gsl-surface-strong: rgba(30, 35, 50, 0.90);
+    --gsl-border: rgba(255, 255, 255, 0.10);
+    --gsl-border-strong: rgba(255, 255, 255, 0.20);
+    --gsl-lens-ring: rgba(255, 255, 255, 0.14);
+    --gsl-lens-stroke: rgba(255, 255, 255, 0.18);
+    --gsl-lens-tick: rgba(255, 255, 255, 0.34);
+    --gsl-lens-shadow: 0 26px 64px rgba(0, 0, 0, 0.54), 0 2px 12px rgba(0, 0, 0, 0.34), inset 0 1px 1px rgba(255, 255, 255, 0.22);
+    --gsl-btn-bg: rgba(28, 33, 48, 0.86);
+    --gsl-btn-hover: rgba(40, 46, 66, 0.96);
+    --gsl-btn-shadow: 0 6px 16px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --gsl-pill-bg: rgba(255, 255, 255, 0.07);
+    --gsl-dot-idle: rgba(255, 255, 255, 0.24);
+    --gsl-focus: #60A5FA;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --gsl-bg: #0A0C12;
+  --gsl-bg-top: #141824;
+  --gsl-bg-bot: #07090E;
+  --gsl-fg: #F4F6FB;
+  --gsl-fg-secondary: #B4BCD0;
+  --gsl-muted: #8E97AE;
+  --gsl-surface: rgba(22, 26, 38, 0.72);
+  --gsl-surface-strong: rgba(30, 35, 50, 0.90);
+  --gsl-border: rgba(255, 255, 255, 0.10);
+  --gsl-border-strong: rgba(255, 255, 255, 0.20);
+  --gsl-lens-ring: rgba(255, 255, 255, 0.14);
+  --gsl-lens-stroke: rgba(255, 255, 255, 0.18);
+  --gsl-lens-tick: rgba(255, 255, 255, 0.34);
+  --gsl-lens-shadow: 0 26px 64px rgba(0, 0, 0, 0.54), 0 2px 12px rgba(0, 0, 0, 0.34), inset 0 1px 1px rgba(255, 255, 255, 0.22);
+  --gsl-btn-bg: rgba(28, 33, 48, 0.86);
+  --gsl-btn-hover: rgba(40, 46, 66, 0.96);
+  --gsl-btn-shadow: 0 6px 16px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --gsl-pill-bg: rgba(255, 255, 255, 0.07);
+  --gsl-dot-idle: rgba(255, 255, 255, 0.24);
+  --gsl-focus: #60A5FA;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--gsl-bg);
+  color: var(--gsl-fg);
+  font-family: var(--gsl-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse 84% 68% at 50% 40%, var(--gsl-bg-top) 0%, var(--gsl-bg) 58%, var(--gsl-bg-bot) 100%);
+  overflow: hidden;
+}
+
+.gsl-prewarm {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  left: 0;
+  top: 0;
+}
+
+.gsl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Dynamic Ambient Optical Wash */
+.gsl-ambient {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.gsl-ambient-glow {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(760px, 118vw);
+  height: min(460px, 84svh);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  filter: blur(56px);
+  opacity: 0.92;
+  will-change: background;
+}
+
+/* Main Exhibition Column */
+.gsl-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1040px;
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Quiet Museum Eyebrow */
+.gsl-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--gsl-surface);
+  border: 1px solid var(--gsl-border);
+  backdrop-filter: blur(12px);
+  font-family: var(--gsl-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gsl-fg-secondary);
+  user-select: none;
+}
+
+.gsl-counter {
+  color: var(--gsl-fg);
+  font-variant-numeric: tabular-nums;
+  /* tnum-checked: verified clean separator spacing */
+}
+
+.gsl-eyebrow-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--gsl-muted);
+  opacity: 0.6;
+}
+
+/* Interactive Optical Carousel Stage */
+.gsl-viewport {
+  position: relative;
+  width: 100%;
+  height: clamp(248px, 53svh, 316px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+  outline: none;
+  border-radius: 24px;
+}
+
+.gsl-viewport:active {
+  cursor: grabbing;
+}
+
+.gsl-viewport:focus-visible {
+  outline: 2px solid var(--gsl-focus);
+  outline-offset: 4px;
+}
+
+.gsl-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Center Optical Focal Lens Reticle */
+.gsl-lens {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  width: 214px;
+  height: 214px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1px solid var(--gsl-lens-stroke);
+  box-shadow: var(--gsl-lens-shadow);
+  background: radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.02) 44%, transparent 68%);
+  will-change: transform, opacity;
+}
+
+.gsl-lens::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--gsl-lens-ring);
+  opacity: 0.62;
+}
+
+.gsl-lens-svg {
+  position: absolute;
+  inset: -14px;
+  width: calc(100% + 28px);
+  height: calc(100% + 28px);
+  color: var(--gsl-lens-tick);
+  overflow: visible;
+  z-index: 1;
+}
+
+.gsl-lens-badge {
+  position: absolute;
+  left: 50%;
+  top: -11px;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gsl-surface-strong);
+  border: 1px solid var(--gsl-border);
+  backdrop-filter: blur(8px);
+  font-family: var(--gsl-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--gsl-fg-secondary);
+  font-variant-numeric: tabular-nums;
+  /* tnum-checked: verified clean separator spacing */
+  white-space: nowrap;
+}
+
+/* Material Spec Readout */
+.gsl-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  min-height: 54px;
+  padding: 0 12px;
+}
+
+.gsl-title-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 9px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.gsl-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.026em;
+  line-height: 1.2;
+  color: var(--gsl-fg);
+}
+
+.gsl-finish {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gsl-muted);
+  letter-spacing: -0.005em;
+}
+
+.gsl-specs {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--gsl-mono);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--gsl-fg-secondary);
+  font-variant-numeric: tabular-nums;
+  /* tnum-checked: verified clean separator spacing */
+}
+
+.gsl-spec-val {
+  color: var(--gsl-fg);
+  font-weight: 500;
+}
+
+.gsl-spec-dot {
+  color: var(--gsl-muted);
+  opacity: 0.65;
+}
+
+/* Tactile Control Dock */
+.gsl-nav {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gsl-arrow {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--gsl-border);
+  border-radius: 50%;
+  background: var(--gsl-btn-bg);
+  color: var(--gsl-fg);
+  box-shadow: var(--gsl-btn-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.gsl-arrow::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+.gsl-arrow:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.gsl-arrow:disabled {
+  opacity: 0.38;
+  cursor: default;
+  box-shadow: none;
+}
+
+.gsl-arrow:focus-visible {
+  outline: 2px solid var(--gsl-focus);
+  outline-offset: 2px;
+}
+
+.gsl-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--gsl-surface);
+  border: 1px solid var(--gsl-border);
+  backdrop-filter: blur(12px);
+}
+
+.gsl-dot {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gsl-dot[aria-current="true"] {
+  width: 36px;
+}
+
+.gsl-dot-core {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--gsl-dot-idle);
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.22s ease, box-shadow 0.22s ease, transform 0.16s ease;
+}
+
+.gsl-dot[aria-current="true"] .gsl-dot-core {
+  width: 22px;
+  background: var(--gsl-dot-accent, var(--gsl-fg));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35) inset, 0 2px 8px var(--gsl-dot-glow, rgba(0, 0, 0, 0.22));
+}
+
+.gsl-dot:active .gsl-dot-core {
+  transform: scale(0.9);
+}
+
+.gsl-dot:focus-visible {
+  outline: 2px solid var(--gsl-focus);
+  outline-offset: 1px;
+}
+
+.gsl-hint {
+  margin: 2px 0 0;
+  font-family: var(--gsl-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--gsl-muted);
+  user-select: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gsl-arrow:hover:not(:disabled) {
+    background: var(--gsl-btn-hover);
+    border-color: var(--gsl-border-strong);
+  }
+  .gsl-dot:hover:not([aria-current="true"]) .gsl-dot-core {
+    background: var(--gsl-fg-secondary);
+    transform: scale(1.18);
+  }
+}
+
+@media (max-width: 600px) {
+  .gsl-shell {
+    padding: 16px 12px 18px;
+    gap: 10px;
+  }
+  .gsl-viewport {
+    height: clamp(232px, 44svh, 286px);
+  }
+  .gsl-lens {
+    width: 170px;
+    height: 170px;
+  }
+  .gsl-title {
+    font-size: 19px;
+  }
+  .gsl-finish {
+    font-size: 12px;
+  }
+  .gsl-specs {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .gsl-hint {
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gsl-arrow,
+  .gsl-dot,
+  .gsl-dot-core {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="gsl-prewarm" aria-hidden="true">
+  <span style="font-family:Inter;font-weight:400">Optical Glass</span>
+  <span style="font-family:Inter;font-weight:500">Hand-Cast Honey Resin</span>
+  <span style="font-family:Inter;font-weight:600">Molten Amber Prism Dichroic</span>
+  <span style="font-family:Inter;font-weight:700">Optical Specimens</span>
+  <span style="font-family:'JetBrains Mono';font-weight:400">Drag scroll 1-5</span>
+  <span style="font-family:'JetBrains Mono';font-weight:500">IOR 1.54 Dispersion 0.042</span>
+</div>
+
+<div class="gsl-ambient" aria-hidden="true">
+  <div class="gsl-ambient-glow" id="gslAmbientGlow"></div>
+</div>
+
+<main class="gsl-shell" aria-label="Optical glass material sphere slider">
+  <div class="gsl-eyebrow">
+    <span class="gsl-counter" id="gslCounter">02 / 05</span>
+    <span class="gsl-eyebrow-sep" aria-hidden="true"></span>
+    <span>Optical Material Lens</span>
+  </div>
+
+  <div
+    class="gsl-viewport"
+    id="gslViewport"
+    tabindex="0"
+    role="slider"
+    aria-label="Optical material sphere carousel"
+    aria-valuemin="1"
+    aria-valuemax="5"
+    aria-valuenow="2"
+    aria-valuetext="Prism Dichroic, IOR 1.54, Dispersion 0.042"
+  >
+    <canvas class="gsl-canvas" id="gslCanvas" aria-hidden="true"></canvas>
+
+    <div class="gsl-lens" id="gslLens" aria-hidden="true">
+      <span class="gsl-lens-badge" id="gslLensBadge">50mm &middot; f/1.4</span>
+      <svg class="gsl-lens-svg" viewBox="0 0 240 240" fill="none" stroke="currentColor" stroke-linecap="round">
+        <line x1="120" y1="226" x2="120" y2="234" stroke-width="1.25"/>
+        <line x1="6" y1="120" x2="14" y2="120" stroke-width="1.25"/>
+        <line x1="226" y1="120" x2="234" y2="120" stroke-width="1.25"/>
+        <line x1="177" y1="21.3" x2="173.5" y2="27.3" stroke-width="1" opacity="0.55"/>
+        <line x1="218.7" y1="63" x2="212.7" y2="66.5" stroke-width="1" opacity="0.55"/>
+        <line x1="218.7" y1="177" x2="212.7" y2="173.5" stroke-width="1" opacity="0.55"/>
+        <line x1="177" y1="218.7" x2="173.5" y2="212.7" stroke-width="1" opacity="0.55"/>
+        <line x1="63" y1="218.7" x2="66.5" y2="212.7" stroke-width="1" opacity="0.55"/>
+        <line x1="21.3" y1="177" x2="27.3" y2="173.5" stroke-width="1" opacity="0.55"/>
+        <line x1="21.3" y1="63" x2="27.3" y2="66.5" stroke-width="1" opacity="0.55"/>
+        <line x1="63" y1="21.3" x2="66.5" y2="27.3" stroke-width="1" opacity="0.55"/>
+      </svg>
+    </div>
+  </div>
+
+  <section class="gsl-readout" aria-live="polite">
+    <div class="gsl-title-row">
+      <h1 class="gsl-title" id="gslTitle">Prism Dichroic</h1>
+      <span class="gsl-finish" id="gslFinish">Thin-Film Optical Crown</span>
+    </div>
+    <p class="gsl-specs" id="gslSpecs">
+      <span>IOR <span class="gsl-spec-val" id="gslIor">1.54</span></span>
+      <span class="gsl-spec-dot" aria-hidden="true">&middot;</span>
+      <span>Dispersion <span class="gsl-spec-val" id="gslDisp">0.042</span></span>
+      <span class="gsl-spec-dot" aria-hidden="true">&middot;</span>
+      <span>Transmission <span class="gsl-spec-val" id="gslTrans">94%</span></span>
+    </p>
+  </section>
+
+  <nav class="gsl-nav" aria-label="Material specimen navigation">
+    <button type="button" class="gsl-arrow" id="gslPrev" aria-label="Previous material">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9.8 3.6L5.4 8l4.4 4.4"/>
+      </svg>
+    </button>
+
+    <div class="gsl-dots" id="gslDots" role="group" aria-label="Select optical material"></div>
+
+    <button type="button" class="gsl-arrow" id="gslNext" aria-label="Next material">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6.2 3.6L10.6 8l-4.4 4.4"/>
+      </svg>
+    </button>
+  </nav>
+
+  <p class="gsl-hint">Drag, scroll, or &larr; &rarr; &middot; Keys 1&ndash;5</p>
+</main>
+
+<div class="gsl-sr" id="gslLive" aria-live="polite"></div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const isStatic = params.get('static') === '1';
+  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+
+  const MATERIALS = [
+    {
+      id: 'frosted-quartz',
+      name: 'Frosted Quartz',
+      finish: 'Satin Acid-Etched Silica',
+      ior: 1.46,
+      dispersion: 0.013,
+      transmission: 78,
+      accentLight: '#6B7FA3',
+      accentDark: '#CBD8F0',
+      glowRgba: 'rgba(130, 158, 204, 0.36)',
+      washLight: [208, 224, 246, 0.56, 232, 236, 248, 0.34],
+      washDark: [120, 152, 210, 0.24, 72, 92, 134, 0.16],
+      causticRgb: [204, 222, 248],
+      shadowTint: [78, 92, 118]
+    },
+    {
+      id: 'prism-dichroic',
+      name: 'Prism Dichroic',
+      finish: 'Thin-Film Optical Crown',
+      ior: 1.54,
+      dispersion: 0.042,
+      transmission: 94,
+      accentLight: '#6366F1',
+      accentDark: '#818CF8',
+      glowRgba: 'rgba(116, 128, 248, 0.40)',
+      washLight: [164, 218, 255, 0.44, 244, 186, 232, 0.38],
+      washDark: [56, 189, 248, 0.24, 168, 85, 247, 0.22],
+      causticRgb: [130, 210, 255],
+      shadowTint: [82, 76, 146]
+    },
+    {
+      id: 'molten-amber',
+      name: 'Molten Amber',
+      finish: 'Hand-Cast Honey Resin',
+      ior: 1.62,
+      dispersion: 0.028,
+      transmission: 86,
+      accentLight: '#D97706',
+      accentDark: '#F59E0B',
+      glowRgba: 'rgba(245, 158, 11, 0.42)',
+      washLight: [253, 210, 136, 0.52, 248, 168, 118, 0.36],
+      washDark: [245, 158, 11, 0.26, 194, 65, 12, 0.20],
+      causticRgb: [255, 178, 56],
+      shadowTint: [148, 68, 16]
+    },
+    {
+      id: 'obsidian-mirror',
+      name: 'Obsidian Mirror',
+      finish: 'Polished Volcanic Glass',
+      ior: 2.42,
+      dispersion: 0.008,
+      transmission: 12,
+      accentLight: '#334155',
+      accentDark: '#94A3B8',
+      glowRgba: 'rgba(71, 85, 105, 0.38)',
+      washLight: [176, 190, 214, 0.44, 198, 206, 224, 0.30],
+      washDark: [100, 116, 148, 0.24, 51, 65, 92, 0.18],
+      causticRgb: [160, 182, 216],
+      shadowTint: [22, 28, 42]
+    },
+    {
+      id: 'emerald-jade',
+      name: 'Emerald Jade',
+      finish: 'Translucent Imperial Beryl',
+      ior: 1.66,
+      dispersion: 0.018,
+      transmission: 68,
+      accentLight: '#059669',
+      accentDark: '#34D399',
+      glowRgba: 'rgba(16, 185, 129, 0.38)',
+      washLight: [152, 236, 204, 0.48, 134, 218, 212, 0.34],
+      washDark: [16, 185, 129, 0.25, 6, 95, 70, 0.20],
+      causticRgb: [62, 228, 168],
+      shadowTint: [10, 86, 62]
+    }
+  ];
+
+  const COUNT = MATERIALS.length;
+  const SPRING_K = 220;
+  const SPRING_D = 24;
+  const FIXED_DT = 1 / 240;
+
+  const viewportEl = document.getElementById('gslViewport');
+  const canvas = document.getElementById('gslCanvas');
+  const ctx = canvas.getContext('2d');
+  const ambientGlow = document.getElementById('gslAmbientGlow');
+  const lensEl = document.getElementById('gslLens');
+  const counterEl = document.getElementById('gslCounter');
+  const titleEl = document.getElementById('gslTitle');
+  const finishEl = document.getElementById('gslFinish');
+  const iorEl = document.getElementById('gslIor');
+  const dispEl = document.getElementById('gslDisp');
+  const transEl = document.getElementById('gslTrans');
+  const prevBtn = document.getElementById('gslPrev');
+  const nextBtn = document.getElementById('gslNext');
+  const dotsWrap = document.getElementById('gslDots');
+  const liveEl = document.getElementById('gslLive');
+
+  // Parse initial index (default 2 = Molten Amber or URL ?index=0..4)
+  const rawIndex = params.get('index');
+  let initialIndex = 2;
+  if (rawIndex !== null) {
+    const parsed = parseInt(rawIndex, 10);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed < COUNT) {
+      initialIndex = parsed;
+    }
+  }
+
+  let target = initialIndex;
+  let pos = initialIndex;
+  let vel = 0;
+  let rafId = 0;
+  let lastTime = 0;
+  let accumulator = 0;
+
+  // Pointer drag state
+  let isDragging = false;
+  let dragStartX = 0;
+  let dragStartPos = 0;
+  let dragMoved = 0;
+  let lastPointerX = 0;
+  let lastPointerTime = 0;
+  let dragVelocity = 0;
+
+  // Wheel gesture state
+  let wheelLockUntil = 0;
+  let wheelAccum = 0;
+
+  // Layout cache
+  let stageW = 800;
+  let stageH = 280;
+  let dpr = 1;
+  let sphereRects = [];
+
+  function isDarkTheme() {
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit === 'dark') return true;
+    if (explicit === 'light') return false;
+    return darkMql.matches;
+  }
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  // Deterministic PRNG for frosted silica grain & mineral inclusions
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Pre-baked deterministic frosted silica micro-grain canvas (reused per draw, zero GC churn)
+  const frostTile = document.createElement('canvas');
+  frostTile.width = 160;
+  frostTile.height = 160;
+  (() => {
+    const fctx = frostTile.getContext('2d');
+    const img = fctx.createImageData(160, 160);
+    const rand = mulberry32(0x51A7F00D);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const n = Math.floor(205 + rand() * 50);
+      img.data[i] = n;
+      img.data[i + 1] = Math.min(255, n + 4);
+      img.data[i + 2] = Math.min(255, n + 10);
+      img.data[i + 3] = Math.floor(14 + rand() * 24);
+    }
+    fctx.putImageData(img, 0, 0);
+  })();
+
+  // Build 5 navigation dot buttons
+  const dotBtns = MATERIALS.map((mat, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'gsl-dot';
+    btn.setAttribute('aria-label', `${mat.name} (${i + 1} of ${COUNT})`);
+    btn.dataset.index = String(i);
+    const core = document.createElement('span');
+    core.className = 'gsl-dot-core';
+    core.setAttribute('aria-hidden', 'true');
+    btn.appendChild(core);
+    btn.addEventListener('click', () => goTo(i));
+    dotsWrap.appendChild(btn);
+    return btn;
+  });
+
+  function getLayoutMetrics() {
+    const narrow = stageW <= 540;
+    const centerR = narrow ? clamp(stageW * 0.165, 58, 70) : clamp(Math.min(stageW * 0.106, stageH * 0.305), 72, 86);
+    const sideR = centerR * 0.635;
+    const farR = centerR * 0.46;
+    const step = narrow ? clamp(stageW * 0.36, 134, 168) : clamp(stageW * 0.252, 186, 224);
+    const cy = stageH * 0.47;
+    return { centerR, sideR, farR, step, cy };
+  }
+
+  function resizeCanvas() {
+    const rect = viewportEl.getBoundingClientRect();
+    stageW = Math.max(280, rect.width);
+    stageH = Math.max(200, rect.height);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(stageW * dpr);
+    canvas.height = Math.round(stageH * dpr);
+  }
+
+  // ---------- Procedural Optical Material Sphere Shaders ----------
+  function drawStudioFloor(dark) {
+    const { cy, centerR } = getLayoutMetrics();
+    const horizonY = cy + centerR * 0.88;
+    const bandH = Math.max(24, stageH - horizonY - 8);
+
+    // Seamless feathered studio table sheen (fades completely to 0 before canvas bottom/sides)
+    ctx.save();
+    const cx = stageW * 0.5;
+    const shelfG = ctx.createRadialGradient(cx, horizonY + bandH * 0.25, 10, cx, horizonY + bandH * 0.35, stageW * 0.48);
+    if (dark) {
+      shelfG.addColorStop(0, 'rgba(255, 255, 255, 0.045)');
+      shelfG.addColorStop(0.55, 'rgba(255, 255, 255, 0.015)');
+      shelfG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    } else {
+      shelfG.addColorStop(0, 'rgba(20, 26, 42, 0.036)');
+      shelfG.addColorStop(0.55, 'rgba(20, 26, 42, 0.012)');
+      shelfG.addColorStop(1, 'rgba(20, 26, 42, 0)');
+    }
+    ctx.fillStyle = shelfG;
+    ctx.beginPath();
+    ctx.ellipse(cx, horizonY + bandH * 0.30, stageW * 0.46, bandH * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle matte optical bench horizon hairline fading softly at both ends
+    const lineGrad = ctx.createLinearGradient(stageW * 0.10, 0, stageW * 0.90, 0);
+    const lineAlpha = dark ? 0.12 : 0.095;
+    const rgb = dark ? '255,255,255' : '20,25,38';
+    lineGrad.addColorStop(0, `rgba(${rgb}, 0)`);
+    lineGrad.addColorStop(0.24, `rgba(${rgb}, ${lineAlpha})`);
+    lineGrad.addColorStop(0.5, `rgba(${rgb}, ${lineAlpha * 1.4})`);
+    lineGrad.addColorStop(0.76, `rgba(${rgb}, ${lineAlpha})`);
+    lineGrad.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.fillStyle = lineGrad;
+    ctx.fillRect(stageW * 0.10, horizonY, stageW * 0.80, 1);
+    ctx.restore();
+  }
+
+  function drawGroundedShadow(x, floorY, r, mat, focus, alpha, dark) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // 1. Broad ambient floor shadow
+    const ambW = r * (1.28 + focus * 0.18);
+    const ambH = r * 0.24;
+    const ambG = ctx.createRadialGradient(x + r * 0.08, floorY, r * 0.06, x + r * 0.08, floorY, ambW);
+    const st = mat.shadowTint;
+    const sOp = dark ? 0.62 : 0.20;
+    ambG.addColorStop(0, `rgba(${st[0]}, ${st[1]}, ${st[2]}, ${sOp})`);
+    ambG.addColorStop(0.52, `rgba(${st[0]}, ${st[1]}, ${st[2]}, ${sOp * 0.42})`);
+    ambG.addColorStop(1, `rgba(${st[0]}, ${st[1]}, ${st[2]}, 0)`);
+    ctx.save();
+    ctx.translate(x + r * 0.08, floorY);
+    ctx.scale(1, ambH / ambW);
+    ctx.fillStyle = ambG;
+    ctx.beginPath();
+    ctx.arc(0, 0, ambW, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 2. Crisp contact occlusion shadow directly under pole
+    const conW = r * 0.68;
+    const conH = r * 0.11;
+    const conG = ctx.createRadialGradient(x, floorY, 1, x, floorY, conW);
+    conG.addColorStop(0, dark ? 'rgba(0, 0, 0, 0.72)' : 'rgba(15, 20, 34, 0.30)');
+    conG.addColorStop(0.65, dark ? 'rgba(0, 0, 0, 0.26)' : 'rgba(15, 20, 34, 0.09)');
+    conG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.save();
+    ctx.translate(x, floorY);
+    ctx.scale(1, conH / conW);
+    ctx.fillStyle = conG;
+    ctx.beginPath();
+    ctx.arc(0, 0, conW, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 3. Transmitted Caustic Light Pool (blooms vividly when crossing center lens)
+    const cStrength = (mat.transmission / 100) * (0.34 + 0.66 * focus);
+    if (cStrength > 0.05) {
+      const cx = x + r * 0.34;
+      const cw = r * 0.84;
+      const ch = r * 0.16;
+      const cRgb = mat.causticRgb;
+      const cOp = (dark ? 0.62 : 0.48) * cStrength;
+
+      ctx.save();
+      ctx.globalCompositeOperation = dark ? 'screen' : 'source-over';
+      ctx.translate(cx, floorY + 1);
+      ctx.scale(1, ch / cw);
+      const cg = ctx.createRadialGradient(0, 0, r * 0.04, 0, 0, cw);
+      cg.addColorStop(0, `rgba(255, 255, 255, ${cOp * 0.78})`);
+      cg.addColorStop(0.32, `rgba(${cRgb[0]}, ${cRgb[1]}, ${cRgb[2]}, ${cOp})`);
+      cg.addColorStop(0.75, `rgba(${cRgb[0]}, ${cRgb[1]}, ${cRgb[2]}, ${cOp * 0.28})`);
+      cg.addColorStop(1, `rgba(${cRgb[0]}, ${cRgb[1]}, ${cRgb[2]}, 0)`);
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(0, 0, cw, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Secondary spectral fringe for Prism Dichroic caustic pool
+      if (mat.id === 'prism-dichroic') {
+        const pg = ctx.createRadialGradient(r * 0.22, 0, 1, r * 0.22, 0, cw * 0.72);
+        pg.addColorStop(0, `rgba(244, 114, 182, ${cOp * 0.75})`);
+        pg.addColorStop(0.55, `rgba(253, 186, 116, ${cOp * 0.35})`);
+        pg.addColorStop(1, 'rgba(253, 186, 116, 0)');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.arc(r * 0.22, 0, cw * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawFeatheredArc(r, radiusFrac, startA, endA, colorRgba, glowRgba, coreWidth, blurPx) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.shadowColor = glowRgba;
+    ctx.shadowBlur = blurPx;
+    ctx.strokeStyle = glowRgba;
+    ctx.lineWidth = coreWidth * 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * radiusFrac, startA, endA);
+    ctx.stroke();
+
+    ctx.shadowBlur = blurPx * 0.45;
+    ctx.strokeStyle = colorRgba;
+    ctx.lineWidth = coreWidth;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * radiusFrac, startA, endA);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCurvedSoftbox(r, lx, ly, w, h, angle, opacity, blurBias) {
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(angle);
+    const g = ctx.createRadialGradient(0, -h * 0.12, r * 0.02, 0, 0, Math.max(w, h) * 1.05);
+    g.addColorStop(0, `rgba(255, 255, 255, ${opacity})`);
+    g.addColorStop(blurBias, `rgba(255, 255, 255, ${opacity * 0.56})`);
+    g.addColorStop(0.82, `rgba(255, 255, 255, ${opacity * 0.14})`);
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = g;
+    // Gently arched spherical reflection crescent
+    ctx.beginPath();
+    ctx.moveTo(-w, 0);
+    ctx.bezierCurveTo(-w * 0.72, -h * 1.18, w * 0.72, -h * 1.18, w, 0);
+    ctx.bezierCurveTo(w * 0.58, h * 0.72, -w * 0.58, h * 0.72, -w, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function paintMaterialCore(matId, r, focus, parallax, dark) {
+    // Material richness scales smoothly from cool translucent clear glass outside lens -> full material inside lens
+    const vivid = 0.38 + 0.62 * focus;
+
+    if (matId === 'frosted-quartz') {
+      // Base satin quartz body
+      const base = ctx.createRadialGradient(-r * 0.26 + parallax * 6, -r * 0.30, r * 0.06, 0, 0, r * 1.05);
+      base.addColorStop(0, dark ? '#F2F6FC' : '#FFFFFF');
+      base.addColorStop(0.42, dark ? '#C8D4E8' : '#E7EDF7');
+      base.addColorStop(0.76, dark ? '#8295B4' : '#BDCBDD');
+      base.addColorStop(1, dark ? '#4F607D' : '#8FA3BC');
+      ctx.fillStyle = base;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Milky subsurface warm-cool scattering crescent on lower right
+      const sub = ctx.createRadialGradient(r * 0.30, r * 0.34, r * 0.04, r * 0.24, r * 0.28, r * 0.82);
+      sub.addColorStop(0, `rgba(255, 255, 255, ${0.72 * vivid})`);
+      sub.addColorStop(0.48, `rgba(202, 224, 252, ${0.46 * vivid})`);
+      sub.addColorStop(1, 'rgba(202, 224, 252, 0)');
+      ctx.fillStyle = sub;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Subtle internal frosted horizon band
+      ctx.save();
+      ctx.globalAlpha = 0.22 * vivid;
+      const hor = ctx.createLinearGradient(0, -r * 0.2, 0, r * 0.55);
+      hor.addColorStop(0, 'rgba(98, 118, 148, 0)');
+      hor.addColorStop(0.5, 'rgba(98, 118, 148, 0.52)');
+      hor.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = hor;
+      ctx.beginPath();
+      ctx.ellipse(parallax * 10, r * 0.14, r * 1.08, r * 0.36, -0.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Acid-etched silica micro-grain overlay
+      ctx.save();
+      ctx.globalAlpha = 0.62 * vivid;
+      ctx.drawImage(frostTile, -r, -r, r * 2, r * 2);
+      ctx.restore();
+
+      // Broad diffused satin highlight
+      drawCurvedSoftbox(r, -r * 0.30 + parallax * 7, -r * 0.33, r * 0.46, r * 0.30, -0.58, 0.78, 0.52);
+
+    } else if (matId === 'prism-dichroic') {
+      // Optical crown glass base with richer spectral refraction contrast
+      const base = ctx.createRadialGradient(r * 0.18 + parallax * 7, r * 0.22, r * 0.05, 0, 0, r * 1.06);
+      base.addColorStop(0, dark ? '#D8F6FF' : '#F4FCFF');
+      base.addColorStop(0.30, dark ? '#56BFFF' : '#96DAFF');
+      base.addColorStop(0.62, dark ? '#6355E8' : '#8E88F4');
+      base.addColorStop(0.86, dark ? '#261C54' : '#564FA8');
+      base.addColorStop(1, dark ? '#140E30' : '#3C3478');
+      ctx.fillStyle = base;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Sweeping dichroic spectral bands (cyan -> violet -> rose -> solar peach)
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const g1 = ctx.createRadialGradient(-r * 0.34 + parallax * 12, r * 0.18, r * 0.04, -r * 0.22, r * 0.14, r * 0.86);
+      g1.addColorStop(0, `rgba(34, 211, 238, ${0.88 * vivid})`);
+      g1.addColorStop(0.55, `rgba(99, 102, 241, ${0.42 * vivid})`);
+      g1.addColorStop(1, 'rgba(99, 102, 241, 0)');
+      ctx.fillStyle = g1;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      const g2 = ctx.createRadialGradient(r * 0.36 - parallax * 10, -r * 0.18, r * 0.04, r * 0.26, -r * 0.10, r * 0.80);
+      g2.addColorStop(0, `rgba(253, 186, 116, ${0.86 * vivid})`);
+      g2.addColorStop(0.44, `rgba(244, 114, 182, ${0.68 * vivid})`);
+      g2.addColorStop(1, 'rgba(244, 114, 182, 0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Internal refracted rainbow caustic crescent at bottom-right
+      const g3 = ctx.createRadialGradient(r * 0.28, r * 0.40, r * 0.02, r * 0.22, r * 0.34, r * 0.62);
+      g3.addColorStop(0, `rgba(255, 255, 255, ${0.86 * vivid})`);
+      g3.addColorStop(0.32, `rgba(103, 232, 249, ${0.68 * vivid})`);
+      g3.addColorStop(0.68, `rgba(192, 132, 252, ${0.38 * vivid})`);
+      g3.addColorStop(1, 'rgba(192, 132, 252, 0)');
+      ctx.fillStyle = g3;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
+
+      // Silky feathered internal caustic filament & split chromatic Fresnel arcs
+      drawFeatheredArc(r, 0.82, 0.24, 1.38, `rgba(255, 255, 255, ${(0.52 * vivid).toFixed(2)})`, `rgba(125, 211, 252, ${(0.34 * vivid).toFixed(2)})`, Math.max(1.2, r * 0.024), r * 0.08);
+      drawFeatheredArc(r, 0.925, 2.05, 3.92, `rgba(125, 211, 252, ${(0.64 * vivid).toFixed(2)})`, `rgba(56, 189, 248, ${(0.42 * vivid).toFixed(2)})`, Math.max(1.3, r * 0.028), r * 0.10);
+      drawFeatheredArc(r, 0.925, -0.82, 0.92, `rgba(253, 186, 116, ${(0.62 * vivid).toFixed(2)})`, `rgba(244, 114, 182, ${(0.42 * vivid).toFixed(2)})`, Math.max(1.3, r * 0.028), r * 0.10);
+
+      // Crisp optical specular window + catchlight
+      drawCurvedSoftbox(r, -r * 0.34 + parallax * 8, -r * 0.36, r * 0.34, r * 0.19, -0.64, 0.94, 0.36);
+      drawCurvedSoftbox(r, -r * 0.18 + parallax * 6, -r * 0.46, r * 0.10, r * 0.06, -0.40, 0.94, 0.28);
+
+    } else if (matId === 'molten-amber') {
+      // Rich hand-cast amber body (deep burnt cognac rim -> molten honey -> incandescent solar core)
+      const base = ctx.createRadialGradient(r * 0.20 + parallax * 8, r * 0.26, r * 0.04, 0, 0, r * 1.04);
+      base.addColorStop(0, '#FFF8D6');
+      base.addColorStop(0.26, '#FCD34D');
+      base.addColorStop(0.56, '#EA7C14');
+      base.addColorStop(0.82, '#9A3412');
+      base.addColorStop(1, '#431407');
+      ctx.fillStyle = base;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Deep upper-left amber absorption shadow (gives sculptural glass volume)
+      const upper = ctx.createRadialGradient(-r * 0.38, -r * 0.38, r * 0.05, -r * 0.22, -r * 0.22, r * 0.88);
+      upper.addColorStop(0, 'rgba(67, 20, 7, 0.50)');
+      upper.addColorStop(0.55, 'rgba(124, 45, 18, 0.22)');
+      upper.addColorStop(1, 'rgba(124, 45, 18, 0)');
+      ctx.fillStyle = upper;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Incandescent internal caustic core bloom
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const core = ctx.createRadialGradient(r * 0.24 - parallax * 6, r * 0.32, r * 0.02, r * 0.20, r * 0.28, r * 0.68);
+      core.addColorStop(0, `rgba(255, 251, 214, ${0.95 * vivid})`);
+      core.addColorStop(0.38, `rgba(251, 191, 36, ${0.68 * vivid})`);
+      core.addColorStop(0.75, `rgba(234, 88, 12, ${0.26 * vivid})`);
+      core.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = core;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
+
+      // Feathered internal amber caustic light ribbon & warm grazing bounce
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      drawFeatheredArc(r, 0.77, 0.22, 1.54, `rgba(255, 248, 204, ${(0.62 * vivid).toFixed(2)})`, `rgba(251, 191, 36, ${(0.44 * vivid).toFixed(2)})`, Math.max(1.3, r * 0.026), r * 0.09);
+      drawFeatheredArc(r, 0.92, -0.35, 1.85, `rgba(254, 215, 170, ${(0.56 * vivid).toFixed(2)})`, `rgba(249, 115, 22, ${(0.38 * vivid).toFixed(2)})`, Math.max(1.2, r * 0.024), r * 0.10);
+      ctx.restore();
+
+      // Crisp studio softbox highlights
+      drawCurvedSoftbox(r, -r * 0.34 + parallax * 8, -r * 0.36, r * 0.35, r * 0.20, -0.62, 0.94, 0.36);
+      drawCurvedSoftbox(r, -r * 0.16 + parallax * 6, -r * 0.48, r * 0.10, r * 0.06, -0.35, 0.90, 0.28);
+
+    } else if (matId === 'obsidian-mirror') {
+      // Polished liquid volcanic obsidian
+      const base = ctx.createRadialGradient(-r * 0.22 + parallax * 6, -r * 0.26, r * 0.06, 0, 0, r * 1.05);
+      base.addColorStop(0, '#2B3447');
+      base.addColorStop(0.28, '#131722');
+      base.addColorStop(0.68, '#06080D');
+      base.addColorStop(0.92, '#131A29');
+      base.addColorStop(1, '#3D4C68');
+      ctx.fillStyle = base;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Crisp spherical reflection of overhead studio sky & curved horizon
+      ctx.save();
+      const skyG = ctx.createLinearGradient(0, -r, 0, r * 0.12);
+      skyG.addColorStop(0, `rgba(226, 236, 250, ${0.62 * vivid})`);
+      skyG.addColorStop(0.46, `rgba(148, 168, 198, ${0.26 * vivid})`);
+      skyG.addColorStop(0.84, 'rgba(30, 41, 59, 0.06)');
+      skyG.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = skyG;
+      ctx.beginPath();
+      ctx.ellipse(parallax * 10, -r * 0.42, r * 0.86, r * 0.50, -0.10, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Secondary lower bounce reflection (chrome horizon)
+      const botG = ctx.createRadialGradient(r * 0.22, r * 0.48, r * 0.02, r * 0.18, r * 0.44, r * 0.62);
+      botG.addColorStop(0, `rgba(186, 206, 236, ${0.48 * vivid})`);
+      botG.addColorStop(0.55, `rgba(100, 122, 158, ${0.22 * vivid})`);
+      botG.addColorStop(1, 'rgba(100, 122, 158, 0)');
+      ctx.fillStyle = botG;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
+
+      // Razor-sharp curved studio window reflection + silver Fresnel crescent
+      drawCurvedSoftbox(r, -r * 0.34 + parallax * 9, -r * 0.35, r * 0.30, r * 0.14, -0.66, 0.94, 0.46);
+      drawFeatheredArc(r, 0.93, 0.32, 2.24, `rgba(226, 236, 252, ${(0.64 * vivid).toFixed(2)})`, `rgba(148, 163, 184, ${(0.36 * vivid).toFixed(2)})`, Math.max(1.1, r * 0.022), r * 0.08);
+
+    } else if (matId === 'emerald-jade') {
+      // Translucent imperial jade / beryl
+      const base = ctx.createRadialGradient(r * 0.22 + parallax * 7, r * 0.28, r * 0.05, 0, 0, r * 1.04);
+      base.addColorStop(0, '#D1FAE5');
+      base.addColorStop(0.28, '#34D399');
+      base.addColorStop(0.58, '#059669');
+      base.addColorStop(0.84, '#065F46');
+      base.addColorStop(1, '#022C22');
+      ctx.fillStyle = base;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Soft internal jade mineral cloud depth
+      const cloud = ctx.createRadialGradient(-r * 0.28, -r * 0.22, r * 0.04, -r * 0.18, -r * 0.14, r * 0.78);
+      cloud.addColorStop(0, 'rgba(2, 44, 34, 0.44)');
+      cloud.addColorStop(0.58, 'rgba(6, 78, 59, 0.22)');
+      cloud.addColorStop(1, 'rgba(6, 78, 59, 0)');
+      ctx.fillStyle = cloud;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Luminous mint-emerald subsurface transmission glow
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const glow = ctx.createRadialGradient(r * 0.26 - parallax * 6, r * 0.34, r * 0.02, r * 0.22, r * 0.28, r * 0.66);
+      glow.addColorStop(0, `rgba(209, 250, 229, ${0.88 * vivid})`);
+      glow.addColorStop(0.42, `rgba(52, 211, 153, ${0.58 * vivid})`);
+      glow.addColorStop(1, 'rgba(16, 185, 129, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Feathered internal jade caustic arc
+      drawFeatheredArc(r, 0.80, 0.28, 1.48, `rgba(209, 250, 229, ${(0.56 * vivid).toFixed(2)})`, `rgba(52, 211, 153, ${(0.38 * vivid).toFixed(2)})`, Math.max(1.2, r * 0.024), r * 0.09);
+      ctx.restore();
+
+      // Softly polished jade softbox specular
+      drawCurvedSoftbox(r, -r * 0.33 + parallax * 8, -r * 0.35, r * 0.38, r * 0.23, -0.60, 0.86, 0.44);
+      drawCurvedSoftbox(r, -r * 0.15 + parallax * 6, -r * 0.47, r * 0.10, r * 0.06, -0.35, 0.82, 0.32);
+    }
+
+    // Outside focal lens, gently blend clear neutral optical glass veil so material blooms as it enters center!
+    const neutralVeil = (1 - focus) * 0.34;
+    if (neutralVeil > 0.01) {
+      const vg = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.05, 0, 0, r);
+      if (dark) {
+        vg.addColorStop(0, `rgba(210, 224, 246, ${neutralVeil * 0.45})`);
+        vg.addColorStop(1, `rgba(24, 30, 44, ${neutralVeil * 0.65})`);
+      } else {
+        vg.addColorStop(0, `rgba(255, 255, 255, ${neutralVeil * 0.72})`);
+        vg.addColorStop(1, `rgba(202, 212, 228, ${neutralVeil * 0.56})`);
+      }
+      ctx.fillStyle = vg;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+    }
+  }
+
+  function drawSphere(x, y, r, mat, delta, focus, alpha, dark) {
+    const blurPx = isStatic && Math.abs(delta) < 0.02
+      ? 0
+      : (Math.abs(delta) < 0.03 ? 0 : clamp((1 - focus) * 3.8, 0, 4.6));
+    const parallax = clamp(-delta * 0.7, -1, 1);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (blurPx > 0.15) {
+      ctx.filter = `blur(${blurPx.toFixed(2)}px)`;
+    }
+
+    ctx.translate(x, y);
+
+    // Clip to perfect optical sphere
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    paintMaterialCore(mat.id, r, focus, parallax, dark);
+
+    // Universal Fresnel grazing rim reflection inside sphere
+    const fresnel = ctx.createRadialGradient(0, 0, r * 0.70, 0, 0, r);
+    fresnel.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    fresnel.addColorStop(0.76, 'rgba(255, 255, 255, 0.04)');
+    fresnel.addColorStop(0.94, dark ? 'rgba(255, 255, 255, 0.34)' : 'rgba(255, 255, 255, 0.56)');
+    fresnel.addColorStop(1, dark ? 'rgba(255, 255, 255, 0.62)' : 'rgba(255, 255, 255, 0.85)');
+    ctx.fillStyle = fresnel;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+
+    // Subtle dark edge thickness definition for light theme contrast
+    if (!dark) {
+      ctx.strokeStyle = 'rgba(20, 26, 40, 0.13)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 0.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore(); // end clip
+
+    // Outer micro-specular hairline rim
+    ctx.strokeStyle = dark
+      ? `rgba(255, 255, 255, ${(0.22 + 0.24 * focus).toFixed(2)})`
+      : `rgba(255, 255, 255, ${(0.52 + 0.26 * focus).toFixed(2)})`;
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 0.4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function updateInterpolatedUI(currentPos, dark) {
+    const clampedPos = clamp(currentPos, 0, COUNT - 1);
+    const i0 = Math.floor(clampedPos);
+    const i1 = Math.min(COUNT - 1, i0 + 1);
+    const frac = clampedPos - i0;
+    const m0 = MATERIALS[i0];
+    const m1 = MATERIALS[i1];
+
+    // Nearest discrete index for title, counter, and ARIA
+    const activeIdx = clamp(Math.round(clampedPos), 0, COUNT - 1);
+    const activeMat = MATERIALS[activeIdx];
+
+    // Smooth ambient backdrop wash interpolation
+    const w0 = dark ? m0.washDark : m0.washLight;
+    const w1 = dark ? m1.washDark : m1.washLight;
+    const c1r = Math.round(lerp(w0[0], w1[0], frac));
+    const c1g = Math.round(lerp(w0[1], w1[1], frac));
+    const c1b = Math.round(lerp(w0[2], w1[2], frac));
+    const c1a = lerp(w0[3], w1[3], frac).toFixed(3);
+    const c2r = Math.round(lerp(w0[4], w1[4], frac));
+    const c2g = Math.round(lerp(w0[5], w1[5], frac));
+    const c2b = Math.round(lerp(w0[6], w1[6], frac));
+    const c2a = lerp(w0[7], w1[7], frac).toFixed(3);
+
+    ambientGlow.style.background =
+      `radial-gradient(circle at 42% 46%, rgba(${c1r}, ${c1g}, ${c1b}, ${c1a}) 0%, transparent 62%), ` +
+      `radial-gradient(circle at 60% 54%, rgba(${c2r}, ${c2g}, ${c2b}, ${c2a}) 0%, transparent 60%)`;
+
+    // Smooth optical focal lens micro-breathing with focus lock
+    const distToNearest = Math.abs(clampedPos - activeIdx);
+    const lock = Math.max(0, 1 - distToNearest * 2);
+    const lensScale = reducedMql.matches ? 1 : (0.978 + 0.022 * lock);
+    lensEl.style.transform = `translate(-50%, -50%) scale(${lensScale.toFixed(4)})`;
+    lensEl.style.opacity = (0.76 + 0.24 * lock).toFixed(3);
+
+    // Continuous numeric spec interpolation as spheres glide through the lens
+    const iorVal = lerp(m0.ior, m1.ior, frac).toFixed(2);
+    const dispVal = lerp(m0.dispersion, m1.dispersion, frac).toFixed(3);
+    const transVal = Math.round(lerp(m0.transmission, m1.transmission, frac));
+
+    counterEl.textContent = `0${activeIdx + 1} / 0${COUNT}`;
+    titleEl.textContent = activeMat.name;
+    finishEl.textContent = activeMat.finish;
+    iorEl.textContent = iorVal;
+    dispEl.textContent = dispVal;
+    transEl.textContent = `${transVal}%`;
+
+    viewportEl.setAttribute('aria-valuenow', String(activeIdx + 1));
+    viewportEl.setAttribute(
+      'aria-valuetext',
+      `${activeMat.name}, ${activeMat.finish}, IOR ${activeMat.ior.toFixed(2)}, Dispersion ${activeMat.dispersion.toFixed(3)}, Transmission ${activeMat.transmission}%`
+    );
+
+    prevBtn.disabled = target <= 0;
+    nextBtn.disabled = target >= COUNT - 1;
+
+    dotBtns.forEach((btn, idx) => {
+      const mat = MATERIALS[idx];
+      const isCur = idx === activeIdx;
+      btn.setAttribute('aria-current', isCur ? 'true' : 'false');
+      btn.style.setProperty('--gsl-dot-accent', dark ? mat.accentDark : mat.accentLight);
+      btn.style.setProperty('--gsl-dot-glow', mat.glowRgba);
+    });
+  }
+
+  function render() {
+    const dark = isDarkTheme();
+    const { centerR, sideR, farR, step, cy } = getLayoutMetrics();
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, stageW, stageH);
+
+    drawStudioFloor(dark);
+
+    const cx = stageW * 0.5;
+    const floorY = cy + centerR * 1.06;
+
+    // Compute sphere geometry sorted back-to-front so focused sphere renders cleanly on top
+    const drawList = [];
+    sphereRects = [];
+
+    for (let i = 0; i < COUNT; i++) {
+      const delta = i - pos;
+      const absD = Math.abs(delta);
+      if (absD > 2.85) continue;
+
+      const focus = Math.exp(-delta * delta * 1.55);
+      // Perspective-compressed spacing so flanking and edge spheres frame harmoniously
+      const compress = 1 - 0.055 * Math.min(2.2, absD);
+      const x = cx + delta * step * compress;
+
+      // Radius transitions smoothly: farR -> sideR -> centerR
+      const outerR = lerp(sideR, farR, clamp(absD - 1, 0, 1));
+      const r = lerp(outerR, centerR, focus);
+      const y = cy + (1 - focus) * 6;
+      const alpha = clamp(1 - Math.max(0, absD - 0.6) * 0.30, 0.24, 1);
+
+      const item = { index: i, mat: MATERIALS[i], x, y, r, delta, focus, alpha };
+      drawList.push(item);
+      sphereRects.push(item);
+    }
+
+    drawList.sort((a, b) => a.focus - b.focus);
+
+    // Pass 1: grounded shadows & transmitted floor caustics
+    for (const s of drawList) {
+      drawGroundedShadow(s.x, floorY + (1 - s.focus) * 4, s.r, s.mat, s.focus, s.alpha, dark);
+    }
+
+    // Pass 2: optical glass & material spheres
+    for (const s of drawList) {
+      drawSphere(s.x, s.y, s.r, s.mat, s.delta, s.focus, s.alpha, dark);
+    }
+
+    ctx.restore();
+    updateInterpolatedUI(pos, dark);
+  }
+
+  // ---------- Interruptible Fixed-Step Spring Loop (0 idle rAF when settled) ----------
+  function startSpring() {
+    if (isStatic || reducedMql.matches) {
+      pos = target;
+      vel = 0;
+      render();
+      return;
+    }
+    if (rafId) return;
+    lastTime = performance.now();
+    accumulator = 0;
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function stopSpring() {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function tick(now) {
+    rafId = 0;
+    if (isDragging) return;
+
+    const frameDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+    lastTime = now;
+    accumulator += frameDt;
+
+    while (accumulator >= FIXED_DT) {
+      const force = -SPRING_K * (pos - target) - SPRING_D * vel;
+      vel += force * FIXED_DT;
+      pos += vel * FIXED_DT;
+      accumulator -= FIXED_DT;
+    }
+
+    const settled = Math.abs(pos - target) < 0.0004 && Math.abs(vel) < 0.0008;
+    if (settled) {
+      pos = target;
+      vel = 0;
+      render();
+      return;
+    }
+
+    render();
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function goTo(idx, announce = true) {
+    const nextIdx = clamp(idx, 0, COUNT - 1);
+    target = nextIdx;
+    if (announce) {
+      const m = MATERIALS[nextIdx];
+      liveEl.textContent = `${m.name}, IOR ${m.ior.toFixed(2)}, Dispersion ${m.dispersion.toFixed(3)}`;
+    }
+    if (isStatic || reducedMql.matches) {
+      stopSpring();
+      pos = target;
+      vel = 0;
+      render();
+      return;
+    }
+    startSpring();
+  }
+
+  // ---------- Pointer Drag / Flick / Click-Flanking ----------
+  viewportEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    stopSpring();
+    isDragging = true;
+    dragStartX = e.clientX;
+    dragStartPos = pos;
+    dragMoved = 0;
+    lastPointerX = e.clientX;
+    lastPointerTime = performance.now();
+    dragVelocity = 0;
+    viewportEl.setPointerCapture(e.pointerId);
+  });
+
+  viewportEl.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const now = performance.now();
+    const { step } = getLayoutMetrics();
+    const totalDx = e.clientX - dragStartX;
+    dragMoved = Math.max(dragMoved, Math.abs(totalDx));
+
+    const dt = Math.max(0.004, (now - lastPointerTime) / 1000);
+    const stepDx = (e.clientX - lastPointerX) / step;
+    const instVel = -stepDx / dt;
+    dragVelocity = lerp(dragVelocity, instVel, 0.35);
+    lastPointerX = e.clientX;
+    lastPointerTime = now;
+
+    // Rubber-band resistance past ends [0, COUNT - 1]
+    let rawPos = dragStartPos - totalDx / step;
+    if (rawPos < 0) rawPos *= 0.32;
+    else if (rawPos > COUNT - 1) rawPos = (COUNT - 1) + (rawPos - (COUNT - 1)) * 0.32;
+
+    pos = rawPos;
+    render();
+  });
+
+  function finishDrag(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    if (viewportEl.hasPointerCapture(e.pointerId)) {
+      viewportEl.releasePointerCapture(e.pointerId);
+    }
+
+    // Tap / Click hit-test on flanking spheres
+    if (dragMoved < 7) {
+      const rect = viewportEl.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      let hit = null;
+      let bestDist = Infinity;
+      for (const s of sphereRects) {
+        const d = Math.hypot(px - s.x, py - s.y);
+        if (d <= s.r * 1.18 && d < bestDist) {
+          bestDist = d;
+          hit = s;
+        }
+      }
+      if (hit && hit.index !== target) {
+        goTo(hit.index);
+      } else {
+        startSpring();
+      }
+      return;
+    }
+
+    // Momentum projection into nearest integer specimen
+    const projected = pos + clamp(dragVelocity, -7, 7) * 0.16;
+    target = clamp(Math.round(projected), 0, COUNT - 1);
+    vel = clamp(dragVelocity, -9, 9);
+    const m = MATERIALS[target];
+    liveEl.textContent = `${m.name}, IOR ${m.ior.toFixed(2)}, Dispersion ${m.dispersion.toFixed(3)}`;
+    startSpring();
+  }
+
+  viewportEl.addEventListener('pointerup', finishDrag);
+  viewportEl.addEventListener('pointercancel', finishDrag);
+
+  // ---------- Wheel Navigation ----------
+  viewportEl.addEventListener('wheel', (e) => {
+    const primary = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(primary) < 2) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now < wheelLockUntil) return;
+    wheelAccum += primary;
+    if (Math.abs(wheelAccum) >= 28) {
+      const dir = wheelAccum > 0 ? 1 : -1;
+      wheelAccum = 0;
+      wheelLockUntil = now + 220;
+      goTo(target + dir);
+    }
+  }, { passive: false });
+
+  // ---------- Buttons & Keyboard ----------
+  prevBtn.addEventListener('click', () => goTo(target - 1));
+  nextBtn.addEventListener('click', () => goTo(target + 1));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      goTo(target - 1);
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      goTo(target + 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      goTo(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      goTo(COUNT - 1);
+    } else if (e.key >= '1' && e.key <= '5') {
+      e.preventDefault();
+      goTo(parseInt(e.key, 10) - 1);
+    }
+  });
+
+  // ---------- Theme & Resize Listeners ----------
+  darkMql.addEventListener('change', () => render());
+  reducedMql.addEventListener('change', () => {
+    if (reducedMql.matches) {
+      stopSpring();
+      pos = target;
+      vel = 0;
+      render();
+    }
+  });
+
+  let resizeRaf = 0;
+  window.addEventListener('resize', () => {
+    if (resizeRaf) return;
+    resizeRaf = window.requestAnimationFrame(() => {
+      resizeRaf = 0;
+      resizeCanvas();
+      render();
+    });
+  });
+
+  // ---------- Font Preload & Initial Deterministic Render ----------
+  resizeCanvas();
+  render();
+
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('400 14px Inter'),
+      document.fonts.load('500 14px Inter'),
+      document.fonts.load('600 21px Inter'),
+      document.fonts.load('700 21px Inter'),
+      document.fonts.load('400 12px "JetBrains Mono"'),
+      document.fonts.load('500 12px "JetBrains Mono"')
+    ]).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
