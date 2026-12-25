@@ -1,0 +1,2157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Knockout Bracket（https://beui.dev/blocks/knockout-bracket · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Knockout Bracket (https://beui.dev/blocks/knockout-bracket · https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Zero-dependency standalone vanilla HTML/CSS/JS rewrite.
+  -->
+  <title>Knockout Bracket — Animated Tournament Tree &amp; Path Highlight</title>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      var root = document.documentElement;
+      if (theme === 'light' || theme === 'dark') {
+        root.setAttribute('data-theme', theme);
+      } else {
+        var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+        if (mq) {
+          var syncSystem = function () {
+            if (!root.hasAttribute('data-theme')) {
+              root.setAttribute('data-resolved-theme', mq.matches ? 'dark' : 'light');
+            }
+          };
+          syncSystem();
+          if (typeof mq.addEventListener === 'function') {
+            mq.addEventListener('change', syncSystem);
+          } else if (typeof mq.addListener === 'function') {
+            mq.addListener(syncSystem);
+          }
+        }
+      }
+      if (params.get('static') === '1') {
+        root.setAttribute('data-static', '1');
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --kbr-font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --kbr-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --kbr-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+      --kbr-bg: #fafafa;
+      --kbr-viewport-bg: #f5f5f7;
+      --kbr-dot: rgba(20, 20, 22, 0.065);
+      --kbr-surface: #ffffff;
+      --kbr-surface-raised: #ffffff;
+      --kbr-surface-subtle: #f1f1f4;
+      --kbr-surface-hover: #f6f6f8;
+      --kbr-fg: #141416;
+      --kbr-fg-secondary: #52525b;
+      --kbr-fg-muted: #6c6c75;
+      --kbr-border: rgba(20, 20, 22, 0.09);
+      --kbr-border-strong: rgba(20, 20, 22, 0.16);
+      --kbr-connector: rgba(20, 20, 22, 0.18);
+      --kbr-pill-bg: #ffffff;
+      --kbr-pill-shadow: 0 1px 2px rgba(20, 20, 22, 0.08), 0 0 0 1px rgba(20, 20, 22, 0.04);
+      --kbr-card-shadow: 0 1px 2px rgba(15, 15, 20, 0.04), 0 4px 14px rgba(15, 15, 20, 0.035);
+      --kbr-card-shadow-active: 0 2px 6px rgba(15, 15, 20, 0.06), 0 10px 24px rgba(15, 15, 20, 0.06);
+
+      --kbr-gold: #c4800d;
+      --kbr-gold-text: #9e6204;
+      --kbr-gold-bg: rgba(217, 148, 22, 0.10);
+      --kbr-gold-row: rgba(217, 148, 22, 0.11);
+      --kbr-gold-border: rgba(196, 128, 13, 0.44);
+      --kbr-gold-glow: rgba(217, 148, 22, 0.24);
+
+      --kbr-cobalt: #2563eb;
+      --kbr-cobalt-text: #1d4ed8;
+      --kbr-cobalt-bg: rgba(37, 99, 235, 0.09);
+      --kbr-cobalt-row: rgba(37, 99, 235, 0.10);
+      --kbr-cobalt-border: rgba(37, 99, 235, 0.42);
+      --kbr-cobalt-glow: rgba(37, 99, 235, 0.22);
+
+      --kbr-focus: #141416;
+      --kbr-dim-opacity: 0.28;
+
+      --kbr-crest-solaria: #d4880f;
+      --kbr-crest-vektor: #355ce0;
+      --kbr-crest-meridian: #0d9274;
+      --kbr-crest-kestrel: #d44638;
+      --kbr-crest-aether: #0a84b0;
+      --kbr-crest-northstar: #6746f5;
+      --kbr-crest-helios: #d45d16;
+      --kbr-crest-obsidian: #3f4654;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --kbr-bg: #111113;
+        --kbr-viewport-bg: #0c0c0e;
+        --kbr-dot: rgba(255, 255, 255, 0.055);
+        --kbr-surface: #18181c;
+        --kbr-surface-raised: #1e1e23;
+        --kbr-surface-subtle: #232329;
+        --kbr-surface-hover: #26262d;
+        --kbr-fg: #f4f4f5;
+        --kbr-fg-secondary: #a8a8b3;
+        --kbr-fg-muted: #8a8a96;
+        --kbr-border: rgba(255, 255, 255, 0.09);
+        --kbr-border-strong: rgba(255, 255, 255, 0.16);
+        --kbr-connector: rgba(255, 255, 255, 0.20);
+        --kbr-pill-bg: #2a2a31;
+        --kbr-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.07);
+        --kbr-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
+        --kbr-card-shadow-active: 0 2px 8px rgba(0, 0, 0, 0.42), 0 12px 28px rgba(0, 0, 0, 0.35);
+
+        --kbr-gold: #eab308;
+        --kbr-gold-text: #facc15;
+        --kbr-gold-bg: rgba(234, 179, 8, 0.13);
+        --kbr-gold-row: rgba(234, 179, 8, 0.14);
+        --kbr-gold-border: rgba(234, 179, 8, 0.48);
+        --kbr-gold-glow: rgba(234, 179, 8, 0.30);
+
+        --kbr-cobalt: #60a5fa;
+        --kbr-cobalt-text: #93c5fd;
+        --kbr-cobalt-bg: rgba(96, 165, 250, 0.13);
+        --kbr-cobalt-row: rgba(96, 165, 250, 0.14);
+        --kbr-cobalt-border: rgba(96, 165, 250, 0.46);
+        --kbr-cobalt-glow: rgba(96, 165, 250, 0.28);
+
+        --kbr-focus: #f4f4f5;
+
+        --kbr-crest-solaria: #f5b82e;
+        --kbr-crest-vektor: #6e92ff;
+        --kbr-crest-meridian: #2dd4aa;
+        --kbr-crest-kestrel: #f87166;
+        --kbr-crest-aether: #38bdf8;
+        --kbr-crest-northstar: #a18aff;
+        --kbr-crest-helios: #fb923c;
+        --kbr-crest-obsidian: #9ca5b5;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --kbr-bg: #111113;
+      --kbr-viewport-bg: #0c0c0e;
+      --kbr-dot: rgba(255, 255, 255, 0.055);
+      --kbr-surface: #18181c;
+      --kbr-surface-raised: #1e1e23;
+      --kbr-surface-subtle: #232329;
+      --kbr-surface-hover: #26262d;
+      --kbr-fg: #f4f4f5;
+      --kbr-fg-secondary: #a8a8b3;
+      --kbr-fg-muted: #8a8a96;
+      --kbr-border: rgba(255, 255, 255, 0.09);
+      --kbr-border-strong: rgba(255, 255, 255, 0.16);
+      --kbr-connector: rgba(255, 255, 255, 0.20);
+      --kbr-pill-bg: #2a2a31;
+      --kbr-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.07);
+      --kbr-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
+      --kbr-card-shadow-active: 0 2px 8px rgba(0, 0, 0, 0.42), 0 12px 28px rgba(0, 0, 0, 0.35);
+
+      --kbr-gold: #eab308;
+      --kbr-gold-text: #facc15;
+      --kbr-gold-bg: rgba(234, 179, 8, 0.13);
+      --kbr-gold-row: rgba(234, 179, 8, 0.14);
+      --kbr-gold-border: rgba(234, 179, 8, 0.48);
+      --kbr-gold-glow: rgba(234, 179, 8, 0.30);
+
+      --kbr-cobalt: #60a5fa;
+      --kbr-cobalt-text: #93c5fd;
+      --kbr-cobalt-bg: rgba(96, 165, 250, 0.13);
+      --kbr-cobalt-row: rgba(96, 165, 250, 0.14);
+      --kbr-cobalt-border: rgba(96, 165, 250, 0.46);
+      --kbr-cobalt-glow: rgba(96, 165, 250, 0.28);
+
+      --kbr-focus: #f4f4f5;
+
+      --kbr-crest-solaria: #f5b82e;
+      --kbr-crest-vektor: #6e92ff;
+      --kbr-crest-meridian: #2dd4aa;
+      --kbr-crest-kestrel: #f87166;
+      --kbr-crest-aether: #38bdf8;
+      --kbr-crest-northstar: #a18aff;
+      --kbr-crest-helios: #fb923c;
+      --kbr-crest-obsidian: #9ca5b5;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--kbr-bg);
+      color: var(--kbr-fg);
+      font-family: var(--kbr-font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow: hidden;
+    }
+
+    .kbr-sr-only,
+    .kbr-font-warm {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+      pointer-events: none;
+    }
+
+    /* ── App Shell ─────────────────────────────────────────────── */
+    .kbr-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      min-width: 0;
+      background: var(--kbr-bg);
+      overflow: hidden;
+    }
+
+    /* ── Top Toolbar ───────────────────────────────────────────── */
+    .kbr-topbar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      min-height: 54px;
+      padding: 9px 20px;
+      background: var(--kbr-surface);
+      border-bottom: 1px solid var(--kbr-border);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .kbr-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .kbr-brand-mark {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--kbr-surface-subtle);
+      border: 1px solid var(--kbr-border);
+      color: var(--kbr-fg);
+      flex-shrink: 0;
+    }
+
+    .kbr-brand-text {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .kbr-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 20px;
+      letter-spacing: -0.015em;
+      color: var(--kbr-fg);
+      white-space: nowrap;
+    }
+
+    .kbr-season-tag {
+      font-family: var(--kbr-font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 16px;
+      color: var(--kbr-fg-muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      /* tnum-checked: Inter spacing verified */
+    }
+
+    /* Segmented Round Switcher */
+    .kbr-rounds {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 9999px;
+      background: var(--kbr-surface-subtle);
+      border: 1px solid var(--kbr-border);
+      flex-shrink: 0;
+    }
+
+    .kbr-pill-indicator {
+      position: absolute;
+      top: 3px;
+      left: 0;
+      height: calc(100% - 6px);
+      border-radius: 9999px;
+      background: var(--kbr-pill-bg);
+      box-shadow: var(--kbr-pill-shadow);
+      pointer-events: none;
+      will-change: transform, width;
+    }
+
+    .kbr-round-btn {
+      position: relative;
+      z-index: 1;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--kbr-fg-secondary);
+      font-family: var(--kbr-font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 16px;
+      padding: 5px 12px;
+      border-radius: 9999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 180ms var(--kbr-ease-out);
+    }
+
+    .kbr-round-btn[aria-selected="true"] {
+      color: var(--kbr-fg);
+      font-weight: 600;
+    }
+
+    .kbr-round-btn:focus-visible {
+      outline: 2px solid var(--kbr-focus);
+      outline-offset: 2px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .kbr-round-btn:hover:not([aria-selected="true"]) {
+        color: var(--kbr-fg);
+      }
+    }
+
+    /* Right Controls: Focused Club Chip + Zoom */
+    .kbr-actions {
+      display: flex;
+      align-items: center;
+      justify-self: end;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .kbr-focus-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 8px 0 9px;
+      border-radius: 9999px;
+      border: 1px solid var(--kbr-border);
+      background: var(--kbr-surface-subtle);
+      color: var(--kbr-fg);
+      font-family: var(--kbr-font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 16px;
+      cursor: pointer;
+      transition: background-color 160ms var(--kbr-ease-out), border-color 160ms var(--kbr-ease-out), color 160ms var(--kbr-ease-out);
+    }
+
+    .kbr-focus-chip[data-accent="gold"] {
+      background: var(--kbr-gold-bg);
+      border-color: var(--kbr-gold-border);
+      color: var(--kbr-gold-text);
+    }
+
+    .kbr-focus-chip[data-accent="cobalt"] {
+      background: var(--kbr-cobalt-bg);
+      border-color: var(--kbr-cobalt-border);
+      color: var(--kbr-cobalt-text);
+    }
+
+    .kbr-focus-chip:focus-visible {
+      outline: 2px solid var(--kbr-focus);
+      outline-offset: 2px;
+    }
+
+    .kbr-focus-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .kbr-focus-clear {
+      display: grid;
+      place-items: center;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      opacity: 0.72;
+    }
+
+    .kbr-zoom-group {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--kbr-border);
+      background: var(--kbr-surface);
+      overflow: hidden;
+    }
+
+    .kbr-zoom-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--kbr-fg-secondary);
+      font-family: var(--kbr-font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+      height: 100%;
+      padding: 0 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 150ms var(--kbr-ease-out), color 150ms var(--kbr-ease-out);
+      font-variant-numeric: tabular-nums;
+      /* tnum-checked: Inter spacing verified */
+    }
+
+    .kbr-zoom-btn + .kbr-zoom-btn {
+      border-left: 1px solid var(--kbr-border);
+    }
+
+    .kbr-zoom-readout {
+      min-width: 44px;
+      padding: 0 7px;
+      color: var(--kbr-fg);
+    }
+
+    .kbr-zoom-btn:focus-visible {
+      outline: 2px solid var(--kbr-focus);
+      outline-offset: -2px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .kbr-zoom-btn:hover {
+        background: var(--kbr-surface-subtle);
+        color: var(--kbr-fg);
+      }
+    }
+
+    /* ── Interactive Bracket Viewport ──────────────────────────── */
+    .kbr-viewport {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+      background-color: var(--kbr-viewport-bg);
+      background-image: radial-gradient(circle, var(--kbr-dot) 1px, transparent 1px);
+      background-size: 20px 20px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: grab;
+    }
+
+    .kbr-viewport.kbr-dragging {
+      cursor: grabbing;
+    }
+
+    .kbr-world {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 952px;
+      height: 494px;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    /* Column Round Headers inside World */
+    .kbr-col-header {
+      position: absolute;
+      top: 4px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+      pointer-events: none;
+    }
+
+    .kbr-col-title {
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 16px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--kbr-fg-secondary);
+    }
+
+    .kbr-col-count {
+      font-family: var(--kbr-font-mono);
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 14px;
+      color: var(--kbr-fg-muted);
+      font-variant-numeric: tabular-nums;
+      /* tnum-checked: Inter spacing verified */
+    }
+
+    /* ── SVG Connector Layer ───────────────────────────────────── */
+    .kbr-connectors {
+      position: absolute;
+      inset: 0;
+      width: 952px;
+      height: 494px;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .kbr-branch-base {
+      fill: none;
+      stroke: var(--kbr-connector);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: opacity 220ms var(--kbr-ease-out);
+    }
+
+    .kbr-branch-base.kbr-dimmed {
+      opacity: var(--kbr-dim-opacity);
+    }
+
+    .kbr-branch-active {
+      fill: none;
+      stroke-width: 2.25;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0;
+      transition: opacity 200ms var(--kbr-ease-out), stroke 200ms var(--kbr-ease-out);
+    }
+
+    .kbr-branch-active.kbr-is-on {
+      opacity: 1;
+    }
+
+    .kbr-branch-active[data-accent="gold"] {
+      stroke: var(--kbr-gold);
+      filter: drop-shadow(0 0 4px var(--kbr-gold-glow));
+    }
+
+    .kbr-branch-active[data-accent="cobalt"] {
+      stroke: var(--kbr-cobalt);
+      filter: drop-shadow(0 0 4px var(--kbr-cobalt-glow));
+    }
+
+    .kbr-branch-node {
+      opacity: 0;
+      transition: opacity 200ms var(--kbr-ease-out);
+    }
+
+    .kbr-branch-node.kbr-is-on {
+      opacity: 1;
+    }
+
+    .kbr-branch-node[data-accent="gold"] {
+      fill: var(--kbr-gold);
+    }
+
+    .kbr-branch-node[data-accent="cobalt"] {
+      fill: var(--kbr-cobalt);
+    }
+
+    /* ── Match Cards ───────────────────────────────────────────── */
+    .kbr-match {
+      position: absolute;
+      width: 204px;
+      height: 98px;
+      border-radius: 14px;
+      border: 1px solid var(--kbr-border);
+      background: var(--kbr-surface);
+      box-shadow: var(--kbr-card-shadow);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition:
+        opacity 220ms var(--kbr-ease-out),
+        border-color 200ms var(--kbr-ease-out),
+        box-shadow 200ms var(--kbr-ease-out),
+        transform 180ms var(--kbr-ease-out);
+    }
+
+    .kbr-match.kbr-dimmed {
+      opacity: var(--kbr-dim-opacity);
+    }
+
+    .kbr-match.kbr-active[data-accent="gold"] {
+      border-color: var(--kbr-gold-border);
+      box-shadow: 0 0 0 1px var(--kbr-gold-border), var(--kbr-card-shadow-active);
+    }
+
+    .kbr-match.kbr-active[data-accent="cobalt"] {
+      border-color: var(--kbr-cobalt-border);
+      box-shadow: 0 0 0 1px var(--kbr-cobalt-border), var(--kbr-card-shadow-active);
+    }
+
+    .kbr-match-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      height: 16px;
+      margin-bottom: 6px;
+    }
+
+    .kbr-match-date {
+      font-size: 11px;
+      font-weight: 400;
+      line-height: 16px;
+      color: var(--kbr-fg-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      font-variant-numeric: tabular-nums;
+      /* tnum-checked: Inter spacing verified */
+    }
+
+    .kbr-match-badge {
+      flex-shrink: 0;
+      font-family: var(--kbr-font-mono);
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 16px;
+      padding: 0 6px;
+      border-radius: 9999px;
+      background: var(--kbr-surface-subtle);
+      color: var(--kbr-fg-secondary);
+      letter-spacing: 0.02em;
+    }
+
+    .kbr-match-teams {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kbr-team-row {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      width: calc(100% + 10px);
+      margin: 0 -5px;
+      padding: 3px 5px;
+      height: 26px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-align: left;
+      color: var(--kbr-fg);
+      font-family: var(--kbr-font-sans);
+      cursor: pointer;
+      transition: background-color 150ms var(--kbr-ease-out), color 150ms var(--kbr-ease-out);
+    }
+
+    .kbr-team-row:focus-visible {
+      outline: 2px solid var(--kbr-focus);
+      outline-offset: 0;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .kbr-team-row:hover {
+        background: var(--kbr-surface-hover);
+      }
+    }
+
+    .kbr-team-row.kbr-team-focused[data-accent="gold"] {
+      background: var(--kbr-gold-row);
+    }
+
+    .kbr-team-row.kbr-team-focused[data-accent="cobalt"] {
+      background: var(--kbr-cobalt-row);
+    }
+
+    .kbr-team-row.kbr-loser .kbr-team-name,
+    .kbr-team-row.kbr-loser .kbr-team-score {
+      color: var(--kbr-fg-muted);
+      font-weight: 400;
+    }
+
+    .kbr-team-row.kbr-team-focused .kbr-team-name,
+    .kbr-team-row.kbr-team-focused .kbr-team-score {
+      color: var(--kbr-fg);
+      font-weight: 600;
+    }
+
+    .kbr-crest {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+    }
+
+    .kbr-crest svg {
+      width: 18px;
+      height: 18px;
+      display: block;
+    }
+
+    .kbr-team-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 18px;
+      letter-spacing: -0.008em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kbr-team-score {
+      flex-shrink: 0;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 18px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      /* tnum-checked: Inter spacing verified */
+    }
+
+    .kbr-pen {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--kbr-fg-muted);
+      margin-left: 3px;
+    }
+
+    .kbr-win-slot {
+      width: 6px;
+      height: 8px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .kbr-win-tri {
+      width: 5px;
+      height: 7px;
+      fill: var(--kbr-fg);
+      transition: fill 180ms var(--kbr-ease-out);
+    }
+
+    .kbr-team-row.kbr-team-focused[data-accent="gold"] .kbr-win-tri {
+      fill: var(--kbr-gold);
+    }
+
+    .kbr-team-row.kbr-team-focused[data-accent="cobalt"] .kbr-win-tri {
+      fill: var(--kbr-cobalt);
+    }
+
+    /* ── Champion Pedestal Card ────────────────────────────────── */
+    .kbr-champion {
+      position: absolute;
+      width: 192px;
+      height: 136px;
+      border-radius: 16px;
+      border: 1px solid var(--kbr-border);
+      background: var(--kbr-surface);
+      box-shadow: var(--kbr-card-shadow);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-align: center;
+      cursor: pointer;
+      color: var(--kbr-fg);
+      font-family: var(--kbr-font-sans);
+      transition:
+        opacity 220ms var(--kbr-ease-out),
+        border-color 200ms var(--kbr-ease-out),
+        box-shadow 200ms var(--kbr-ease-out),
+        background-color 200ms var(--kbr-ease-out);
+    }
+
+    .kbr-champion:focus-visible {
+      outline: 2px solid var(--kbr-focus);
+      outline-offset: 2px;
+    }
+
+    .kbr-champion.kbr-dimmed {
+      opacity: var(--kbr-dim-opacity);
+    }
+
+    .kbr-champion.kbr-active {
+      border-color: var(--kbr-gold-border);
+      background: linear-gradient(180deg, var(--kbr-gold-bg) 0%, var(--kbr-surface) 72%);
+      box-shadow: 0 0 0 1px var(--kbr-gold-border), 0 8px 26px var(--kbr-gold-glow);
+    }
+
+    .kbr-champ-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--kbr-font-mono);
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 14px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--kbr-gold-text);
+    }
+
+    .kbr-champ-crest {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--kbr-gold-bg);
+      border: 1px solid var(--kbr-gold-border);
+      display: grid;
+      place-items: center;
+    }
+
+    .kbr-champ-crest svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+
+    .kbr-champ-name {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 20px;
+      letter-spacing: -0.02em;
+      color: var(--kbr-fg);
+    }
+
+    .kbr-champ-record {
+      font-family: var(--kbr-font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 14px;
+      color: var(--kbr-fg-secondary);
+      font-variant-numeric: tabular-nums;
+      /* tnum-checked: Inter spacing verified */
+    }
+
+    /* ── Bottom Status & Legend Strip ──────────────────────────── */
+    .kbr-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      height: 38px;
+      padding: 0 20px;
+      background: var(--kbr-surface);
+      border-top: 1px solid var(--kbr-border);
+      font-size: 11.5px;
+      line-height: 16px;
+      color: var(--kbr-fg-muted);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .kbr-footer-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .kbr-path-summary {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--kbr-fg-secondary);
+    }
+
+    .kbr-path-summary strong {
+      font-weight: 600;
+      color: var(--kbr-fg);
+    }
+
+    .kbr-hints {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .kbr-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .kbr-kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 5px;
+      border: 1px solid var(--kbr-border-strong);
+      background: var(--kbr-surface-subtle);
+      font-family: var(--kbr-font-mono);
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 1;
+      color: var(--kbr-fg-secondary);
+    }
+
+    /* ── Responsive Reflow (390px mobile) ──────────────────────── */
+    @media (max-width: 820px) {
+      .kbr-topbar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        padding: 10px 14px;
+        gap: 8px;
+      }
+
+      .kbr-brand {
+        order: 1;
+      }
+
+      .kbr-actions {
+        order: 2;
+      }
+
+      .kbr-rounds {
+        order: 3;
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .kbr-round-btn {
+        flex: 1 1 0;
+        text-align: center;
+        padding: 5px 8px;
+      }
+
+      .kbr-season-tag {
+        display: none;
+      }
+
+      .kbr-hints {
+        display: none;
+      }
+
+      .kbr-footer {
+        padding: 0 14px;
+      }
+    }
+
+    @media (max-width: 440px) {
+      .kbr-zoom-group {
+        display: none;
+      }
+
+      .kbr-title {
+        font-size: 13.5px;
+      }
+
+      .kbr-round-btn {
+        font-size: 11.5px;
+        padding: 5px 6px;
+      }
+    }
+
+    /* ── Static & Reduced-Motion Overrides ─────────────────────── */
+    html[data-static="1"] *,
+    html[data-static="1"] *::before,
+    html[data-static="1"] *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Hidden font-warming spans for Inter 400/500/600/700 & JetBrains Mono 400/500 -->
+  <div class="kbr-font-warm" aria-hidden="true">
+    <span style="font-family: 'Inter', sans-serif; font-weight: 400;">Solaria 0123456789</span>
+    <span style="font-family: 'Inter', sans-serif; font-weight: 500;">Meridian 0123456789</span>
+    <span style="font-family: 'Inter', sans-serif; font-weight: 600;">Obsidian 0123456789</span>
+    <span style="font-family: 'Inter', sans-serif; font-weight: 700;">Champion 0123456789</span>
+    <span style="font-family: 'JetBrains Mono', monospace; font-weight: 400;">FT (P) 100%</span>
+    <span style="font-family: 'JetBrains Mono', monospace; font-weight: 500;">3-0 +4 GD</span>
+  </div>
+
+  <div class="kbr-shell">
+    <header class="kbr-topbar">
+      <div class="kbr-brand">
+        <span class="kbr-brand-mark" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+            <path d="M2 3.5H6V6.5M2 9.5H6V6.5M6 6.5H10V10.5M10 10.5H14M2 13.5H10V10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <div class="kbr-brand-text">
+          <h1 class="kbr-title">Knockout Bracket</h1>
+          <span class="kbr-season-tag">8 CLUBS · SINGLE ELIM</span>
+        </div>
+      </div>
+
+      <div class="kbr-rounds" role="tablist" aria-label="Bracket rounds" id="kbr-rounds">
+        <span class="kbr-pill-indicator" id="kbr-pill-indicator" aria-hidden="true"></span>
+        <button type="button" role="tab" class="kbr-round-btn" data-round="all" aria-selected="true">Overview</button>
+        <button type="button" role="tab" class="kbr-round-btn" data-round="qf" aria-selected="false">Quarters</button>
+        <button type="button" role="tab" class="kbr-round-btn" data-round="sf" aria-selected="false">Semis</button>
+        <button type="button" role="tab" class="kbr-round-btn" data-round="final" aria-selected="false">Final</button>
+      </div>
+
+      <div class="kbr-actions">
+        <button type="button" class="kbr-focus-chip" id="kbr-focus-chip" hidden aria-label="Clear focused club">
+          <span class="kbr-focus-dot" aria-hidden="true"></span>
+          <span id="kbr-focus-chip-label">Solaria</span>
+          <span class="kbr-focus-clear" aria-hidden="true">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+              <path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </span>
+        </button>
+
+        <div class="kbr-zoom-group" role="group" aria-label="Viewport zoom controls">
+          <button type="button" class="kbr-zoom-btn" id="kbr-zoom-out" aria-label="Zoom out">−</button>
+          <button type="button" class="kbr-zoom-btn kbr-zoom-readout" id="kbr-zoom-reset" aria-label="Reset bracket view">100%</button>
+          <button type="button" class="kbr-zoom-btn" id="kbr-zoom-in" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="kbr-viewport" id="kbr-viewport" aria-label="Interactive tournament bracket canvas">
+      <div class="kbr-world" id="kbr-world">
+        <svg class="kbr-connectors" id="kbr-connectors" viewBox="0 0 952 494" aria-hidden="true"></svg>
+        <div id="kbr-headers"></div>
+        <div id="kbr-cards"></div>
+      </div>
+    </main>
+
+    <footer class="kbr-footer">
+      <div class="kbr-footer-left">
+        <span class="kbr-path-summary" id="kbr-path-summary"></span>
+      </div>
+      <div class="kbr-hints" aria-hidden="true">
+        <span class="kbr-hint"><kbd class="kbr-kbd">1</kbd>–<kbd class="kbr-kbd">4</kbd> Rounds</span>
+        <span class="kbr-hint"><kbd class="kbr-kbd">←</kbd><kbd class="kbr-kbd">→</kbd> Step</span>
+        <span class="kbr-hint"><kbd class="kbr-kbd">0</kbd> Reset</span>
+        <span class="kbr-hint">Drag · Scroll zoom</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Accessible screen-reader match table & live region -->
+  <div class="kbr-sr-only" aria-live="polite" id="kbr-live"></div>
+  <table class="kbr-sr-only" id="kbr-sr-table">
+    <caption>Invitational Cup Knockout Bracket Results</caption>
+    <thead>
+      <tr>
+        <th scope="col">Round</th>
+        <th scope="col">Schedule</th>
+        <th scope="col">Home Club</th>
+        <th scope="col">Away Club</th>
+        <th scope="col">Score</th>
+        <th scope="col">Winner</th>
+      </tr>
+    </thead>
+    <tbody id="kbr-sr-tbody"></tbody>
+  </table>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ── Fonts warm-up ───────────────────────────────────────────────────────
+      if (document.fonts && typeof document.fonts.load === 'function') {
+        ['400', '500', '600', '700'].forEach(function (w) {
+          document.fonts.load(w + ' 14px Inter').catch(function () {});
+        });
+        ['400', '500'].forEach(function (w) {
+          document.fonts.load(w + ' 12px "JetBrains Mono"').catch(function () {});
+        });
+      }
+
+      // ── Motion tokens (from beUI lib/ease.ts) ───────────────────────────────
+      var SPRING_LAYOUT = { stiffness: 360, damping: 32, mass: 0.6 };
+
+      // ── Bracket Geometry Constants ──────────────────────────────────────────
+      var WORLD_W = 952;
+      var WORLD_H = 494;
+      var CARD_W = 204;
+      var CARD_H = 98;
+      var CHAMP_W = 192;
+      var CHAMP_H = 136;
+      var GAP_X = 44;
+      var CHAMP_GAP_X = 36;
+      var GAP_Y = 16;
+      var ROW_STEP = CARD_H + GAP_Y; // 114
+      var PAD_X = 12;
+      var TOP_Y = 42;
+      var CORNER_R = 10;
+
+      var COL_X = [
+        PAD_X,                                        // 12  (Quarterfinals)
+        PAD_X + CARD_W + GAP_X,                       // 260 (Semifinals)
+        PAD_X + (CARD_W + GAP_X) * 2,                 // 508 (Final)
+        PAD_X + (CARD_W + GAP_X) * 2 + CARD_W + CHAMP_GAP_X // 748 (Champion)
+      ];
+
+      // ── 8 Fictional Studio Clubs + Distinct Geometric SVG Crests ────────────
+      var CLUBS = {
+        solaria: {
+          id: 'solaria',
+          name: 'Solaria',
+          colorVar: '--kbr-crest-solaria',
+          svg:
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+              '<circle cx="12" cy="12" r="4.2" fill="var(--kbr-crest-solaria)"/>' +
+              '<circle cx="12" cy="12" r="8.2" stroke="var(--kbr-crest-solaria)" stroke-width="1.6" stroke-dasharray="2.6 2.8" stroke-linecap="round"/>' +
+              '<path d="M12 1.8V4.2M12 19.8V22.2M1.8 12H4.2M19.8 12H22.2" stroke="var(--kbr-crest-solaria)" stroke-width="1.8" stroke-linecap="round"/>' +
+            '</svg>'
+        },
+        vektor: {
+          id: 'vektor',
+          name: 'Vektor',
+          colorVar: '--kbr-crest-vektor',
+          svg:
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+              '<path d="M4.5 5.5L12.5 12L4.5 18.5" stroke="var(--kbr-crest-vektor)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+              '<path d="M11.5 5.5L19.5 12L11.5 18.5" stroke="var(--kbr-crest-vektor)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.52"/>' +
+            '</svg>'
+        },
+        meridian: {
+          id: 'meridian',
+          name: 'Meridian',
+          colorVar: '--kbr-crest-meridian',
+          svg:
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+              '<circle cx="12" cy="12" r="8.5" stroke="var(--kbr-crest-meridian)" stroke-width="1.9"/>' +
+              '<ellipse cx="12" cy="12" rx="4" ry="8.5" stroke="var(--kbr-crest-meridian)" stroke-width="1.6"/>' +
+              '<path d="M3.8 12H20.2" stroke="var(--kbr-crest-meridian)" stroke-width="1.6"/>' +
+            '</svg>'
+        },
+        kestrel: {
+          id: 'kestrel',
+          name: 'Kestrel',
+          colorVar: '--kbr-crest-kestrel',
+          svg:
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+              '<path d="M12 3.2L20.2 10.6L12 20.8L3.8 10.6L12 3.2Z" stroke="var(--kbr-crest-kestrel)" stroke-width="1.9" stroke-linejoin="round"/>' +
+              '<path d="M7.8 10.8L12 7.2L16.2 10.8L12 15.2L7.8 10.8Z" fill="var(--kbr-crest-kestrel)"/>' +
+            '</svg>'
+        },
+        aether: {
+          id: 'aether',
+          name: 'Aether',
+          colorVar: '--kbr-crest-aether',
+          svg:
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+              '<circle cx="9.2" cy="12" r="5.6" stroke="var(--kbr-crest-aether)" stroke-width="1.9"/>' +
+              '<circle cx="14.8" cy="12" r="5.6" stroke="var(--kbr-crest-aether)" stroke-width="1.9" opacity="0.62"/>' +
+              '<circle cx="12" cy="12" r="1.8" fill="var(--kbr-crest-aether)"/>' +
+            '</svg>'
+        },
+        northstar: {
+          id: 'northstar',
+          name: 'Northstar',
+          colorVar: '--kbr-crest-northstar',
+          svg:
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+              '<path d="M12 2.4L14.6 9.4L21.6 12L14.6 14.6L12 21.6L9.4 14.6L2.4 12L9.4 9.4L12 2.4Z" fill="var(--kbr-crest-northstar)"/>' +
+              '<circle cx="12" cy="12" r="2.2" fill="var(--kbr-surface)"/>' +
+            '</svg>'
+        },
+        helios: {
+          id: 'helios',
+          name: 'Helios',
+          colorVar: '--kbr-crest-helios',
+          svg:
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+              '<path d="M5.2 14A6.8 6.8 0 0 1 18.8 14Z" fill="var(--kbr-crest-helios)"/>' +
+              '<path d="M3.5 16.6H20.5M6.5 19.6H17.5" stroke="var(--kbr-crest-helios)" stroke-width="1.9" stroke-linecap="round"/>' +
+            '</svg>'
+        },
+        obsidian: {
+          id: 'obsidian',
+          name: 'Obsidian',
+          colorVar: '--kbr-crest-obsidian',
+          svg:
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+              '<path d="M12 2.8L19.6 7.2V16.8L12 21.2L4.4 16.8V7.2L12 2.8Z" stroke="var(--kbr-crest-obsidian)" stroke-width="1.9" stroke-linejoin="round"/>' +
+              '<path d="M12 2.8V12M12 12L19.6 7.2M12 12L4.4 7.2M12 12V21.2" stroke="var(--kbr-crest-obsidian)" stroke-width="1.4" opacity="0.65"/>' +
+            '</svg>'
+        }
+      };
+
+      // ── Tournament Draw (8 Clubs: Quarterfinals -> Semifinals -> Final -> Champion) ─
+      var ROUNDS = [
+        {
+          id: 'qf',
+          name: 'Quarterfinals',
+          countLabel: '4 MATCHES',
+          matches: [
+            {
+              id: 'qf-1',
+              date: 'Fri, 10 Oct · 18:00',
+              badge: 'FT',
+              home: { team: 'solaria', score: 3 },
+              away: { team: 'vektor', score: 1 },
+              winner: 'home'
+            },
+            {
+              id: 'qf-2',
+              date: 'Fri, 10 Oct · 20:30',
+              badge: 'FT (P)',
+              home: { team: 'meridian', score: 1, penalties: 4 },
+              away: { team: 'kestrel', score: 1, penalties: 2 },
+              winner: 'home'
+            },
+            {
+              id: 'qf-3',
+              date: 'Sat, 11 Oct · 18:00',
+              badge: 'FT',
+              home: { team: 'aether', score: 2 },
+              away: { team: 'northstar', score: 0 },
+              winner: 'home'
+            },
+            {
+              id: 'qf-4',
+              date: 'Sat, 11 Oct · 20:30',
+              badge: 'FT',
+              home: { team: 'helios', score: 1 },
+              away: { team: 'obsidian', score: 2 },
+              winner: 'away'
+            }
+          ]
+        },
+        {
+          id: 'sf',
+          name: 'Semifinals',
+          countLabel: '2 MATCHES',
+          matches: [
+            {
+              id: 'sf-1',
+              date: 'Tue, 14 Oct · 19:00',
+              badge: 'FT',
+              home: { team: 'solaria', score: 2 },
+              away: { team: 'meridian', score: 1 },
+              winner: 'home'
+            },
+            {
+              id: 'sf-2',
+              date: 'Wed, 15 Oct · 19:00',
+              badge: 'FT (P)',
+              home: { team: 'aether', score: 2, penalties: 3 },
+              away: { team: 'obsidian', score: 2, penalties: 5 },
+              winner: 'away'
+            }
+          ]
+        },
+        {
+          id: 'final',
+          name: 'Final',
+          countLabel: 'TITLE MATCH',
+          matches: [
+            {
+              id: 'f-1',
+              date: 'Sun, 19 Oct · 20:00',
+              badge: 'FT',
+              home: { team: 'solaria', score: 3 },
+              away: { team: 'obsidian', score: 2 },
+              winner: 'home'
+            }
+          ]
+        }
+      ];
+
+      var CHAMPION = {
+        team: 'solaria',
+        record: '3W–0L · 8–4 (+4 GD)'
+      };
+
+      var ROUND_ORDER = ['all', 'qf', 'sf', 'final'];
+
+      // ── Precompute Card Centers & Connector Geometry ────────────────────────
+      var centers = [];
+      centers[0] = ROUNDS[0].matches.map(function (_, i) {
+        return TOP_Y + i * ROW_STEP + CARD_H / 2;
+      });
+      for (var r = 1; r < ROUNDS.length; r++) {
+        centers[r] = ROUNDS[r].matches.map(function (_, k) {
+          return (centers[r - 1][2 * k] + centers[r - 1][2 * k + 1]) / 2;
+        });
+      }
+      var champCy = centers[2][0];
+
+      // Build directed connector edges: each feeder match connects to its child match
+      // Carrying the advancing club id (`winnerTeam`) so only that club illuminates the branch.
+      var EDGES = [];
+      for (var ri = 1; ri < ROUNDS.length; ri++) {
+        var xStart = COL_X[ri - 1] + CARD_W;
+        var xEnd = COL_X[ri];
+        var xMid = xStart + GAP_X / 2;
+        ROUNDS[ri].matches.forEach(function (childMatch, k) {
+          var yc = centers[ri][k];
+          [0, 1].forEach(function (slot) {
+            var feederIdx = 2 * k + slot;
+            var feederMatch = ROUNDS[ri - 1].matches[feederIdx];
+            var yf = centers[ri - 1][feederIdx];
+            var winnerTeam = feederMatch[feederMatch.winner].team;
+            var goingDown = yf < yc;
+            var dir = goingDown ? 1 : -1;
+            var radius = Math.min(CORNER_R, Math.abs(yc - yf) / 2);
+            var d =
+              'M ' + xStart + ' ' + yf +
+              ' H ' + (xMid - radius) +
+              ' Q ' + xMid + ' ' + yf + ' ' + xMid + ' ' + (yf + dir * radius) +
+              ' V ' + (yc - dir * radius) +
+              ' Q ' + xMid + ' ' + yc + ' ' + (xMid + radius) + ' ' + yc +
+              ' H ' + xEnd;
+            EDGES.push({
+              id: feederMatch.id + '-to-' + childMatch.id,
+              fromMatch: feederMatch.id,
+              toMatch: childMatch.id,
+              team: winnerTeam,
+              d: d,
+              startX: xStart,
+              startY: yf,
+              endX: xEnd,
+              endY: yc
+            });
+          });
+        });
+      }
+
+      // Final -> Champion terminal stem
+      var finalMatch = ROUNDS[2].matches[0];
+      var finalWinner = finalMatch[finalMatch.winner].team;
+      EDGES.push({
+        id: 'f-1-to-champ',
+        fromMatch: 'f-1',
+        toMatch: 'champion',
+        team: finalWinner,
+        d: 'M ' + (COL_X[2] + CARD_W) + ' ' + champCy + ' H ' + COL_X[3],
+        startX: COL_X[2] + CARD_W,
+        startY: champCy,
+        endX: COL_X[3],
+        endY: champCy
+      });
+
+      // Map every match id -> participating club ids & round name
+      var MATCH_INDEX = {};
+      ROUNDS.forEach(function (round) {
+        round.matches.forEach(function (m) {
+          MATCH_INDEX[m.id] = {
+            roundId: round.id,
+            roundName: round.name,
+            match: m,
+            teams: [m.home.team, m.away.team],
+            winnerTeam: m[m.winner].team
+          };
+        });
+      });
+
+      // Helper: describe a club's full tournament run for the footer summary
+      function describeClubRun(teamId) {
+        if (!teamId || !CLUBS[teamId]) {
+          return 'Hover or select any club to trace its knockout path · 8 studio clubs';
+        }
+        var club = CLUBS[teamId];
+        var steps = [];
+        ROUNDS.forEach(function (round) {
+          round.matches.forEach(function (m) {
+            if (m.home.team === teamId || m.away.team === teamId) {
+              var isHome = m.home.team === teamId;
+              var opp = CLUBS[isHome ? m.away.team : m.home.team].name;
+              var mySide = isHome ? m.home : m.away;
+              var oppSide = isHome ? m.away : m.home;
+              var won = (isHome && m.winner === 'home') || (!isHome && m.winner === 'away');
+              var scoreStr = mySide.penalties != null
+                ? mySide.score + '–' + oppSide.score + ' (' + mySide.penalties + '–' + oppSide.penalties + ' P)'
+                : mySide.score + '–' + oppSide.score;
+              steps.push((won ? 'W ' : 'L ') + scoreStr + ' vs ' + opp);
+            }
+          });
+        });
+        var suffix = teamId === CHAMPION.team ? ' · Champion' : '';
+        return '<strong>' + club.name + '</strong>' + suffix + ' — ' + steps.join(' → ');
+      }
+
+      // ── DOM References ──────────────────────────────────────────────────────
+      var rootEl = document.documentElement;
+      var viewportEl = document.getElementById('kbr-viewport');
+      var worldEl = document.getElementById('kbr-world');
+      var connectorsSvg = document.getElementById('kbr-connectors');
+      var headersEl = document.getElementById('kbr-headers');
+      var cardsEl = document.getElementById('kbr-cards');
+      var roundsEl = document.getElementById('kbr-rounds');
+      var roundBtns = Array.prototype.slice.call(roundsEl.querySelectorAll('.kbr-round-btn'));
+      var pillIndicator = document.getElementById('kbr-pill-indicator');
+      var focusChip = document.getElementById('kbr-focus-chip');
+      var focusChipLabel = document.getElementById('kbr-focus-chip-label');
+      var zoomInBtn = document.getElementById('kbr-zoom-in');
+      var zoomOutBtn = document.getElementById('kbr-zoom-out');
+      var zoomResetBtn = document.getElementById('kbr-zoom-reset');
+      var pathSummaryEl = document.getElementById('kbr-path-summary');
+      var liveEl = document.getElementById('kbr-live');
+      var srTbody = document.getElementById('kbr-sr-tbody');
+
+      // ── URL Params & Reduced Motion State ───────────────────────────────────
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      var reducedMq = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+      function prefersReduced() {
+        return isStatic || (reducedMq && reducedMq.matches);
+      }
+
+      var rawRound = params.get('round');
+      var activeRound = ROUND_ORDER.indexOf(rawRound) !== -1 ? rawRound : 'all';
+
+      var rawFocus = params.get('focus');
+      var pinnedTeam = 'solaria';
+      if (rawFocus === 'none' || rawFocus === '') {
+        pinnedTeam = null;
+      } else if (rawFocus && CLUBS[rawFocus]) {
+        pinnedTeam = rawFocus;
+      }
+      var hoveredTeam = null;
+
+      function currentFocusTeam() {
+        return hoveredTeam || pinnedTeam;
+      }
+
+      function accentForTeam(teamId) {
+        return teamId === CHAMPION.team ? 'gold' : 'cobalt';
+      }
+
+      // ── Render Static Bracket DOM & SVG ─────────────────────────────────────
+      function createSvgEl(tag, attrs) {
+        var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        Object.keys(attrs).forEach(function (k) {
+          el.setAttribute(k, String(attrs[k]));
+        });
+        return el;
+      }
+
+      // 1. Column headers
+      var colMeta = [
+        { x: COL_X[0], w: CARD_W, title: 'Quarterfinals', count: '4 MATCHES' },
+        { x: COL_X[1], w: CARD_W, title: 'Semifinals', count: '2 MATCHES' },
+        { x: COL_X[2], w: CARD_W, title: 'Final', count: 'TITLE MATCH' },
+        { x: COL_X[3], w: CHAMP_W, title: 'Champion', count: '2026 CUP' }
+      ];
+      colMeta.forEach(function (c) {
+        var h = document.createElement('div');
+        h.className = 'kbr-col-header';
+        h.style.left = c.x + 'px';
+        h.style.width = c.w + 'px';
+        h.innerHTML =
+          '<span class="kbr-col-title">' + c.title + '</span>' +
+          '<span class="kbr-col-count">' + c.count + '</span>';
+        headersEl.appendChild(h);
+      });
+
+      // 2. SVG Connectors (Base layer + Active highlight overlay layer)
+      var baseGroup = createSvgEl('g', { class: 'kbr-branch-base-group' });
+      var activeGroup = createSvgEl('g', { class: 'kbr-branch-active-group' });
+      var edgeElements = {};
+
+      EDGES.forEach(function (edge) {
+        var basePath = createSvgEl('path', {
+          d: edge.d,
+          class: 'kbr-branch-base',
+          'data-edge': edge.id
+        });
+        var activePath = createSvgEl('path', {
+          d: edge.d,
+          class: 'kbr-branch-active',
+          'data-edge': edge.id
+        });
+        var dotStart = createSvgEl('circle', {
+          cx: edge.startX,
+          cy: edge.startY,
+          r: 2.5,
+          class: 'kbr-branch-node'
+        });
+        var dotEnd = createSvgEl('circle', {
+          cx: edge.endX,
+          cy: edge.endY,
+          r: 2.5,
+          class: 'kbr-branch-node'
+        });
+
+        baseGroup.appendChild(basePath);
+        activeGroup.appendChild(activePath);
+        activeGroup.appendChild(dotStart);
+        activeGroup.appendChild(dotEnd);
+
+        edgeElements[edge.id] = {
+          edge: edge,
+          base: basePath,
+          active: activePath,
+          dotStart: dotStart,
+          dotEnd: dotEnd
+        };
+      });
+      connectorsSvg.appendChild(baseGroup);
+      connectorsSvg.appendChild(activeGroup);
+
+      // 3. Match cards + accessible table rows
+      var matchCardEls = {};
+      var teamRowEls = [];
+
+      function formatScoreHtml(side) {
+        if (side.penalties != null) {
+          return side.score + '<span class="kbr-pen">(' + side.penalties + ')</span>';
+        }
+        return String(side.score);
+      }
+
+      function formatScoreText(side) {
+        return side.penalties != null ? side.score + ' (' + side.penalties + ' pen)' : String(side.score);
+      }
+
+      ROUNDS.forEach(function (round, rIdx) {
+        round.matches.forEach(function (match, mIdx) {
+          var card = document.createElement('article');
+          card.className = 'kbr-match';
+          card.dataset.matchId = match.id;
+          card.dataset.roundId = round.id;
+          card.style.left = COL_X[rIdx] + 'px';
+          card.style.top = (centers[rIdx][mIdx] - CARD_H / 2) + 'px';
+
+          var meta = document.createElement('div');
+          meta.className = 'kbr-match-meta';
+          meta.innerHTML =
+            '<span class="kbr-match-date">' + match.date + '</span>' +
+            '<span class="kbr-match-badge">' + match.badge + '</span>';
+          card.appendChild(meta);
+
+          var teamsWrap = document.createElement('div');
+          teamsWrap.className = 'kbr-match-teams';
+
+          ['home', 'away'].forEach(function (sideKey) {
+            var side = match[sideKey];
+            var club = CLUBS[side.team];
+            var isWin = match.winner === sideKey;
+
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'kbr-team-row' + (isWin ? ' kbr-winner' : ' kbr-loser');
+            btn.dataset.team = club.id;
+            btn.dataset.matchId = match.id;
+            btn.setAttribute('aria-pressed', 'false');
+            btn.setAttribute(
+              'aria-label',
+              round.name + ': ' + club.name + ' ' + formatScoreText(side) + (isWin ? ', match winner' : '')
+            );
+
+            btn.innerHTML =
+              '<span class="kbr-crest">' + club.svg + '</span>' +
+              '<span class="kbr-team-name">' + club.name + '</span>' +
+              '<span class="kbr-team-score">' + formatScoreHtml(side) + '</span>' +
+              '<span class="kbr-win-slot" aria-hidden="true">' +
+                (isWin
+                  ? '<svg class="kbr-win-tri" viewBox="0 0 5 7"><path d="M5 0 0 3.5 5 7Z"/></svg>'
+                  : '') +
+              '</span>';
+
+            btn.addEventListener('pointerenter', function (e) {
+              if (e.pointerType === 'mouse' && !dragState.active) {
+                hoveredTeam = club.id;
+                applyHighlight();
+              }
+            });
+            btn.addEventListener('pointerleave', function (e) {
+              if (e.pointerType === 'mouse') {
+                hoveredTeam = null;
+                applyHighlight();
+              }
+            });
+            btn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              if (dragState.moved) return;
+              togglePinTeam(club.id);
+            });
+
+            teamsWrap.appendChild(btn);
+            teamRowEls.push(btn);
+          });
+
+          card.appendChild(teamsWrap);
+
+          // Clicking card padding focuses the match winner
+          card.addEventListener('click', function (e) {
+            if (dragState.moved) return;
+            if (e.target.closest('.kbr-team-row')) return;
+            e.stopPropagation();
+            togglePinTeam(match[match.winner].team);
+          });
+
+          cardsEl.appendChild(card);
+          matchCardEls[match.id] = card;
+
+          // Accessible table row
+          var tr = document.createElement('tr');
+          var homeClub = CLUBS[match.home.team];
+          var awayClub = CLUBS[match.away.team];
+          var winClub = CLUBS[match[match.winner].team];
+          tr.innerHTML =
+            '<td>' + round.name + '</td>' +
+            '<td>' + match.date + '</td>' +
+            '<td>' + homeClub.name + '</td>' +
+            '<td>' + awayClub.name + '</td>' +
+            '<td>' + formatScoreText(match.home) + ' – ' + formatScoreText(match.away) + ' (' + match.badge + ')</td>' +
+            '<td>' + winClub.name + '</td>';
+          srTbody.appendChild(tr);
+        });
+      });
+
+      // 4. Champion Pedestal Card
+      var champClub = CLUBS[CHAMPION.team];
+      var champBtn = document.createElement('button');
+      champBtn.type = 'button';
+      champBtn.className = 'kbr-champion';
+      champBtn.style.left = COL_X[3] + 'px';
+      champBtn.style.top = (champCy - CHAMP_H / 2) + 'px';
+      champBtn.setAttribute('aria-pressed', 'false');
+      champBtn.setAttribute('aria-label', 'Tournament Champion: ' + champClub.name + ', ' + CHAMPION.record);
+      champBtn.innerHTML =
+        '<span class="kbr-champ-eyebrow">' +
+          '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+            '<path d="M5 2.5H11V7A3 3 0 0 1 5 7V2.5ZM5 4H2.8A1.3 1.3 0 0 0 1.5 5.3C1.5 6.9 2.8 8 4.6 8M11 4H13.2A1.3 1.3 0 0 1 14.5 5.3C14.5 6.9 13.2 8 11.4 8M8 10V13.2M5.5 13.5H10.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '</svg>' +
+          'CHAMPION' +
+        '</span>' +
+        '<span class="kbr-champ-crest">' + champClub.svg + '</span>' +
+        '<span class="kbr-champ-name">' + champClub.name + '</span>' +
+        '<span class="kbr-champ-record">' + CHAMPION.record + '</span>';
+
+      champBtn.addEventListener('pointerenter', function (e) {
+        if (e.pointerType === 'mouse' && !dragState.active) {
+          hoveredTeam = champClub.id;
+          applyHighlight();
+        }
+      });
+      champBtn.addEventListener('pointerleave', function (e) {
+        if (e.pointerType === 'mouse') {
+          hoveredTeam = null;
+          applyHighlight();
+        }
+      });
+      champBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (dragState.moved) return;
+        togglePinTeam(champClub.id);
+      });
+      cardsEl.appendChild(champBtn);
+
+      // ── Path Highlighting Logic ─────────────────────────────────────────────
+      function togglePinTeam(teamId) {
+        if (pinnedTeam === teamId) {
+          pinnedTeam = null;
+          announce('Cleared club highlight. Showing full bracket.');
+        } else {
+          pinnedTeam = teamId;
+          announce('Highlighted progression path for ' + CLUBS[teamId].name + '.');
+        }
+        hoveredTeam = null;
+        applyHighlight();
+      }
+
+      function applyHighlight() {
+        var focus = currentFocusTeam();
+        var hasFocus = Boolean(focus && CLUBS[focus]);
+        var accent = hasFocus ? accentForTeam(focus) : null;
+
+        // Match cards
+        Object.keys(matchCardEls).forEach(function (mId) {
+          var card = matchCardEls[mId];
+          var info = MATCH_INDEX[mId];
+          var onPath = hasFocus && info.teams.indexOf(focus) !== -1;
+          card.classList.toggle('kbr-active', onPath);
+          card.classList.toggle('kbr-dimmed', hasFocus && !onPath);
+          if (onPath) {
+            card.setAttribute('data-accent', accent);
+          } else {
+            card.removeAttribute('data-accent');
+          }
+        });
+
+        // Team rows
+        teamRowEls.forEach(function (row) {
+          var isFocusedRow = hasFocus && row.dataset.team === focus;
+          var isPinnedRow = pinnedTeam === row.dataset.team;
+          row.classList.toggle('kbr-team-focused', isFocusedRow);
+          row.setAttribute('aria-pressed', isPinnedRow ? 'true' : 'false');
+          if (isFocusedRow) {
+            row.setAttribute('data-accent', accent);
+          } else {
+            row.removeAttribute('data-accent');
+          }
+        });
+
+        // Champion pedestal
+        var champActive = hasFocus && focus === CHAMPION.team;
+        champBtn.classList.toggle('kbr-active', champActive);
+        champBtn.classList.toggle('kbr-dimmed', hasFocus && !champActive);
+        champBtn.setAttribute('aria-pressed', pinnedTeam === CHAMPION.team ? 'true' : 'false');
+
+        // Connector branches
+        Object.keys(edgeElements).forEach(function (edgeId) {
+          var entry = edgeElements[edgeId];
+          var onBranch = hasFocus && entry.edge.team === focus;
+          entry.base.classList.toggle('kbr-dimmed', hasFocus && !onBranch);
+          entry.active.classList.toggle('kbr-is-on', onBranch);
+          entry.dotStart.classList.toggle('kbr-is-on', onBranch);
+          entry.dotEnd.classList.toggle('kbr-is-on', onBranch);
+          if (onBranch) {
+            entry.active.setAttribute('data-accent', accent);
+            entry.dotStart.setAttribute('data-accent', accent);
+            entry.dotEnd.setAttribute('data-accent', accent);
+          }
+        });
+
+        // Focus chip in toolbar
+        if (hasFocus) {
+          focusChip.hidden = false;
+          focusChip.setAttribute('data-accent', accent);
+          focusChipLabel.textContent = CLUBS[focus].name;
+          focusChip.setAttribute('aria-label', 'Clear focused club ' + CLUBS[focus].name);
+        } else {
+          focusChip.hidden = true;
+        }
+
+        // Footer path summary
+        pathSummaryEl.innerHTML = describeClubRun(focus);
+      }
+
+      focusChip.addEventListener('click', function () {
+        pinnedTeam = null;
+        hoveredTeam = null;
+        applyHighlight();
+        announce('Cleared club highlight.');
+      });
+
+      // ── Spring Physics Engine (Zero Idle rAF) ───────────────────────────────
+      function createSpringValue(initial) {
+        return { value: initial, target: initial, velocity: 0 };
+      }
+
+      function stepSpring(s, cfg, dt, epsPos, epsVel) {
+        var force = -cfg.stiffness * (s.value - s.target) - cfg.damping * s.velocity;
+        var acc = force / cfg.mass;
+        s.velocity += acc * dt;
+        s.value += s.velocity * dt;
+        if (Math.abs(s.value - s.target) <= epsPos && Math.abs(s.velocity) <= epsVel) {
+          s.value = s.target;
+          s.velocity = 0;
+          return true; // settled
+        }
+        return false;
+      }
+
+      var cam = {
+        tx: createSpringValue(0),
+        ty: createSpringValue(0),
+        scale: createSpringValue(1)
+      };
+
+      var pill = {
+        x: createSpringValue(0),
+        w: createSpringValue(0),
+        initialized: false
+      };
+
+      var rafId = null;
+      var lastTs = 0;
+
+      function renderCamera() {
+        worldEl.style.transform =
+          'translate3d(' + cam.tx.value.toFixed(2) + 'px, ' + cam.ty.value.toFixed(2) + 'px, 0) scale(' + cam.scale.value.toFixed(4) + ')';
+        zoomResetBtn.textContent = Math.round(cam.scale.value * 100) + '%';
+      }
+
+      function renderPill() {
+        pillIndicator.style.transform = 'translate3d(' + pill.x.value.toFixed(2) + 'px, 0, 0)';
+        pillIndicator.style.width = pill.w.value.toFixed(2) + 'px';
+      }
+
+      function tick(ts) {
+        if (!lastTs) lastTs = ts;
+        var dt = Math.min((ts - lastTs) / 1000, 0.032);
+        lastTs = ts;
+
+        // Sub-step for numerical stability at any refresh rate
+        var steps = 2;
+        var subDt = dt / steps;
+        var camDone = true;
+        var pillDone = true;
+
+        for (var i = 0; i < steps; i++) {
+          var s1 = stepSpring(cam.tx, SPRING_LAYOUT, subDt, 0.15, 0.25);
+          var s2 = stepSpring(cam.ty, SPRING_LAYOUT, subDt, 0.15, 0.25);
+          var s3 = stepSpring(cam.scale, SPRING_LAYOUT, subDt, 0.0008, 0.0015);
+          camDone = s1 && s2 && s3;
+
+          var p1 = stepSpring(pill.x, SPRING_LAYOUT, subDt, 0.15, 0.25);
+          var p2 = stepSpring(pill.w, SPRING_LAYOUT, subDt, 0.15, 0.25);
+          pillDone = p1 && p2;
+        }
+
+        renderCamera();
+        renderPill();
+
+        if (camDone && pillDone) {
+          rafId = null;
+          lastTs = 0;
+        } else {
+          rafId = window.requestAnimationFrame(tick);
+        }
+      }
+
+      function ensureLoop() {
+        if (prefersReduced()) {
+          cam.tx.value = cam.tx.target; cam.tx.velocity = 0;
+          cam.ty.value = cam.ty.target; cam.ty.velocity = 0;
+          cam.scale.value = cam.scale.target; cam.scale.velocity = 0;
+          pill.x.value = pill.x.target; pill.x.velocity = 0;
+          pill.w.value = pill.w.target; pill.w.velocity = 0;
+          renderCamera();
+          renderPill();
+          stopLoop();
+          return;
+        }
+        if (rafId === null) {
+          lastTs = 0;
+          rafId = window.requestAnimationFrame(tick);
+        }
+      }
+
+      function stopLoop() {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+          lastTs = 0;
+        }
+      }
+
+      // ── Compute Round Framing Bounds ────────────────────────────────────────
+      function getRoundBounds(roundKey) {
+        if (roundKey === 'qf') {
+          return { x: 0, y: 0, w: 266, h: WORLD_H };
+        }
+        if (roundKey === 'sf') {
+          return { x: 218, y: 42, w: 294, h: 416 };
+        }
+        if (roundKey === 'final') {
+          return { x: 492, y: 120, w: 460, h: 280 };
+        }
+        return { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
+      }
+
+      function computeCameraForRound(roundKey) {
+        var vw = viewportEl.clientWidth || 1024;
+        var vh = viewportEl.clientHeight || 544;
+        var b = getRoundBounds(roundKey);
+        var padX = vw < 520 ? 14 : 28;
+        var padY = vh < 480 ? 14 : 22;
+
+        var availW = Math.max(120, vw - padX * 2);
+        var availH = Math.max(120, vh - padY * 2);
+        var rawScale = Math.min(availW / b.w, availH / b.h);
+
+        var maxScale = roundKey === 'all' ? 1.0 : 1.38;
+        var minScale = 0.34;
+        var scale = Math.max(minScale, Math.min(maxScale, rawScale));
+
+        var tx = (vw - b.w * scale) / 2 - b.x * scale;
+        var ty = (vh - b.h * scale) / 2 - b.y * scale;
+
+        return { tx: tx, ty: ty, scale: scale };
+      }
+
+      function setCameraTarget(target, immediate) {
+        cam.tx.target = target.tx;
+        cam.ty.target = target.ty;
+        cam.scale.target = target.scale;
+        if (immediate || prefersReduced()) {
+          cam.tx.value = target.tx; cam.tx.velocity = 0;
+          cam.ty.value = target.ty; cam.ty.velocity = 0;
+          cam.scale.value = target.scale; cam.scale.velocity = 0;
+          renderCamera();
+          if (pill.x.value === pill.x.target && pill.w.value === pill.w.target) {
+            stopLoop();
+          }
+        } else {
+          ensureLoop();
+        }
+      }
+
+      // ── Round Switching & Segmented Indicator ───────────────────────────────
+      function syncPillTarget(immediate) {
+        var activeBtn = roundsEl.querySelector('.kbr-round-btn[data-round="' + activeRound + '"]');
+        if (!activeBtn) return;
+        var x = activeBtn.offsetLeft;
+        var w = activeBtn.offsetWidth;
+        pill.x.target = x;
+        pill.w.target = w;
+        if (immediate || !pill.initialized || prefersReduced()) {
+          pill.x.value = x; pill.x.velocity = 0;
+          pill.w.value = w; pill.w.velocity = 0;
+          pill.initialized = true;
+          renderPill();
+        } else {
+          ensureLoop();
+        }
+      }
+
+      function selectRound(roundKey, immediate) {
+        if (ROUND_ORDER.indexOf(roundKey) === -1) roundKey = 'all';
+        activeRound = roundKey;
+
+        roundBtns.forEach(function (btn) {
+          var isSel = btn.dataset.round === activeRound;
+          btn.setAttribute('aria-selected', isSel ? 'true' : 'false');
+        });
+
+        syncPillTarget(immediate);
+        setCameraTarget(computeCameraForRound(activeRound), immediate);
+
+        if (!immediate) {
+          var labelMap = {
+            all: 'Overview of all rounds',
+            qf: 'Quarterfinals',
+            sf: 'Semifinals',
+            final: 'Final and Champion'
+          };
+          announce('Viewing ' + labelMap[activeRound] + '.');
+        }
+      }
+
+      roundBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectRound(btn.dataset.round, false);
+        });
+      });
+
+      // ── Pointer Drag-Pan & Wheel Zoom ───────────────────────────────────────
+      var MIN_ZOOM = 0.34;
+      var MAX_ZOOM = 2.2;
+      var dragState = {
+        active: false,
+        pointerId: null,
+        startX: 0,
+        startY: 0,
+        originTx: 0,
+        originTy: 0,
+        moved: false
+      };
+
+      viewportEl.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        if (e.target.closest('button')) return;
+        stopLoop();
+        dragState.active = true;
+        dragState.pointerId = e.pointerId;
+        dragState.startX = e.clientX;
+        dragState.startY = e.clientY;
+        dragState.originTx = cam.tx.value;
+        dragState.originTy = cam.ty.value;
+        dragState.moved = false;
+        viewportEl.classList.add('kbr-dragging');
+        if (viewportEl.setPointerCapture) {
+          try { viewportEl.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+      });
+
+      viewportEl.addEventListener('pointermove', function (e) {
+        if (!dragState.active || e.pointerId !== dragState.pointerId) return;
+        var dx = e.clientX - dragState.startX;
+        var dy = e.clientY - dragState.startY;
+        if (Math.hypot(dx, dy) > 4) {
+          dragState.moved = true;
+        }
+        var nx = dragState.originTx + dx;
+        var ny = dragState.originTy + dy;
+        cam.tx.value = cam.tx.target = nx; cam.tx.velocity = 0;
+        cam.ty.value = cam.ty.target = ny; cam.ty.velocity = 0;
+        renderCamera();
+      });
+
+      function endDrag(e) {
+        if (!dragState.active) return;
+        if (e && dragState.pointerId !== null && e.pointerId !== dragState.pointerId) return;
+        var wasClick = !dragState.moved;
+        dragState.active = false;
+        dragState.pointerId = null;
+        viewportEl.classList.remove('kbr-dragging');
+        // Clicking empty background clears pinned team focus
+        if (wasClick && e && !e.target.closest('.kbr-match, .kbr-champion, button')) {
+          if (pinnedTeam !== null) {
+            pinnedTeam = null;
+            hoveredTeam = null;
+            applyHighlight();
+            announce('Cleared club highlight.');
+          }
+        }
+        setTimeout(function () { dragState.moved = false; }, 0);
+      }
+
+      viewportEl.addEventListener('pointerup', endDrag);
+      viewportEl.addEventListener('pointercancel', endDrag);
+
+      function zoomAtPoint(factor, clientX, clientY, animated) {
+        var rect = viewportEl.getBoundingClientRect();
+        var px = clientX - rect.left;
+        var py = clientY - rect.top;
+        var currentScale = animated ? cam.scale.target : cam.scale.value;
+        var currentTx = animated ? cam.tx.target : cam.tx.value;
+        var currentTy = animated ? cam.ty.target : cam.ty.value;
+        var nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, currentScale * factor));
+        var ratio = nextScale / currentScale;
+        var nextTx = px - (px - currentTx) * ratio;
+        var nextTy = py - (py - currentTy) * ratio;
+
+        if (animated) {
+          setCameraTarget({ tx: nextTx, ty: nextTy, scale: nextScale }, false);
+        } else {
+          stopLoop();
+          cam.scale.value = cam.scale.target = nextScale; cam.scale.velocity = 0;
+          cam.tx.value = cam.tx.target = nextTx; cam.tx.velocity = 0;
+          cam.ty.value = cam.ty.target = nextTy; cam.ty.velocity = 0;
+          renderCamera();
+        }
+      }
+
+      viewportEl.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        var factor = Math.exp(-e.deltaY * 0.0018);
+        zoomAtPoint(factor, e.clientX, e.clientY, false);
+      }, { passive: false });
+
+      zoomInBtn.addEventListener('click', function () {
+        var rect = viewportEl.getBoundingClientRect();
+        zoomAtPoint(1.22, rect.left + rect.width / 2, rect.top + rect.height / 2, true);
+      });
+
+      zoomOutBtn.addEventListener('click', function () {
+        var rect = viewportEl.getBoundingClientRect();
+        zoomAtPoint(1 / 1.22, rect.left + rect.width / 2, rect.top + rect.height / 2, true);
+      });
+
+      zoomResetBtn.addEventListener('click', function () {
+        selectRound('all', false);
+      });
+
+      // ── Keyboard Navigation (1-4, ArrowLeft/Right, 0, +, -, Escape) ─────────
+      document.addEventListener('keydown', function (e) {
+        if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+        var tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+        if (e.key === '1') { e.preventDefault(); selectRound('all', false); }
+        else if (e.key === '2') { e.preventDefault(); selectRound('qf', false); }
+        else if (e.key === '3') { e.preventDefault(); selectRound('sf', false); }
+        else if (e.key === '4') { e.preventDefault(); selectRound('final', false); }
+        else if (e.key === '0') { e.preventDefault(); selectRound('all', false); }
+        else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          var nextIdx = Math.min(ROUND_ORDER.length - 1, ROUND_ORDER.indexOf(activeRound) + 1);
+          selectRound(ROUND_ORDER[nextIdx], false);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          var prevIdx = Math.max(0, ROUND_ORDER.indexOf(activeRound) - 1);
+          selectRound(ROUND_ORDER[prevIdx], false);
+        } else if (e.key === '+' || e.key === '=') {
+          e.preventDefault();
+          var rectIn = viewportEl.getBoundingClientRect();
+          zoomAtPoint(1.22, rectIn.left + rectIn.width / 2, rectIn.top + rectIn.height / 2, true);
+        } else if (e.key === '-') {
+          e.preventDefault();
+          var rectOut = viewportEl.getBoundingClientRect();
+          zoomAtPoint(1 / 1.22, rectOut.left + rectOut.width / 2, rectOut.top + rectOut.height / 2, true);
+        } else if (e.key === 'Escape') {
+          if (pinnedTeam !== null) {
+            pinnedTeam = null;
+            hoveredTeam = null;
+            applyHighlight();
+            announce('Cleared club highlight.');
+          }
+        }
+      });
+
+      // ── Resize Refit (Zero Idle rAF) ────────────────────────────────────────
+      window.addEventListener('resize', function () {
+        syncPillTarget(true);
+        setCameraTarget(computeCameraForRound(activeRound), true);
+      });
+
+      function announce(msg) {
+        liveEl.textContent = '';
+        liveEl.textContent = msg;
+      }
+
+      // ── Initial Synchronous Layout & Highlight ──────────────────────────────
+      applyHighlight();
+      selectRound(activeRound, true);
+
+      // Re-sync pill width cleanly once fonts finish loading (no rAF spawned)
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          syncPillTarget(true);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
