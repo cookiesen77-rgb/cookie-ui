@@ -1,1711 +1,1274 @@
-<!doctype html>
+<!DOCTYPE html>
 <!--
-  技法复刻：参考 Bencho Finds · Gatefold wallet（原设计 Adi，https://bencho.dev/finds/adi-document-wallet），
-  研究 3D 中开双翼对折证件夹、外铰链弹簧展开、内衬动态折痕阴影与邮票错峰浮出交互技法；
-  全部结构、3D 物理弹簧、4 枚齿孔矢量邮票与元数据面板均为原创自写，MIT License。
-  Original standalone technique study inspired by Bencho Finds · Gatefold wallet (Adi), MIT License.
+  Gatefold Wallet — 3D 中开双翼邮票夹
+  Design inspiration: Bencho Finds · "Gatefold wallet" by Adi (https://bencho.dev/finds/adi-document-wallet)
+  Original implementation & interactive 3D spring physics study · MIT License
 -->
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3D Gatefold Document Wallet</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
-<script>
-(() => {
-  const t = new URLSearchParams(window.location.search).get('theme');
-  if (t === 'light' || t === 'dark') {
-    document.documentElement.dataset.theme = t;
-  }
-})();
-</script>
-<style>
-:root {
-  color-scheme: light;
-  --dwl-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --dwl-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
-
-  /* Stage & UI surfaces */
-  --dwl-stage: #ECE9E2;
-  --dwl-stage-glow: #F6F4EE;
-  --dwl-stage-edge: #DFDBD1;
-  --dwl-fg: #1C1A18;
-  --dwl-fg-muted: #656058;
-  --dwl-card-bg: rgba(255, 253, 249, 0.92);
-  --dwl-card-border: rgba(34, 29, 24, 0.10);
-  --dwl-card-shadow: 0 14px 34px rgba(28, 24, 18, 0.08), 0 2px 8px rgba(28, 24, 18, 0.05);
-  --dwl-pill-bg: rgba(28, 26, 24, 0.06);
-  --dwl-pill-hover: rgba(28, 26, 24, 0.11);
-  --dwl-btn-bg: #23201E;
-  --dwl-btn-fg: #FAF7F1;
-  --dwl-btn-hover: #35302C;
-  --dwl-focus: #B45309;
-  --dwl-divider: rgba(34, 29, 24, 0.10);
-
-  /* Tactile matte leather / cardstock wallet tokens */
-  --dwl-leather-base: #282421;
-  --dwl-leather-hi: #36312D;
-  --dwl-leather-lo: #1D1A18;
-  --dwl-leather-rim: rgba(255, 244, 228, 0.14);
-  --dwl-stitch: rgba(196, 173, 140, 0.56);
-  --dwl-lining-base: #39322C;
-  --dwl-lining-hi: #443C35;
-  --dwl-lining-lo: #2B2521;
-  --dwl-well-bg: #201C19;
-  --dwl-well-shadow: inset 0 10px 26px rgba(0, 0, 0, 0.52), inset 0 0 0 1px rgba(255, 244, 228, 0.07);
-  --dwl-pocket-top: #3C352E;
-  --dwl-pocket-bot: #27221E;
-  --dwl-brass: #D4B47A;
-  --dwl-brass-muted: rgba(212, 180, 122, 0.68);
-  --dwl-desk-shadow: rgba(24, 19, 14, 0.28);
-  --dwl-wing-shadow: rgba(24, 19, 14, 0.19);
-  --dwl-stamp-shadow: drop-shadow(0 10px 18px rgba(20, 16, 12, 0.30)) drop-shadow(0 2px 5px rgba(20, 16, 12, 0.18));
-  --dwl-stamp-shadow-active: drop-shadow(0 18px 28px rgba(20, 16, 12, 0.40)) drop-shadow(0 4px 10px rgba(20, 16, 12, 0.24));
-  --dwl-stamp-ring: #D4B47A;
-
-  /* Geometry */
-  --dwl-w: 244px;
-  --dwl-h: 282px;
-  --dwl-half: 122px;
-  --dwl-radius: 20px;
-  --dwl-stamp-w: 94px;
-  --dwl-stamp-h: 118px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --dwl-stage: #121316;
-    --dwl-stage-glow: #1C1E24;
-    --dwl-stage-edge: #0B0C0F;
-    --dwl-fg: #F3F0EA;
-    --dwl-fg-muted: #9E988E;
-    --dwl-card-bg: rgba(28, 29, 34, 0.92);
-    --dwl-card-border: rgba(255, 248, 236, 0.11);
-    --dwl-card-shadow: 0 18px 42px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 248, 236, 0.06);
-    --dwl-pill-bg: rgba(255, 248, 236, 0.08);
-    --dwl-pill-hover: rgba(255, 248, 236, 0.15);
-    --dwl-btn-bg: #EFE9DD;
-    --dwl-btn-fg: #181614;
-    --dwl-btn-hover: #FFFFFF;
-    --dwl-focus: #E5B567;
-    --dwl-divider: rgba(255, 248, 236, 0.10);
-
-    --dwl-leather-base: #2F2B28;
-    --dwl-leather-hi: #3E3934;
-    --dwl-leather-lo: #23201D;
-    --dwl-leather-rim: rgba(255, 244, 228, 0.18);
-    --dwl-stitch: rgba(216, 192, 156, 0.54);
-    --dwl-lining-base: #3F3831;
-    --dwl-lining-hi: #4B433B;
-    --dwl-lining-lo: #302A25;
-    --dwl-well-bg: #221E1B;
-    --dwl-well-shadow: inset 0 10px 26px rgba(0, 0, 0, 0.62), inset 0 0 0 1px rgba(255, 244, 228, 0.10);
-    --dwl-pocket-top: #443C35;
-    --dwl-pocket-bot: #2C2722;
-    --dwl-brass: #E0C084;
-    --dwl-brass-muted: rgba(224, 192, 132, 0.68);
-    --dwl-desk-shadow: rgba(0, 0, 0, 0.64);
-    --dwl-wing-shadow: rgba(0, 0, 0, 0.45);
-    --dwl-stamp-shadow: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.52)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.36));
-    --dwl-stamp-shadow-active: drop-shadow(0 20px 34px rgba(0, 0, 0, 0.68)) drop-shadow(0 5px 12px rgba(0, 0, 0, 0.42));
-    --dwl-stamp-ring: #E5C27D;
-  }
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --dwl-stage: #121316;
-  --dwl-stage-glow: #1C1E24;
-  --dwl-stage-edge: #0B0C0F;
-  --dwl-fg: #F3F0EA;
-  --dwl-fg-muted: #9E988E;
-  --dwl-card-bg: rgba(28, 29, 34, 0.92);
-  --dwl-card-border: rgba(255, 248, 236, 0.11);
-  --dwl-card-shadow: 0 18px 42px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 248, 236, 0.06);
-  --dwl-pill-bg: rgba(255, 248, 236, 0.08);
-  --dwl-pill-hover: rgba(255, 248, 236, 0.15);
-  --dwl-btn-bg: #EFE9DD;
-  --dwl-btn-fg: #181614;
-  --dwl-btn-hover: #FFFFFF;
-  --dwl-focus: #E5B567;
-  --dwl-divider: rgba(255, 248, 236, 0.10);
-
-  --dwl-leather-base: #2F2B28;
-  --dwl-leather-hi: #3E3934;
-  --dwl-leather-lo: #23201D;
-  --dwl-leather-rim: rgba(255, 244, 228, 0.18);
-  --dwl-stitch: rgba(216, 192, 156, 0.54);
-  --dwl-lining-base: #3F3831;
-  --dwl-lining-hi: #4B433B;
-  --dwl-lining-lo: #302A25;
-  --dwl-well-bg: #221E1B;
-  --dwl-well-shadow: inset 0 10px 26px rgba(0, 0, 0, 0.62), inset 0 0 0 1px rgba(255, 244, 228, 0.10);
-  --dwl-pocket-top: #443C35;
-  --dwl-pocket-bot: #2C2722;
-  --dwl-brass: #E0C084;
-  --dwl-brass-muted: rgba(224, 192, 132, 0.68);
-  --dwl-desk-shadow: rgba(0, 0, 0, 0.64);
-  --dwl-wing-shadow: rgba(0, 0, 0, 0.45);
-  --dwl-stamp-shadow: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.52)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.36));
-  --dwl-stamp-shadow-active: drop-shadow(0 20px 34px rgba(0, 0, 0, 0.68)) drop-shadow(0 5px 12px rgba(0, 0, 0, 0.42));
-  --dwl-stamp-ring: #E5C27D;
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-*, *::before, *::after {
-  box-sizing: border-box;
-}
-
-html, body {
-  margin: 0;
-  min-height: 100%;
-  background: var(--dwl-stage);
-  color: var(--dwl-fg);
-  font-family: var(--dwl-sans);
-  -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
-}
-
-body {
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 28px 16px 20px;
-  gap: 24px;
-  background:
-    radial-gradient(ellipse 68% 62% at 50% 44%, var(--dwl-stage-glow) 0%, var(--dwl-stage) 58%, var(--dwl-stage-edge) 100%);
-  user-select: none;
-  position: relative;
-}
-
-.dwl-prewarm {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-  left: 0;
-  top: 0;
-}
-
-.dwl-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* ---------- 3D Wallet Scene ---------- */
-.dwl-stage {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  padding-top: 24px;
-  perspective: 1180px;
-  perspective-origin: 50% 46%;
-}
-
-.dwl-wallet-rig {
-  position: relative;
-  width: var(--dwl-w);
-  height: var(--dwl-h);
-  transform-style: preserve-3d;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.dwl-wallet-rig[data-pressed="true"] {
-  transform: scale(0.985) translateY(1px);
-}
-
-/* Soft studio floor shadow + wing spread shadows */
-.dwl-floor-shadow {
-  position: absolute;
-  inset: 14px 6px -14px;
-  border-radius: 26px;
-  background: radial-gradient(ellipse 64% 56% at 50% 62%, var(--dwl-desk-shadow) 0%, transparent 74%);
-  filter: blur(14px);
-  transform: translateZ(-2px);
-  pointer-events: none;
-}
-
-.dwl-wing-floor {
-  position: absolute;
-  top: 20px;
-  bottom: -10px;
-  width: calc(var(--dwl-half) * 0.92);
-  border-radius: 22px;
-  background: radial-gradient(ellipse 68% 58% at 50% 60%, var(--dwl-wing-shadow) 0%, transparent 76%);
-  filter: blur(12px);
-  pointer-events: none;
-  opacity: 0;
-  will-change: transform, opacity;
-}
-
-.dwl-wing-floor-left {
-  left: 0;
-  transform-origin: right center;
-}
-
-.dwl-wing-floor-right {
-  right: 0;
-  transform-origin: left center;
-}
-
-/* ---------- Recessed Wallet Interior Base (z = 0) ---------- */
-.dwl-base {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--dwl-radius);
-  background:
-    radial-gradient(circle at 50% 24%, rgba(255, 240, 215, 0.05) 0%, transparent 62%),
-    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.014) 0 2px, transparent 2px 5px),
-    var(--dwl-well-bg);
-  box-shadow:
-    var(--dwl-well-shadow),
-    0 20px 38px rgba(0, 0, 0, 0.20),
-    0 0 0 1px var(--dwl-leather-rim);
-  transform: translateZ(0px);
-  transform-style: preserve-3d;
-}
-
-/* Inner perimeter stitch inside the recessed base */
-.dwl-base::before {
-  content: "";
-  position: absolute;
-  inset: 8px;
-  border-radius: 13px;
-  border: 1px dashed rgba(212, 180, 122, 0.24);
-  pointer-events: none;
-}
-
-/* Vertical hinge crease lines along outer left/right edges */
-.dwl-hinge-crease {
-  position: absolute;
-  top: 12px;
-  bottom: 12px;
-  width: 6px;
-  pointer-events: none;
-}
-
-.dwl-hinge-crease-l {
-  left: 0;
-  background: linear-gradient(90deg, rgba(0, 0, 0, 0.45), transparent);
-  border-radius: var(--dwl-radius) 0 0 var(--dwl-radius);
-}
-
-.dwl-hinge-crease-r {
-  right: 0;
-  background: linear-gradient(270deg, rgba(0, 0, 0, 0.45), transparent);
-  border-radius: 0 var(--dwl-radius) var(--dwl-radius) 0;
-}
-
-.dwl-base-header {
-  position: absolute;
-  top: 17px;
-  left: 16px;
-  right: 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  pointer-events: none;
-  text-align: center;
-}
-
-.dwl-foil-eyebrow {
-  font-family: var(--dwl-mono);
-  font-size: 9px;
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  color: var(--dwl-brass-muted);
-  text-transform: uppercase;
-}
-
-.dwl-foil-title {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--dwl-brass);
-  opacity: 0.85;
-  text-transform: uppercase;
-}
-
-/* ---------- Recessed Inner Pocket Lip (z = 10px) ---------- */
-.dwl-pocket-front {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  height: 126px;
-  transform: translateZ(10px);
-  pointer-events: none;
-  filter: drop-shadow(0 -4px 10px rgba(0, 0, 0, 0.42));
-}
-
-.dwl-pocket-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-/* ---------- Stamps Layer (rises from z=7px inside pocket to z=40..70px onto face) ---------- */
-.dwl-stamps-layer {
-  position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
-  pointer-events: none;
-}
-
-.dwl-stamp-btn {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: var(--dwl-stamp-w);
-  height: var(--dwl-stamp-h);
-  margin-left: calc(var(--dwl-stamp-w) * -0.5);
-  margin-top: calc(var(--dwl-stamp-h) * -0.5);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  pointer-events: auto;
-  transform-origin: center center;
-  filter: var(--dwl-stamp-shadow);
-  will-change: transform, opacity;
-  transition: filter 0.22s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.dwl-stamp-btn[data-inert="true"] {
-  pointer-events: none;
-}
-
-.dwl-stamp-btn[data-active="true"] {
-  filter: var(--dwl-stamp-shadow-active);
-}
-
-.dwl-stamp-btn:focus-visible {
-  outline: 2px solid var(--dwl-focus);
-  outline-offset: 4px;
-  border-radius: 6px;
-}
-
-.dwl-stamp-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  overflow: visible;
-}
-
-.dwl-stamp-active-ring {
-  position: absolute;
-  inset: -4px;
-  border-radius: 6px;
-  border: 1.5px solid var(--dwl-stamp-ring);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s ease;
-}
-
-.dwl-stamp-btn[data-active="true"] .dwl-stamp-active-ring {
-  opacity: 0.92;
-}
-
-/* ---------- 3D Outer-Hinged Gatefold Flaps (z = 16px plane) ---------- */
-.dwl-flaps-plane {
-  position: absolute;
-  inset: 0;
-  transform: translateZ(16px);
-  transform-style: preserve-3d;
-  pointer-events: none;
-}
-
-.dwl-flap {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: var(--dwl-half);
-  transform-style: preserve-3d;
-  cursor: pointer;
-  pointer-events: auto;
-  will-change: transform;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.dwl-flap:focus-visible {
-  outline: 2px solid var(--dwl-focus);
-  outline-offset: 4px;
-}
-
-.dwl-flap-left {
-  left: 0;
-  transform-origin: 0% 50%;
-  border-radius: var(--dwl-radius) 2px 2px var(--dwl-radius);
-}
-
-.dwl-flap-right {
-  right: 0;
-  transform-origin: 100% 50%;
-  border-radius: 2px var(--dwl-radius) var(--dwl-radius) 2px;
-}
-
-.dwl-flap-face {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  overflow: hidden;
-}
-
-/* Outer matte leather front face */
-.dwl-flap-front {
-  background:
-    radial-gradient(circle at 30% 20%, rgba(255, 245, 230, 0.08) 0%, transparent 56%),
-    repeating-radial-gradient(circle at 0 0, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 4px),
-    linear-gradient(160deg, var(--dwl-leather-hi) 0%, var(--dwl-leather-base) 54%, var(--dwl-leather-lo) 100%);
-  box-shadow:
-    inset 0 1px 0 var(--dwl-leather-rim),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.46);
-}
-
-.dwl-flap-left .dwl-flap-front {
-  border-radius: var(--dwl-radius) 2px 2px var(--dwl-radius);
-  box-shadow:
-    inset 1px 1px 0 var(--dwl-leather-rim),
-    inset -1px 0 0 rgba(0, 0, 0, 0.62),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
-}
-
-.dwl-flap-right .dwl-flap-front {
-  border-radius: 2px var(--dwl-radius) var(--dwl-radius) 2px;
-  box-shadow:
-    inset -1px 1px 0 var(--dwl-leather-rim),
-    inset 1px 0 0 rgba(255, 242, 224, 0.11),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
-}
-
-/* Outer saddle-stitch border */
-.dwl-flap-front::before {
-  content: "";
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  border: 1px dashed var(--dwl-stitch);
-  pointer-events: none;
-}
-
-.dwl-flap-left .dwl-flap-front::before {
-  left: 8px;
-  right: 5px;
-  border-radius: 13px 1px 1px 13px;
-}
-
-.dwl-flap-right .dwl-flap-front::before {
-  left: 5px;
-  right: 8px;
-  border-radius: 1px 13px 13px 1px;
-}
-
-/* Outer cover debossed center-seam seal & tactile tab */
-.dwl-cover-mark-l {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 24px;
-  height: 48px;
-  border-radius: 24px 0 0 24px;
-  border: 1px solid rgba(212, 180, 122, 0.36);
-  border-right: 0;
-  background: linear-gradient(90deg, rgba(212, 180, 122, 0.08), rgba(212, 180, 122, 0.16));
-  pointer-events: none;
-}
-
-.dwl-cover-mark-r {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 24px;
-  height: 48px;
-  border-radius: 0 24px 24px 0;
-  border: 1px solid rgba(212, 180, 122, 0.36);
-  border-left: 0;
-  background: linear-gradient(270deg, rgba(212, 180, 122, 0.08), rgba(212, 180, 122, 0.16));
-  pointer-events: none;
-}
-
-.dwl-cover-title-l {
-  position: absolute;
-  left: 18px;
-  bottom: 22px;
-  font-family: var(--dwl-mono);
-  font-size: 9px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  color: var(--dwl-brass-muted);
-  text-transform: uppercase;
-  pointer-events: none;
-}
-
-.dwl-cover-title-r {
-  position: absolute;
-  right: 18px;
-  bottom: 22px;
-  font-family: var(--dwl-mono);
-  font-size: 9px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  color: var(--dwl-brass-muted);
-  font-variant-numeric: tabular-nums;
-  /* tnum-checked: verified clean separator spacing */
-  pointer-events: none;
-}
-
-.dwl-cover-pin {
-  position: absolute;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #F2DCB0, #A48046);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
-}
-
-.dwl-flap-left .dwl-cover-pin {
-  right: 7px;
-  transform: translateY(-50%);
-}
-
-.dwl-flap-right .dwl-cover-pin {
-  left: 7px;
-  transform: translateY(-50%);
-}
-
-/* Inner stitched suede lining (backface of each flap) */
-.dwl-flap-back {
-  transform: rotateY(180deg);
-  background:
-    repeating-linear-gradient(45deg, rgba(255, 248, 236, 0.024) 0 2px, transparent 2px 6px),
-    linear-gradient(165deg, var(--dwl-lining-hi) 0%, var(--dwl-lining-base) 58%, var(--dwl-lining-lo) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 228, 0.16),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.36);
-}
-
-.dwl-flap-left .dwl-flap-back {
-  border-radius: 2px var(--dwl-radius) var(--dwl-radius) 2px;
-}
-
-.dwl-flap-right .dwl-flap-back {
-  border-radius: var(--dwl-radius) 2px 2px var(--dwl-radius);
-}
-
-/* Inner lining stitching */
-.dwl-flap-back::before {
-  content: "";
-  position: absolute;
-  inset: 8px;
-  border: 1px dashed var(--dwl-stitch);
-  pointer-events: none;
-}
-
-.dwl-flap-left .dwl-flap-back::before {
-  border-radius: 2px 13px 13px 2px;
-}
-
-.dwl-flap-right .dwl-flap-back::before {
-  border-radius: 13px 2px 2px 13px;
-}
-
-/* Angled inner card slip pockets on each open wing */
-.dwl-wing-slot {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 14px;
-  height: 112px;
-  background: linear-gradient(180deg, rgba(28, 23, 19, 0.56), rgba(20, 16, 13, 0.72));
-  border-top: 1px solid rgba(255, 240, 215, 0.16);
-  box-shadow: inset 0 8px 16px rgba(0, 0, 0, 0.25);
-  pointer-events: none;
-}
-
-.dwl-flap-left .dwl-wing-slot {
-  clip-path: polygon(0 18%, 100% 0, 100% 100%, 0 100%);
-  border-radius: 0 0 10px 4px;
-}
-
-.dwl-flap-right .dwl-wing-slot {
-  clip-path: polygon(0 0, 100% 18%, 100% 100%, 0 100%);
-  border-radius: 0 0 4px 10px;
-}
-
-.dwl-wing-note {
-  position: absolute;
-  top: 22px;
-  left: 16px;
-  right: 16px;
-  font-family: var(--dwl-mono);
-  font-size: 8.5px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  line-height: 1.5;
-  color: var(--dwl-brass-muted);
-  text-transform: uppercase;
-  pointer-events: none;
-}
-
-.dwl-flap-left .dwl-wing-note {
-  text-align: left;
-}
-
-.dwl-flap-right .dwl-wing-note {
-  text-align: right;
-}
-
-/* Dynamic 3D fold shading overlays driven by JS angle */
-.dwl-flap-shade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  will-change: opacity, background;
-}
-
-/* ---------- Compact Stamp Metadata Inspector Card ---------- */
-.dwl-inspector {
-  position: relative;
-  z-index: 4;
-  width: min(692px, calc(100vw - 32px));
-  min-height: 64px;
-  padding: 12px 16px;
-  border-radius: 16px;
-  background: var(--dwl-card-bg);
-  border: 1px solid var(--dwl-card-border);
-  box-shadow: var(--dwl-card-shadow);
-  backdrop-filter: blur(14px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  transition: border-color 0.2s ease;
-}
-
-.dwl-meta-main {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.dwl-meta-swatch {
-  width: 9px;
-  height: 34px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  background: var(--dwl-brass);
-  transition: background-color 0.2s ease;
-}
-
-.dwl-meta-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.dwl-meta-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.dwl-meta-title {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  color: var(--dwl-fg);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.dwl-meta-code {
-  font-family: var(--dwl-mono);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--dwl-fg-muted);
-  font-variant-numeric: tabular-nums;
-  /* tnum-checked: verified clean separator spacing */
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.dwl-meta-sub {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--dwl-fg-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dwl-meta-stats {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-left: 14px;
-  border-left: 1px solid var(--dwl-divider);
-  flex-shrink: 0;
-}
-
-.dwl-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.dwl-stat-label {
-  font-family: var(--dwl-mono);
-  font-size: 9.5px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  color: var(--dwl-fg-muted);
-  text-transform: uppercase;
-}
-
-.dwl-stat-val {
-  font-family: var(--dwl-mono);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--dwl-fg);
-  font-variant-numeric: tabular-nums;
-  /* tnum-checked: verified clean separator spacing */
-  white-space: nowrap;
-}
-
-.dwl-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.dwl-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--dwl-pill-bg);
-}
-
-.dwl-dot-btn {
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--dwl-fg-muted);
-  font-family: var(--dwl-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  /* tnum-checked: verified clean separator spacing */
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.dwl-dot-btn:hover {
-  background: var(--dwl-pill-hover);
-  color: var(--dwl-fg);
-}
-
-.dwl-dot-btn[aria-pressed="true"] {
-  background: var(--dwl-btn-bg);
-  color: var(--dwl-btn-fg);
-}
-
-.dwl-dot-btn:focus-visible {
-  outline: 2px solid var(--dwl-focus);
-  outline-offset: 2px;
-}
-
-.dwl-toggle-btn {
-  height: 30px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--dwl-btn-bg);
-  color: var(--dwl-btn-fg);
-  font-family: var(--dwl-sans);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  cursor: pointer;
-  transition: background-color 0.15s ease, transform 0.12s ease;
-  white-space: nowrap;
-}
-
-.dwl-toggle-btn:hover {
-  background: var(--dwl-btn-hover);
-}
-
-.dwl-toggle-btn:active {
-  transform: scale(0.96);
-}
-
-.dwl-toggle-btn:focus-visible {
-  outline: 2px solid var(--dwl-focus);
-  outline-offset: 2px;
-}
-
-/* Hover gating for fine pointers */
-@media (hover: hover) and (pointer: fine) {
-  .dwl-stamp-btn:hover {
-    filter: var(--dwl-stamp-shadow-active);
-  }
-}
-
-/* Responsive mobile layout (390px zero overflow) */
-@media (max-width: 660px) {
-  :root {
-    --dwl-w: 184px;
-    --dwl-h: 222px;
-    --dwl-half: 92px;
-    --dwl-radius: 16px;
-    --dwl-stamp-w: 72px;
-    --dwl-stamp-h: 90px;
-  }
-
-  body {
-    padding: 20px 16px 24px;
-    gap: 20px;
-  }
-
-  .dwl-stage {
-    padding-top: 22px;
-    perspective: 920px;
-  }
-
-  .dwl-pocket-front {
-    height: 102px;
-  }
-
-  .dwl-base-header {
-    top: 16px;
-  }
-
-  .dwl-wing-slot {
-    height: 86px;
-  }
-
-  .dwl-inspector {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-    padding: 12px 14px;
-  }
-
-  .dwl-meta-stats {
-    border-left: 0;
-    border-top: 1px solid var(--dwl-divider);
-    padding-left: 0;
-    padding-top: 8px;
-    justify-content: space-between;
-  }
-
-  .dwl-actions {
-    justify-content: space-between;
-    padding-top: 2px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dwl-wallet-rig,
-  .dwl-stamp-btn,
-  .dwl-stamp-active-ring,
-  .dwl-inspector,
-  .dwl-meta-swatch,
-  .dwl-dot-btn,
-  .dwl-toggle-btn {
-    transition: none;
-  }
-}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gatefold Wallet — Stamp Collection</title>
+
+  <!-- Synchronous theme hydration (?theme=light|dark) before first paint -->
+  <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var t = params.get('theme');
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      } catch (_) {}
+    })();
+  </script>
+
+  <!-- Fixed-weight Google Fonts (Inter + Newsreader) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    :root {
+      --gfw-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --gfw-serif: 'Newsreader', ui-serif, Georgia, Cambria, 'Times New Roman', serif;
+
+      --gfw-stage-bg: #ffffff;
+      --gfw-wallet-base: #123128;
+      --gfw-wallet-hi: #173d32;
+      --gfw-wallet-lo: #0d261f;
+      --gfw-wallet-interior: #0b221b;
+      --gfw-wallet-pocket-top: #163a2f;
+      --gfw-wallet-pocket-bot: #102d24;
+      --gfw-wallet-lining: #112f26;
+      --gfw-wallet-rim: rgba(255, 255, 255, 0.07);
+      --gfw-wallet-seam-hi: rgba(255, 255, 255, 0.08);
+      --gfw-wallet-text: rgba(236, 245, 240, 0.84);
+      --gfw-wallet-muted: rgba(212, 230, 222, 0.54);
+      --gfw-wallet-mark: rgba(246, 250, 248, 0.92);
+      --gfw-eyelet-ring: rgba(182, 206, 196, 0.34);
+      --gfw-eyelet-core: #081813;
+      --gfw-shadow-ambient: rgba(10, 28, 22, 0.22);
+      --gfw-shadow-contact: rgba(8, 22, 18, 0.14);
+      --gfw-stamp-paper: #fbfaf6;
+      --gfw-stamp-shadow: rgba(8, 22, 17, 0.24);
+      --gfw-stamp-shadow-tight: rgba(8, 22, 17, 0.14);
+      --gfw-focus-ring: #1d5c48;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --gfw-stage-bg: #111211;
+        --gfw-wallet-base: #14362c;
+        --gfw-wallet-hi: #1b4538;
+        --gfw-wallet-lo: #0e2921;
+        --gfw-wallet-interior: #0b211a;
+        --gfw-wallet-pocket-top: #194034;
+        --gfw-wallet-pocket-bot: #113026;
+        --gfw-wallet-lining: #13342a;
+        --gfw-wallet-rim: rgba(210, 242, 228, 0.15);
+        --gfw-wallet-seam-hi: rgba(210, 242, 228, 0.11);
+        --gfw-shadow-ambient: rgba(0, 0, 0, 0.52);
+        --gfw-shadow-contact: rgba(0, 0, 0, 0.34);
+        --gfw-stamp-shadow: rgba(0, 0, 0, 0.44);
+        --gfw-stamp-shadow-tight: rgba(0, 0, 0, 0.28);
+        --gfw-focus-ring: #68b89b;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --gfw-stage-bg: #111211;
+      --gfw-wallet-base: #14362c;
+      --gfw-wallet-hi: #1b4538;
+      --gfw-wallet-lo: #0e2921;
+      --gfw-wallet-interior: #0b211a;
+      --gfw-wallet-pocket-top: #194034;
+      --gfw-wallet-pocket-bot: #113026;
+      --gfw-wallet-lining: #13342a;
+      --gfw-wallet-rim: rgba(210, 242, 228, 0.15);
+      --gfw-wallet-seam-hi: rgba(210, 242, 228, 0.11);
+      --gfw-shadow-ambient: rgba(0, 0, 0, 0.52);
+      --gfw-shadow-contact: rgba(0, 0, 0, 0.34);
+      --gfw-stamp-shadow: rgba(0, 0, 0, 0.44);
+      --gfw-stamp-shadow-tight: rgba(0, 0, 0, 0.28);
+      --gfw-focus-ring: #68b89b;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow-x: clip;
+      background-color: var(--gfw-stage-bg);
+      font-family: var(--gfw-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Hidden SVG clipPath defs & font prewarm */
+    .gfw-defs {
+      position: fixed;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .gfw-prewarm {
+      position: fixed;
+      top: -9999px;
+      left: -9999px;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* Pure gallery stage */
+    .gfw-stage {
+      min-height: 100dvh;
+      width: 100%;
+      display: grid;
+      place-items: center;
+      perspective: 1100px;
+      perspective-origin: 50% 48%;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Interactive wallet assembly */
+    .gfw-wallet-wrap {
+      position: relative;
+      width: 216px;
+      height: 274px;
+      transform-style: preserve-3d;
+      outline: none;
+      border-radius: 14px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .gfw-wallet-wrap:focus-visible {
+      outline: 2px solid var(--gfw-focus-ring);
+      outline-offset: 10px;
+    }
+
+    .gfw-wallet {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    /* Soft ambient contact shadow behind wallet */
+    .gfw-shadow {
+      position: absolute;
+      inset: 8px 6px -6px 6px;
+      border-radius: 16px;
+      background: var(--gfw-shadow-ambient);
+      filter: blur(18px);
+      transform: translateZ(-2px);
+      pointer-events: none;
+      opacity: 0.72;
+    }
+
+    .gfw-shadow-tight {
+      position: absolute;
+      inset: 2px 2px -2px 2px;
+      border-radius: 15px;
+      box-shadow: 0 8px 20px -6px var(--gfw-shadow-contact);
+      transform: translateZ(-1px);
+      pointer-events: none;
+    }
+
+    /* Subtle paper-leather matte grain overlay shared by wallet faces */
+    .gfw-grain {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: 0.055;
+      mix-blend-mode: overlay;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      background-size: 120px 120px;
+    }
+
+    /* Recessed dark forest-green interior back panel */
+    .gfw-back {
+      position: absolute;
+      inset: 0;
+      border-radius: 14px;
+      background: linear-gradient(160deg, #0e2921 0%, var(--gfw-wallet-interior) 60%, #091d17 100%);
+      box-shadow:
+        inset 0 0 0 1px var(--gfw-wallet-rim),
+        inset 0 10px 24px rgba(0, 0, 0, 0.32);
+      transform: translateZ(0px);
+      backface-visibility: hidden;
+    }
+
+    /* Lower interior pocket covering the bottom portion of tucked stamps */
+    .gfw-pocket {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 108px;
+      border-radius: 10px 10px 14px 14px;
+      background: linear-gradient(180deg, var(--gfw-wallet-pocket-top) 0%, var(--gfw-wallet-pocket-bot) 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.075),
+        0 -4px 14px rgba(0, 0, 0, 0.28),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+      transform: translateZ(10px);
+      pointer-events: none;
+    }
+
+    /* Front hinged gatefold flaps */
+    .gfw-flap {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 107.5px;
+      transform-style: preserve-3d;
+      will-change: transform;
+      pointer-events: none;
+    }
+
+    .gfw-flap-left {
+      left: 0;
+      transform-origin: 0% 50%;
+    }
+
+    .gfw-flap-right {
+      right: 0;
+      transform-origin: 100% 50%;
+    }
+
+    .gfw-flap-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      overflow: hidden;
+    }
+
+    .gfw-flap-left .gfw-flap-face {
+      border-radius: 14px 0 0 14px;
+    }
+
+    .gfw-flap-right .gfw-flap-face {
+      border-radius: 0 14px 14px 0;
+    }
+
+    /* Outer matte deep forest-green cover face */
+    .gfw-flap-front {
+      background: linear-gradient(155deg, var(--gfw-wallet-hi) 0%, var(--gfw-wallet-base) 54%, var(--gfw-wallet-lo) 100%);
+    }
+
+    .gfw-flap-left .gfw-flap-front {
+      box-shadow:
+        inset 1px 1px 0 var(--gfw-wallet-rim),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+        inset -1px 0 0 var(--gfw-wallet-seam-hi);
+    }
+
+    .gfw-flap-right .gfw-flap-front {
+      box-shadow:
+        inset -1px 1px 0 var(--gfw-wallet-rim),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+        inset 1px 0 0 var(--gfw-wallet-seam-hi);
+    }
+
+    /* Inner back face of each flap (visible when swung open) */
+    .gfw-flap-back {
+      transform: rotateY(180deg);
+      background: linear-gradient(165deg, var(--gfw-wallet-lining) 0%, #0d261f 100%);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.045);
+    }
+
+    /* Dynamic angle-driven studio shading on flaps */
+    .gfw-flap-shade {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .gfw-flap-left .gfw-flap-front .gfw-flap-shade {
+      background: linear-gradient(90deg, rgba(0, 0, 0, 0.26) 0%, rgba(255, 255, 255, 0.06) 100%);
+    }
+
+    .gfw-flap-right .gfw-flap-front .gfw-flap-shade {
+      background: linear-gradient(270deg, rgba(0, 0, 0, 0.26) 0%, rgba(255, 255, 255, 0.06) 100%);
+    }
+
+    .gfw-flap-left .gfw-flap-back .gfw-flap-shade {
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0%, rgba(0, 0, 0, 0.24) 100%);
+    }
+
+    .gfw-flap-right .gfw-flap-back .gfw-flap-shade {
+      background: linear-gradient(270deg, rgba(255, 255, 255, 0.05) 0%, rgba(0, 0, 0, 0.24) 100%);
+    }
+
+    /* 6-petal asterisk mark top-left */
+    .gfw-mark {
+      position: absolute;
+      top: 13px;
+      left: 13px;
+      width: 16px;
+      height: 16px;
+      color: var(--gfw-wallet-mark);
+      pointer-events: none;
+    }
+
+    /* Understated editorial caption bottom-left */
+    .gfw-caption {
+      position: absolute;
+      left: 13px;
+      bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      pointer-events: none;
+    }
+
+    .gfw-caption-title {
+      font-family: var(--gfw-sans);
+      font-size: 10.5px;
+      font-weight: 400;
+      line-height: 1.25;
+      letter-spacing: -0.012em;
+      color: var(--gfw-wallet-text);
+      white-space: nowrap;
+    }
+
+    .gfw-caption-count {
+      font-family: var(--gfw-sans);
+      font-size: 9.5px;
+      font-weight: 400;
+      line-height: 1.25;
+      letter-spacing: 0.01em;
+      color: var(--gfw-wallet-muted);
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+      white-space: nowrap;
+    }
+
+    /* Tiny metallic snap eyelets along center seam */
+    .gfw-eyelet {
+      position: absolute;
+      top: 50%;
+      width: 6.5px;
+      height: 6.5px;
+      margin-top: -3.25px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 35%, #254a3e 0%, var(--gfw-eyelet-core) 64%);
+      box-shadow:
+        0 0 0 1px var(--gfw-eyelet-ring),
+        inset 0 0.5px 1px rgba(255, 255, 255, 0.16),
+        0 1px 2px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+    }
+
+    .gfw-flap-left .gfw-flap-front .gfw-eyelet {
+      right: 7px;
+    }
+
+    .gfw-flap-right .gfw-flap-front .gfw-eyelet {
+      left: 7px;
+    }
+
+    /* Back-side snap studs (reversed horizontally because back face is rotateY(180deg)) */
+    .gfw-flap-left .gfw-flap-back .gfw-eyelet {
+      left: 7px;
+      opacity: 0.72;
+    }
+
+    .gfw-flap-right .gfw-flap-back .gfw-eyelet {
+      right: 7px;
+      opacity: 0.72;
+    }
+
+    /* Individual postage stamp positioned directly in wallet's 3D space */
+    .gfw-stamp {
+      position: absolute;
+      left: 36px;
+      top: 26px;
+      width: 148px;
+      height: 192px;
+      padding: 0;
+      margin: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      outline: none;
+      transform-origin: 50% 56%;
+      will-change: transform;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .gfw-stamp:focus-visible .gfw-stamp-shadow {
+      filter:
+        drop-shadow(0 0 0 2px var(--gfw-focus-ring))
+        drop-shadow(0 10px 18px var(--gfw-stamp-shadow));
+    }
+
+    /* Perforation-hugging drop shadow wrapper */
+    .gfw-stamp-shadow {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      filter:
+        drop-shadow(0 8px 16px var(--gfw-stamp-shadow))
+        drop-shadow(0 2px 4px var(--gfw-stamp-shadow-tight));
+      transition: filter 180ms ease;
+    }
+
+    /* Scalloped white archival postage stock clipped with exact SVG perforation path */
+    .gfw-stamp-paper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background-color: var(--gfw-stamp-paper);
+      clip-path: url(#gfw-perf-clip);
+      padding: 7px;
+    }
+
+    /* Inner archival cream frame + full-bleed 3:4 illustrated artwork */
+    .gfw-stamp-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #f4efe3;
+      border-radius: 1px;
+    }
+
+    .gfw-stamp-frame::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 0 1px rgba(42, 36, 26, 0.085);
+      pointer-events: none;
+    }
+
+    .gfw-stamp-img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    /* Quiet editorial postage denomination tucked into negative space */
+    .gfw-stamp-denom {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      line-height: 1;
+      pointer-events: none;
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+    }
+
+    .gfw-stamp-denom--br {
+      right: 8px;
+      bottom: 8px;
+      align-items: flex-end;
+      color: rgba(45, 51, 49, 0.8);
+    }
+
+    .gfw-stamp-denom--tr {
+      right: 8px;
+      top: 8px;
+      align-items: flex-end;
+      color: rgba(43, 60, 77, 0.84);
+    }
+
+    .gfw-stamp-denom--tl {
+      left: 6px;
+      top: 7px;
+      align-items: flex-start;
+      color: rgba(65, 67, 54, 0.82);
+    }
+
+    .gfw-stamp-value {
+      font-family: var(--gfw-serif);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+    }
+
+    .gfw-stamp-post {
+      margin-top: 2px;
+      font-family: var(--gfw-sans);
+      font-size: 5.75px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      opacity: 0.62;
+    }
+
+    @media (max-width: 480px) {
+      .gfw-wallet-wrap {
+        transform: scale(0.84);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .gfw-stamp-shadow {
+        transition: none;
+      }
+    }
+  </style>
 </head>
 <body>
-<div class="dwl-prewarm" aria-hidden="true">
-  <span style="font-family:Inter;font-weight:400">Transit Folio</span>
-  <span style="font-family:Inter;font-weight:500">Kyoto Rail</span>
-  <span style="font-family:Inter;font-weight:600">Close</span>
-  <span style="font-family:Inter;font-weight:700">ATELIER VISA</span>
-  <span style="font-family:'JetBrains Mono';font-weight:400">KYT-0942</span>
-  <span style="font-family:'JetBrains Mono';font-weight:500">2026:04</span>
-</div>
+  <!-- Exact mathematically uniform 16x21 semicircular postage perforation clipPath -->
+  <svg class="gfw-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <clipPath id="gfw-perf-clip" clipPathUnits="objectBoundingBox">
+        <path d="M 0 0 L 0.02804 0 A 0.01588 0.01224 0 0 0 0.05980 0 L 0.08885 0 A 0.01588 0.01224 0 0 0 0.12061 0 L 0.14966 0 A 0.01588 0.01224 0 0 0 0.18142 0 L 0.21047 0 A 0.01588 0.01224 0 0 0 0.24223 0 L 0.27128 0 A 0.01588 0.01224 0 0 0 0.30304 0 L 0.33209 0 A 0.01588 0.01224 0 0 0 0.36385 0 L 0.39291 0 A 0.01588 0.01224 0 0 0 0.42466 0 L 0.45372 0 A 0.01588 0.01224 0 0 0 0.48547 0 L 0.51453 0 A 0.01588 0.01224 0 0 0 0.54628 0 L 0.57534 0 A 0.01588 0.01224 0 0 0 0.60709 0 L 0.63615 0 A 0.01588 0.01224 0 0 0 0.66791 0 L 0.69696 0 A 0.01588 0.01224 0 0 0 0.72872 0 L 0.75777 0 A 0.01588 0.01224 0 0 0 0.78953 0 L 0.81858 0 A 0.01588 0.01224 0 0 0 0.85034 0 L 0.87939 0 A 0.01588 0.01224 0 0 0 0.91115 0 L 0.94020 0 A 0.01588 0.01224 0 0 0 0.97196 0 L 1 0 L 1 0.01901 A 0.01588 0.01224 0 0 0 1 0.04349 L 1 0.06589 A 0.01588 0.01224 0 0 0 1 0.09036 L 1 0.11276 A 0.01588 0.01224 0 0 0 1 0.13724 L 1 0.15964 A 0.01588 0.01224 0 0 0 1 0.18411 L 1 0.20651 A 0.01588 0.01224 0 0 0 1 0.23099 L 1 0.25339 A 0.01588 0.01224 0 0 0 1 0.27786 L 1 0.30026 A 0.01588 0.01224 0 0 0 1 0.32474 L 1 0.34714 A 0.01588 0.01224 0 0 0 1 0.37161 L 1 0.39401 A 0.01588 0.01224 0 0 0 1 0.41849 L 1 0.44089 A 0.01588 0.01224 0 0 0 1 0.46536 L 1 0.48776 A 0.01588 0.01224 0 0 0 1 0.51224 L 1 0.53464 A 0.01588 0.01224 0 0 0 1 0.55911 L 1 0.58151 A 0.01588 0.01224 0 0 0 1 0.60599 L 1 0.62839 A 0.01588 0.01224 0 0 0 1 0.65286 L 1 0.67526 A 0.01588 0.01224 0 0 0 1 0.69974 L 1 0.72214 A 0.01588 0.01224 0 0 0 1 0.74661 L 1 0.76901 A 0.01588 0.01224 0 0 0 1 0.79349 L 1 0.81589 A 0.01588 0.01224 0 0 0 1 0.84036 L 1 0.86276 A 0.01588 0.01224 0 0 0 1 0.88724 L 1 0.90964 A 0.01588 0.01224 0 0 0 1 0.93411 L 1 0.95651 A 0.01588 0.01224 0 0 0 1 0.98099 L 1 1 L 0.97196 1 A 0.01588 0.01224 0 0 0 0.94020 1 L 0.91115 1 A 0.01588 0.01224 0 0 0 0.87939 1 L 0.85034 1 A 0.01588 0.01224 0 0 0 0.81858 1 L 0.78953 1 A 0.01588 0.01224 0 0 0 0.75777 1 L 0.72872 1 A 0.01588 0.01224 0 0 0 0.69696 1 L 0.66791 1 A 0.01588 0.01224 0 0 0 0.63615 1 L 0.60709 1 A 0.01588 0.01224 0 0 0 0.57534 1 L 0.54628 1 A 0.01588 0.01224 0 0 0 0.51453 1 L 0.48547 1 A 0.01588 0.01224 0 0 0 0.45372 1 L 0.42466 1 A 0.01588 0.01224 0 0 0 0.39291 1 L 0.36385 1 A 0.01588 0.01224 0 0 0 0.33209 1 L 0.30304 1 A 0.01588 0.01224 0 0 0 0.27128 1 L 0.24223 1 A 0.01588 0.01224 0 0 0 0.21047 1 L 0.18142 1 A 0.01588 0.01224 0 0 0 0.14966 1 L 0.12061 1 A 0.01588 0.01224 0 0 0 0.08885 1 L 0.05980 1 A 0.01588 0.01224 0 0 0 0.02804 1 L 0 1 L 0 0.98099 A 0.01588 0.01224 0 0 0 0 0.95651 L 0 0.93411 A 0.01588 0.01224 0 0 0 0 0.90964 L 0 0.88724 A 0.01588 0.01224 0 0 0 0 0.86276 L 0 0.84036 A 0.01588 0.01224 0 0 0 0 0.81589 L 0 0.79349 A 0.01588 0.01224 0 0 0 0 0.76901 L 0 0.74661 A 0.01588 0.01224 0 0 0 0 0.72214 L 0 0.69974 A 0.01588 0.01224 0 0 0 0 0.67526 L 0 0.65286 A 0.01588 0.01224 0 0 0 0 0.62839 L 0 0.60599 A 0.01588 0.01224 0 0 0 0 0.58151 L 0 0.55911 A 0.01588 0.01224 0 0 0 0 0.53464 L 0 0.51224 A 0.01588 0.01224 0 0 0 0 0.48776 L 0 0.46536 A 0.01588 0.01224 0 0 0 0 0.44089 L 0 0.41849 A 0.01588 0.01224 0 0 0 0 0.39401 L 0 0.37161 A 0.01588 0.01224 0 0 0 0 0.34714 L 0 0.32474 A 0.01588 0.01224 0 0 0 0 0.30026 L 0 0.27786 A 0.01588 0.01224 0 0 0 0 0.25339 L 0 0.23099 A 0.01588 0.01224 0 0 0 0 0.20651 L 0 0.18411 A 0.01588 0.01224 0 0 0 0 0.15964 L 0 0.13724 A 0.01588 0.01224 0 0 0 0 0.11276 L 0 0.09036 A 0.01588 0.01224 0 0 0 0 0.06589 L 0 0.04349 A 0.01588 0.01224 0 0 0 0 0.01901 Z" />
+      </clipPath>
+    </defs>
+  </svg>
 
-<main class="dwl-stage" id="dwlStage" aria-label="3D Gatefold Document Wallet">
-  <div class="dwl-wallet-rig" id="dwlWalletRig">
-    <div class="dwl-floor-shadow" aria-hidden="true"></div>
-    <div class="dwl-wing-floor dwl-wing-floor-left" id="dwlWingFloorL" aria-hidden="true"></div>
-    <div class="dwl-wing-floor dwl-wing-floor-right" id="dwlWingFloorR" aria-hidden="true"></div>
+  <!-- Font prewarm for fixed weights -->
+  <div class="gfw-prewarm" aria-hidden="true">
+    <span style="font-family:var(--gfw-sans);font-weight:400">Stamp collection 03 total</span>
+    <span style="font-family:var(--gfw-sans);font-weight:500">Stamp</span>
+    <span style="font-family:var(--gfw-sans);font-weight:600">POST</span>
+    <span style="font-family:var(--gfw-serif);font-weight:400">63¢</span>
+    <span style="font-family:var(--gfw-serif);font-weight:500">63¢ 84¢ 92¢</span>
+  </div>
 
-    <!-- Recessed interior base -->
-    <div class="dwl-base" id="dwlBase">
-      <div class="dwl-hinge-crease dwl-hinge-crease-l" aria-hidden="true"></div>
-      <div class="dwl-hinge-crease dwl-hinge-crease-r" aria-hidden="true"></div>
-      <div class="dwl-base-header" aria-hidden="true">
-        <span class="dwl-foil-eyebrow">ARCHIVE FOLIO · NO. 04</span>
+  <main class="gfw-stage" id="gfwStage">
+    <div
+      class="gfw-wallet-wrap"
+      id="gfwWalletWrap"
+      role="region"
+      aria-label="Stamp collection gatefold wallet, 3 postage stamps"
+      tabindex="0"
+    >
+      <div class="gfw-wallet" id="gfwWallet">
+        <div class="gfw-shadow" aria-hidden="true"></div>
+        <div class="gfw-shadow-tight" aria-hidden="true"></div>
+
+        <!-- Interior back wall (z = 0) -->
+        <div class="gfw-back" aria-hidden="true">
+          <div class="gfw-grain"></div>
+        </div>
+
+        <!-- Three illustrated perforated postage stamps (z = 4..7 in pocket, z = 22..29+ on face) -->
+        <button
+          type="button"
+          class="gfw-stamp"
+          data-stamp="0"
+          aria-label="Stamp 1 of 3: Sparrow on floating celadon teacup, 63 cents. Activate to cycle stack."
+        >
+          <div class="gfw-stamp-shadow">
+            <div class="gfw-stamp-paper">
+              <div class="gfw-stamp-frame">
+                <img
+                  class="gfw-stamp-img"
+                  src="assets/stamp-1.webp"
+                  alt="Illustrated postage stamp of a sparrow perched on a floating celadon teacup with plum blossoms"
+                  width="675"
+                  height="900"
+                  decoding="async"
+                />
+                <span class="gfw-stamp-denom gfw-stamp-denom--br" aria-hidden="true">
+                  <span class="gfw-stamp-value">63¢</span>
+                  <span class="gfw-stamp-post">POST</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          class="gfw-stamp"
+          data-stamp="1"
+          aria-label="Stamp 2 of 3: Red rowboat on indigo waves beneath vermilion sun, 84 cents. Activate to cycle stack."
+        >
+          <div class="gfw-stamp-shadow">
+            <div class="gfw-stamp-paper">
+              <div class="gfw-stamp-frame">
+                <img
+                  class="gfw-stamp-img"
+                  src="assets/stamp-2.webp"
+                  alt="Illustrated postage stamp of a red rowboat on indigo woodblock waves beneath a vermilion sun"
+                  width="675"
+                  height="900"
+                  decoding="async"
+                />
+                <span class="gfw-stamp-denom gfw-stamp-denom--tr" aria-hidden="true">
+                  <span class="gfw-stamp-value">84¢</span>
+                  <span class="gfw-stamp-post">POST</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          class="gfw-stamp"
+          data-stamp="2"
+          aria-label="Stamp 3 of 3: White camellias growing through a cracked antique brass pocket compass, 92 cents. Activate to cycle stack."
+        >
+          <div class="gfw-stamp-shadow">
+            <div class="gfw-stamp-paper">
+              <div class="gfw-stamp-frame">
+                <img
+                  class="gfw-stamp-img"
+                  src="assets/stamp-3.webp"
+                  alt="Illustrated postage stamp of white camellia flowers growing through a cracked antique brass pocket compass"
+                  width="675"
+                  height="900"
+                  decoding="async"
+                />
+                <span class="gfw-stamp-denom gfw-stamp-denom--tl" aria-hidden="true">
+                  <span class="gfw-stamp-value">92¢</span>
+                  <span class="gfw-stamp-post">POST</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </button>
+
+        <!-- Interior recessed lower pocket (z = 10) -->
+        <div class="gfw-pocket" aria-hidden="true">
+          <div class="gfw-grain"></div>
+        </div>
+
+        <!-- Left hinged gatefold flap (z = 14) -->
+        <div class="gfw-flap gfw-flap-left" id="gfwFlapLeft" aria-hidden="true">
+          <div class="gfw-flap-face gfw-flap-front">
+            <div class="gfw-grain"></div>
+            <svg class="gfw-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <g stroke="currentColor" stroke-width="2.45" stroke-linecap="round">
+                <line x1="12" y1="3.8" x2="12" y2="20.2" />
+                <line x1="4.9" y1="7.9" x2="19.1" y2="16.1" />
+                <line x1="19.1" y1="7.9" x2="4.9" y2="16.1" />
+              </g>
+            </svg>
+            <div class="gfw-caption">
+              <span class="gfw-caption-title">Stamp collection</span>
+              <span class="gfw-caption-count">03 total</span>
+            </div>
+            <span class="gfw-eyelet"></span>
+            <div class="gfw-flap-shade" id="gfwShadeLeftFront"></div>
+          </div>
+          <div class="gfw-flap-face gfw-flap-back">
+            <div class="gfw-grain"></div>
+            <span class="gfw-eyelet"></span>
+            <div class="gfw-flap-shade" id="gfwShadeLeftBack"></div>
+          </div>
+        </div>
+
+        <!-- Right hinged gatefold flap (z = 14) -->
+        <div class="gfw-flap gfw-flap-right" id="gfwFlapRight" aria-hidden="true">
+          <div class="gfw-flap-face gfw-flap-front">
+            <div class="gfw-grain"></div>
+            <span class="gfw-eyelet"></span>
+            <div class="gfw-flap-shade" id="gfwShadeRightFront"></div>
+          </div>
+          <div class="gfw-flap-face gfw-flap-back">
+            <div class="gfw-grain"></div>
+            <span class="gfw-eyelet"></span>
+            <div class="gfw-flap-shade" id="gfwShadeRightBack"></div>
+          </div>
+        </div>
       </div>
     </div>
+  </main>
 
-    <!-- 4 Collectible Perforated SVG Stamps -->
-    <div class="dwl-stamps-layer" id="dwlStampsLayer" role="group" aria-label="Collectible transit stamps">
-      <!-- Stamp 0: KYOTO RAIL -->
-      <button type="button" class="dwl-stamp-btn" data-idx="0" aria-label="Inspect KYOTO RAIL transit stamp" aria-pressed="false">
-        <span class="dwl-stamp-active-ring" aria-hidden="true"></span>
-        <svg class="dwl-stamp-svg" viewBox="0 0 140 176" aria-hidden="true">
-          <path fill="#FAF5EA" stroke="#DDD2BD" stroke-width="0.9" d="M0,0 H10.5 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 H140 V7.5 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 V176 H129.5 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 H0 V168.5 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 Z"/>
-          <rect x="11" y="11" width="118" height="154" rx="2.5" fill="#F4ECDC" stroke="#C8432B" stroke-width="1.2"/>
-          <rect x="15" y="15" width="110" height="114" rx="1.5" fill="#C8432B"/>
-          <!-- Sun & mist bands -->
-          <circle cx="70" cy="56" r="24" fill="#F5DFB8"/>
-          <path d="M15,96 Q44,88 70,94 T125,92 V129 H15 Z" fill="#9E2D1B"/>
-          <!-- Torii gate & rail bridge silhouette -->
-          <rect x="43" y="54" width="54" height="5" rx="2" fill="#231D1A"/>
-          <rect x="48" y="62" width="44" height="3.2" fill="#231D1A"/>
-          <rect x="53" y="57" width="4.6" height="42" fill="#231D1A"/>
-          <rect x="82.4" y="57" width="4.6" height="42" fill="#231D1A"/>
-          <!-- Viaduct rail line -->
-          <rect x="15" y="99" width="110" height="6" fill="#231D1A"/>
-          <path d="M15,105 H125 V129 H113 V114 A7,7 0 0 0 99,114 V129 H87 V114 A7,7 0 0 0 73,114 V129 H61 V114 A7,7 0 0 0 47,114 V129 H35 V114 A7,7 0 0 0 21,114 V129 H15 Z" fill="#2A211E"/>
-          <!-- Express car highlight -->
-          <rect x="26" y="95.5" width="46" height="3.5" rx="1.75" fill="#F7E9D3"/>
-          <!-- Postmark ring -->
-          <circle cx="107" cy="36" r="14" fill="none" stroke="#231D1A" stroke-width="0.9" stroke-dasharray="2.5 1.8" opacity="0.52"/>
-          <line x1="94" y1="34" x2="120" y2="34" stroke="#231D1A" stroke-width="0.8" opacity="0.48"/>
-          <line x1="94" y1="39" x2="120" y2="39" stroke="#231D1A" stroke-width="0.8" opacity="0.48"/>
-          <!-- Top serial & fare -->
-          <text x="20" y="27" fill="#F9EFE0" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="500" letter-spacing="0.6">KYT·09</text>
-          <text x="120" y="27" text-anchor="end" fill="#F9EFE0" font-family="Inter, sans-serif" font-size="9.5" font-weight="700">¥480</text>
-          <!-- Bottom title plaque -->
-          <text x="70" y="145.5" text-anchor="middle" fill="#231D1A" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.2">KYOTO RAIL</text>
-          <text x="70" y="158" text-anchor="middle" fill="#7D3B2B" font-family="'JetBrains Mono', monospace" font-size="7.5" font-weight="500" letter-spacing="1.2">EXPRESS · 24H</text>
-        </svg>
-      </button>
+  <script>
+    (function () {
+      'use strict';
 
-      <!-- Stamp 1: FJORD FERRY -->
-      <button type="button" class="dwl-stamp-btn" data-idx="1" aria-label="Inspect FJORD FERRY maritime stamp" aria-pressed="false">
-        <span class="dwl-stamp-active-ring" aria-hidden="true"></span>
-        <svg class="dwl-stamp-svg" viewBox="0 0 140 176" aria-hidden="true">
-          <path fill="#FAF5EA" stroke="#D5D2C7" stroke-width="0.9" d="M0,0 H10.5 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 H140 V7.5 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 V176 H129.5 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 H0 V168.5 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 Z"/>
-          <rect x="11" y="11" width="118" height="154" rx="2.5" fill="#F0F4F6" stroke="#1D4E7A" stroke-width="1.2"/>
-          <rect x="15" y="15" width="110" height="114" rx="1.5" fill="#1D4E7A"/>
-          <!-- Polar compass star -->
-          <path d="M70,34 L72.5,41.5 L80,44 L72.5,46.5 L70,54 L67.5,46.5 L60,44 L67.5,41.5 Z" fill="#DCECF4"/>
-          <!-- Fjord steep cliffs -->
-          <polygon points="15,102 15,52 42,64 56,102" fill="#133352"/>
-          <polygon points="125,102 125,48 98,62 84,102" fill="#163C61"/>
-          <!-- Sunlit fjord passage -->
-          <polygon points="56,102 68,66 73,66 84,102" fill="#8DC0DC" opacity="0.45"/>
-          <!-- Minimal ferry vessel -->
-          <path d="M47,96 H93 L89,105 H51 Z" fill="#F7F5EE"/>
-          <rect x="57" y="88" width="26" height="8" rx="1.5" fill="#D96248"/>
-          <rect x="64" y="83" width="12" height="5" rx="1" fill="#F7F5EE"/>
-          <!-- Sea wave bands -->
-          <path d="M15,107 Q26,102 37,107 T59,107 T81,107 T103,107 T125,107 V129 H15 Z" fill="#112A44"/>
-          <path d="M15,116 Q26,112 37,116 T59,116 T81,116 T103,116 T125,116" fill="none" stroke="#8DC0DC" stroke-width="1.3" opacity="0.72"/>
-          <path d="M15,123 Q26,119 37,123 T59,123 T81,123 T103,123 T125,123" fill="none" stroke="#8DC0DC" stroke-width="1.1" opacity="0.48"/>
-          <!-- Top serial & fare -->
-          <text x="20" y="27" fill="#DCECF4" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="500" letter-spacing="0.6">FJD·14</text>
-          <text x="120" y="27" text-anchor="end" fill="#DCECF4" font-family="Inter, sans-serif" font-size="9.5" font-weight="700">65 KR</text>
-          <!-- Bottom title plaque -->
-          <text x="70" y="145.5" text-anchor="middle" fill="#142638" font-family="Inter, sans-serif" font-size="11.2" font-weight="700" letter-spacing="1.0">FJORD FERRY</text>
-          <text x="70" y="158" text-anchor="middle" fill="#325E82" font-family="'JetBrains Mono', monospace" font-size="7.5" font-weight="500" letter-spacing="1.2">NORTH DECK A</text>
-        </svg>
-      </button>
+      var params = new URLSearchParams(window.location.search);
+      var hasOpenParam = params.has('open') && params.get('open') !== '0' && params.get('open') !== 'false';
+      var hasPocketParam = params.has('pocket') && params.get('pocket') !== '0';
+      var isStatic = params.get('static') === '1' || params.get('static') === 'true';
 
-      <!-- Stamp 2: ALPINE POST -->
-      <button type="button" class="dwl-stamp-btn" data-idx="2" aria-label="Inspect ALPINE POST airmail stamp" aria-pressed="false">
-        <span class="dwl-stamp-active-ring" aria-hidden="true"></span>
-        <svg class="dwl-stamp-svg" viewBox="0 0 140 176" aria-hidden="true">
-          <path fill="#FAF5EA" stroke="#D3D5C9" stroke-width="0.9" d="M0,0 H10.5 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 H140 V7.5 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 V176 H129.5 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 H0 V168.5 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 Z"/>
-          <rect x="11" y="11" width="118" height="154" rx="2.5" fill="#F0F5F0" stroke="#235340" stroke-width="1.2"/>
-          <rect x="15" y="15" width="110" height="114" rx="1.5" fill="#235340"/>
-          <!-- Pale alpine ridge sky -->
-          <rect x="15" y="15" width="110" height="58" fill="#DCE9DF" opacity="0.16"/>
-          <!-- Twin faceted peaks -->
-          <polygon points="15,129 54,54 92,129" fill="#17382B"/>
-          <polygon points="54,54 66,78 58,82 54,74 46,84 42,78" fill="#EEF4EF"/>
-          <polygon points="56,129 94,46 125,108 125,129" fill="#1C4535"/>
-          <polygon points="94,46 105,69 96,73 92,66 85,74 82,70" fill="#EEF4EF"/>
-          <!-- Diagonal cableway & ochre gondola -->
-          <line x1="15" y1="74" x2="125" y2="42" stroke="#E5C07B" stroke-width="1.2"/>
-          <line x1="72" y1="57" x2="72" y2="66" stroke="#E5C07B" stroke-width="1.2"/>
-          <rect x="65" y="65" width="14" height="9" rx="2" fill="#D07D2D"/>
-          <rect x="67.5" y="67.2" width="4" height="3.5" rx="0.6" fill="#FAF5EA"/>
-          <rect x="72.5" y="67.2" width="4" height="3.5" rx="0.6" fill="#FAF5EA"/>
-          <!-- Alpine valley band -->
-          <rect x="15" y="114" width="110" height="15" fill="#122C21"/>
-          <path d="M22,121.5 H118" stroke="#E5C07B" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>
-          <!-- Top serial & fare -->
-          <text x="20" y="27" fill="#EAF4EC" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="500" letter-spacing="0.6">ALP·22</text>
-          <text x="120" y="27" text-anchor="end" fill="#EAF4EC" font-family="Inter, sans-serif" font-size="9.5" font-weight="700">4.50 F</text>
-          <!-- Bottom title plaque -->
-          <text x="70" y="145.5" text-anchor="middle" fill="#142B22" font-family="Inter, sans-serif" font-size="11.2" font-weight="700" letter-spacing="1.1">ALPINE POST</text>
-          <text x="70" y="158" text-anchor="middle" fill="#2F6650" font-family="'JetBrains Mono', monospace" font-size="7.5" font-weight="500" letter-spacing="1.2">AIRMAIL EXPR</text>
-        </svg>
-      </button>
+      var reducedMotionMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var reducedMotion = reducedMotionMQ.matches || isStatic;
+      if (reducedMotionMQ.addEventListener) {
+        reducedMotionMQ.addEventListener('change', function (e) {
+          reducedMotion = e.matches || isStatic;
+        });
+      }
 
-      <!-- Stamp 3: ATELIER VISA -->
-      <button type="button" class="dwl-stamp-btn" data-idx="3" aria-label="Inspect ATELIER VISA studio transit pass" aria-pressed="false">
-        <span class="dwl-stamp-active-ring" aria-hidden="true"></span>
-        <svg class="dwl-stamp-svg" viewBox="0 0 140 176" aria-hidden="true">
-          <path fill="#FAF5EA" stroke="#D8CEBE" stroke-width="0.9" d="M0,0 H10.5 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 h7 a3.5,3.5 0 0 0 7,0 H140 V7.5 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 v7 a3.5,3.5 0 0 0 0,7 V176 H129.5 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 h-7 a3.5,3.5 0 0 0 -7,0 H0 V168.5 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 v-7 a3.5,3.5 0 0 0 0,-7 Z"/>
-          <rect x="11" y="11" width="118" height="154" rx="2.5" fill="#F5EFE3" stroke="#2D2B4E" stroke-width="1.2"/>
-          <rect x="15" y="15" width="110" height="114" rx="1.5" fill="#2D2B4E"/>
-          <!-- Guilloche concentric studio rings -->
-          <circle cx="70" cy="76" r="34" fill="none" stroke="#D4A64A" stroke-width="0.9" stroke-dasharray="2.5 2" opacity="0.62"/>
-          <circle cx="70" cy="76" r="27" fill="none" stroke="#D4A64A" stroke-width="1.2" opacity="0.88"/>
-          <circle cx="70" cy="76" r="19" fill="#3B3863" stroke="#D4A64A" stroke-width="0.8"/>
-          <!-- Architectural arch + drafting compass motif -->
-          <path d="M59,92 V74 A11,11 0 0 1 81,74 V92" fill="none" stroke="#F5EFE3" stroke-width="1.8"/>
-          <path d="M70,58 L62,86 M70,58 L78,86" stroke="#E2B962" stroke-width="1.8" stroke-linecap="round"/>
-          <circle cx="70" cy="57" r="3" fill="#E2B962"/>
-          <path d="M54,94 H86" stroke="#D4A64A" stroke-width="1.2"/>
-          <!-- Corner registration ticks -->
-          <path d="M21,36 h6 m-3,-3 v6 M113,36 h6 m-3,-3 v6 M21,118 h6 m-3,-3 v6 M113,118 h6 m-3,-3 v6" stroke="#D4A64A" stroke-width="0.9" opacity="0.55"/>
-          <!-- Top serial & pass -->
-          <text x="20" y="27" fill="#F5EFE3" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="500" letter-spacing="0.6">ATV·08</text>
-          <text x="120" y="27" text-anchor="end" fill="#E8C272" font-family="Inter, sans-serif" font-size="9" font-weight="700">PASS IV</text>
-          <!-- Bottom title plaque -->
-          <text x="70" y="145.5" text-anchor="middle" fill="#23213D" font-family="Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="1.0">ATELIER VISA</text>
-          <text x="70" y="158" text-anchor="middle" fill="#6D5736" font-family="'JetBrains Mono', monospace" font-size="7.5" font-weight="500" letter-spacing="1.2">STUDIO ENTRY</text>
-        </svg>
-      </button>
-    </div>
+      // Explicitly load fixed weights so Google Fonts settle deterministically
+      if (document.fonts && document.fonts.load) {
+        Promise.allSettled([
+          document.fonts.load('400 11px Inter'),
+          document.fonts.load('500 11px Inter'),
+          document.fonts.load('600 10px Inter'),
+          document.fonts.load('400 14px Newsreader'),
+          document.fonts.load('500 14px Newsreader')
+        ]);
+      }
 
-    <!-- Recessed Inner Pocket Front Lip with Thumb Notch (z = 14px) -->
-    <div class="dwl-pocket-front" aria-hidden="true">
-      <svg class="dwl-pocket-svg" viewBox="0 0 228 132" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="dwlPocketGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--dwl-pocket-top)"/>
-            <stop offset="100%" stop-color="var(--dwl-pocket-bot)"/>
-          </linearGradient>
-        </defs>
-        <!-- Pocket leather panel with curved thumb-notch at top center -->
-        <path fill="url(#dwlPocketGrad)" stroke="rgba(255,244,228,0.28)" stroke-width="1.2" d="M2,10 C2,4.5 6.5,1 12,1 H76 C84,1 90,22 114,22 C138,22 144,1 152,1 H216 C221.5,1 226,4.5 226,10 V118 C226,125.2 220.2,131 213,131 H15 C7.8,131 2,125.2 2,118 Z"/>
-        <!-- Stitched perimeter following thumb notch -->
-        <path fill="none" stroke="var(--dwl-stitch)" stroke-width="1" stroke-dasharray="3.2 2.8" d="M8,12 C8,8.5 10.5,6.5 14,6.5 H74 C83,6.5 89,27.5 114,27.5 C139,27.5 145,6.5 154,6.5 H214 C217.5,6.5 220,8.5 220,12 V116 C220,121 216,125 211,125 H17 C12,125 8,121 8,116 Z"/>
-        <!-- Subtle brass foil pocket mark -->
-        <text x="114" y="108" text-anchor="middle" fill="var(--dwl-brass-muted)" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="500" letter-spacing="2.2">STAMPS · 04</text>
-      </svg>
-    </div>
+      var walletWrap = document.getElementById('gfwWalletWrap');
+      var walletEl = document.getElementById('gfwWallet');
+      var flapLeft = document.getElementById('gfwFlapLeft');
+      var flapRight = document.getElementById('gfwFlapRight');
+      var shadeLF = document.getElementById('gfwShadeLeftFront');
+      var shadeLB = document.getElementById('gfwShadeLeftBack');
+      var shadeRF = document.getElementById('gfwShadeRightFront');
+      var shadeRB = document.getElementById('gfwShadeRightBack');
+      var stampEls = Array.prototype.slice.call(document.querySelectorAll('.gfw-stamp'));
 
-    <!-- 3D Gatefold Left & Right Outer-Hinged Flaps (z = 22px) -->
-    <div class="dwl-flaps-plane" id="dwlFlapsPlane">
-      <button type="button" class="dwl-flap dwl-flap-left" id="dwlFlapLeft" aria-label="Toggle document wallet (left wing)" aria-expanded="true">
-        <span class="dwl-flap-face dwl-flap-front">
-          <span class="dwl-cover-mark-l" aria-hidden="true"></span>
-          <span class="dwl-cover-pin" aria-hidden="true"></span>
-          <span class="dwl-cover-title-l" aria-hidden="true">FOLIO</span>
-          <span class="dwl-flap-shade" id="dwlShadeLF" aria-hidden="true"></span>
-        </span>
-        <span class="dwl-flap-face dwl-flap-back">
-          <span class="dwl-wing-note" aria-hidden="true">GATEFOLD<br>LINING L</span>
-          <span class="dwl-wing-slot" aria-hidden="true"></span>
-          <span class="dwl-flap-shade" id="dwlShadeLB" aria-hidden="true"></span>
-        </span>
-      </button>
+      // Damped spring helper
+      function makeSpring(val, k, d) {
+        return { x: val, v: 0, target: val, k: k, d: d };
+      }
 
-      <button type="button" class="dwl-flap dwl-flap-right" id="dwlFlapRight" aria-label="Toggle document wallet (right wing)" aria-expanded="true">
-        <span class="dwl-flap-face dwl-flap-front">
-          <span class="dwl-cover-mark-r" aria-hidden="true"></span>
-          <span class="dwl-cover-pin" aria-hidden="true"></span>
-          <span class="dwl-cover-title-r" aria-hidden="true">04 / 26</span>
-          <span class="dwl-flap-shade" id="dwlShadeRF" aria-hidden="true"></span>
-        </span>
-        <span class="dwl-flap-face dwl-flap-back">
-          <span class="dwl-wing-note" aria-hidden="true">TRANSIT<br>SLIP R</span>
-          <span class="dwl-wing-slot" aria-hidden="true"></span>
-          <span class="dwl-flap-shade" id="dwlShadeRB" aria-hidden="true"></span>
-        </span>
-      </button>
-    </div>
-  </div>
-</main>
+      function stepSpring(s, dt) {
+        var f = -s.k * (s.x - s.target) - s.d * s.v;
+        s.v += f * dt;
+        s.x += s.v * dt;
+      }
 
-<!-- Compact Metadata Inspector & Wallet Controls -->
-<section class="dwl-inspector" id="dwlInspector" aria-label="Stamp metadata inspector">
-  <div class="dwl-meta-main">
-    <span class="dwl-meta-swatch" id="dwlMetaSwatch" aria-hidden="true"></span>
-    <div class="dwl-meta-copy">
-      <div class="dwl-meta-head">
-        <h1 class="dwl-meta-title" id="dwlMetaTitle">KYOTO RAIL</h1>
-        <span class="dwl-meta-code" id="dwlMetaCode">KYT-0942</span>
-      </div>
-      <p class="dwl-meta-sub" id="dwlMetaSub">Kyoto Central → Arashiyama Express</p>
-    </div>
-  </div>
+      function isSettled(s, epsX, epsV) {
+        return Math.abs(s.x - s.target) < epsX && Math.abs(s.v) < epsV;
+      }
 
-  <div class="dwl-meta-stats" id="dwlMetaStats">
-    <div class="dwl-stat">
-      <span class="dwl-stat-label">Issued</span>
-      <span class="dwl-stat-val" id="dwlStatDate">2026-04-12</span>
-    </div>
-    <div class="dwl-stat">
-      <span class="dwl-stat-label">Class</span>
-      <span class="dwl-stat-val" id="dwlStatFare">¥480 · 24H</span>
-    </div>
-  </div>
+      function snapSpring(s, val) {
+        s.x = val;
+        s.v = 0;
+        s.target = val;
+      }
 
-  <div class="dwl-actions">
-    <div class="dwl-dots" id="dwlDots" role="group" aria-label="Select stamp">
-      <button type="button" class="dwl-dot-btn" data-dot="0" aria-label="Stamp 1: KYOTO RAIL" aria-pressed="true">1</button>
-      <button type="button" class="dwl-dot-btn" data-dot="1" aria-label="Stamp 2: FJORD FERRY" aria-pressed="false">2</button>
-      <button type="button" class="dwl-dot-btn" data-dot="2" aria-label="Stamp 3: ALPINE POST" aria-pressed="false">3</button>
-      <button type="button" class="dwl-dot-btn" data-dot="3" aria-label="Stamp 4: ATELIER VISA" aria-pressed="false">4</button>
-    </div>
-    <button type="button" class="dwl-toggle-btn" id="dwlToggleBtn">Close</button>
-  </div>
-</section>
+      // Choreography phases:
+      // 'closed' | 'opening-flaps' | 'lifting-stamps' | 'open' | 'closing-flaps' | 'tucking-stamps'
+      var phase = 'closed';
+      var pinned = false;
+      var pointerInside = false;
+      var frontIndex = 0; // which stamp (0, 1, 2) sits on top of the stack
+      var cycleDir = 1;
 
-<div class="dwl-sr" id="dwlLive" aria-live="polite"></div>
+      // Global springs
+      var flapSpring = makeSpring(0, 235, 22);       // degrees: 0 (closed) .. 146 (swung out)
+      var fanSpring = makeSpring(0, 180, 21);        // 0 (base rest fan) .. 1 (wider pointer hover fan)
+      var pointerXSpring = makeSpring(0, 170, 22);   // -1 .. +1 normalized pointer across stamps
+      var pointerYSpring = makeSpring(0, 170, 22);   // -1 .. +1 normalized pointer Y
 
-<script>
-(() => {
-  const params = new URLSearchParams(window.location.search);
-  const isStatic = params.get('static') === '1';
-  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
-
-  const STAMPS = [
-    {
-      title: 'KYOTO RAIL',
-      code: 'KYT-0942',
-      route: 'Kyoto Central → Arashiyama Express',
-      issued: '2026-04-12',
-      fare: '¥480 · 24H',
-      color: '#C8432B',
-    },
-    {
-      title: 'FJORD FERRY',
-      code: 'FJD-1408',
-      route: 'Bergen Pier → Aurland North Deck',
-      issued: '2026-05-03',
-      fare: '65 KR · DECK A',
-      color: '#1D4E7A',
-    },
-    {
-      title: 'ALPINE POST',
-      code: 'ALP-2219',
-      route: 'Zermatt → Gornergrat Airmail',
-      issued: '2026-06-18',
-      fare: '4.50 F · EXPR',
-      color: '#235340',
-    },
-    {
-      title: 'ATELIER VISA',
-      code: 'ATV-0804',
-      route: 'Studio Archive · Resident Pass',
-      issued: '2026-07-01',
-      fare: 'PASS IV · VALID',
-      color: '#C9953B',
-    },
-  ];
-
-  // Warm Google Fonts explicitly
-  if (document.fonts && document.fonts.load) {
-    ['400', '500', '600', '700'].forEach((w) => document.fonts.load(`${w} 14px Inter`));
-    ['400', '500'].forEach((w) => document.fonts.load(`${w} 12px "JetBrains Mono"`));
-  }
-
-  const stageEl = document.getElementById('dwlStage');
-  const rigEl = document.getElementById('dwlWalletRig');
-  const flapLeftEl = document.getElementById('dwlFlapLeft');
-  const flapRightEl = document.getElementById('dwlFlapRight');
-  const shadeLF = document.getElementById('dwlShadeLF');
-  const shadeLB = document.getElementById('dwlShadeLB');
-  const shadeRF = document.getElementById('dwlShadeRF');
-  const shadeRB = document.getElementById('dwlShadeRB');
-  const wingFloorL = document.getElementById('dwlWingFloorL');
-  const wingFloorR = document.getElementById('dwlWingFloorR');
-  const stampBtns = Array.from(document.querySelectorAll('.dwl-stamp-btn'));
-
-  const inspectorEl = document.getElementById('dwlInspector');
-  const metaSwatch = document.getElementById('dwlMetaSwatch');
-  const metaTitle = document.getElementById('dwlMetaTitle');
-  const metaCode = document.getElementById('dwlMetaCode');
-  const metaSub = document.getElementById('dwlMetaSub');
-  const metaStats = document.getElementById('dwlMetaStats');
-  const statDate = document.getElementById('dwlStatDate');
-  const statFare = document.getElementById('dwlStatFare');
-  const dotsWrap = document.getElementById('dwlDots');
-  const dotBtns = Array.from(document.querySelectorAll('.dwl-dot-btn'));
-  const toggleBtn = document.getElementById('dwlToggleBtn');
-  const liveEl = document.getElementById('dwlLive');
-
-  // Parse initial URL state
-  const qOpen = params.get('open');
-  const qStamp = params.get('stamp');
-  let isOpen = qOpen === '0' ? false : true;
-  let activeStamp = (qStamp !== null && ['0', '1', '2', '3'].includes(qStamp))
-    ? parseInt(qStamp, 10)
-    : 0;
-
-  // Physics state (fixed-step dt = 1/240)
-  const MAX_ANGLE = 138;
-  const FLAP_K = 230;
-  const FLAP_D = 22;
-  const STAMP_OPEN_K = 215;
-  const STAMP_OPEN_D = 21;
-  const STAMP_CLOSE_K = 310;
-  const STAMP_CLOSE_D = 27;
-  const SEL_K = 260;
-  const SEL_D = 24;
-  const STAGGER_SEC = 0.032; // 32ms stagger per stamp
-  const DT = 1 / 240;
-
-  const flap = { pos: isOpen ? MAX_ANGLE : 0, vel: 0, target: isOpen ? MAX_ANGLE : 0 };
-  const stamps = STAMPS.map((_, i) => ({
-    pos: isOpen ? 1 : 0,
-    vel: 0,
-    target: isOpen ? 1 : 0,
-    delay: 0,
-    armed: isOpen,
-    selPos: (isOpen && i === activeStamp) ? 1 : 0,
-    selVel: 0,
-    selTarget: (isOpen && i === activeStamp) ? 1 : 0,
-  }));
-
-  let closeFlapDelay = 0;
-  let rafId = 0;
-  let lastTime = 0;
-  let acc = 0;
-
-  function clamp(v, lo, hi) {
-    return v < lo ? lo : (v > hi ? hi : v);
-  }
-
-  function lerp(a, b, t) {
-    return a + (b - a) * t;
-  }
-
-  function smoothstep(e0, e1, x) {
-    const t = clamp((x - e0) / (e1 - e0), 0, 1);
-    return t * t * (3 - 2 * t);
-  }
-
-  function isCompactViewport() {
-    return window.innerWidth <= 660;
-  }
-
-  function isDark() {
-    const t = document.documentElement.dataset.theme;
-    if (t === 'dark') return true;
-    if (t === 'light') return false;
-    return darkMql.matches;
-  }
-
-  function renderInspector() {
-    flapLeftEl.setAttribute('aria-expanded', String(isOpen));
-    flapRightEl.setAttribute('aria-expanded', String(isOpen));
-
-    if (!isOpen) {
-      metaSwatch.style.backgroundColor = 'var(--dwl-brass)';
-      metaTitle.textContent = 'Document Wallet';
-      metaCode.textContent = 'SEALED · 04';
-      metaSub.textContent = 'Click center seam or press Space to unfold';
-      metaStats.hidden = true;
-      dotsWrap.hidden = true;
-      toggleBtn.textContent = 'Open wallet';
-      stampBtns.forEach((btn) => {
-        btn.dataset.active = 'false';
-        btn.setAttribute('aria-pressed', 'false');
-        btn.tabIndex = -1;
+      // Per-stamp springs
+      var stamps = stampEls.map(function (el, idx) {
+        return {
+          el: el,
+          idx: idx,
+          lift: makeSpring(0, 215, 21),   // 0 = tucked in pocket, 1 = risen onto front face
+          dx: makeSpring(0, 210, 21),
+          dy: makeSpring(0, 210, 21),
+          rot: makeSpring(0, 210, 21),
+          scale: makeSpring(0.84, 210, 21),
+          zBase: makeSpring(4 + (2 - idx) * 1.4, 240, 24),
+          arc: makeSpring(0, 220, 19)     // transient lateral sweep when cycling behind stack
+        };
       });
-      return;
-    }
 
-    const s = STAMPS[activeStamp];
-    metaSwatch.style.backgroundColor = s.color;
-    metaTitle.textContent = s.title;
-    metaCode.textContent = s.code;
-    metaSub.textContent = s.route;
-    statDate.textContent = s.issued;
-    statFare.textContent = s.fare;
-    metaStats.hidden = false;
-    dotsWrap.hidden = false;
-    toggleBtn.textContent = 'Close';
+      // Slot layout when open on the front face (order 0 = top, 1 = right peek, 2 = left peek)
+      function getOpenSlot(order, fanAmount, px) {
+        if (order === 0) {
+          return {
+            dx: px * 3,
+            dy: -4 - fanAmount * 2,
+            rot: px * 1.8,
+            scale: 1.0 + fanAmount * 0.012,
+            z: 28.5
+          };
+        }
+        if (order === 1) {
+          return {
+            dx: 24 + fanAmount * 22 + Math.max(0, px) * 10,
+            dy: 5 - fanAmount * 1,
+            rot: 14.5 + fanAmount * 7.0 + px * 2.5,
+            scale: 0.96,
+            z: 25.0
+          };
+        }
+        return {
+          dx: -23 - fanAmount * 20 + Math.min(0, px) * 10,
+          dy: 8 - fanAmount * 1,
+          rot: -13.0 - fanAmount * 6.5 + px * 2.5,
+          scale: 0.94,
+          z: 22.0
+        };
+      }
 
-    dotBtns.forEach((btn, i) => {
-      btn.setAttribute('aria-pressed', String(i === activeStamp));
-    });
-    stampBtns.forEach((btn, i) => {
-      const active = i === activeStamp;
-      btn.dataset.active = String(active);
-      btn.setAttribute('aria-pressed', String(active));
-      btn.tabIndex = 0;
-    });
-  }
+      // Slot layout when tucked inside the recessed lower pocket
+      function getPocketSlot(order) {
+        if (order === 0) {
+          return { dx: -2, dy: 44, rot: -4.2, scale: 0.82, z: 6.4 };
+        }
+        if (order === 1) {
+          return { dx: 11, dy: 52, rot: 7.5, scale: 0.80, z: 4.9 };
+        }
+        return { dx: -10, dy: 55, rot: -10.0, scale: 0.78, z: 3.4 };
+      }
 
-  function applyVisuals() {
-    const angle = clamp(flap.pos, 0, 152);
-    const normOpen = clamp(angle / MAX_ANGLE, 0, 1);
-    const rad = (angle * Math.PI) / 180;
-    const compact = isCompactViewport();
-    const dark = isDark();
+      function getStackOrder(stampIdx) {
+        return (stampIdx - frontIndex + 3) % 3;
+      }
 
-    // 1. 3D Outer-Hinged Gatefold Flaps
-    flapLeftEl.style.transform = `rotateY(${(-angle).toFixed(2)}deg)`;
-    flapRightEl.style.transform = `rotateY(${angle.toFixed(2)}deg)`;
+      function updateStampTargets() {
+        var onFace = (phase === 'lifting-stamps' || phase === 'open' || phase === 'closing-flaps');
+        var isOpen = (phase === 'open');
+        var fanVal = isOpen ? fanSpring.x : 0;
+        var pxVal = isOpen ? pointerXSpring.x : 0;
 
-    // Dynamic fold shading on outer faces (0..90 deg) and inner stitched linings (90..138 deg)
-    const frontShadeAlpha = clamp(Math.sin(Math.min(rad, Math.PI * 0.5)) * (dark ? 0.42 : 0.34), 0, 0.45);
-    shadeLF.style.background = `linear-gradient(90deg, rgba(0,0,0,${(frontShadeAlpha * 0.85).toFixed(3)}), rgba(255,244,225,${(frontShadeAlpha * 0.14).toFixed(3)}))`;
-    shadeRF.style.background = `linear-gradient(270deg, rgba(0,0,0,${(frontShadeAlpha * 0.85).toFixed(3)}), rgba(255,244,225,${(frontShadeAlpha * 0.14).toFixed(3)}))`;
+        for (var i = 0; i < stamps.length; i++) {
+          var st = stamps[i];
+          var order = getStackOrder(st.idx);
+          var pocket = getPocketSlot(order);
+          var open = getOpenSlot(order, fanVal, pxVal);
 
-    // Inner lining lighting: dark at 90deg, sweeping open with warm hinge occlusion at 138deg
-    const innerReveal = smoothstep(82, 138, angle);
-    const creaseDark = (dark ? 0.52 : 0.44) * (1 - innerReveal * 0.35);
-    const outerLift = (dark ? 0.08 : 0.10) * innerReveal;
-    shadeLB.style.background = `linear-gradient(270deg, rgba(0,0,0,${creaseDark.toFixed(3)}) 0%, rgba(0,0,0,${(creaseDark * 0.25).toFixed(3)}) 34%, rgba(255,245,228,${outerLift.toFixed(3)}) 100%)`;
-    shadeRB.style.background = `linear-gradient(90deg, rgba(0,0,0,${creaseDark.toFixed(3)}) 0%, rgba(0,0,0,${(creaseDark * 0.25).toFixed(3)}) 34%, rgba(255,245,228,${outerLift.toFixed(3)}) 100%)`;
-
-    // Cast wing shadows onto desk surface as flaps swing outward past 85deg
-    const wingSpread = smoothstep(78, 138, angle);
-    const wingShift = compact ? 74 : 98;
-    wingFloorL.style.opacity = (wingSpread * 0.85).toFixed(3);
-    wingFloorL.style.transform = `translate3d(${(-wingSpread * wingShift).toFixed(1)}px, 0, -2px) scaleX(${(0.4 + wingSpread * 0.6).toFixed(3)})`;
-    wingFloorR.style.opacity = (wingSpread * 0.85).toFixed(3);
-    wingFloorR.style.transform = `translate3d(${(wingSpread * wingShift).toFixed(1)}px, 0, -2px) scaleX(${(0.4 + wingSpread * 0.6).toFixed(3)})`;
-
-    // 2. Staggered Rising Perforated Stamps
-    // Open wing tip reaches z = 16 + halfW * sin(42deg) ≈ 97.6px (desktop) / 77.5px (mobile);
-    // risen stamps clear z = 104px+ (desktop) / 84px+ (mobile) so they float cleanly in front of both wings!
-    const fanX = compact ? [-88, -29, 29, 88] : [-120, -40, 40, 120];
-    const fanY = compact ? [4, -10, -8, 6] : [4, -14, -12, 6];
-    const fanRot = [-8.0, -2.6, 2.8, 8.2];
-    const tuckedBaseY = compact ? 72 : 90;
-    const riseCrest = compact ? 14 : 20;
-    const selLiftY = compact ? 9 : 12;
-    const openBaseZ = compact ? 86 : 104;
-
-    const stampVisibility = smoothstep(14, 34, angle);
-
-    for (let i = 0; i < STAMPS.length; i++) {
-      const st = stamps[i];
-      const s = clamp(st.pos, 0, 1.15);
-      const sc = clamp(s, 0, 1);
-      const sel = clamp(st.selPos, 0, 1.1);
-
-      const spread = smoothstep(0.18, 0.96, sc);
-      const zClear = smoothstep(0.08, 0.56, sc);
-
-      const tuckedX = (i - 1.5) * (compact ? 9 : 13);
-      const tuckedY = tuckedBaseY + i * 1.5;
-      const tuckedRot = (i - 1.5) * 1.6;
-
-      const x = lerp(tuckedX, fanX[i], spread);
-      const crest = Math.sin(Math.PI * sc) * riseCrest;
-      const y = lerp(tuckedY, fanY[i], s) - crest - sel * selLiftY;
-      const z = lerp(4 + i * 1.0, openBaseZ + i * 3.0, zClear) + sel * 14;
-      const rot = lerp(tuckedRot, fanRot[i], spread) * (1 - sel * 0.56);
-      const scale = lerp(0.76, 1.0, smoothstep(0, 0.86, sc)) + sel * 0.045;
-
-      const btn = stampBtns[i];
-      btn.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
-      btn.style.opacity = stampVisibility.toFixed(3);
-      btn.dataset.inert = (sc < 0.35 || !isOpen) ? 'true' : 'false';
-    }
-  }
-
-  function stepSpring(obj, k, d, dt) {
-    const force = -k * (obj.pos - obj.target) - d * obj.vel;
-    obj.vel += force * dt;
-    obj.pos += obj.vel * dt;
-  }
-
-  function isSettled() {
-    if (closeFlapDelay > 0) return false;
-    if (Math.abs(flap.pos - flap.target) > 0.04 || Math.abs(flap.vel) > 0.04) return false;
-    for (let i = 0; i < stamps.length; i++) {
-      const st = stamps[i];
-      if (st.delay > 0) return false;
-      if (Math.abs(st.pos - st.target) > 0.0015 || Math.abs(st.vel) > 0.0015) return false;
-      if (Math.abs(st.selPos - st.selTarget) > 0.0015 || Math.abs(st.selVel) > 0.0015) return false;
-    }
-    return true;
-  }
-
-  function snapToRest() {
-    closeFlapDelay = 0;
-    flap.pos = flap.target;
-    flap.vel = 0;
-    for (let i = 0; i < stamps.length; i++) {
-      const st = stamps[i];
-      st.delay = 0;
-      st.armed = isOpen;
-      st.target = isOpen ? 1 : 0;
-      st.pos = st.target;
-      st.vel = 0;
-      st.selTarget = (isOpen && i === activeStamp) ? 1 : 0;
-      st.selPos = st.selTarget;
-      st.selVel = 0;
-    }
-    applyVisuals();
-  }
-
-  function tick(now) {
-    if (!lastTime) lastTime = now;
-    const elapsed = Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-    acc += elapsed;
-
-    while (acc >= DT) {
-      acc -= DT;
-
-      if (closeFlapDelay > 0) {
-        closeFlapDelay = Math.max(0, closeFlapDelay - DT);
-        if (closeFlapDelay === 0 && !isOpen) {
-          flap.target = 0;
+          st.lift.target = onFace ? 1 : 0;
+          if (onFace) {
+            st.dx.target = open.dx;
+            st.dy.target = open.dy;
+            st.rot.target = open.rot;
+            st.scale.target = open.scale;
+            st.zBase.target = open.z;
+          } else {
+            st.dx.target = pocket.dx;
+            st.dy.target = pocket.dy;
+            st.rot.target = pocket.rot;
+            st.scale.target = pocket.scale;
+            st.zBase.target = pocket.z;
+          }
+          st.arc.target = 0;
         }
       }
 
-      stepSpring(flap, FLAP_K, FLAP_D, DT);
+      function applyDOM() {
+        var angle = Math.max(0, flapSpring.x);
+        var rad = (angle * Math.PI) / 180;
+        var sinA = Math.sin(rad);
+        var openNorm = Math.min(1, angle / 146);
 
-      for (let i = 0; i < stamps.length; i++) {
-        const st = stamps[i];
-        if (isOpen) {
-          // Arm staggered stamp launch once flaps swing past 45 deg
-          if (!st.armed && flap.pos >= 45) {
-            st.armed = true;
-            st.delay = i * STAGGER_SEC;
+        // Subtle wallet tilt when open and pointer glides across stamps
+        var tiltScale = (phase === 'open' ? 1 : 0) * fanSpring.x;
+        var wRotY = pointerXSpring.x * 4.2 * tiltScale;
+        var wRotX = -pointerYSpring.x * 3.2 * tiltScale;
+        walletEl.style.transform =
+          'rotateX(' + wRotX.toFixed(3) + 'deg) rotateY(' + wRotY.toFixed(3) + 'deg)';
+
+        // Left & right flaps hinged on outer vertical edges at z = 14px
+        flapLeft.style.transform =
+          'translateZ(14px) rotateY(' + (-angle).toFixed(3) + 'deg)';
+        flapRight.style.transform =
+          'translateZ(14px) rotateY(' + angle.toFixed(3) + 'deg)';
+
+        // Angle-driven studio fold shading
+        var frontShade = (sinA * 0.52).toFixed(3);
+        var backShade = (Math.max(0, openNorm - 0.35) * 0.55).toFixed(3);
+        shadeLF.style.opacity = frontShade;
+        shadeRF.style.opacity = frontShade;
+        shadeLB.style.opacity = backShade;
+        shadeRB.style.opacity = backShade;
+
+        // Position each stamp in true 3D space
+        for (var i = 0; i < stamps.length; i++) {
+          var st = stamps[i];
+          var lift = Math.max(0, Math.min(1, st.lift.x));
+          // Vertical pull-out arc as stamp exits/enters pocket
+          var pullArcY = -Math.sin(Math.PI * lift) * 26;
+          // Z clearance over sweeping flap tips (flap tips reach z = 14 + 107.25*sin(rad) = 121.25px at 90deg)
+          var flapClearanceZ = lift * 112 * sinA;
+          // Extra Z separation during active stack cycle sweep
+          var cycleLiftZ = Math.abs(st.arc.x) * 0.16;
+
+          var x = st.dx.x + st.arc.x;
+          var y = st.dy.x + pullArcY;
+          var z = st.zBase.x + flapClearanceZ + cycleLiftZ;
+          var rot = st.rot.x + st.arc.x * 0.14;
+          var sc = st.scale.x;
+
+          st.el.style.transform =
+            'translate3d(' + x.toFixed(2) + 'px, ' + y.toFixed(2) + 'px, ' + z.toFixed(2) + 'px) ' +
+            'rotateZ(' + rot.toFixed(2) + 'deg) scale(' + sc.toFixed(4) + ')';
+          st.el.style.zIndex = String(10 - getStackOrder(st.idx));
+        }
+
+        var isInteractive = (phase === 'open');
+        for (var j = 0; j < stamps.length; j++) {
+          var stampEl = stamps[j].el;
+          stampEl.tabIndex = isInteractive ? 0 : -1;
+          stampEl.style.pointerEvents = isInteractive ? 'auto' : 'none';
+        }
+      }
+
+      // Fixed-timestep rAF loop (stops cleanly when all springs settle -> 0 idle rAF)
+      var rafId = 0;
+      var lastTs = 0;
+      var accum = 0;
+      var FIXED_DT = 1 / 240;
+
+      function startLoop() {
+        if (rafId !== 0) return;
+        lastTs = 0;
+        accum = 0;
+        rafId = window.requestAnimationFrame(tick);
+      }
+
+      function stepChoreography() {
+        if (phase === 'opening-flaps') {
+          flapSpring.target = 146;
+          if (flapSpring.x >= 104) {
+            phase = 'lifting-stamps';
+            updateStampTargets();
           }
-          if (st.armed) {
-            if (st.delay > 0) {
-              st.delay = Math.max(0, st.delay - DT);
-            } else {
-              st.target = 1;
+        } else if (phase === 'lifting-stamps') {
+          flapSpring.target = 146;
+          if (stamps[frontIndex].lift.x >= 0.86) {
+            phase = 'open';
+            flapSpring.target = 0;
+            updateStampTargets();
+          }
+        } else if (phase === 'open') {
+          flapSpring.target = 0;
+          updateStampTargets();
+        } else if (phase === 'closing-flaps') {
+          flapSpring.target = 146;
+          fanSpring.target = 0;
+          pointerXSpring.target = 0;
+          pointerYSpring.target = 0;
+          if (flapSpring.x >= 108) {
+            phase = 'tucking-stamps';
+            updateStampTargets();
+          }
+        } else if (phase === 'tucking-stamps') {
+          flapSpring.target = 146;
+          var allTucked = true;
+          for (var i = 0; i < stamps.length; i++) {
+            if (stamps[i].lift.x > 0.14) {
+              allTucked = false;
+              break;
             }
           }
-          stepSpring(st, STAMP_OPEN_K, STAMP_OPEN_D, DT);
-        } else {
-          st.armed = false;
-          if (st.delay > 0) {
-            st.delay = Math.max(0, st.delay - DT);
-          } else {
-            st.target = 0;
+          if (allTucked) {
+            phase = 'closed';
+            flapSpring.target = 0;
           }
-          stepSpring(st, STAMP_CLOSE_K, STAMP_CLOSE_D, DT);
+        } else {
+          flapSpring.target = 0;
+          fanSpring.target = 0;
+          pointerXSpring.target = 0;
+          pointerYSpring.target = 0;
+        }
+      }
+
+      function allSettled() {
+        if (phase !== 'closed' && phase !== 'open') return false;
+        if (!isSettled(flapSpring, 0.04, 0.08)) return false;
+        if (!isSettled(fanSpring, 0.002, 0.005)) return false;
+        if (!isSettled(pointerXSpring, 0.002, 0.005)) return false;
+        if (!isSettled(pointerYSpring, 0.002, 0.005)) return false;
+        for (var i = 0; i < stamps.length; i++) {
+          var st = stamps[i];
+          if (!isSettled(st.lift, 0.002, 0.005)) return false;
+          if (!isSettled(st.dx, 0.05, 0.1)) return false;
+          if (!isSettled(st.dy, 0.05, 0.1)) return false;
+          if (!isSettled(st.rot, 0.04, 0.08)) return false;
+          if (!isSettled(st.scale, 0.001, 0.003)) return false;
+          if (!isSettled(st.zBase, 0.05, 0.1)) return false;
+          if (!isSettled(st.arc, 0.08, 0.15)) return false;
+        }
+        return true;
+      }
+
+      function snapToRest() {
+        snapSpring(flapSpring, flapSpring.target);
+        snapSpring(fanSpring, fanSpring.target);
+        snapSpring(pointerXSpring, pointerXSpring.target);
+        snapSpring(pointerYSpring, pointerYSpring.target);
+        for (var i = 0; i < stamps.length; i++) {
+          var st = stamps[i];
+          snapSpring(st.lift, st.lift.target);
+          snapSpring(st.dx, st.dx.target);
+          snapSpring(st.dy, st.dy.target);
+          snapSpring(st.rot, st.rot.target);
+          snapSpring(st.scale, st.scale.target);
+          snapSpring(st.zBase, st.zBase.target);
+          snapSpring(st.arc, 0);
+        }
+      }
+
+      function tick(ts) {
+        if (!lastTs) lastTs = ts;
+        var dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        accum += dt;
+
+        while (accum >= FIXED_DT) {
+          stepChoreography();
+          stepSpring(flapSpring, FIXED_DT);
+          stepSpring(fanSpring, FIXED_DT);
+          stepSpring(pointerXSpring, FIXED_DT);
+          stepSpring(pointerYSpring, FIXED_DT);
+          for (var i = 0; i < stamps.length; i++) {
+            var st = stamps[i];
+            stepSpring(st.lift, FIXED_DT);
+            stepSpring(st.dx, FIXED_DT);
+            stepSpring(st.dy, FIXED_DT);
+            stepSpring(st.rot, FIXED_DT);
+            stepSpring(st.scale, FIXED_DT);
+            stepSpring(st.zBase, FIXED_DT);
+            stepSpring(st.arc, FIXED_DT);
+          }
+          accum -= FIXED_DT;
         }
 
-        // Selection lift spring
-        const selForce = -SEL_K * (st.selPos - st.selTarget) - SEL_D * st.selVel;
-        st.selVel += selForce * DT;
-        st.selPos += st.selVel * DT;
+        if (allSettled()) {
+          snapToRest();
+          applyDOM();
+          rafId = 0;
+          return;
+        }
+
+        applyDOM();
+        rafId = window.requestAnimationFrame(tick);
       }
-    }
 
-    applyVisuals();
-
-    if (isSettled()) {
-      snapToRest();
-      rafId = 0;
-      lastTime = 0;
-      acc = 0;
-      return;
-    }
-
-    rafId = window.requestAnimationFrame(tick);
-  }
-
-  function kickPhysics() {
-    if (isStatic || reducedMql.matches) {
-      if (rafId) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
+      // Public state actions
+      function openWallet(instant) {
+        if (reducedMotion || instant) {
+          phase = 'open';
+          snapSpring(flapSpring, 0);
+          snapSpring(fanSpring, 0.25);
+          snapSpring(pointerXSpring, 0);
+          snapSpring(pointerYSpring, 0);
+          updateStampTargets();
+          snapToRest();
+          applyDOM();
+          return;
+        }
+        if (phase === 'open' || phase === 'opening-flaps' || phase === 'lifting-stamps') return;
+        if (phase === 'tucking-stamps') {
+          phase = 'lifting-stamps';
+          updateStampTargets();
+        } else if (phase === 'closing-flaps') {
+          phase = 'open';
+          flapSpring.target = 0;
+          updateStampTargets();
+        } else {
+          phase = 'opening-flaps';
+          flapSpring.target = 146;
+        }
+        startLoop();
       }
-      snapToRest();
-      return;
-    }
-    if (!rafId) {
-      lastTime = 0;
-      acc = 0;
-      rafId = window.requestAnimationFrame(tick);
-    }
-  }
 
-  function setOpen(nextOpen, announce = true) {
-    if (isOpen === nextOpen) return;
-    isOpen = nextOpen;
-
-    if (isOpen) {
-      closeFlapDelay = 0;
-      flap.target = MAX_ANGLE;
-      for (let i = 0; i < stamps.length; i++) {
-        const st = stamps[i];
-        st.armed = flap.pos >= 45;
-        st.delay = st.armed ? i * STAGGER_SEC : 0;
-        st.selTarget = (i === activeStamp) ? 1 : 0;
+      function closeWallet(instant) {
+        pinned = false;
+        if (reducedMotion || instant) {
+          phase = 'closed';
+          snapSpring(flapSpring, 0);
+          snapSpring(fanSpring, 0);
+          snapSpring(pointerXSpring, 0);
+          snapSpring(pointerYSpring, 0);
+          updateStampTargets();
+          snapToRest();
+          applyDOM();
+          return;
+        }
+        if (phase === 'closed' || phase === 'closing-flaps' || phase === 'tucking-stamps') return;
+        if (phase === 'opening-flaps') {
+          phase = 'closed';
+          flapSpring.target = 0;
+        } else if (phase === 'lifting-stamps') {
+          phase = 'tucking-stamps';
+          updateStampTargets();
+        } else {
+          phase = 'closing-flaps';
+          flapSpring.target = 146;
+          fanSpring.target = 0;
+          pointerXSpring.target = 0;
+          pointerYSpring.target = 0;
+        }
+        startLoop();
       }
-    } else {
-      // Immediately tuck stamps in quick reverse stagger before wings fold past 45 deg
-      closeFlapDelay = 0.065;
-      for (let i = 0; i < stamps.length; i++) {
-        const st = stamps[i];
-        st.armed = false;
-        st.delay = (STAMPS.length - 1 - i) * 0.016;
-        st.selTarget = 0;
+
+      function cycleStamp(delta, targetIdx) {
+        if (phase !== 'open') return;
+        var prevFront = frontIndex;
+        if (typeof targetIdx === 'number') {
+          frontIndex = targetIdx;
+          cycleDir = targetIdx === (prevFront + 1) % 3 ? 1 : -1;
+        } else {
+          cycleDir = delta >= 0 ? 1 : -1;
+          frontIndex = (frontIndex + (delta >= 0 ? 1 : 2)) % 3;
+        }
+        if (frontIndex === prevFront) {
+          frontIndex = (frontIndex + 1) % 3;
+        }
+        updateStampTargets();
+
+        if (reducedMotion) {
+          snapToRest();
+          applyDOM();
+          return;
+        }
+
+        // Tactile lateral arc velocity impulse on outgoing front stamp so it sweeps cleanly behind
+        stamps[prevFront].arc.v += cycleDir * 680;
+        stamps[frontIndex].arc.v -= cycleDir * 240;
+        startLoop();
       }
-    }
 
-    renderInspector();
-    if (announce) {
-      liveEl.textContent = isOpen
-        ? `Wallet opened. Inspecting ${STAMPS[activeStamp].title}.`
-        : 'Wallet folded closed.';
-    }
-    kickPhysics();
-  }
+      // Hover open/close + pointer fan response
+      walletWrap.addEventListener('pointerenter', function (e) {
+        if (e.pointerType === 'touch') return;
+        pointerInside = true;
+        if (phase === 'closed' || phase === 'closing-flaps' || phase === 'tucking-stamps') {
+          openWallet(false);
+        } else if (phase === 'open' && !reducedMotion) {
+          fanSpring.target = 0.85;
+          startLoop();
+        }
+      });
 
-  function selectStamp(idx, announce = true) {
-    const next = ((idx % STAMPS.length) + STAMPS.length) % STAMPS.length;
-    activeStamp = next;
-    if (!isOpen) {
-      setOpen(true, false);
-    } else {
-      for (let i = 0; i < stamps.length; i++) {
-        stamps[i].selTarget = i === activeStamp ? 1 : 0;
+      walletWrap.addEventListener('pointermove', function (e) {
+        if (e.pointerType === 'touch') return;
+        if (phase !== 'open' || reducedMotion) return;
+        var rect = walletWrap.getBoundingClientRect();
+        var nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+        var ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        pointerXSpring.target = Math.max(-1, Math.min(1, nx));
+        pointerYSpring.target = Math.max(-1, Math.min(1, ny));
+        fanSpring.target = 0.92;
+        startLoop();
+      });
+
+      walletWrap.addEventListener('pointerleave', function (e) {
+        if (e.pointerType === 'touch') return;
+        pointerInside = false;
+        if (pinned) {
+          if (phase === 'open' && !reducedMotion) {
+            fanSpring.target = 0.25;
+            pointerXSpring.target = 0;
+            pointerYSpring.target = 0;
+            startLoop();
+          }
+          return;
+        }
+        closeWallet(false);
+      });
+
+      // Click on wallet or stamps
+      walletWrap.addEventListener('click', function (e) {
+        var stampBtn = e.target.closest('.gfw-stamp');
+        if (phase === 'closed' || phase === 'closing-flaps' || phase === 'tucking-stamps') {
+          pinned = true;
+          openWallet(false);
+          return;
+        }
+        if (phase === 'open') {
+          if (stampBtn) {
+            pinned = true;
+            var clickedIdx = Number(stampBtn.getAttribute('data-stamp'));
+            if (clickedIdx === frontIndex) {
+              cycleStamp(1);
+            } else {
+              cycleStamp(1, clickedIdx);
+            }
+          } else if (pinned) {
+            closeWallet(false);
+          } else {
+            pinned = true;
+          }
+        }
+      });
+
+      // Click outside wallet closes cleanly
+      document.addEventListener('click', function (e) {
+        if (phase !== 'closed' && !walletWrap.contains(e.target)) {
+          closeWallet(false);
+        }
+      });
+
+      // Keyboard controls: Enter/Space opens (or cycles when open), Left/Right cycles, Escape closes
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          if (phase !== 'closed') {
+            e.preventDefault();
+            closeWallet(false);
+            walletWrap.focus();
+          }
+          return;
+        }
+        var focusedInWallet = walletWrap.contains(document.activeElement);
+        if (!focusedInWallet && phase === 'closed') return;
+
+        if (e.key === 'Enter' || e.key === ' ') {
+          if (document.activeElement && document.activeElement.classList.contains('gfw-stamp')) {
+            // Native button click handles cycling
+            return;
+          }
+          e.preventDefault();
+          if (phase === 'closed') {
+            pinned = true;
+            openWallet(false);
+          } else if (phase === 'open') {
+            cycleStamp(1);
+          }
+        } else if (e.key === 'ArrowRight' && phase === 'open') {
+          e.preventDefault();
+          pinned = true;
+          cycleStamp(1);
+        } else if (e.key === 'ArrowLeft' && phase === 'open') {
+          e.preventDefault();
+          pinned = true;
+          cycleStamp(-1);
+        }
+      });
+
+      // Initial state hydration (strictly 0 idle rAF on load)
+      if (hasPocketParam) {
+        phase = 'opening-flaps';
+        snapSpring(flapSpring, 138);
+        snapSpring(fanSpring, 0);
+        for (var p = 0; p < stamps.length; p++) {
+          var ps = stamps[p];
+          var pOrder = getStackOrder(ps.idx);
+          var pSlot = getPocketSlot(pOrder);
+          snapSpring(ps.lift, 0);
+          snapSpring(ps.dx, pSlot.dx);
+          snapSpring(ps.dy, pSlot.dy - 14);
+          snapSpring(ps.rot, pSlot.rot);
+          snapSpring(ps.scale, pSlot.scale + 0.04);
+          snapSpring(ps.zBase, pSlot.z);
+          snapSpring(ps.arc, 0);
+        }
+        applyDOM();
+      } else if (hasOpenParam) {
+        pinned = true;
+        openWallet(true);
+      } else {
+        closeWallet(true);
       }
-      renderInspector();
-      kickPhysics();
-    }
-    if (announce) {
-      liveEl.textContent = `Inspecting ${STAMPS[activeStamp].title}, ${STAMPS[activeStamp].fare}.`;
-    }
-  }
-
-  // Press tactile feedback on closed wallet
-  function bindFlapPress(el) {
-    el.addEventListener('pointerdown', () => {
-      if (!isOpen) rigEl.dataset.pressed = 'true';
-    });
-    const clearPress = () => { rigEl.dataset.pressed = 'false'; };
-    el.addEventListener('pointerup', clearPress);
-    el.addEventListener('pointercancel', clearPress);
-    el.addEventListener('pointerleave', clearPress);
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      setOpen(!isOpen);
-    });
-  }
-  bindFlapPress(flapLeftEl);
-  bindFlapPress(flapRightEl);
-
-  stampBtns.forEach((btn, i) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      selectStamp(i);
-    });
-  });
-
-  dotBtns.forEach((btn, i) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      selectStamp(i);
-    });
-  });
-
-  toggleBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setOpen(!isOpen);
-  });
-
-  // Clicking outside the wallet & inspector closes an open wallet
-  document.addEventListener('click', (e) => {
-    if (!isOpen) return;
-    if (inspectorEl.contains(e.target)) return;
-    if (e.target.closest('.dwl-stamp-btn')) return;
-    setOpen(false);
-  });
-
-  // Keyboard accessibility: Space/Enter toggle, ArrowLeft/ArrowRight cycle stamps, Escape close
-  document.addEventListener('keydown', (e) => {
-    if (e.isComposing) return;
-    const onInteractive = e.target && ['BUTTON', 'A', 'INPUT'].includes(e.target.tagName);
-
-    if (e.key === 'Escape') {
-      if (isOpen) {
-        e.preventDefault();
-        setOpen(false);
-      }
-      return;
-    }
-
-    if ((e.key === ' ' || e.key === 'Enter') && !onInteractive) {
-      e.preventDefault();
-      setOpen(!isOpen);
-      return;
-    }
-
-    if (isOpen && (e.key === 'ArrowRight' || e.key === 'ArrowDown')) {
-      e.preventDefault();
-      selectStamp(activeStamp + 1);
-      return;
-    }
-
-    if (isOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowUp')) {
-      e.preventDefault();
-      selectStamp(activeStamp - 1);
-    }
-  });
-
-  // Re-apply visuals on resize or theme change (without starting idle rAF)
-  window.addEventListener('resize', applyVisuals);
-  darkMql.addEventListener('change', applyVisuals);
-  reducedMql.addEventListener('change', () => {
-    if (reducedMql.matches && rafId) {
-      window.cancelAnimationFrame(rafId);
-      rafId = 0;
-      snapToRest();
-    }
-  });
-
-  // Initial deterministic render — strictly 0 rAF on load
-  renderInspector();
-  snapToRest();
-})();
-</script>
+    })();
+  </script>
 </body>
 </html>

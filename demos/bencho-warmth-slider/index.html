@@ -1,1742 +1,1762 @@
-<!doctype html>
+<!DOCTYPE html>
 <!--
-  技法复刻：参考 Bencho Finds · The slider is the colour（原设计 Fabian Albert，https://bencho.dev/finds/fabian-warmth-slider）。
-  仅借鉴「色温滑块即光谱本身、开尔文读数随游标沿色带滑行并自适应反转明暗对比」之交互技法；全部结构、光谱配色、三灯具工作台、弹簧物理与代码均 100% 原创自写，MIT License。
-
-  Technique study inspired by Bencho Finds · The slider is the colour (original design by Fabian Albert, https://bencho.dev/finds/fabian-warmth-slider).
-  Rebuilt from scratch in standalone vanilla HTML/CSS/JS with zero external dependencies beyond Google Fonts. MIT License.
+  Bencho Finds · The slider is the colour（原设计 Fabian Albert）
+  https://bencho.dev/finds/fabian-warmth-slider
+  技法复刻，代码自写，MIT License.
+  Technique reproduction written from scratch under the MIT License.
 -->
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Warmth Spectrum Slider — Studio Lighting</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
-<script>
-(() => {
-  const params = new URLSearchParams(window.location.search);
-  const t = params.get('theme');
-  if (t === 'light' || t === 'dark') {
-    document.documentElement.dataset.theme = t;
-  }
-  if (params.get('static') === '1') {
-    document.documentElement.dataset.static = '1';
-  }
-})();
-</script>
-<style>
-:root {
-  color-scheme: light;
-  --wsl-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --wsl-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
-
-  --wsl-stage: #ECEEF2;
-  --wsl-panel-bg: #FFFFFF;
-  --wsl-panel-border: rgba(16, 18, 24, 0.08);
-  --wsl-panel-shadow: 0 24px 56px rgba(18, 22, 34, 0.10), 0 4px 14px rgba(18, 22, 34, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-
-  --wsl-surface: #F4F5F8;
-  --wsl-surface-hover: #EBEDF2;
-  --wsl-surface-selected: #FFFFFF;
-  --wsl-surface-border: rgba(16, 18, 24, 0.08);
-  --wsl-surface-selected-border: rgba(16, 18, 24, 0.22);
-  --wsl-surface-selected-shadow: 0 2px 8px rgba(18, 22, 34, 0.06);
-
-  --wsl-track-bg: #EAECEF;
-  --wsl-track-ring: rgba(16, 18, 24, 0.11);
-  --wsl-track-inset: inset 0 1px 2px rgba(16, 18, 24, 0.06);
-  --wsl-bright-bar-shadow: 0 1px 4px rgba(16, 18, 24, 0.16);
-  --wsl-bright-handle: #FFFFFF;
-  --wsl-bright-handle-ring: rgba(16, 18, 24, 0.18);
-
-  --wsl-fg: #14161D;
-  --wsl-fg-secondary: #3A3F4E;
-  --wsl-muted: #646B7D;
-  --wsl-icon-off: #8A91A3;
-  --wsl-pill-bg: rgba(16, 18, 24, 0.055);
-  --wsl-pill-border: rgba(16, 18, 24, 0.08);
-
-  --wsl-switch-off: rgba(16, 18, 24, 0.16);
-  --wsl-switch-knob: #FFFFFF;
-  --wsl-switch-knob-shadow: 0 1px 3px rgba(16, 18, 24, 0.24);
-
-  --wsl-wash-max: 0.24;
-  --wsl-rim-max: 0.72;
-  --wsl-stage-glow-max: 0.18;
-  --wsl-focus: #2563EB;
-
-  /* Dynamic lighting variables updated by JS */
-  --wsl-kelvin-rgb: 255, 182, 109;
-  --wsl-kelvin-accent-rgb: 224, 142, 62;
-  --wsl-wash-alpha: 0.20;
-  --wsl-rim-alpha: 0.60;
-  --wsl-stage-glow: 0.15;
-  --wsl-bright-pct: 84%;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --wsl-stage: #0B0C10;
-    --wsl-panel-bg: #15171E;
-    --wsl-panel-border: rgba(255, 255, 255, 0.085);
-    --wsl-panel-shadow: 0 32px 72px rgba(0, 0, 0, 0.64), 0 8px 24px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-
-    --wsl-surface: rgba(255, 255, 255, 0.038);
-    --wsl-surface-hover: rgba(255, 255, 255, 0.068);
-    --wsl-surface-selected: rgba(255, 255, 255, 0.082);
-    --wsl-surface-border: rgba(255, 255, 255, 0.072);
-    --wsl-surface-selected-border: rgba(255, 255, 255, 0.22);
-    --wsl-surface-selected-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
-
-    --wsl-track-bg: rgba(255, 255, 255, 0.06);
-    --wsl-track-ring: rgba(255, 255, 255, 0.13);
-    --wsl-track-inset: inset 0 1px 3px rgba(0, 0, 0, 0.32);
-    --wsl-bright-bar-shadow: 0 0 16px rgba(var(--wsl-kelvin-rgb), 0.22);
-    --wsl-bright-handle: #FFFFFF;
-    --wsl-bright-handle-ring: rgba(12, 14, 20, 0.30);
-
-    --wsl-fg: #F4F5F9;
-    --wsl-fg-secondary: #C5CAD7;
-    --wsl-muted: #8B92A5;
-    --wsl-icon-off: #5E6476;
-    --wsl-pill-bg: rgba(255, 255, 255, 0.065);
-    --wsl-pill-border: rgba(255, 255, 255, 0.09);
-
-    --wsl-switch-off: rgba(255, 255, 255, 0.15);
-    --wsl-switch-knob: #FFFFFF;
-    --wsl-switch-knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.42);
-
-    --wsl-wash-max: 0.26;
-    --wsl-rim-max: 0.62;
-    --wsl-stage-glow-max: 0.15;
-    --wsl-focus: #60A5FA;
-  }
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --wsl-stage: #0B0C10;
-  --wsl-panel-bg: #15171E;
-  --wsl-panel-border: rgba(255, 255, 255, 0.085);
-  --wsl-panel-shadow: 0 32px 72px rgba(0, 0, 0, 0.64), 0 8px 24px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-
-  --wsl-surface: rgba(255, 255, 255, 0.038);
-  --wsl-surface-hover: rgba(255, 255, 255, 0.068);
-  --wsl-surface-selected: rgba(255, 255, 255, 0.082);
-  --wsl-surface-border: rgba(255, 255, 255, 0.072);
-  --wsl-surface-selected-border: rgba(255, 255, 255, 0.22);
-  --wsl-surface-selected-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
-
-  --wsl-track-bg: rgba(255, 255, 255, 0.06);
-  --wsl-track-ring: rgba(255, 255, 255, 0.13);
-  --wsl-track-inset: inset 0 1px 3px rgba(0, 0, 0, 0.32);
-  --wsl-bright-bar-shadow: 0 0 16px rgba(var(--wsl-kelvin-rgb), 0.22);
-  --wsl-bright-handle: #FFFFFF;
-  --wsl-bright-handle-ring: rgba(12, 14, 20, 0.30);
-
-  --wsl-fg: #F4F5F9;
-  --wsl-fg-secondary: #C5CAD7;
-  --wsl-muted: #8B92A5;
-  --wsl-icon-off: #5E6476;
-  --wsl-pill-bg: rgba(255, 255, 255, 0.065);
-  --wsl-pill-border: rgba(255, 255, 255, 0.09);
-
-  --wsl-switch-off: rgba(255, 255, 255, 0.15);
-  --wsl-switch-knob: #FFFFFF;
-  --wsl-switch-knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.42);
-
-  --wsl-wash-max: 0.26;
-  --wsl-rim-max: 0.62;
-  --wsl-stage-glow-max: 0.15;
-  --wsl-focus: #60A5FA;
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-*, *::before, *::after {
-  box-sizing: border-box;
-}
-
-html, body {
-  margin: 0;
-  min-height: 100%;
-  background: var(--wsl-stage);
-  color: var(--wsl-fg);
-  font-family: var(--wsl-sans);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
-}
-
-body {
-  position: relative;
-  min-height: 100svh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-
-/* Subtle reflected ambient studio atmosphere behind the panel */
-.wsl-stage-glow {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background: radial-gradient(
-    540px 360px at 50% 42%,
-    rgba(var(--wsl-kelvin-rgb), var(--wsl-stage-glow)) 0%,
-    transparent 74%
-  );
-}
-
-.wsl-prewarm {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-  left: 0;
-  top: 0;
-}
-
-.wsl-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* Main Studio Lighting Panel */
-.wsl-panel {
-  position: relative;
-  z-index: 1;
-  width: min(504px, calc(100vw - 32px));
-  padding: 20px;
-  border-radius: 26px;
-  background: var(--wsl-panel-bg);
-  border: 1px solid var(--wsl-panel-border);
-  box-shadow: var(--wsl-panel-shadow);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  overflow: hidden;
-}
-
-/* Soft ambient light wash radiating across the panel header */
-.wsl-wash {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 196px;
-  pointer-events: none;
-  z-index: 0;
-  background: radial-gradient(
-    108% 92% at 50% -22%,
-    rgba(var(--wsl-kelvin-rgb), var(--wsl-wash-alpha)) 0%,
-    rgba(var(--wsl-kelvin-rgb), calc(var(--wsl-wash-alpha) * 0.34)) 46%,
-    transparent 78%
-  );
-}
-
-.wsl-rim {
-  position: absolute;
-  top: 0;
-  left: 24px;
-  right: 24px;
-  height: 1px;
-  pointer-events: none;
-  z-index: 1;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(var(--wsl-kelvin-rgb), var(--wsl-rim-alpha)) 50%,
-    transparent 100%
-  );
-}
-
-.wsl-panel > :not(.wsl-wash):not(.wsl-rim) {
-  position: relative;
-  z-index: 2;
-}
-
-/* Header */
-.wsl-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 38px;
-}
-
-.wsl-title-group {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-}
-
-.wsl-lamp-orb {
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(var(--wsl-kelvin-rgb), 0.16);
-  border: 1px solid rgba(var(--wsl-kelvin-accent-rgb), 0.34);
-  color: rgb(var(--wsl-kelvin-accent-rgb));
-  box-shadow: 0 0 18px rgba(var(--wsl-kelvin-rgb), 0.24);
-  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
-}
-
-.wsl-lamp-orb[data-off="true"] {
-  background: var(--wsl-pill-bg);
-  border-color: var(--wsl-pill-border);
-  color: var(--wsl-icon-off);
-  box-shadow: none;
-}
-
-.wsl-lamp-orb svg {
-  width: 18px;
-  height: 18px;
-  display: block;
-}
-
-.wsl-title-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.wsl-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
-  color: var(--wsl-fg);
-}
-
-.wsl-subtitle {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.25;
-  color: var(--wsl-muted);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.wsl-status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: rgb(var(--wsl-kelvin-accent-rgb));
-  box-shadow: 0 0 8px rgba(var(--wsl-kelvin-rgb), 0.68);
-}
-
-.wsl-status-dot[data-off="true"] {
-  background: var(--wsl-icon-off);
-  box-shadow: none;
-}
-
-.wsl-master-btn {
-  flex-shrink: 0;
-  height: 32px;
-  padding: 0 12px 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--wsl-pill-border);
-  background: var(--wsl-pill-bg);
-  color: var(--wsl-fg-secondary);
-  font-family: var(--wsl-sans);
-  font-size: 12px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.wsl-master-btn svg {
-  width: 13px;
-  height: 13px;
-  display: block;
-}
-
-.wsl-master-btn[aria-pressed="true"] {
-  color: var(--wsl-fg);
-  border-color: rgba(var(--wsl-kelvin-accent-rgb), 0.34);
-  background: rgba(var(--wsl-kelvin-rgb), 0.14);
-}
-
-.wsl-master-btn:active {
-  transform: scale(0.96);
-}
-
-.wsl-master-btn:focus-visible {
-  outline: 2px solid var(--wsl-focus);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .wsl-master-btn:hover {
-    background: var(--wsl-surface-hover);
-  }
-  .wsl-master-btn[aria-pressed="true"]:hover {
-    background: rgba(var(--wsl-kelvin-rgb), 0.20);
-  }
-}
-
-/* Studio Fixtures Grid */
-.wsl-fixtures {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.wsl-fixture {
-  position: relative;
-  border-radius: 14px;
-  background: var(--wsl-surface);
-  border: 1px solid var(--wsl-surface-border);
-  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.wsl-fixture[data-selected="true"] {
-  background: var(--wsl-surface-selected);
-  border-color: var(--wsl-surface-selected-border);
-  box-shadow: var(--wsl-surface-selected-shadow);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .wsl-fixture:not([data-selected="true"]):hover {
-    background: var(--wsl-surface-hover);
-  }
-}
-
-.wsl-fixture-select {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 10px 11px 9px;
-  border-radius: 13px;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  cursor: pointer;
-  color: inherit;
-  font-family: inherit;
-}
-
-.wsl-fixture-select:focus-visible {
-  outline: 2px solid var(--wsl-focus);
-  outline-offset: 2px;
-}
-
-.wsl-fixture-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 20px;
-  padding-right: 34px;
-}
-
-.wsl-fixture-icon {
-  width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--wsl-icon-off);
-  transition: color 160ms ease, filter 160ms ease;
-}
-
-.wsl-fixture[data-on="true"] .wsl-fixture-icon {
-  color: rgb(var(--wsl-fx-accent-rgb));
-}
-
-.wsl-fixture-icon svg {
-  width: 18px;
-  height: 18px;
-  display: block;
-}
-
-.wsl-fixture-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.wsl-fixture-name {
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.2;
-  color: var(--wsl-fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.wsl-fixture[data-on="false"] .wsl-fixture-name {
-  color: var(--wsl-fg-secondary);
-}
-
-.wsl-fixture-reading {
-  font-family: var(--wsl-mono);
-  font-size: 10.5px;
-  font-weight: 400;
-  line-height: 1.2;
-  color: var(--wsl-muted);
-  font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Independent Power Toggle Switch on each fixture */
-.wsl-fixture-power {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 28px;
-  height: 16px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--wsl-switch-off);
-  cursor: pointer;
-  z-index: 3;
-  transition: background-color 160ms ease;
-}
-
-/* Expanded hit target without enlarging switch visual */
-.wsl-fixture-power::before {
-  content: "";
-  position: absolute;
-  inset: -8px;
-}
-
-.wsl-fixture-power::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--wsl-switch-knob);
-  box-shadow: var(--wsl-switch-knob-shadow);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.wsl-fixture-power[aria-checked="true"] {
-  background: rgb(var(--wsl-fx-accent-rgb));
-}
-
-.wsl-fixture-power[aria-checked="true"]::after {
-  transform: translateX(12px);
-}
-
-.wsl-fixture-power:focus-visible {
-  outline: 2px solid var(--wsl-focus);
-  outline-offset: 2px;
-}
-
-/* Section Headers */
-.wsl-section {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.wsl-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 2px;
-}
-
-.wsl-label-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.wsl-label {
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.2;
-  color: var(--wsl-fg-secondary);
-}
-
-.wsl-mood-chip {
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-  padding: 3px 7px;
-  border-radius: 999px;
-  background: var(--wsl-pill-bg);
-  border: 1px solid var(--wsl-pill-border);
-  color: var(--wsl-muted);
-  white-space: nowrap;
-}
-
-.wsl-value-mono {
-  font-family: var(--wsl-mono);
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.2;
-  color: var(--wsl-fg);
-  font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-}
-
-.wsl-range-hint {
-  font-family: var(--wsl-mono);
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.2;
-  color: var(--wsl-muted);
-  font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-}
-
-/* Companion Brightness Slider */
-.wsl-bright-track {
-  position: relative;
-  height: 44px;
-  border-radius: 14px;
-  background: var(--wsl-track-bg);
-  box-shadow: var(--wsl-track-inset), 0 0 0 1px var(--wsl-track-ring);
-  overflow: hidden;
-  cursor: ew-resize;
-  touch-action: none;
-  user-select: none;
-}
-
-.wsl-bright-track:focus-visible {
-  outline: 2px solid var(--wsl-focus);
-  outline-offset: 2px;
-}
-
-.wsl-bright-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--wsl-bright-pct);
-  border-radius: 13px 10px 10px 13px;
-  background: linear-gradient(
-    90deg,
-    rgba(var(--wsl-kelvin-accent-rgb), 0.34) 0%,
-    rgba(var(--wsl-kelvin-accent-rgb), 0.88) 100%
-  );
-  box-shadow: var(--wsl-bright-bar-shadow);
-  pointer-events: none;
-  will-change: width;
-}
-
-.wsl-bright-track[data-off="true"] .wsl-bright-fill {
-  opacity: 0.28;
-}
-
-.wsl-bright-handle {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 4px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--wsl-bright-handle);
-  box-shadow: 0 0 0 1px var(--wsl-bright-handle-ring), 0 1px 4px rgba(0, 0, 0, 0.24);
-  pointer-events: none;
-  transform: translate3d(0, -50%, 0);
-  transition: height 140ms cubic-bezier(0.22, 1, 0.36, 1), width 140ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.wsl-bright-track[data-dragging="true"] .wsl-bright-handle {
-  height: 24px;
-  width: 5px;
-}
-
-.wsl-bright-icons {
-  position: absolute;
-  inset: 0 13px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  pointer-events: none;
-}
-
-.wsl-bright-icon {
-  width: 14px;
-  height: 14px;
-  display: block;
-  color: var(--wsl-muted);
-  transition: color 160ms ease;
-}
-
-.wsl-bright-icon[data-covered="true"] {
-  color: rgba(20, 22, 29, 0.68);
-}
-
-:root[data-theme="dark"] .wsl-bright-icon[data-covered="true"] {
-  color: rgba(255, 255, 255, 0.78);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .wsl-bright-icon[data-covered="true"] {
-    color: rgba(255, 255, 255, 0.78);
-  }
-}
-
-.wsl-bright-icon[data-covered="dark"] {
-  color: rgba(16, 18, 24, 0.78) !important;
-}
-
-/* HERO: Full-Bleed Color-Gradient Warmth Spectrum Slider */
-.wsl-warmth-track {
-  position: relative;
-  height: 78px;
-  border-radius: 18px;
-  background: linear-gradient(
-    90deg,
-    #E6681B 0%,
-    #FF9E44 17%,
-    #FFD7A8 34%,
-    #FFF8F0 50%,
-    #D7E9FF 66%,
-    #84B6FF 83%,
-    #3E7CEB 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.16),
-    0 0 0 1px var(--wsl-track-ring),
-    0 8px 22px rgba(var(--wsl-kelvin-rgb), 0.16);
-  overflow: hidden;
-  cursor: ew-resize;
-  touch-action: none;
-  user-select: none;
-  transition: opacity 180ms ease;
-}
-
-.wsl-warmth-track[data-off="true"] {
-  opacity: 0.56;
-}
-
-.wsl-warmth-track:focus-visible {
-  outline: 2px solid var(--wsl-focus);
-  outline-offset: 3px;
-}
-
-/* Subtle architectural calibration ticks along bottom edge of spectrum */
-.wsl-warmth-ticks {
-  position: absolute;
-  left: 18px;
-  right: 18px;
-  bottom: 7px;
-  height: 8px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  pointer-events: none;
-}
-
-.wsl-warmth-tick {
-  width: 1px;
-  height: 4px;
-  border-radius: 1px;
-  background: rgba(16, 18, 26, 0.22);
-}
-
-.wsl-warmth-tick[data-major="true"] {
-  height: 7px;
-  background: rgba(16, 18, 26, 0.34);
-}
-
-/* Soft radial prism halo moving with the handle */
-.wsl-warmth-halo {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 84px;
-  height: 84px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.34) 0%, transparent 70%);
-  pointer-events: none;
-  transform: translate3d(0, -50%, 0);
-  opacity: 0.72;
-  transition: opacity 160ms ease;
-}
-
-.wsl-warmth-track[data-dragging="true"] .wsl-warmth-halo {
-  opacity: 1;
-}
-
-/* Crisp vertical handle riding directly on the spectrum */
-.wsl-warmth-handle {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 5px;
-  height: 48px;
-  border-radius: 999px;
-  pointer-events: none;
-  transform: translate3d(0, -50%, 0);
-  background: rgba(20, 22, 28, 0.88);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.78), 0 3px 10px rgba(0, 0, 0, 0.22);
-  transition:
-    background-color 180ms ease,
-    box-shadow 180ms ease,
-    height 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 150ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.wsl-warmth-handle[data-contrast="light"] {
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 0 0 1.5px rgba(16, 18, 26, 0.28), 0 3px 12px rgba(0, 0, 0, 0.30);
-}
-
-.wsl-warmth-track[data-dragging="true"] .wsl-warmth-handle {
-  height: 54px;
-  width: 6px;
-}
-
-/* Floating Tabular Kelvin Badge riding directly on the spectrum */
-.wsl-warmth-badge {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  height: 29px;
-  padding: 0 9px;
-  border-radius: 9px;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--wsl-mono);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-  transform: translate3d(0, -50%, 0);
-  color: #14161D;
-  background: rgba(255, 255, 255, 0.44);
-  border: 1px solid rgba(20, 22, 28, 0.14);
-  box-shadow: 0 2px 8px rgba(16, 18, 26, 0.08);
-  backdrop-filter: blur(8px) saturate(120%);
-  -webkit-backdrop-filter: blur(8px) saturate(120%);
-  transition:
-    color 180ms ease,
-    background-color 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease;
-}
-
-.wsl-warmth-badge[data-contrast="light"] {
-  color: #FFFFFF;
-  background: rgba(14, 16, 22, 0.30);
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
-}
-
-/* Quick Kelvin Presets Row */
-.wsl-presets {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.wsl-preset {
-  height: 44px;
-  padding: 6px 6px;
-  border-radius: 12px;
-  border: 1px solid var(--wsl-surface-border);
-  background: var(--wsl-surface);
-  color: var(--wsl-fg-secondary);
-  font-family: var(--wsl-sans);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.wsl-preset-top {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1.1;
-}
-
-.wsl-preset-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  box-shadow: inset 0 0 0 1px rgba(16, 18, 24, 0.16);
-}
-
-.wsl-preset-k {
-  font-family: var(--wsl-mono);
-  font-size: 10.5px;
-  font-weight: 400;
-  line-height: 1.1;
-  color: var(--wsl-muted);
-  font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-}
-
-.wsl-preset[aria-pressed="true"] {
-  background: var(--wsl-surface-selected);
-  border-color: var(--wsl-surface-selected-border);
-  color: var(--wsl-fg);
-  box-shadow: var(--wsl-surface-selected-shadow);
-}
-
-.wsl-preset[aria-pressed="true"] .wsl-preset-k {
-  color: var(--wsl-fg-secondary);
-}
-
-.wsl-preset:active {
-  transform: scale(0.97);
-}
-
-.wsl-preset:focus-visible {
-  outline: 2px solid var(--wsl-focus);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .wsl-preset:not([aria-pressed="true"]):hover {
-    background: var(--wsl-surface-hover);
-    color: var(--wsl-fg);
-  }
-}
-
-/* Responsive mobile refinement (<= 440px) */
-@media (max-width: 440px) {
-  .wsl-panel {
-    padding: 16px;
-    border-radius: 22px;
-    gap: 13px;
-  }
-
-  .wsl-fixture-select {
-    padding: 9px 9px 8px;
-  }
-
-  .wsl-fixture-power {
-    top: 9px;
-    right: 8px;
-  }
-
-  .wsl-fixture-top {
-    padding-right: 30px;
-  }
-
-  .wsl-warmth-track {
-    height: 74px;
-    border-radius: 16px;
-  }
-}
-
-/* Reduced motion & static snapshot mode */
-@media (prefers-reduced-motion: reduce) {
-  .wsl-lamp-orb,
-  .wsl-master-btn,
-  .wsl-fixture,
-  .wsl-fixture-icon,
-  .wsl-fixture-power,
-  .wsl-fixture-power::after,
-  .wsl-bright-handle,
-  .wsl-bright-icon,
-  .wsl-warmth-track,
-  .wsl-warmth-halo,
-  .wsl-warmth-handle,
-  .wsl-warmth-badge,
-  .wsl-preset {
-    transition: none !important;
-  }
-}
-
-:root[data-static="1"] .wsl-lamp-orb,
-:root[data-static="1"] .wsl-master-btn,
-:root[data-static="1"] .wsl-fixture,
-:root[data-static="1"] .wsl-fixture-icon,
-:root[data-static="1"] .wsl-fixture-power,
-:root[data-static="1"] .wsl-fixture-power::after,
-:root[data-static="1"] .wsl-bright-handle,
-:root[data-static="1"] .wsl-bright-icon,
-:root[data-static="1"] .wsl-warmth-track,
-:root[data-static="1"] .wsl-warmth-halo,
-:root[data-static="1"] .wsl-warmth-handle,
-:root[data-static="1"] .wsl-warmth-badge,
-:root[data-static="1"] .wsl-preset {
-  transition: none !important;
-}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Warmth Spectrum Slider — The slider is the colour</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+      if (params.get('static') === '1') {
+        document.documentElement.setAttribute('data-static', '1');
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      --wsl-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --wsl-stage: #ececef;
+      --wsl-panel-bg: #ffffff;
+      --wsl-panel-border: rgba(15, 15, 22, 0.08);
+      --wsl-panel-inset: rgba(255, 255, 255, 0.9);
+      --wsl-panel-shadow: 0 22px 54px rgba(15, 15, 25, 0.10), 0 4px 14px rgba(15, 15, 25, 0.05);
+      --wsl-fg: #141418;
+      --wsl-fg-secondary: #52525b;
+      --wsl-muted: #86868b;
+      --wsl-fg-off: #a0a0a8;
+      --wsl-well: #ededf1;
+      --wsl-well-hover: #e3e3e9;
+      --wsl-well-border: rgba(15, 15, 22, 0.06);
+      --wsl-warmth-ring: rgba(15, 15, 22, 0.09);
+      --wsl-swatch-ring: rgba(15, 15, 22, 0.09);
+      --wsl-pill-active-bg: rgba(15, 15, 22, 0.08);
+      --wsl-pill-hover-bg: rgba(15, 15, 22, 0.05);
+      --wsl-icon-btn-bg: rgba(15, 15, 22, 0.055);
+      --wsl-icon-btn-hover: rgba(15, 15, 22, 0.10);
+      --wsl-bright-fill: #d0d0d7;
+      --wsl-bright-fill-inset: rgba(255, 255, 255, 0.55);
+      --wsl-bright-handle: #1c1c20;
+      --wsl-bright-handle-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 1px 3px rgba(0, 0, 0, 0.18);
+      --wsl-off-track-start: #e2e2e7;
+      --wsl-off-track-end: #d7d7dd;
+      --wsl-off-ink: rgba(20, 20, 24, 0.36);
+      --wsl-off-thumb: rgba(20, 20, 24, 0.24);
+      --wsl-focus: #2563eb;
+      --wsl-scene-check-bg: rgba(20, 20, 24, 0.42);
+      --wsl-spectrum: linear-gradient(
+        90deg,
+        #8ab4f8 0%,
+        #bfd6ff 22%,
+        #eef2ff 40%,
+        #ffffff 52%,
+        #ffd4a3 68%,
+        #ffb870 80%,
+        #f97316 100%
+      );
+      --wsl-morph-ease: cubic-bezier(0.22, 1.06, 0.36, 1);
+      --wsl-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --wsl-stage: #0d0d0f;
+        --wsl-panel-bg: #1c1c1e;
+        --wsl-panel-border: rgba(255, 255, 255, 0.095);
+        --wsl-panel-inset: rgba(255, 255, 255, 0.055);
+        --wsl-panel-shadow: 0 26px 64px rgba(0, 0, 0, 0.68), 0 4px 16px rgba(0, 0, 0, 0.42);
+        --wsl-fg: #f5f5f7;
+        --wsl-fg-secondary: #a1a1a6;
+        --wsl-muted: #6e6e73;
+        --wsl-fg-off: #636368;
+        --wsl-well: rgba(255, 255, 255, 0.082);
+        --wsl-well-hover: rgba(255, 255, 255, 0.125);
+        --wsl-well-border: rgba(255, 255, 255, 0.06);
+        --wsl-warmth-ring: rgba(255, 255, 255, 0.08);
+        --wsl-swatch-ring: rgba(255, 255, 255, 0.12);
+        --wsl-pill-active-bg: rgba(255, 255, 255, 0.12);
+        --wsl-pill-hover-bg: rgba(255, 255, 255, 0.07);
+        --wsl-icon-btn-bg: rgba(255, 255, 255, 0.065);
+        --wsl-icon-btn-hover: rgba(255, 255, 255, 0.13);
+        --wsl-bright-fill: #646469;
+        --wsl-bright-fill-inset: rgba(255, 255, 255, 0.14);
+        --wsl-bright-handle: #ffffff;
+        --wsl-bright-handle-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+        --wsl-off-track-start: #37373b;
+        --wsl-off-track-end: #2c2c30;
+        --wsl-off-ink: rgba(255, 255, 255, 0.24);
+        --wsl-off-thumb: rgba(255, 255, 255, 0.2);
+        --wsl-focus: #60a5fa;
+        --wsl-scene-check-bg: rgba(255, 255, 255, 0.28);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --wsl-stage: #0d0d0f;
+      --wsl-panel-bg: #1c1c1e;
+      --wsl-panel-border: rgba(255, 255, 255, 0.095);
+      --wsl-panel-inset: rgba(255, 255, 255, 0.055);
+      --wsl-panel-shadow: 0 26px 64px rgba(0, 0, 0, 0.68), 0 4px 16px rgba(0, 0, 0, 0.42);
+      --wsl-fg: #f5f5f7;
+      --wsl-fg-secondary: #a1a1a6;
+      --wsl-muted: #6e6e73;
+      --wsl-fg-off: #636368;
+      --wsl-well: rgba(255, 255, 255, 0.082);
+      --wsl-well-hover: rgba(255, 255, 255, 0.125);
+      --wsl-well-border: rgba(255, 255, 255, 0.06);
+      --wsl-warmth-ring: rgba(255, 255, 255, 0.08);
+      --wsl-swatch-ring: rgba(255, 255, 255, 0.12);
+      --wsl-pill-active-bg: rgba(255, 255, 255, 0.12);
+      --wsl-pill-hover-bg: rgba(255, 255, 255, 0.07);
+      --wsl-icon-btn-bg: rgba(255, 255, 255, 0.065);
+      --wsl-icon-btn-hover: rgba(255, 255, 255, 0.13);
+      --wsl-bright-fill: #646469;
+      --wsl-bright-fill-inset: rgba(255, 255, 255, 0.14);
+      --wsl-bright-handle: #ffffff;
+      --wsl-bright-handle-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+      --wsl-off-track-start: #37373b;
+      --wsl-off-track-end: #2c2c30;
+      --wsl-off-ink: rgba(255, 255, 255, 0.24);
+      --wsl-off-thumb: rgba(255, 255, 255, 0.2);
+      --wsl-focus: #60a5fa;
+      --wsl-scene-check-bg: rgba(255, 255, 255, 0.28);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
+      background-color: var(--wsl-stage);
+      color: var(--wsl-fg);
+      font-family: var(--wsl-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .wsl-stage {
+      width: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 12px;
+    }
+
+    .wsl-prewarm {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .wsl-popover {
+      width: 344px;
+      max-width: 100%;
+      background: var(--wsl-panel-bg);
+      border: 1px solid var(--wsl-panel-border);
+      border-radius: 22px;
+      padding: 11px 14px 12px;
+      box-shadow: var(--wsl-panel-shadow), inset 0 1px 0 var(--wsl-panel-inset);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Top Header */
+    .wsl-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 26px;
+      padding: 0 1px 1px;
+    }
+
+    .wsl-header-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .wsl-room-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--wsl-fg);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.2;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px 5px;
+      margin: -3px -5px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 150ms ease, transform 120ms ease;
+    }
+
+    .wsl-room-btn:hover {
+      background: var(--wsl-pill-hover-bg);
+    }
+
+    .wsl-room-btn:active {
+      transform: scale(0.97);
+    }
+
+    .wsl-room-btn:focus-visible,
+    .wsl-icon-btn:focus-visible,
+    .wsl-row-title-btn:focus-visible,
+    .wsl-scenes-toggle:focus-visible,
+    .wsl-warmth-pill:focus-visible,
+    .wsl-bright-pill:focus-visible,
+    .wsl-bright-power:focus-visible,
+    .wsl-scene-btn:focus-visible {
+      outline: 2px solid var(--wsl-focus);
+      outline-offset: 2px;
+    }
+
+    .wsl-chevron {
+      width: 11px;
+      height: 11px;
+      color: var(--wsl-muted);
+      transform: translateY(0.5px);
+      flex-shrink: 0;
+    }
+
+    .wsl-room-name {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--wsl-muted);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .wsl-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .wsl-icon-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--wsl-fg-secondary);
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+      transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
+    }
+
+    .wsl-icon-btn:hover {
+      background: var(--wsl-icon-btn-hover);
+      color: var(--wsl-fg);
+    }
+
+    .wsl-icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    .wsl-icon-btn[aria-pressed="false"] {
+      color: var(--wsl-muted);
+    }
+
+    .wsl-icon-btn svg {
+      width: 15px;
+      height: 15px;
+      display: block;
+    }
+
+    /* Light Rows */
+    .wsl-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .wsl-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .wsl-row-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 20px;
+      padding: 0 1px;
+    }
+
+    .wsl-row-title-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--wsl-fg);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 4px;
+      margin: -2px -4px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: color 220ms ease, background-color 150ms ease;
+    }
+
+    .wsl-row-title-btn:hover {
+      background: var(--wsl-pill-hover-bg);
+    }
+
+    .wsl-row[data-off="true"] .wsl-row-title-btn {
+      color: var(--wsl-fg-off);
+    }
+
+    .wsl-scenes-toggle {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--wsl-muted);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: -0.005em;
+      line-height: 1;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 9999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: background-color 180ms ease, color 180ms ease, transform 120ms ease;
+    }
+
+    .wsl-scenes-toggle:hover {
+      background: var(--wsl-pill-hover-bg);
+      color: var(--wsl-fg);
+    }
+
+    .wsl-scenes-toggle:active {
+      transform: scale(0.95);
+    }
+
+    .wsl-scenes-toggle[aria-expanded="true"] {
+      background: var(--wsl-pill-active-bg);
+      color: var(--wsl-fg);
+    }
+
+    .wsl-scenes-toggle svg {
+      width: 11px;
+      height: 11px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    /* Dual Morphing Track */
+    .wsl-track {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      height: 40px;
+      width: 100%;
+    }
+
+    /* Left Pill: Warmth Spectrum / Compact Color Swatch */
+    .wsl-warmth-pill {
+      position: relative;
+      height: 40px;
+      width: calc(100% - 82px);
+      flex: 0 0 auto;
+      border-radius: 9999px;
+      overflow: hidden;
+      cursor: ew-resize;
+      touch-action: none;
+      transition:
+        width 360ms var(--wsl-morph-ease),
+        transform 150ms ease;
+    }
+
+    .wsl-warmth-pill::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px var(--wsl-warmth-ring);
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .wsl-row[data-mode="brightness"] .wsl-warmth-pill {
+      width: 56px;
+      cursor: pointer;
+    }
+
+    .wsl-row[data-mode="brightness"] .wsl-warmth-pill:hover {
+      filter: brightness(1.06);
+    }
+
+    .wsl-row[data-mode="brightness"] .wsl-warmth-pill:active {
+      transform: scale(0.96);
+    }
+
+    .wsl-warmth-spectrum,
+    .wsl-warmth-solid,
+    .wsl-warmth-off {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+
+    .wsl-warmth-spectrum {
+      background: var(--wsl-spectrum);
+      opacity: 1;
+      transition: opacity 240ms var(--wsl-ease);
+    }
+
+    .wsl-warmth-solid {
+      background: var(--wsl-swatch-bg, #f97316);
+      opacity: 0;
+      transition: opacity 240ms var(--wsl-ease);
+    }
+
+    /* Resting solid mode (Row 3 until hovered/focused/dragged) OR compact swatch in Brightness mode */
+    .wsl-row[data-mode="brightness"] .wsl-warmth-solid,
+    .wsl-row[data-mode="warmth"][data-resting="true"]:not([data-engaged="true"]) .wsl-warmth-solid {
+      opacity: 1;
+    }
+
+    .wsl-row[data-mode="warmth"][data-resting="true"]:hover .wsl-warmth-solid,
+    .wsl-row[data-mode="warmth"][data-resting="true"] .wsl-warmth-pill:focus-visible .wsl-warmth-solid,
+    .wsl-row[data-mode="warmth"][data-engaged="true"] .wsl-warmth-solid {
+      opacity: 0;
+    }
+
+    .wsl-warmth-off {
+      inset: -0.5px;
+      background: linear-gradient(90deg, var(--wsl-off-track-start) 0%, var(--wsl-off-track-end) 100%);
+      opacity: 0;
+      transition: opacity 240ms var(--wsl-ease);
+    }
+
+    .wsl-row[data-off="true"] .wsl-warmth-off {
+      opacity: 1;
+    }
+
+    .wsl-row[data-off="true"] .wsl-warmth-spectrum,
+    .wsl-row[data-off="true"] .wsl-warmth-solid {
+      opacity: 0 !important;
+    }
+
+    /* Warmth Thumb & Riding Kelvin Readout */
+    .wsl-warmth-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 180ms ease;
+    }
+
+    .wsl-row[data-mode="brightness"] .wsl-warmth-overlay,
+    .wsl-row[data-mode="warmth"][data-resting="true"]:not([data-engaged="true"]) .wsl-warmth-overlay {
+      opacity: 0;
+    }
+
+    .wsl-row[data-mode="warmth"][data-resting="true"]:hover .wsl-warmth-overlay,
+    .wsl-row[data-mode="warmth"][data-resting="true"] .wsl-warmth-pill:focus-visible .wsl-warmth-overlay,
+    .wsl-row[data-mode="warmth"][data-engaged="true"] .wsl-warmth-overlay {
+      opacity: 1;
+    }
+
+    .wsl-warmth-thumb {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 2.5px;
+      height: 19px;
+      border-radius: 2px;
+      transform: translate3d(0, -50%, 0);
+      background: rgba(20, 20, 24, 0.78);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
+      transition: background-color 140ms ease, box-shadow 140ms ease, height 140ms ease;
+    }
+
+    .wsl-warmth-thumb[data-contrast="light"] {
+      background: rgba(255, 255, 255, 0.94);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+    }
+
+    .wsl-row[data-dragging="warmth"] .wsl-warmth-thumb {
+      height: 22px;
+    }
+
+    .wsl-row[data-off="true"] .wsl-warmth-thumb {
+      background: var(--wsl-off-thumb);
+      box-shadow: none;
+    }
+
+    .wsl-kelvin-label {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+      color: rgba(24, 24, 28, 0.82);
+      transform: translate3d(0, -50%, 0);
+      transition: color 140ms ease;
+    }
+
+    .wsl-kelvin-label[data-contrast="light"] {
+      color: rgba(255, 255, 255, 0.94);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+    }
+
+    .wsl-row[data-off="true"] .wsl-kelvin-label {
+      color: var(--wsl-off-ink);
+      text-shadow: none;
+    }
+
+    /* Right Pill: Compact Brightness Chip / Expanded Brightness Slider */
+    .wsl-bright-pill {
+      position: relative;
+      height: 40px;
+      width: 74px;
+      flex: 0 0 auto;
+      border-radius: 9999px;
+      background: var(--wsl-well);
+      border: 1px solid var(--wsl-well-border);
+      overflow: hidden;
+      cursor: pointer;
+      touch-action: none;
+      transition:
+        width 360ms var(--wsl-morph-ease),
+        background-color 180ms ease;
+    }
+
+    .wsl-row[data-mode="warmth"] .wsl-bright-pill:hover {
+      background: var(--wsl-well-hover);
+    }
+
+    .wsl-row[data-mode="brightness"] .wsl-bright-pill {
+      width: calc(100% - 64px);
+      cursor: ew-resize;
+    }
+
+    /* Compact View inside Brightness Pill (Warmth Mode) */
+    .wsl-bright-compact {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 0 8px;
+      opacity: 1;
+      pointer-events: none;
+      transition: opacity 160ms ease 80ms;
+    }
+
+    .wsl-row[data-mode="brightness"] .wsl-bright-compact {
+      opacity: 0;
+      transition: opacity 110ms ease;
+    }
+
+    .wsl-pie-icon {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+      display: block;
+      color: var(--wsl-fg-secondary);
+    }
+
+    .wsl-compact-power-icon {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+      display: none;
+      color: var(--wsl-fg-secondary);
+    }
+
+    .wsl-row[data-off="true"] .wsl-pie-icon {
+      display: none;
+    }
+
+    .wsl-row[data-off="true"] .wsl-compact-power-icon {
+      display: block;
+      color: var(--wsl-muted);
+    }
+
+    .wsl-compact-val {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1;
+      color: var(--wsl-fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+    }
+
+    .wsl-row[data-off="true"] .wsl-compact-val {
+      color: var(--wsl-muted);
+    }
+
+    /* Expanded View inside Brightness Pill (Brightness Mode) */
+    .wsl-bright-expanded {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 120ms ease;
+    }
+
+    .wsl-row[data-mode="brightness"] .wsl-bright-expanded {
+      opacity: 1;
+      pointer-events: auto;
+      transition: opacity 180ms ease 90ms;
+    }
+
+    .wsl-bright-fill {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 3px;
+      width: 0;
+      border-radius: 9999px;
+      background: var(--wsl-bright-fill);
+      box-shadow: inset 0 1px 0 var(--wsl-bright-fill-inset);
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+
+    .wsl-row[data-off="true"] .wsl-bright-fill {
+      opacity: 0;
+    }
+
+    .wsl-bright-handle {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 2.5px;
+      height: 19px;
+      border-radius: 2px;
+      background: var(--wsl-bright-handle);
+      box-shadow: var(--wsl-bright-handle-shadow);
+      transform: translate3d(0, -50%, 0);
+      pointer-events: none;
+      transition: opacity 180ms ease, height 140ms ease;
+    }
+
+    .wsl-row[data-dragging="brightness"] .wsl-bright-handle {
+      height: 22px;
+    }
+
+    .wsl-row[data-off="true"] .wsl-bright-handle {
+      opacity: 0.32;
+    }
+
+    .wsl-bright-power {
+      position: absolute;
+      top: 50%;
+      left: 6px;
+      transform: translateY(-50%);
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      border: 0;
+      background: transparent;
+      color: var(--wsl-fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+      z-index: 2;
+      transition: color 180ms ease, transform 120ms ease, background-color 150ms ease;
+    }
+
+    .wsl-bright-power:hover {
+      background: rgba(128, 128, 136, 0.16);
+    }
+
+    .wsl-bright-power:active {
+      transform: translateY(-50%) scale(0.9);
+    }
+
+    .wsl-row[data-off="true"] .wsl-bright-power {
+      color: var(--wsl-muted);
+    }
+
+    .wsl-bright-power svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+    }
+
+    .wsl-bright-val {
+      position: absolute;
+      top: 50%;
+      right: 12px;
+      transform: translateY(-50%);
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1;
+      color: var(--wsl-fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+      pointer-events: none;
+      z-index: 2;
+      transition: color 180ms ease;
+    }
+
+    .wsl-row[data-off="true"] .wsl-bright-val {
+      color: var(--wsl-muted);
+    }
+
+    /* Collapsible Scenes Strip */
+    .wsl-scenes-wrap {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition: grid-template-rows 260ms var(--wsl-ease), opacity 200ms ease;
+    }
+
+    .wsl-row[data-scenes="open"] .wsl-scenes-wrap {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+
+    .wsl-scenes-inner {
+      overflow: hidden;
+    }
+
+    .wsl-scenes-panel {
+      padding-top: 2px;
+      padding-bottom: 1px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .wsl-scenes-heading {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--wsl-muted);
+      letter-spacing: -0.005em;
+      padding-left: 1px;
+      line-height: 1.1;
+    }
+
+    .wsl-scenes-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .wsl-scene-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      text-align: left;
+      min-width: 0;
+    }
+
+    .wsl-scene-swatch {
+      position: relative;
+      width: 100%;
+      height: 24px;
+      border-radius: 9999px;
+      box-shadow: inset 0 0 0 1px var(--wsl-swatch-ring);
+      transition: transform 160ms var(--wsl-ease), filter 160ms ease, box-shadow 180ms ease;
+    }
+
+    .wsl-scene-btn:hover .wsl-scene-swatch {
+      transform: translateY(-1px);
+      filter: brightness(1.06);
+    }
+
+    .wsl-scene-btn:active .wsl-scene-swatch {
+      transform: scale(0.96);
+    }
+
+    .wsl-scene-btn[aria-pressed="true"] .wsl-scene-swatch {
+      box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.36);
+    }
+
+    .wsl-scene-check {
+      position: absolute;
+      top: 50%;
+      left: 6px;
+      transform: translateY(-50%) scale(0.6);
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: var(--wsl-scene-check-bg);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 180ms ease, transform 220ms var(--wsl-morph-ease);
+    }
+
+    .wsl-scene-btn[aria-pressed="true"] .wsl-scene-check {
+      opacity: 1;
+      transform: translateY(-50%) scale(1);
+    }
+
+    .wsl-scene-check svg {
+      width: 8px;
+      height: 8px;
+      display: block;
+    }
+
+    .wsl-scene-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px;
+      padding: 0 2px;
+      min-width: 0;
+    }
+
+    .wsl-scene-name {
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 1.1;
+      letter-spacing: -0.01em;
+      color: var(--wsl-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 160ms ease;
+    }
+
+    .wsl-scene-btn[aria-pressed="true"] .wsl-scene-name,
+    .wsl-scene-btn:hover .wsl-scene-name {
+      color: var(--wsl-fg);
+    }
+
+    .wsl-scene-play {
+      width: 6px;
+      height: 6px;
+      flex-shrink: 0;
+      color: var(--wsl-muted);
+      transform: translateX(0.5px);
+      transition: color 160ms ease;
+    }
+
+    .wsl-scene-btn[aria-pressed="true"] .wsl-scene-play {
+      color: var(--wsl-fg);
+    }
+
+    /* Static / Reduced Motion */
+    :root[data-static="1"] *,
+    :root[data-static="1"] *::before,
+    :root[data-static="1"] *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
 </head>
 <body>
-<div class="wsl-stage-glow" aria-hidden="true"></div>
+  <div class="wsl-prewarm" aria-hidden="true">
+    <span style="font-weight:400">2850 K 72% Study</span>
+    <span style="font-weight:500">Evening Focus Amber Reading</span>
+    <span style="font-weight:600">All lights Desk Lamp Wall Light</span>
+    <span style="font-weight:700">100% 40% Off</span>
+  </div>
 
-<!-- Hidden font prewarm spans covering Inter 400/500/600/700 and JetBrains Mono 400/500 -->
-<div class="wsl-prewarm" aria-hidden="true">
-  <span style="font-family: Inter, sans-serif; font-weight: 400;">Studio Light 400</span>
-  <span style="font-family: Inter, sans-serif; font-weight: 500;">Warmth 500</span>
-  <span style="font-family: Inter, sans-serif; font-weight: 600;">Brightness 600</span>
-  <span style="font-family: Inter, sans-serif; font-weight: 700;">Kelvin 700</span>
-  <span style="font-family: 'JetBrains Mono', monospace; font-weight: 400;">2200K 6500K</span>
-  <span style="font-family: 'JetBrains Mono', monospace; font-weight: 500;">3200K 84%</span>
-</div>
-
-<div class="wsl-sr" id="wsl-live" aria-live="polite"></div>
-
-<main class="wsl-panel" aria-label="Studio Lighting Control Panel">
-  <div class="wsl-wash" aria-hidden="true"></div>
-  <div class="wsl-rim" aria-hidden="true"></div>
-
-  <!-- Header -->
-  <header class="wsl-header">
-    <div class="wsl-title-group">
-      <div class="wsl-lamp-orb" id="wsl-lamp-orb" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M9 18h6"/>
-          <path d="M10 21h4"/>
-          <path d="M12 3a6 6 0 0 0-3.8 10.65c.62.52 1.05 1.24 1.2 2.04l.1.31h5l.1-.31c.15-.8.58-1.52 1.2-2.04A6 6 0 0 0 12 3Z"/>
-        </svg>
-      </div>
-      <div class="wsl-title-copy">
-        <h1 class="wsl-title">Studio Light</h1>
-        <p class="wsl-subtitle">
-          <span class="wsl-status-dot" id="wsl-status-dot" aria-hidden="true"></span>
-          <span id="wsl-subtitle-text">2 of 3 active · Warm White</span>
-        </p>
-      </div>
-    </div>
-    <button type="button" class="wsl-master-btn" id="wsl-master-btn" aria-pressed="true" aria-label="Toggle all studio lights">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 2v8"/>
-        <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
-      </svg>
-      <span id="wsl-master-label">All On</span>
-    </button>
-  </header>
-
-  <!-- 3 Selectable Studio Light Fixtures -->
-  <section class="wsl-fixtures" aria-label="Studio light fixtures">
-    <div class="wsl-fixture" data-fixture="0" data-selected="true" data-on="true">
-      <button type="button" class="wsl-fixture-select" data-select-fixture="0" aria-pressed="true">
-        <span class="wsl-fixture-top">
-          <span class="wsl-fixture-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M8 21h8"/>
-              <path d="M12 21v-4"/>
-              <path d="M9 17l3-7 4-4"/>
-              <path d="M14.5 3.5l5 5-2.5 2.5a3.54 3.54 0 0 1-5-5l2.5-2.5Z"/>
+  <main class="wsl-stage">
+    <section class="wsl-popover" aria-label="Lights control panel">
+      <header class="wsl-header">
+        <div class="wsl-header-left">
+          <button type="button" class="wsl-room-btn" id="wsl-room-btn" aria-label="Switch room">
+            <span>All lights</span>
+            <svg class="wsl-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-          </span>
-        </span>
-        <span class="wsl-fixture-meta">
-          <span class="wsl-fixture-name">Desk Lamp</span>
-          <span class="wsl-fixture-reading" id="wsl-fx-read-0">3200K · 84%</span>
-        </span>
-      </button>
-      <button type="button" class="wsl-fixture-power" role="switch" aria-checked="true" aria-label="Toggle Desk Lamp power" data-power-fixture="0"></button>
-    </div>
+          </button>
+          <span class="wsl-room-name" id="wsl-room-name">Study</span>
+        </div>
 
-    <div class="wsl-fixture" data-fixture="1" data-selected="false" data-on="true">
-      <button type="button" class="wsl-fixture-select" data-select-fixture="1" aria-pressed="false">
-        <span class="wsl-fixture-top">
-          <span class="wsl-fixture-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 7h16"/>
-              <path d="M6 7l1.5 5h9L18 7"/>
-              <path d="M9 16l-1 3"/>
-              <path d="M12 16v3.5"/>
-              <path d="M15 16l1 3"/>
+        <div class="wsl-header-actions">
+          <button type="button" class="wsl-icon-btn" id="wsl-reset-btn" aria-label="Reset studio lights" title="Reset lights">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M6.86 1.94a2.28 2.28 0 0 1 2.28 0l3.7 2.14a2.28 2.28 0 0 1 1.14 1.97v4.28a2.28 2.28 0 0 1-1.14 1.97l-3.7 2.14a2.28 2.28 0 0 1-2.28 0l-3.7-2.14a2.28 2.28 0 0 1-1.14-1.97V6.05a2.28 2.28 0 0 1 1.14-1.97l3.7-2.14ZM8 6.1a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2Z" fill="currentColor" />
             </svg>
-          </span>
-        </span>
-        <span class="wsl-fixture-meta">
-          <span class="wsl-fixture-name">Ceiling Wash</span>
-          <span class="wsl-fixture-reading" id="wsl-fx-read-1">3800K · 68%</span>
-        </span>
-      </button>
-      <button type="button" class="wsl-fixture-power" role="switch" aria-checked="true" aria-label="Toggle Ceiling Wash power" data-power-fixture="1"></button>
-    </div>
-
-    <div class="wsl-fixture" data-fixture="2" data-selected="false" data-on="false">
-      <button type="button" class="wsl-fixture-select" data-select-fixture="2" aria-pressed="false">
-        <span class="wsl-fixture-top">
-          <span class="wsl-fixture-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M5 4v16"/>
-              <path d="M5 12h4"/>
-              <path d="M11 7h5a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/>
-              <path d="M14 4v1.5"/>
-              <path d="M14 18.5V20"/>
+          </button>
+          <button type="button" class="wsl-icon-btn" id="wsl-master-power" aria-label="Toggle all lights" aria-pressed="true" title="All lights power">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.3v5.1" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />
+              <path d="M4.75 4.2a5.25 5.25 0 1 0 6.5 0" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />
             </svg>
-          </span>
-        </span>
-        <span class="wsl-fixture-meta">
-          <span class="wsl-fixture-name">Wall Sconce</span>
-          <span class="wsl-fixture-reading" id="wsl-fx-read-2">Off</span>
-        </span>
-      </button>
-      <button type="button" class="wsl-fixture-power" role="switch" aria-checked="false" aria-label="Toggle Wall Sconce power" data-power-fixture="2"></button>
-    </div>
-  </section>
+          </button>
+        </div>
+      </header>
 
-  <!-- Brightness Companion Slider -->
-  <section class="wsl-section" aria-label="Brightness control">
-    <div class="wsl-section-head">
-      <span class="wsl-label" id="wsl-bright-label">Brightness</span>
-      <span class="wsl-value-mono" id="wsl-bright-value">84%</span>
-    </div>
-    <div
-      class="wsl-bright-track"
-      id="wsl-bright-track"
-      role="slider"
-      tabindex="0"
-      aria-labelledby="wsl-bright-label"
-      aria-valuemin="0"
-      aria-valuemax="100"
-      aria-valuenow="84"
-      aria-valuetext="84%"
-    >
-      <div class="wsl-bright-fill" id="wsl-bright-fill"></div>
-      <div class="wsl-bright-handle" id="wsl-bright-handle"></div>
-      <div class="wsl-bright-icons" aria-hidden="true">
-        <svg class="wsl-bright-icon" id="wsl-bright-icon-low" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3.5"/>
-          <path d="M12 5v1.5M12 17.5V19M5 12h1.5M17.5 12H19"/>
-        </svg>
-        <svg class="wsl-bright-icon" id="wsl-bright-icon-high" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="4"/>
-          <path d="M12 2.5v2M12 19.5v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2.5 12h2M19.5 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
-        </svg>
-      </div>
-    </div>
-  </section>
+      <div class="wsl-rows" id="wsl-rows"></div>
+    </section>
+  </main>
 
-  <!-- Hero Warmth Spectrum Slider -->
-  <section class="wsl-section" aria-label="Color temperature control">
-    <div class="wsl-section-head">
-      <span class="wsl-label-row">
-        <span class="wsl-label" id="wsl-warmth-label">Warmth</span>
-        <span class="wsl-mood-chip" id="wsl-mood-chip">Warm White</span>
-      </span>
-      <span class="wsl-range-hint" aria-hidden="true">2200K – 6500K</span>
-    </div>
-    <div
-      class="wsl-warmth-track"
-      id="wsl-warmth-track"
-      role="slider"
-      tabindex="0"
-      aria-labelledby="wsl-warmth-label"
-      aria-valuemin="2200"
-      aria-valuemax="6500"
-      aria-valuenow="3200"
-      aria-valuetext="3200K, Warm White"
-    >
-      <div class="wsl-warmth-ticks" aria-hidden="true">
-        <span class="wsl-warmth-tick" data-major="true"></span>
-        <span class="wsl-warmth-tick"></span>
-        <span class="wsl-warmth-tick"></span>
-        <span class="wsl-warmth-tick" data-major="true"></span>
-        <span class="wsl-warmth-tick"></span>
-        <span class="wsl-warmth-tick" data-major="true"></span>
-        <span class="wsl-warmth-tick"></span>
-        <span class="wsl-warmth-tick" data-major="true"></span>
-        <span class="wsl-warmth-tick"></span>
-        <span class="wsl-warmth-tick"></span>
-        <span class="wsl-warmth-tick" data-major="true"></span>
-      </div>
-      <div class="wsl-warmth-halo" id="wsl-warmth-halo" aria-hidden="true"></div>
-      <div class="wsl-warmth-handle" id="wsl-warmth-handle" data-contrast="dark" aria-hidden="true"></div>
-      <div class="wsl-warmth-badge" id="wsl-warmth-badge" data-contrast="dark" aria-hidden="true">3200K</div>
-    </div>
-  </section>
+  <script>
+    (function () {
+      'use strict';
 
-  <!-- Quick Kelvin Presets -->
-  <section class="wsl-presets" aria-label="Quick color temperature presets">
-    <button type="button" class="wsl-preset" data-preset="2400" aria-pressed="false">
-      <span class="wsl-preset-top">
-        <span class="wsl-preset-dot" style="background: #EE7A29;"></span>
-        <span>Candle</span>
-      </span>
-      <span class="wsl-preset-k">2400K</span>
-    </button>
-    <button type="button" class="wsl-preset" data-preset="3200" aria-pressed="true">
-      <span class="wsl-preset-top">
-        <span class="wsl-preset-dot" style="background: #FFB66D;"></span>
-        <span>Warm</span>
-      </span>
-      <span class="wsl-preset-k">3200K</span>
-    </button>
-    <button type="button" class="wsl-preset" data-preset="4800" aria-pressed="false">
-      <span class="wsl-preset-top">
-        <span class="wsl-preset-dot" style="background: #E2EEFF;"></span>
-        <span>Daylight</span>
-      </span>
-      <span class="wsl-preset-k">4800K</span>
-    </button>
-    <button type="button" class="wsl-preset" data-preset="6200" aria-pressed="false">
-      <span class="wsl-preset-top">
-        <span class="wsl-preset-dot" style="background: #538CF1;"></span>
-        <span>Crisp</span>
-      </span>
-      <span class="wsl-preset-k">6200K</span>
-    </button>
-  </section>
-</main>
+      var K_MIN = 2000;
+      var K_MAX = 6500;
+      var STATIC_MODE = document.documentElement.getAttribute('data-static') === '1';
+      var REDUCED_MQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var DARK_MQ = window.matchMedia('(prefers-color-scheme: dark)');
 
-<script>
-(() => {
-  const K_MIN = 2200;
-  const K_MAX = 6500;
-  const K_SPAN = K_MAX - K_MIN;
-  const STIFFNESS = 360;
-  const DAMPING = 28;
-  const FIXED_DT = 1 / 240;
-  const TRACK_PAD = 18;
-  const BRIGHT_PAD = 12;
+      var ROOMS = ['Study', 'Office', 'Studio'];
+      var currentRoomIndex = 0;
 
-  const SPECTRUM_STOPS = [
-    { t: 0.00, rgb: [230, 104, 27] },  // 2200K Candlelight Amber
-    { t: 0.17, rgb: [255, 158, 68] },  // 2931K Warm Tungsten
-    { t: 0.34, rgb: [255, 215, 168] }, // 3662K Soft Warm White
-    { t: 0.50, rgb: [255, 248, 240] }, // 4350K Daylight Neutral
-    { t: 0.66, rgb: [215, 233, 255] }, // 5038K Crisp Daylight
-    { t: 0.83, rgb: [132, 182, 255] }, // 5769K Cool Studio
-    { t: 1.00, rgb: [62, 124, 235] },  // 6500K Glacial Sky
-  ];
+      // Cool (#8ab4f8) at u=0 -> White (#ffffff) at u=0.52 -> Warm (#f97316) at u=1
+      var SPECTRUM_STOPS = [
+        { u: 0.00, rgb: [138, 180, 248] },
+        { u: 0.22, rgb: [191, 214, 255] },
+        { u: 0.40, rgb: [238, 242, 255] },
+        { u: 0.52, rgb: [255, 255, 255] },
+        { u: 0.68, rgb: [255, 212, 163] },
+        { u: 0.80, rgb: [255, 184, 112] },
+        { u: 1.00, rgb: [249, 115, 22] }
+      ];
 
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const lerp = (a, b, t) => a + (b - a) * t;
+      var SCENES = [
+        {
+          id: 'evening',
+          name: 'Evening',
+          kelvin: 3100,
+          brightness: 40,
+          gradient: 'linear-gradient(110deg, #3c60ff 0%, #7d96ff 46%, #f8d47c 100%)'
+        },
+        {
+          id: 'focus',
+          name: 'Focus',
+          kelvin: 5600,
+          brightness: 86,
+          gradient: 'linear-gradient(110deg, #6ba6ff 0%, #c8e0ff 56%, #f6faff 100%)'
+        },
+        {
+          id: 'amber',
+          name: 'Amber',
+          kelvin: 2350,
+          brightness: 68,
+          gradient: 'linear-gradient(110deg, #e75a24 0%, #f7923a 56%, #ffc774 100%)'
+        },
+        {
+          id: 'reading',
+          name: 'Reading',
+          kelvin: 3650,
+          brightness: 78,
+          gradient: 'linear-gradient(110deg, #f3a646 0%, #ffd27d 56%, #fff1c6 100%)'
+        }
+      ];
 
-  function sampleSpectrumRGB(t) {
-    const u = clamp(t, 0, 1);
-    for (let i = 0; i < SPECTRUM_STOPS.length - 1; i++) {
-      const a = SPECTRUM_STOPS[i];
-      const b = SPECTRUM_STOPS[i + 1];
-      if (u <= b.t || i === SPECTRUM_STOPS.length - 2) {
-        const f = clamp((u - a.t) / (b.t - a.t), 0, 1);
+      function createInitialLights() {
         return [
-          Math.round(lerp(a.rgb[0], b.rgb[0], f)),
-          Math.round(lerp(a.rgb[1], b.rgb[1], f)),
-          Math.round(lerp(a.rgb[2], b.rgb[2], f)),
+          {
+            id: 'desk',
+            name: 'Desk Lamp',
+            mode: 'warmth',
+            resting: false,
+            engaged: true,
+            kelvin: 2850,
+            targetKelvin: 2850,
+            velKelvin: 0,
+            brightness: 72,
+            targetBrightness: 72,
+            velBrightness: 0,
+            lastBrightness: 72,
+            scenesOpen: false,
+            activeScene: null
+          },
+          {
+            id: 'wall',
+            name: 'Wall Light',
+            mode: 'brightness',
+            resting: false,
+            engaged: false,
+            kelvin: 3100,
+            targetKelvin: 3100,
+            velKelvin: 0,
+            brightness: 40,
+            targetBrightness: 40,
+            velBrightness: 0,
+            lastBrightness: 40,
+            scenesOpen: true,
+            activeScene: 'evening'
+          },
+          {
+            id: 'window',
+            name: 'Window Bar',
+            mode: 'warmth',
+            resting: true,
+            engaged: false,
+            kelvin: 2350,
+            targetKelvin: 2350,
+            velKelvin: 0,
+            brightness: 100,
+            targetBrightness: 100,
+            velBrightness: 0,
+            lastBrightness: 100,
+            scenesOpen: false,
+            activeScene: null
+          }
         ];
       }
-    }
-    return SPECTRUM_STOPS[0].rgb;
-  }
 
-  function kelvinToT(k) {
-    return clamp((k - K_MIN) / K_SPAN, 0, 1);
-  }
+      var lights = createInitialLights();
+      var rowsMap = new Map();
+      var rafId = null;
+      var lastFrameTs = 0;
 
-  function tToKelvin(t) {
-    return Math.round(K_MIN + clamp(t, 0, 1) * K_SPAN);
-  }
-
-  function kelvinToRGB(k) {
-    return sampleSpectrumRGB(kelvinToT(k));
-  }
-
-  function relLuminance([r, g, b]) {
-    const lin = (c) => {
-      const s = c / 255;
-      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-    };
-    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  }
-
-  function kelvinMood(k) {
-    if (k < 2650) return 'Candlelight';
-    if (k < 3100) return 'Warm Tungsten';
-    if (k < 3850) return 'Warm White';
-    if (k < 4650) return 'Daylight Neutral';
-    if (k < 5600) return 'Crisp Daylight';
-    return 'Glacial Sky';
-  }
-
-  // Detect active theme for contrast-safe light-mode accent tuning
-  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
-  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const params = new URLSearchParams(window.location.search);
-  const isStatic = params.get('static') === '1';
-
-  function isDarkTheme() {
-    const forced = document.documentElement.dataset.theme;
-    if (forced === 'dark') return true;
-    if (forced === 'light') return false;
-    return darkMql.matches;
-  }
-
-  function accentRGBForTheme(rgb) {
-    if (isDarkTheme()) return rgb;
-    const lum = relLuminance(rgb);
-    if (lum <= 0.52) return rgb;
-    // Deepen high-luminance daylight tints on light porcelain surfaces so icons/bars stay legible
-    const factor = clamp(0.84 - (lum - 0.52) * 0.42, 0.62, 0.84);
-    return [
-      Math.round(rgb[0] * factor),
-      Math.round(rgb[1] * factor),
-      Math.round(rgb[2] * factor),
-    ];
-  }
-
-  function parseNumParam(name, fallback, lo, hi) {
-    const raw = params.get(name);
-    if (raw === null || raw === '') return fallback;
-    const n = Number(raw);
-    if (!Number.isFinite(n)) return fallback;
-    return Math.round(clamp(n, lo, hi));
-  }
-
-  const initKelvin = parseNumParam('kelvin', 3200, K_MIN, K_MAX);
-  const initBrightness = parseNumParam('brightness', 84, 0, 100);
-
-  const fixtures = [
-    { id: 0, name: 'Desk Lamp', on: true, kelvin: initKelvin, brightness: initBrightness },
-    { id: 1, name: 'Ceiling Wash', on: true, kelvin: 3800, brightness: 68 },
-    { id: 2, name: 'Wall Sconce', on: false, kelvin: 2600, brightness: 52 },
-  ];
-  let selectedId = 0;
-
-  // Damped spring state (initialized directly at target -> 0 idle rAF on load)
-  const springs = {
-    warmth: { pos: kelvinToT(initKelvin), vel: 0, target: kelvinToT(initKelvin) },
-    bright: { pos: initBrightness / 100, vel: 0, target: initBrightness / 100 },
-  };
-
-  let rafId = null;
-  let lastTime = 0;
-  let accum = 0;
-
-  // DOM references
-  const rootStyle = document.documentElement.style;
-  const liveRegion = document.getElementById('wsl-live');
-  const lampOrb = document.getElementById('wsl-lamp-orb');
-  const statusDot = document.getElementById('wsl-status-dot');
-  const subtitleText = document.getElementById('wsl-subtitle-text');
-  const masterBtn = document.getElementById('wsl-master-btn');
-  const masterLabel = document.getElementById('wsl-master-label');
-
-  const fixtureCards = [...document.querySelectorAll('.wsl-fixture')];
-  const fixtureSelects = [...document.querySelectorAll('[data-select-fixture]')];
-  const fixturePowers = [...document.querySelectorAll('[data-power-fixture]')];
-  const fixtureReadings = fixtures.map((f) => document.getElementById(`wsl-fx-read-${f.id}`));
-
-  const brightTrack = document.getElementById('wsl-bright-track');
-  const brightFill = document.getElementById('wsl-bright-fill');
-  const brightHandle = document.getElementById('wsl-bright-handle');
-  const brightValue = document.getElementById('wsl-bright-value');
-  const brightIconLow = document.getElementById('wsl-bright-icon-low');
-  const brightIconHigh = document.getElementById('wsl-bright-icon-high');
-
-  const warmthTrack = document.getElementById('wsl-warmth-track');
-  const warmthHalo = document.getElementById('wsl-warmth-halo');
-  const warmthHandle = document.getElementById('wsl-warmth-handle');
-  const warmthBadge = document.getElementById('wsl-warmth-badge');
-  const moodChip = document.getElementById('wsl-mood-chip');
-  const presetBtns = [...document.querySelectorAll('.wsl-preset')];
-
-  function activeFixture() {
-    return fixtures[selectedId];
-  }
-
-  function announce(msg) {
-    if (!liveRegion) return;
-    liveRegion.textContent = '';
-    liveRegion.textContent = msg;
-  }
-
-  function shouldAnimate() {
-    return !isStatic && !reducedMql.matches;
-  }
-
-  function renderVisuals() {
-    const fx = activeFixture();
-    const wT = clamp(springs.warmth.pos, 0, 1);
-    const bT = clamp(springs.bright.pos, 0, 1);
-    const displayK = tToKelvin(wT);
-    const displayB = Math.round(bT * 100);
-    const rgb = sampleSpectrumRGB(wT);
-    const accent = accentRGBForTheme(rgb);
-    const anyOn = fixtures.some((f) => f.on && f.brightness > 0);
-    const activeOn = fx.on && displayB > 0;
-    const effectiveOutput = activeOn ? bT : 0;
-
-    // CSS theme-aware lighting tokens
-    const cs = getComputedStyle(document.documentElement);
-    const washMax = parseFloat(cs.getPropertyValue('--wsl-wash-max')) || 0.24;
-    const rimMax = parseFloat(cs.getPropertyValue('--wsl-rim-max')) || 0.62;
-    const stageMax = parseFloat(cs.getPropertyValue('--wsl-stage-glow-max')) || 0.15;
-
-    rootStyle.setProperty('--wsl-kelvin-rgb', `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`);
-    rootStyle.setProperty('--wsl-kelvin-accent-rgb', `${accent[0]}, ${accent[1]}, ${accent[2]}`);
-    rootStyle.setProperty('--wsl-wash-alpha', (washMax * (0.22 + 0.78 * effectiveOutput) * (activeOn ? 1 : 0)).toFixed(3));
-    rootStyle.setProperty('--wsl-rim-alpha', (rimMax * effectiveOutput).toFixed(3));
-    rootStyle.setProperty('--wsl-stage-glow', (stageMax * effectiveOutput).toFixed(3));
-    rootStyle.setProperty('--wsl-bright-pct', `${(bT * 100).toFixed(2)}%`);
-
-    // Header
-    const activeCount = fixtures.filter((f) => f.on).length;
-    const mood = kelvinMood(displayK);
-    lampOrb.dataset.off = anyOn ? 'false' : 'true';
-    statusDot.dataset.off = anyOn ? 'false' : 'true';
-    subtitleText.textContent = activeCount > 0
-      ? `${activeCount} of ${fixtures.length} active · ${mood}`
-      : 'All fixtures off';
-    masterBtn.setAttribute('aria-pressed', anyOn ? 'true' : 'false');
-    masterLabel.textContent = anyOn ? 'All On' : 'All Off';
-
-    // Fixture cards
-    fixtures.forEach((f, idx) => {
-      const card = fixtureCards[idx];
-      const fRgb = kelvinToRGB(f.kelvin);
-      const fAccent = accentRGBForTheme(fRgb);
-      card.style.setProperty('--wsl-fx-accent-rgb', `${fAccent[0]}, ${fAccent[1]}, ${fAccent[2]}`);
-      card.dataset.selected = f.id === selectedId ? 'true' : 'false';
-      card.dataset.on = f.on ? 'true' : 'false';
-      fixtureSelects[idx].setAttribute('aria-pressed', f.id === selectedId ? 'true' : 'false');
-      fixturePowers[idx].setAttribute('aria-checked', f.on ? 'true' : 'false');
-      const kShown = f.id === selectedId ? displayK : f.kelvin;
-      const bShown = f.id === selectedId ? displayB : f.brightness;
-      fixtureReadings[idx].textContent = f.on ? `${kShown}K · ${bShown}%` : 'Off';
-    });
-
-    // Brightness slider geometry & ARIA
-    const bRect = brightTrack.getBoundingClientRect();
-    const bW = bRect.width || 462;
-    const bHandleX = clamp(bT * bW - 10, BRIGHT_PAD, Math.max(BRIGHT_PAD, bW - BRIGHT_PAD));
-    brightFill.style.width = `${(bT * 100).toFixed(2)}%`;
-    brightHandle.style.transform = `translate3d(${(bHandleX - 2).toFixed(2)}px, -50%, 0)`;
-    brightTrack.dataset.off = fx.on ? 'false' : 'true';
-    brightValue.textContent = `${displayB}%`;
-    brightTrack.setAttribute('aria-valuenow', String(fx.brightness));
-    brightTrack.setAttribute('aria-valuetext', `${fx.brightness}%`);
-    brightIconLow.dataset.covered = (fx.on && bT > 0.08) ? 'true' : 'false';
-    brightIconHigh.dataset.covered = (fx.on && bT > 0.92)
-      ? (relLuminance(accent) >= 0.42 ? 'dark' : 'true')
-      : 'false';
-
-    // Warmth slider geometry, badge contrast flip & ARIA
-    const wRect = warmthTrack.getBoundingClientRect();
-    const wW = wRect.width || 462;
-    const travel = Math.max(1, wW - TRACK_PAD * 2);
-    const thumbX = TRACK_PAD + wT * travel;
-    const badgeW = warmthBadge.offsetWidth || 62;
-    const flipLeft = wT > 0.68;
-    const badgeX = flipLeft
-      ? clamp(thumbX - badgeW - 11, 10, wW - badgeW - 10)
-      : clamp(thumbX + 11, 10, wW - badgeW - 10);
-
-    // Sample exact spectrum RGB under handle AND under badge center for crisp contrast flip
-    const handleLum = relLuminance(rgb);
-    const badgeCenterT = clamp((badgeX + badgeW * 0.5) / wW, 0, 1);
-    const badgeLum = relLuminance(sampleSpectrumRGB(badgeCenterT));
-
-    warmthTrack.dataset.off = fx.on ? 'false' : 'true';
-    warmthHandle.dataset.contrast = handleLum >= 0.42 ? 'dark' : 'light';
-    warmthBadge.dataset.contrast = badgeLum >= 0.42 ? 'dark' : 'light';
-
-    warmthHandle.style.transform = `translate3d(${(thumbX - 2.5).toFixed(2)}px, -50%, 0)`;
-    warmthHalo.style.transform = `translate3d(${(thumbX - 42).toFixed(2)}px, -50%, 0)`;
-    warmthBadge.style.transform = `translate3d(${badgeX.toFixed(2)}px, -50%, 0)`;
-    warmthBadge.textContent = `${displayK}K`;
-    moodChip.textContent = mood;
-
-    warmthTrack.setAttribute('aria-valuenow', String(fx.kelvin));
-    warmthTrack.setAttribute('aria-valuetext', `${fx.kelvin} Kelvin, ${kelvinMood(fx.kelvin)}`);
-
-    // Preset highlight state (active when within +-120K)
-    presetBtns.forEach((btn) => {
-      const pk = Number(btn.dataset.preset);
-      const isMatch = Math.abs(fx.kelvin - pk) <= 120;
-      btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
-    });
-  }
-
-  function stepSpring(s, dt) {
-    const force = -STIFFNESS * (s.pos - s.target) - DAMPING * s.vel;
-    s.vel += force * dt;
-    s.pos += s.vel * dt;
-  }
-
-  function isSettled(s) {
-    return Math.abs(s.pos - s.target) < 0.00025 && Math.abs(s.vel) < 0.0005;
-  }
-
-  function tick(now) {
-    rafId = null;
-    if (!lastTime) lastTime = now;
-    const frameDt = Math.min((now - lastTime) / 1000, 0.05);
-    lastTime = now;
-    accum += frameDt;
-
-    while (accum >= FIXED_DT) {
-      stepSpring(springs.warmth, FIXED_DT);
-      stepSpring(springs.bright, FIXED_DT);
-      accum -= FIXED_DT;
-    }
-
-    const doneW = isSettled(springs.warmth);
-    const doneB = isSettled(springs.bright);
-
-    if (doneW) {
-      springs.warmth.pos = springs.warmth.target;
-      springs.warmth.vel = 0;
-    }
-    if (doneB) {
-      springs.bright.pos = springs.bright.target;
-      springs.bright.vel = 0;
-    }
-
-    renderVisuals();
-
-    if (!doneW || !doneB) {
-      rafId = requestAnimationFrame(tick);
-    } else {
-      lastTime = 0;
-      accum = 0;
-    }
-  }
-
-  function driveSprings(targetWarmthT, targetBrightT) {
-    springs.warmth.target = clamp(targetWarmthT, 0, 1);
-    springs.bright.target = clamp(targetBrightT, 0, 1);
-    if (!shouldAnimate()) {
-      springs.warmth.pos = springs.warmth.target;
-      springs.warmth.vel = 0;
-      springs.bright.pos = springs.bright.target;
-      springs.bright.vel = 0;
-      renderVisuals();
-      return;
-    }
-    if (rafId === null) {
-      lastTime = 0;
-      accum = 0;
-      rafId = requestAnimationFrame(tick);
-    }
-  }
-
-  function setActiveKelvin(k, wakeIfOff = true) {
-    const fx = activeFixture();
-    fx.kelvin = Math.round(clamp(k, K_MIN, K_MAX));
-    if (wakeIfOff && !fx.on) {
-      fx.on = true;
-      if (fx.brightness === 0) fx.brightness = 50;
-    }
-    driveSprings(kelvinToT(fx.kelvin), fx.brightness / 100);
-  }
-
-  function setActiveBrightness(b, wakeIfOff = true) {
-    const fx = activeFixture();
-    fx.brightness = Math.round(clamp(b, 0, 100));
-    if (wakeIfOff && fx.brightness > 0 && !fx.on) {
-      fx.on = true;
-    }
-    driveSprings(kelvinToT(fx.kelvin), fx.brightness / 100);
-  }
-
-  // Pointer dragging for Warmth Spectrum Slider
-  function warmthFromClientX(clientX) {
-    const rect = warmthTrack.getBoundingClientRect();
-    const travel = Math.max(1, rect.width - TRACK_PAD * 2);
-    const t = clamp((clientX - rect.left - TRACK_PAD) / travel, 0, 1);
-    return tToKelvin(t);
-  }
-
-  warmthTrack.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    warmthTrack.setPointerCapture(e.pointerId);
-    warmthTrack.dataset.dragging = 'true';
-    warmthTrack.focus({ preventScroll: true });
-    setActiveKelvin(warmthFromClientX(e.clientX));
-  });
-
-  warmthTrack.addEventListener('pointermove', (e) => {
-    if (warmthTrack.dataset.dragging !== 'true') return;
-    setActiveKelvin(warmthFromClientX(e.clientX));
-  });
-
-  const endWarmthDrag = () => {
-    if (warmthTrack.dataset.dragging !== 'true') return;
-    warmthTrack.dataset.dragging = 'false';
-  };
-  warmthTrack.addEventListener('pointerup', endWarmthDrag);
-  warmthTrack.addEventListener('pointercancel', endWarmthDrag);
-
-  warmthTrack.addEventListener('keydown', (e) => {
-    const fx = activeFixture();
-    const step = e.shiftKey ? 250 : 50;
-    let next = null;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = fx.kelvin + step;
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = fx.kelvin - step;
-    else if (e.key === 'PageUp') next = fx.kelvin + 500;
-    else if (e.key === 'PageDown') next = fx.kelvin - 500;
-    else if (e.key === 'Home') next = K_MIN;
-    else if (e.key === 'End') next = K_MAX;
-    if (next !== null) {
-      e.preventDefault();
-      setActiveKelvin(next);
-    }
-  });
-
-  // Pointer dragging for Brightness Slider
-  function brightnessFromClientX(clientX) {
-    const rect = brightTrack.getBoundingClientRect();
-    const t = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
-    return Math.round(t * 100);
-  }
-
-  brightTrack.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    brightTrack.setPointerCapture(e.pointerId);
-    brightTrack.dataset.dragging = 'true';
-    brightTrack.focus({ preventScroll: true });
-    setActiveBrightness(brightnessFromClientX(e.clientX));
-  });
-
-  brightTrack.addEventListener('pointermove', (e) => {
-    if (brightTrack.dataset.dragging !== 'true') return;
-    setActiveBrightness(brightnessFromClientX(e.clientX));
-  });
-
-  const endBrightDrag = () => {
-    if (brightTrack.dataset.dragging !== 'true') return;
-    brightTrack.dataset.dragging = 'false';
-  };
-  brightTrack.addEventListener('pointerup', endBrightDrag);
-  brightTrack.addEventListener('pointercancel', endBrightDrag);
-
-  brightTrack.addEventListener('keydown', (e) => {
-    const fx = activeFixture();
-    const step = e.shiftKey ? 10 : 2;
-    let next = null;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = fx.brightness + step;
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = fx.brightness - step;
-    else if (e.key === 'PageUp') next = fx.brightness + 20;
-    else if (e.key === 'PageDown') next = fx.brightness - 20;
-    else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = 100;
-    if (next !== null) {
-      e.preventDefault();
-      setActiveBrightness(next);
-    }
-  });
-
-  // Fixture selection & live power switches
-  fixtureSelects.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = Number(btn.dataset.selectFixture);
-      selectedId = id;
-      const fx = activeFixture();
-      driveSprings(kelvinToT(fx.kelvin), fx.brightness / 100);
-      renderVisuals();
-      announce(`Selected ${fx.name}, ${fx.on ? `${fx.kelvin} Kelvin at ${fx.brightness}%` : 'off'}`);
-    });
-  });
-
-  fixturePowers.forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const id = Number(btn.dataset.powerFixture);
-      const fx = fixtures[id];
-      fx.on = !fx.on;
-      if (fx.on && fx.brightness === 0) fx.brightness = 50;
-      if (id === selectedId) {
-        driveSprings(kelvinToT(fx.kelvin), fx.brightness / 100);
+      function clamp(val, min, max) {
+        return val < min ? min : val > max ? max : val;
       }
-      renderVisuals();
-      announce(`${fx.name} turned ${fx.on ? 'on' : 'off'}`);
-    });
-  });
 
-  // Master toggle
-  masterBtn.addEventListener('click', () => {
-    const anyOn = fixtures.some((f) => f.on);
-    const nextState = !anyOn;
-    fixtures.forEach((f) => {
-      f.on = nextState;
-      if (nextState && f.brightness === 0) f.brightness = 60;
-    });
-    const fx = activeFixture();
-    driveSprings(kelvinToT(fx.kelvin), fx.brightness / 100);
-    renderVisuals();
-    announce(nextState ? 'All studio lights turned on' : 'All studio lights turned off');
-  });
+      function kelvinToU(k) {
+        return clamp((K_MAX - k) / (K_MAX - K_MIN), 0, 1);
+      }
 
-  // Quick Kelvin Presets
-  presetBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const pk = Number(btn.dataset.preset);
-      setActiveKelvin(pk);
-      announce(`Warmth preset ${pk} Kelvin, ${kelvinMood(pk)}`);
-    });
-  });
+      function uToKelvin(u) {
+        return Math.round((K_MAX - clamp(u, 0, 1) * (K_MAX - K_MIN)) / 10) * 10;
+      }
 
-  // Theme & Resize synchronization (0 idle rAF)
-  darkMql.addEventListener('change', () => {
-    renderVisuals();
-  });
+      function sampleSpectrumRGB(u) {
+        var t = clamp(u, 0, 1);
+        for (var i = 0; i < SPECTRUM_STOPS.length - 1; i++) {
+          var a = SPECTRUM_STOPS[i];
+          var b = SPECTRUM_STOPS[i + 1];
+          if (t >= a.u && t <= b.u) {
+            var frac = (t - a.u) / (b.u - a.u || 1);
+            return [
+              Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * frac),
+              Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * frac),
+              Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * frac)
+            ];
+          }
+        }
+        return SPECTRUM_STOPS[SPECTRUM_STOPS.length - 1].rgb.slice();
+      }
 
-  if (typeof ResizeObserver === 'function') {
-    const ro = new ResizeObserver(() => {
-      renderVisuals();
-    });
-    ro.observe(warmthTrack);
-    ro.observe(brightTrack);
-  } else {
-    window.addEventListener('resize', renderVisuals);
-  }
+      function relLuminance(rgb) {
+        function lin(c) {
+          var s = c / 255;
+          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+      }
 
-  // Explicitly pre-load all declared font weights and re-measure badge width once ready
-  if (document.fonts && typeof document.fonts.load === 'function') {
-    Promise.allSettled([
-      document.fonts.load('400 14px Inter'),
-      document.fonts.load('500 14px Inter'),
-      document.fonts.load('600 15px Inter'),
-      document.fonts.load('700 15px Inter'),
-      document.fonts.load('400 12px "JetBrains Mono"'),
-      document.fonts.load('500 13px "JetBrains Mono"'),
-    ]).then(() => {
-      renderVisuals();
-    });
-  }
+      function contrastAtU(u) {
+        var lum = relLuminance(sampleSpectrumRGB(u));
+        return lum < 0.36 ? 'light' : 'dark';
+      }
 
-  // Initial synchronous render (strictly 0 rAF on load)
-  renderVisuals();
-})();
-</script>
+      function rgbCss(rgb) {
+        return 'rgb(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ')';
+      }
+
+      function buildPiePath(pct) {
+        var p = clamp(pct, 0, 100);
+        if (p <= 0.5) return '';
+        var cx = 8;
+        var cy = 8;
+        var r = 4.6;
+        if (p >= 99.5) {
+          return 'M ' + cx + ' ' + (cy - r) +
+            ' A ' + r + ' ' + r + ' 0 1 1 ' + cx + ' ' + (cy + r) +
+            ' A ' + r + ' ' + r + ' 0 1 1 ' + cx + ' ' + (cy - r) + ' Z';
+        }
+        var angle = (p / 100) * Math.PI * 2 - Math.PI / 2;
+        var x = cx + r * Math.cos(angle);
+        var y = cy + r * Math.sin(angle);
+        var largeArc = p > 50 ? 1 : 0;
+        return 'M ' + cx + ' ' + cy +
+          ' L ' + cx + ' ' + (cy - r) +
+          ' A ' + r + ' ' + r + ' 0 ' + largeArc + ' 1 ' +
+          x.toFixed(2) + ' ' + y.toFixed(2) + ' Z';
+      }
+
+      function shouldSnap() {
+        return STATIC_MODE || REDUCED_MQ.matches;
+      }
+
+      function getSceneById(id) {
+        if (!id) return null;
+        for (var i = 0; i < SCENES.length; i++) {
+          if (SCENES[i].id === id) return SCENES[i];
+        }
+        return null;
+      }
+
+      function buildRowDOM(light) {
+        var row = document.createElement('div');
+        row.className = 'wsl-row';
+        row.dataset.id = light.id;
+        row.dataset.mode = light.mode;
+        row.dataset.resting = light.resting ? 'true' : 'false';
+        row.dataset.engaged = light.engaged ? 'true' : 'false';
+        row.dataset.scenes = light.scenesOpen ? 'open' : 'closed';
+        row.dataset.off = light.brightness <= 0 ? 'true' : 'false';
+
+        row.innerHTML =
+          '<div class="wsl-row-head">' +
+            '<button type="button" class="wsl-row-title-btn" aria-label="Switch ' + light.name + ' slider mode">' +
+              '<span>' + light.name + '</span>' +
+              '<svg class="wsl-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true">' +
+                '<path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />' +
+              '</svg>' +
+            '</button>' +
+            '<button type="button" class="wsl-scenes-toggle" aria-expanded="' + (light.scenesOpen ? 'true' : 'false') + '" aria-controls="wsl-scenes-' + light.id + '">' +
+              '<svg viewBox="0 0 14 14" fill="none" aria-hidden="true">' +
+                '<path d="M3.2 3.2h7.6l-.8 7.6a1.1 1.1 0 0 1-1.1 1H5.1a1.1 1.1 0 0 1-1.1-1l-.8-7.6Z" fill="currentColor" fill-opacity="0.9"/>' +
+                '<path d="M5.4 5.8h3.2M7 5.8v3.4" stroke="var(--wsl-panel-bg)" stroke-width="1.2" stroke-linecap="round"/>' +
+              '</svg>' +
+              '<span>Scenes</span>' +
+            '</button>' +
+          '</div>' +
+          '<div class="wsl-track">' +
+            '<div class="wsl-warmth-pill" tabindex="0" role="slider" aria-label="' + light.name + ' color temperature" aria-valuemin="' + K_MIN + '" aria-valuemax="' + K_MAX + '" aria-valuenow="' + light.kelvin + '">' +
+              '<div class="wsl-warmth-spectrum"></div>' +
+              '<div class="wsl-warmth-solid"></div>' +
+              '<div class="wsl-warmth-off"></div>' +
+              '<div class="wsl-warmth-overlay">' +
+                '<div class="wsl-warmth-thumb"></div>' +
+                '<span class="wsl-kelvin-label">' + light.kelvin + ' K</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="wsl-bright-pill" tabindex="0" role="slider" aria-label="' + light.name + ' brightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + light.brightness + '">' +
+              '<div class="wsl-bright-compact">' +
+                '<svg class="wsl-pie-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+                  '<circle cx="8" cy="8" r="6.2" stroke="currentColor" stroke-width="1.45" />' +
+                  '<path class="wsl-pie-slice" d="" fill="currentColor" />' +
+                '</svg>' +
+                '<svg class="wsl-compact-power-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+                  '<path d="M8 2.6v4.6" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />' +
+                  '<path d="M4.85 4.4a5 5 0 1 0 6.3 0" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />' +
+                '</svg>' +
+                '<span class="wsl-compact-val"></span>' +
+              '</div>' +
+              '<div class="wsl-bright-expanded">' +
+                '<div class="wsl-bright-fill"></div>' +
+                '<div class="wsl-bright-handle"></div>' +
+                '<button type="button" class="wsl-bright-power" aria-label="Toggle ' + light.name + ' power">' +
+                  '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+                    '<path d="M8 2.6v4.6" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />' +
+                    '<path d="M4.85 4.4a5 5 0 1 0 6.3 0" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />' +
+                  '</svg>' +
+                '</button>' +
+                '<span class="wsl-bright-val"></span>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="wsl-scenes-wrap" id="wsl-scenes-' + light.id + '">' +
+            '<div class="wsl-scenes-inner">' +
+              '<div class="wsl-scenes-panel">' +
+                '<div class="wsl-scenes-heading">Scenes</div>' +
+                '<div class="wsl-scenes-grid">' +
+                  SCENES.map(function (sc) {
+                    var active = light.activeScene === sc.id;
+                    return (
+                      '<button type="button" class="wsl-scene-btn" data-scene="' + sc.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+                        '<span class="wsl-scene-swatch" style="background:' + sc.gradient + '">' +
+                          '<span class="wsl-scene-check" aria-hidden="true">' +
+                            '<svg viewBox="0 0 10 10" fill="none">' +
+                              '<path d="M2.2 5.2L4.2 7.2L8 3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />' +
+                            '</svg>' +
+                          '</span>' +
+                        '</span>' +
+                        '<span class="wsl-scene-meta">' +
+                          '<span class="wsl-scene-name">' + sc.name + '</span>' +
+                          '<svg class="wsl-scene-play" viewBox="0 0 8 8" fill="none" aria-hidden="true">' +
+                            '<path d="M2 1.4L6.6 4L2 6.6V1.4Z" fill="currentColor" />' +
+                          '</svg>' +
+                        '</span>' +
+                      '</button>'
+                    );
+                  }).join('') +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+
+        var refs = {
+          row: row,
+          titleBtn: row.querySelector('.wsl-row-title-btn'),
+          scenesToggle: row.querySelector('.wsl-scenes-toggle'),
+          warmthPill: row.querySelector('.wsl-warmth-pill'),
+          warmthSolid: row.querySelector('.wsl-warmth-solid'),
+          warmthThumb: row.querySelector('.wsl-warmth-thumb'),
+          kelvinLabel: row.querySelector('.wsl-kelvin-label'),
+          brightPill: row.querySelector('.wsl-bright-pill'),
+          pieSlice: row.querySelector('.wsl-pie-slice'),
+          compactVal: row.querySelector('.wsl-compact-val'),
+          brightFill: row.querySelector('.wsl-bright-fill'),
+          brightHandle: row.querySelector('.wsl-bright-handle'),
+          brightPower: row.querySelector('.wsl-bright-power'),
+          brightVal: row.querySelector('.wsl-bright-val'),
+          sceneBtns: Array.prototype.slice.call(row.querySelectorAll('.wsl-scene-btn'))
+        };
+
+        bindRowEvents(light, refs);
+        rowsMap.set(light.id, refs);
+        return row;
+      }
+
+      function renderRow(light) {
+        var refs = rowsMap.get(light.id);
+        if (!refs) return;
+
+        var b = clamp(light.brightness, 0, 100);
+        var bRound = Math.round(b);
+        var isOff = bRound <= 0;
+        var k = clamp(light.kelvin, K_MIN, K_MAX);
+        var kRound = Math.round(k / 10) * 10;
+        var u = kelvinToU(k);
+
+        refs.row.dataset.mode = light.mode;
+        refs.row.dataset.resting = light.resting ? 'true' : 'false';
+        refs.row.dataset.engaged = light.engaged ? 'true' : 'false';
+        refs.row.dataset.scenes = light.scenesOpen ? 'open' : 'closed';
+        refs.row.dataset.off = isOff ? 'true' : 'false';
+        refs.scenesToggle.setAttribute('aria-expanded', light.scenesOpen ? 'true' : 'false');
+
+        // Swatch color: active scene gradient or live Kelvin color
+        var scene = getSceneById(light.activeScene);
+        if (scene) {
+          refs.warmthSolid.style.setProperty('--wsl-swatch-bg', scene.gradient);
+        } else {
+          refs.warmthSolid.style.setProperty('--wsl-swatch-bg', rgbCss(sampleSpectrumRGB(u)));
+        }
+
+        // Warmth slider thumb & riding Kelvin readout
+        var trackW = refs.warmthPill.clientWidth || 236;
+        if (light.mode === 'warmth') {
+          // Ensure geometry stays accurate even mid-morph using expected full track width
+          var parentTrackW = refs.warmthPill.parentElement ? refs.warmthPill.parentElement.clientWidth : 316;
+          var targetWarmthW = Math.max(120, parentTrackW - 82);
+          var effectiveW = Math.max(trackW, targetWarmthW);
+          var pad = 16;
+          var usableW = Math.max(1, effectiveW - pad * 2);
+          var thumbX = pad + u * usableW;
+
+          refs.warmthThumb.style.transform = 'translate3d(' + (thumbX - 1.25).toFixed(2) + 'px, -50%, 0)';
+          refs.warmthThumb.dataset.contrast = contrastAtU(u);
+
+          var labelText = kRound + ' K';
+          if (refs.kelvinLabel.textContent !== labelText) {
+            refs.kelvinLabel.textContent = labelText;
+          }
+          var labelW = refs.kelvinLabel.offsetWidth || 44;
+          var gap = 9;
+          var placeLeft = u > 0.36;
+          var labelX = placeLeft ? (thumbX - gap - labelW) : (thumbX + gap);
+          labelX = clamp(labelX, 12, effectiveW - labelW - 12);
+          refs.kelvinLabel.style.transform = 'translate3d(' + labelX.toFixed(2) + 'px, -50%, 0)';
+
+          var labelCenterU = clamp((labelX + labelW * 0.5 - pad) / usableW, 0, 1);
+          refs.kelvinLabel.dataset.contrast = contrastAtU(labelCenterU);
+        }
+
+        refs.warmthPill.setAttribute('aria-valuenow', String(kRound));
+        refs.warmthPill.setAttribute('aria-valuetext', isOff ? 'Off' : (kRound + ' Kelvin'));
+
+        // Compact brightness pill
+        refs.pieSlice.setAttribute('d', buildPiePath(b));
+        var displayVal = isOff ? 'Off' : (bRound + '%');
+        if (refs.compactVal.textContent !== displayVal) {
+          refs.compactVal.textContent = displayVal;
+        }
+
+        // Expanded brightness slider geometry
+        var fullTrackW = refs.brightPill.parentElement ? refs.brightPill.parentElement.clientWidth : 316;
+        var brightW = Math.max(140, fullTrackW - 64);
+        var minFill = 34; // Leaves room for power icon cleanly
+        var maxFill = brightW - 14;
+        var fillW = isOff ? 0 : (minFill + (b / 100) * (maxFill - minFill));
+
+        refs.brightFill.style.width = fillW.toFixed(2) + 'px';
+        var handleX = isOff ? 38 : clamp(fillW + 7, 38, brightW - 10);
+        refs.brightHandle.style.transform = 'translate3d(' + handleX.toFixed(2) + 'px, -50%, 0)';
+
+        if (refs.brightVal.textContent !== displayVal) {
+          refs.brightVal.textContent = displayVal;
+        }
+        refs.brightPill.setAttribute('aria-valuenow', String(bRound));
+        refs.brightPill.setAttribute('aria-valuetext', displayVal);
+
+        // Scene active states
+        for (var i = 0; i < refs.sceneBtns.length; i++) {
+          var btn = refs.sceneBtns[i];
+          var isActive = !isOff && light.activeScene === btn.dataset.scene;
+          btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        }
+      }
+
+      function updateMasterPowerState() {
+        var anyOn = lights.some(function (l) { return Math.round(l.targetBrightness) > 0; });
+        var btn = document.getElementById('wsl-master-power');
+        if (btn) {
+          btn.setAttribute('aria-pressed', anyOn ? 'true' : 'false');
+        }
+      }
+
+      function renderAll() {
+        for (var i = 0; i < lights.length; i++) {
+          renderRow(lights[i]);
+        }
+        updateMasterPowerState();
+      }
+
+      function startSpring() {
+        if (shouldSnap()) {
+          for (var i = 0; i < lights.length; i++) {
+            lights[i].kelvin = lights[i].targetKelvin;
+            lights[i].velKelvin = 0;
+            lights[i].brightness = lights[i].targetBrightness;
+            lights[i].velBrightness = 0;
+          }
+          renderAll();
+          return;
+        }
+        if (rafId !== null) return;
+        lastFrameTs = performance.now();
+        rafId = window.requestAnimationFrame(stepSpring);
+      }
+
+      function stepSpring(ts) {
+        var dt = Math.min((ts - lastFrameTs) / 1000, 0.04);
+        lastFrameTs = ts;
+        if (dt <= 0) dt = 1 / 60;
+
+        var stiffness = 360;
+        var damping = 30;
+        var anyMoving = false;
+
+        for (var i = 0; i < lights.length; i++) {
+          var l = lights[i];
+          // Spring Kelvin
+          var dk = l.kelvin - l.targetKelvin;
+          if (Math.abs(dk) > 0.4 || Math.abs(l.velKelvin) > 1.5) {
+            var ak = -stiffness * dk - damping * l.velKelvin;
+            l.velKelvin += ak * dt;
+            l.kelvin += l.velKelvin * dt;
+            anyMoving = true;
+          } else {
+            l.kelvin = l.targetKelvin;
+            l.velKelvin = 0;
+          }
+
+          // Spring Brightness
+          var db = l.brightness - l.targetBrightness;
+          if (Math.abs(db) > 0.05 || Math.abs(l.velBrightness) > 0.2) {
+            var ab = -stiffness * db - damping * l.velBrightness;
+            l.velBrightness += ab * dt;
+            l.brightness = clamp(l.brightness + l.velBrightness * dt, 0, 100);
+            anyMoving = true;
+          } else {
+            l.brightness = l.targetBrightness;
+            l.velBrightness = 0;
+          }
+        }
+
+        renderAll();
+
+        if (anyMoving) {
+          rafId = window.requestAnimationFrame(stepSpring);
+        } else {
+          rafId = null;
+        }
+      }
+
+      function setMode(light, mode) {
+        if (light.mode === mode) return;
+        light.mode = mode;
+        if (mode === 'warmth') {
+          light.engaged = true;
+          light.resting = false;
+        }
+        renderRow(light);
+      }
+
+      function toggleLightPower(light) {
+        if (Math.round(light.targetBrightness) > 0) {
+          light.lastBrightness = Math.max(15, Math.round(light.targetBrightness));
+          light.targetBrightness = 0;
+        } else {
+          light.targetBrightness = light.lastBrightness || 70;
+        }
+        updateMasterPowerState();
+        startSpring();
+      }
+
+      function bindRowEvents(light, refs) {
+        // Title click switches mode between warmth and brightness
+        refs.titleBtn.addEventListener('click', function () {
+          setMode(light, light.mode === 'warmth' ? 'brightness' : 'warmth');
+        });
+
+        // Scenes toggle
+        refs.scenesToggle.addEventListener('click', function () {
+          light.scenesOpen = !light.scenesOpen;
+          renderRow(light);
+        });
+
+        // Warmth pill pointer interaction
+        function updateWarmthFromClientX(clientX, direct) {
+          var rect = refs.warmthPill.getBoundingClientRect();
+          var pad = 16;
+          var u = clamp((clientX - rect.left - pad) / Math.max(1, rect.width - pad * 2), 0, 1);
+          var newK = uToKelvin(u);
+          light.activeScene = null;
+          light.engaged = true;
+          light.resting = false;
+          if (Math.round(light.targetBrightness) <= 0) {
+            light.targetBrightness = light.lastBrightness || 70;
+          }
+          light.targetKelvin = newK;
+          if (direct || shouldSnap()) {
+            light.kelvin = newK;
+            light.velKelvin = 0;
+            renderRow(light);
+            if (Math.abs(light.brightness - light.targetBrightness) > 0.1) {
+              startSpring();
+            }
+          } else {
+            startSpring();
+          }
+          updateMasterPowerState();
+        }
+
+        refs.warmthPill.addEventListener('pointerdown', function (e) {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          e.preventDefault();
+
+          if (light.mode === 'brightness') {
+            setMode(light, 'warmth');
+            return;
+          }
+
+          refs.warmthPill.setPointerCapture(e.pointerId);
+          refs.row.dataset.dragging = 'warmth';
+          updateWarmthFromClientX(e.clientX, false);
+
+          function onMove(ev) {
+            updateWarmthFromClientX(ev.clientX, true);
+          }
+
+          function onUp(ev) {
+            if (refs.warmthPill.hasPointerCapture(ev.pointerId)) {
+              refs.warmthPill.releasePointerCapture(ev.pointerId);
+            }
+            delete refs.row.dataset.dragging;
+            refs.warmthPill.removeEventListener('pointermove', onMove);
+            refs.warmthPill.removeEventListener('pointerup', onUp);
+            refs.warmthPill.removeEventListener('pointercancel', onUp);
+          }
+
+          refs.warmthPill.addEventListener('pointermove', onMove);
+          refs.warmthPill.addEventListener('pointerup', onUp);
+          refs.warmthPill.addEventListener('pointercancel', onUp);
+        });
+
+        refs.warmthPill.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (light.mode === 'brightness') {
+              setMode(light, 'warmth');
+            } else {
+              toggleLightPower(light);
+            }
+            return;
+          }
+          if (light.mode !== 'warmth') return;
+          var step = e.shiftKey ? 250 : 100;
+          var nextK = null;
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') nextK = clamp(light.targetKelvin - step, K_MIN, K_MAX);
+          else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') nextK = clamp(light.targetKelvin + step, K_MIN, K_MAX);
+          else if (e.key === 'Home') nextK = K_MAX;
+          else if (e.key === 'End') nextK = K_MIN;
+          if (nextK !== null) {
+            e.preventDefault();
+            light.activeScene = null;
+            light.engaged = true;
+            light.resting = false;
+            if (Math.round(light.targetBrightness) <= 0) {
+              light.targetBrightness = light.lastBrightness || 70;
+            }
+            light.targetKelvin = nextK;
+            startSpring();
+            updateMasterPowerState();
+          }
+        });
+
+        // Power button inside expanded brightness slider
+        refs.brightPower.addEventListener('pointerdown', function (e) {
+          e.stopPropagation();
+        });
+        refs.brightPower.addEventListener('click', function (e) {
+          e.stopPropagation();
+          toggleLightPower(light);
+        });
+
+        // Brightness pill pointer interaction
+        function updateBrightFromClientX(clientX, direct) {
+          var rect = refs.brightPill.getBoundingClientRect();
+          var startX = 28;
+          var endX = rect.width - 12;
+          var frac = clamp((clientX - rect.left - startX) / Math.max(1, endX - startX), 0, 1);
+          var newB = Math.round(frac * 100);
+          if (newB <= 2) newB = 0;
+          if (newB > 0) {
+            light.lastBrightness = newB;
+          }
+          light.targetBrightness = newB;
+          if (direct || shouldSnap()) {
+            light.brightness = newB;
+            light.velBrightness = 0;
+            renderRow(light);
+          } else {
+            startSpring();
+          }
+          updateMasterPowerState();
+        }
+
+        refs.brightPill.addEventListener('pointerdown', function (e) {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          if (e.target.closest('.wsl-bright-power')) return;
+          e.preventDefault();
+
+          var wasWarmthMode = light.mode === 'warmth';
+          if (wasWarmthMode) {
+            setMode(light, 'brightness');
+            // Allow immediate drag-to-scrub if user drags horizontally, or simple morph on click
+            var startX = e.clientX;
+            var dragging = false;
+            refs.brightPill.setPointerCapture(e.pointerId);
+
+            function onMorphMove(ev) {
+              if (!dragging && Math.abs(ev.clientX - startX) > 6) {
+                dragging = true;
+                refs.row.dataset.dragging = 'brightness';
+              }
+              if (dragging) {
+                updateBrightFromClientX(ev.clientX, true);
+              }
+            }
+
+            function onMorphUp(ev) {
+              if (refs.brightPill.hasPointerCapture(ev.pointerId)) {
+                refs.brightPill.releasePointerCapture(ev.pointerId);
+              }
+              delete refs.row.dataset.dragging;
+              refs.brightPill.removeEventListener('pointermove', onMorphMove);
+              refs.brightPill.removeEventListener('pointerup', onMorphUp);
+              refs.brightPill.removeEventListener('pointercancel', onMorphUp);
+            }
+
+            refs.brightPill.addEventListener('pointermove', onMorphMove);
+            refs.brightPill.addEventListener('pointerup', onMorphUp);
+            refs.brightPill.addEventListener('pointercancel', onMorphUp);
+            return;
+          }
+
+          refs.brightPill.setPointerCapture(e.pointerId);
+          refs.row.dataset.dragging = 'brightness';
+          updateBrightFromClientX(e.clientX, false);
+
+          function onMove(ev) {
+            updateBrightFromClientX(ev.clientX, true);
+          }
+
+          function onUp(ev) {
+            if (refs.brightPill.hasPointerCapture(ev.pointerId)) {
+              refs.brightPill.releasePointerCapture(ev.pointerId);
+            }
+            delete refs.row.dataset.dragging;
+            refs.brightPill.removeEventListener('pointermove', onMove);
+            refs.brightPill.removeEventListener('pointerup', onUp);
+            refs.brightPill.removeEventListener('pointercancel', onUp);
+          }
+
+          refs.brightPill.addEventListener('pointermove', onMove);
+          refs.brightPill.addEventListener('pointerup', onUp);
+          refs.brightPill.addEventListener('pointercancel', onUp);
+        });
+
+        refs.brightPill.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (light.mode === 'warmth') {
+              setMode(light, 'brightness');
+            } else {
+              toggleLightPower(light);
+            }
+            return;
+          }
+          if (light.mode !== 'brightness') return;
+          var step = e.shiftKey ? 10 : 5;
+          var nextB = null;
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') nextB = clamp(Math.round(light.targetBrightness) + step, 0, 100);
+          else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') nextB = clamp(Math.round(light.targetBrightness) - step, 0, 100);
+          else if (e.key === 'Home') nextB = 0;
+          else if (e.key === 'End') nextB = 100;
+          if (nextB !== null) {
+            e.preventDefault();
+            if (nextB > 0) light.lastBrightness = nextB;
+            light.targetBrightness = nextB;
+            startSpring();
+            updateMasterPowerState();
+          }
+        });
+
+        // Scene pill buttons
+        refs.sceneBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var sc = getSceneById(btn.dataset.scene);
+            if (!sc) return;
+            light.activeScene = sc.id;
+            light.targetKelvin = sc.kelvin;
+            light.targetBrightness = sc.brightness;
+            light.lastBrightness = sc.brightness;
+            startSpring();
+            updateMasterPowerState();
+          });
+        });
+      }
+
+      // Mount rows
+      var rowsContainer = document.getElementById('wsl-rows');
+      for (var i = 0; i < lights.length; i++) {
+        rowsContainer.appendChild(buildRowDOM(lights[i]));
+      }
+
+      // Header controls
+      var roomBtn = document.getElementById('wsl-room-btn');
+      var roomNameEl = document.getElementById('wsl-room-name');
+      roomBtn.addEventListener('click', function () {
+        currentRoomIndex = (currentRoomIndex + 1) % ROOMS.length;
+        roomNameEl.textContent = ROOMS[currentRoomIndex];
+      });
+
+      var resetBtn = document.getElementById('wsl-reset-btn');
+      resetBtn.addEventListener('click', function () {
+        var defaults = createInitialLights();
+        for (var j = 0; j < lights.length; j++) {
+          lights[j].mode = defaults[j].mode;
+          lights[j].resting = defaults[j].resting;
+          lights[j].engaged = defaults[j].engaged;
+          lights[j].targetKelvin = defaults[j].kelvin;
+          lights[j].targetBrightness = defaults[j].brightness;
+          lights[j].lastBrightness = defaults[j].lastBrightness;
+          lights[j].scenesOpen = defaults[j].scenesOpen;
+          lights[j].activeScene = defaults[j].activeScene;
+        }
+        currentRoomIndex = 0;
+        roomNameEl.textContent = ROOMS[0];
+        startSpring();
+        updateMasterPowerState();
+      });
+
+      var masterPowerBtn = document.getElementById('wsl-master-power');
+      masterPowerBtn.addEventListener('click', function () {
+        var anyOn = lights.some(function (l) { return Math.round(l.targetBrightness) > 0; });
+        for (var j = 0; j < lights.length; j++) {
+          var l = lights[j];
+          if (anyOn) {
+            if (Math.round(l.targetBrightness) > 0) {
+              l.lastBrightness = Math.max(15, Math.round(l.targetBrightness));
+            }
+            l.targetBrightness = 0;
+          } else {
+            l.targetBrightness = l.lastBrightness || 70;
+          }
+        }
+        startSpring();
+        updateMasterPowerState();
+      });
+
+      // Live resize & theme-change sync (zero idle rAF)
+      window.addEventListener('resize', renderAll);
+      DARK_MQ.addEventListener('change', renderAll);
+
+      // Font loading check
+      if (document.fonts && document.fonts.load) {
+        Promise.all([
+          document.fonts.load('400 12px Inter'),
+          document.fonts.load('500 12px Inter'),
+          document.fonts.load('600 12px Inter'),
+          document.fonts.load('700 12px Inter')
+        ]).then(renderAll).catch(renderAll);
+      }
+
+      renderAll();
+    })();
+  </script>
 </body>
 </html>

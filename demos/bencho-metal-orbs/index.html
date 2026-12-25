@@ -1,1586 +1,1581 @@
-<!DOCTYPE html>
+<!doctype html>
 <!--
-  Technique Study / 技法复刻：液态金属双球融聚（Metal that pools）
-  Reference / 原作参考：Bencho Finds · Metal that pools（原设计 Minsang Choi）
-  Source URL / 来源链接：https://bencho.dev/finds/minsang-metal-orbs
-  License / 许可协议：技法复刻，代码自写，MIT（100% original standalone HTML/CSS/JS & procedural WebGL2/Canvas2D study, zero external assets）
+  Bencho Finds · Metal that pools（原设计 Minsang Choi，https://bencho.dev/finds/minsang-metal-orbs）
+  技法复刻，代码自写，MIT
 -->
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Metal That Pools — Liquid-Metal Orbs Technique Study</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,wght@0,400;1,400&display=swap"
-    rel="stylesheet"
-  />
-  <script>
-    (function () {
-      var params = new URLSearchParams(window.location.search);
-      var forced = params.get('theme');
-      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-      function applyTheme(t) {
-        document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
-      }
-      if (forced === 'light' || forced === 'dark') {
-        applyTheme(forced);
-      } else {
-        applyTheme(mq && mq.matches ? 'dark' : 'light');
-        if (mq && mq.addEventListener) {
-          mq.addEventListener('change', function (e) {
-            applyTheme(e.matches ? 'dark' : 'light');
-          });
-        }
-      }
-    })();
-  </script>
-  <style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metal that pools — Liquid-Metal Orbs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+(() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const forced = params.get('theme');
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const apply = (dark) => {
+    root.dataset.theme = dark ? 'dark' : 'light';
+  };
+  if (forced === 'dark' || forced === 'light') {
+    apply(forced === 'dark');
+  } else {
+    apply(mq.matches);
+    const onChange = (e) => apply(e.matches);
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+})();
+</script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --mor-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mor-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+    --mor-stage-bg: #101118; /* theme: fixed twilight desert photography */
+    --mor-btn-bg: rgba(255, 255, 255, 0.08);
+    --mor-btn-hover: rgba(255, 255, 255, 0.14);
+    --mor-btn-active: rgba(255, 255, 255, 0.20);
+    --mor-btn-border: rgba(255, 255, 255, 0.08);
+    --mor-btn-active-border: rgba(255, 255, 255, 0.18);
+    --mor-btn-fg: rgba(255, 255, 255, 0.74);
+    --mor-btn-active-fg: rgba(255, 255, 255, 0.96);
+    --mor-readout-fg: rgba(255, 255, 255, 0.62);
+    --mor-popover-bg: rgba(22, 23, 30, 0.72);
+    --mor-popover-border: rgba(255, 255, 255, 0.14);
+    --mor-popover-fg: rgba(255, 255, 255, 0.86);
+    --mor-popover-muted: rgba(255, 255, 255, 0.56);
+    --mor-slider-track: rgba(255, 255, 255, 0.16);
+    --mor-slider-fill: rgba(255, 255, 255, 0.72);
+    --mor-slider-thumb: #ffffff;
+    --mor-focus: #8cc8ff;
+    --mor-scrim: linear-gradient(to top, rgba(9, 10, 16, 0.34) 0%, rgba(9, 10, 16, 0.0) 100%);
+  }
+
+  @media (prefers-color-scheme: dark) {
     :root {
-      --mor-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      --mor-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
-      --mor-serif: Newsreader, Georgia, "Times New Roman", serif;
-
-      --mor-bg: #F3F1EC;
-      --mor-bg-accent-cool: rgba(114, 152, 198, 0.14);
-      --mor-bg-accent-warm: rgba(214, 124, 68, 0.14);
-      --mor-vessel-bg: #FAF9F6;
-      --mor-vessel-border: rgba(24, 24, 28, 0.09);
-      --mor-vessel-shadow:
-        0 1px 2px rgba(20, 18, 16, 0.05),
-        0 12px 32px -12px rgba(20, 18, 16, 0.12),
-        0 28px 60px -24px rgba(20, 18, 16, 0.14);
-
-      --mor-fg: #18181C;
-      --mor-fg-secondary: #52525C;
-      --mor-fg-muted: #686874;
-      --mor-divider: rgba(24, 24, 28, 0.09);
-
-      --mor-track-bg: rgba(24, 24, 28, 0.06);
-      --mor-track-border: rgba(24, 24, 28, 0.08);
-      --mor-pill-bg: #FFFFFF;
-      --mor-pill-border: rgba(24, 24, 28, 0.08);
-      --mor-pill-shadow:
-        0 1px 2px rgba(20, 18, 16, 0.08),
-        0 3px 8px -2px rgba(20, 18, 16, 0.10);
-
-      --mor-tab-fg: #54545E;
-      --mor-tab-fg-hover: #18181C;
-      --mor-tab-fg-active: #141418;
-      --mor-keycap-bg: rgba(24, 24, 28, 0.05);
-      --mor-keycap-border: rgba(24, 24, 28, 0.11);
-      --mor-keycap-fg: #5C5C68;
-
-      --mor-focus: #2563EB;
-      --mor-cold-dot: #5E98D4;
-      --mor-hot-dot: #D66F38;
-      --mor-radius-vessel: 24px;
-      --mor-radius-stage: 16px;
+      --mor-popover-bg: rgba(14, 15, 21, 0.78);
+      --mor-popover-border: rgba(255, 255, 255, 0.12);
+      --mor-focus: #7ab8ff;
     }
+  }
 
-    html[data-theme="dark"] {
-      --mor-bg: #0A0B0E;
-      --mor-bg-accent-cool: rgba(96, 146, 212, 0.12);
-      --mor-bg-accent-warm: rgba(218, 118, 62, 0.12);
-      --mor-vessel-bg: #12141A;
-      --mor-vessel-border: rgba(255, 255, 255, 0.09);
-      --mor-vessel-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.03) inset,
-        0 24px 64px -20px rgba(0, 0, 0, 0.72),
-        0 6px 20px -8px rgba(0, 0, 0, 0.55);
+  html[data-theme="light"] {
+    color-scheme: light;
+    --mor-popover-bg: rgba(24, 24, 32, 0.70);
+    --mor-popover-border: rgba(255, 255, 255, 0.16);
+    --mor-focus: #93c5fd;
+  }
 
-      --mor-fg: #F2F3F7;
-      --mor-fg-secondary: #B4B8C6;
-      --mor-fg-muted: #8E93A4;
-      --mor-divider: rgba(255, 255, 255, 0.08);
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --mor-popover-bg: rgba(14, 15, 21, 0.78);
+    --mor-popover-border: rgba(255, 255, 255, 0.12);
+    --mor-focus: #7ab8ff;
+  }
 
-      --mor-track-bg: rgba(255, 255, 255, 0.05);
-      --mor-track-border: rgba(255, 255, 255, 0.08);
-      --mor-pill-bg: rgba(255, 255, 255, 0.13);
-      --mor-pill-border: rgba(255, 255, 255, 0.16);
-      --mor-pill-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.12) inset,
-        0 4px 12px -4px rgba(0, 0, 0, 0.48);
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
-      --mor-tab-fg: #9A9FB0;
-      --mor-tab-fg-hover: #E6E8F0;
-      --mor-tab-fg-active: #FFFFFF;
-      --mor-keycap-bg: rgba(255, 255, 255, 0.06);
-      --mor-keycap-border: rgba(255, 255, 255, 0.12);
-      --mor-keycap-fg: #9DA2B4;
+  [hidden] {
+    display: none !important;
+  }
 
-      --mor-focus: #7AB4FF;
-      --mor-cold-dot: #8BC2F8;
-      --mor-hot-dot: #F29258;
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--mor-stage-bg);
+    font-family: var(--mor-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+  }
+
+  .mor-font-warm {
+    position: fixed;
+    top: -10px;
+    left: -10px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .mor-viewport {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--mor-stage-bg);
+    isolation: isolate;
+  }
+
+  .mor-backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 52%;
+    display: block;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    z-index: 0;
+  }
+
+  .mor-scrim {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 92px;
+    background: var(--mor-scrim);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .mor-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 2;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .mor-canvas.mor-dragging {
+    cursor: grabbing;
+  }
+
+  .mor-controls {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    padding: 0 22px 20px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    pointer-events: none;
+  }
+
+  .mor-readout-wrap {
+    justify-self: start;
+    min-width: 0;
+  }
+
+  .mor-readout {
+    font-family: var(--mor-mono);
+    font-size: 10.5px;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0.055em;
+    text-transform: uppercase;
+    color: var(--mor-readout-fg);
+    font-variant-numeric: tabular-nums; /* tnum-checked: monospace digits and decimal dot verified clean */
+    white-space: nowrap;
+    padding-top: 1px;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  }
+
+  .mor-modes {
+    justify-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: auto;
+  }
+
+  .mor-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: 1px solid var(--mor-btn-border);
+    background: var(--mor-btn-bg);
+    color: var(--mor-btn-fg);
+    font-family: var(--mor-sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.005em;
+    cursor: pointer;
+    backdrop-filter: blur(14px) saturate(125%);
+    -webkit-backdrop-filter: blur(14px) saturate(125%);
+    transition:
+      background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .mor-btn:hover {
+      background: var(--mor-btn-hover);
+      color: var(--mor-btn-active-fg);
     }
+  }
 
-    *,
-    *::before,
-    *::after {
-      box-sizing: border-box;
-    }
+  .mor-btn:active {
+    transform: scale(0.965);
+  }
 
-    [hidden] {
-      display: none !important;
-    }
+  .mor-btn[aria-checked="true"],
+  .mor-btn[aria-expanded="true"] {
+    background: var(--mor-btn-active);
+    border-color: var(--mor-btn-active-border);
+    color: var(--mor-btn-active-fg);
+  }
 
-    html,
-    body {
-      margin: 0;
-      padding: 0;
-      min-height: 100%;
-      width: 100%;
-      overflow-x: hidden;
-      font-family: var(--mor-sans);
-      color: var(--mor-fg);
-      background-color: var(--mor-bg);
-      -webkit-font-smoothing: antialiased;
-      text-rendering: optimizeLegibility;
-    }
+  .mor-btn:focus-visible,
+  .mor-slider:focus-visible {
+    outline: 2px solid var(--mor-focus);
+    outline-offset: 2px;
+  }
 
-    .mor-page {
-      position: relative;
-      min-height: 100dvh;
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 18px 16px;
-      background-image:
-        radial-gradient(62% 54% at 22% 18%, var(--mor-bg-accent-cool), transparent 72%),
-        radial-gradient(58% 52% at 80% 82%, var(--mor-bg-accent-warm), transparent 72%);
-    }
+  .mor-tune-wrap {
+    justify-self: end;
+    position: relative;
+    pointer-events: auto;
+  }
 
-    .mor-vessel {
-      width: min(676px, calc(100vw - 32px));
-      padding: 8px;
-      border-radius: var(--mor-radius-vessel);
-      background: var(--mor-vessel-bg);
-      border: 1px solid var(--mor-vessel-border);
-      box-shadow: var(--mor-vessel-shadow);
-      display: flex;
-      flex-direction: column;
-      gap: 0;
-    }
+  .mor-tune-btn {
+    padding: 0 11px;
+  }
 
-    /* theme: fixed — atmospheric desert dusk artwork stays dark in both outer themes */
-    .mor-stage {
-      position: relative;
-      width: 100%;
-      height: clamp(232px, 59vh, 344px);
-      border-radius: var(--mor-radius-stage);
-      overflow: hidden;
-      background: #0D111C;
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.09) inset,
-        0 10px 24px -14px rgba(0, 0, 0, 0.65);
-      cursor: grab;
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-    }
+  .mor-popover {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    width: 220px;
+    padding: 12px 14px 13px;
+    border-radius: 12px;
+    border: 1px solid var(--mor-popover-border);
+    background: var(--mor-popover-bg);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    box-shadow:
+      0 12px 32px rgba(0, 0, 0, 0.36),
+      0 1px 0 rgba(255, 255, 255, 0.07) inset;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transform-origin: bottom right;
+    animation: morPopIn 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
 
-    .mor-stage.mor-dragging {
-      cursor: grabbing;
-    }
-
-    .mor-canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-
-    /* theme: fixed — subtle telemetry HUD tucked cleanly at top-right of dark viewport */
-    .mor-hud {
-      position: absolute;
-      top: 12px;
-      left: 14px;
-      right: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      pointer-events: none;
-      z-index: 2;
-    }
-
-    .mor-hud-metals {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-family: var(--mor-mono);
-      font-size: 10.5px;
-      font-weight: 500;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: rgba(235, 240, 250, 0.72);
-      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
-    }
-
-    .mor-metal-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-
-    .mor-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      flex: none;
-    }
-
-    .mor-dot-cold {
-      background: #9CD0FF;
-      box-shadow: 0 0 8px rgba(156, 208, 255, 0.65);
-    }
-
-    .mor-dot-hot {
-      background: #F4975C;
-      box-shadow: 0 0 8px rgba(244, 151, 92, 0.65);
-    }
-
-    .mor-hud-telemetry {
-      font-family: var(--mor-mono);
-      font-size: 10.5px;
-      font-weight: 500;
-      letter-spacing: 0.07em;
-      text-transform: uppercase;
-      color: rgba(244, 246, 252, 0.84);
-      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      min-width: 0;
-    }
-
-    .mor-footer {
-      padding: 13px 12px 7px;
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
-    }
-
-    .mor-readout-row {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 14px;
-      min-width: 0;
-    }
-
-    .mor-caption {
-      margin: 0;
-      font-family: var(--mor-serif);
-      font-style: italic;
-      font-weight: 400;
-      font-size: 15.5px;
-      line-height: 1.38;
-      color: var(--mor-fg);
-      letter-spacing: -0.005em;
-      transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-      min-width: 0;
-    }
-
-    .mor-caption.mor-caption-swap {
+  @keyframes morPopIn {
+    from {
       opacity: 0;
-      transform: translateY(3px);
+      transform: translateY(4px) scale(0.97);
     }
-
-    .mor-metric-pill {
-      flex: none;
-      font-family: var(--mor-mono);
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: 0.04em;
-      color: var(--mor-fg-secondary);
-      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-      white-space: nowrap;
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
     }
+  }
 
+  .mor-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .mor-field-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mor-field-label {
+    font-family: var(--mor-sans);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--mor-popover-fg);
+    letter-spacing: -0.005em;
+  }
+
+  .mor-field-val {
+    font-family: var(--mor-mono);
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--mor-popover-muted);
+    font-variant-numeric: tabular-nums; /* tnum-checked: monospace digits verified clean */
+  }
+
+  .mor-slider {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    height: 16px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    border-radius: 999px;
+  }
+
+  .mor-slider::-webkit-slider-runnable-track {
+    height: 2px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      var(--mor-slider-fill) 0%,
+      var(--mor-slider-fill) var(--mor-pct, 50%),
+      var(--mor-slider-track) var(--mor-pct, 50%),
+      var(--mor-slider-track) 100%
+    );
+  }
+
+  .mor-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 11px;
+    height: 11px;
+    margin-top: -4.5px;
+    border-radius: 50%;
+    background: var(--mor-slider-thumb);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
+    border: 0;
+  }
+
+  .mor-slider::-moz-range-track {
+    height: 2px;
+    border-radius: 999px;
+    background: var(--mor-slider-track);
+  }
+
+  .mor-slider::-moz-range-progress {
+    height: 2px;
+    border-radius: 999px;
+    background: var(--mor-slider-fill);
+  }
+
+  .mor-slider::-moz-range-thumb {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--mor-slider-thumb);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
+    border: 0;
+  }
+
+  @media (max-width: 680px) {
     .mor-controls {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding-top: 10px;
-      border-top: 1px solid var(--mor-divider);
+      padding: 0 14px 16px;
+      grid-template-columns: 1fr auto;
+      grid-template-rows: auto auto;
+      gap: 9px 10px;
     }
 
-    .mor-switcher {
-      position: relative;
-      display: inline-grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      align-items: center;
-      padding: 3px;
-      border-radius: 999px;
-      background: var(--mor-track-bg);
-      border: 1px solid var(--mor-track-border);
-      min-width: 0;
-    }
-
-    .mor-pill {
-      position: absolute;
-      top: 3px;
-      left: 3px;
-      height: calc(100% - 6px);
-      width: calc((100% - 6px) / 3);
-      border-radius: 999px;
-      background: var(--mor-pill-bg);
-      border: 1px solid var(--mor-pill-border);
-      box-shadow: var(--mor-pill-shadow);
-      pointer-events: none;
-      will-change: transform;
-      transform: translate3d(0, 0, 0);
-    }
-
-    .mor-tab {
-      position: relative;
-      z-index: 1;
-      appearance: none;
-      border: 0;
-      background: transparent;
-      margin: 0;
-      padding: 6px 16px;
-      min-height: 30px;
-      border-radius: 999px;
-      font-family: var(--mor-sans);
-      font-size: 13px;
-      font-weight: 500;
-      line-height: 1;
-      letter-spacing: -0.01em;
-      color: var(--mor-tab-fg);
-      cursor: pointer;
-      white-space: nowrap;
-      transition: color 160ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .mor-tab:active {
-      transform: scale(0.96);
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      .mor-tab:hover {
-        color: var(--mor-tab-fg-hover);
-      }
-    }
-
-    .mor-tab[aria-checked="true"] {
-      color: var(--mor-tab-fg-active);
-      font-weight: 600;
-    }
-
-    .mor-tab:focus-visible {
-      outline: 2px solid var(--mor-focus);
-      outline-offset: 2px;
-    }
-
-    .mor-stage:focus-visible {
-      outline: 2px solid var(--mor-focus);
-      outline-offset: 2px;
-    }
-
-    .mor-hints {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-family: var(--mor-sans);
-      font-size: 11.5px;
-      font-weight: 400;
-      color: var(--mor-fg-muted);
-      white-space: nowrap;
-    }
-
-    .mor-hint-group {
-      display: inline-flex;
-      align-items: center;
+    .mor-modes {
+      grid-column: 1;
+      grid-row: 1;
+      justify-self: start;
       gap: 5px;
     }
 
-    .mor-kbd {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 20px;
-      height: 20px;
-      padding: 0 5px;
-      border-radius: 5px;
-      background: var(--mor-keycap-bg);
-      border: 1px solid var(--mor-keycap-border);
-      font-family: var(--mor-mono);
-      font-size: 10.5px;
-      font-weight: 500;
-      line-height: 1;
-      color: var(--mor-keycap-fg);
-      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+    .mor-tune-wrap {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: end;
     }
 
-    /* Hidden font warming spans */
-    .mor-font-warm {
-      position: fixed;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      opacity: 0;
-      pointer-events: none;
-      white-space: nowrap;
-      left: -9999px;
-      top: 0;
+    .mor-readout-wrap {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      justify-self: center;
     }
 
-    .mor-warm-i4 { font-family: var(--mor-sans); font-weight: 400; }
-    .mor-warm-i5 { font-family: var(--mor-sans); font-weight: 500; }
-    .mor-warm-i6 { font-family: var(--mor-sans); font-weight: 600; }
-    .mor-warm-m4 { font-family: var(--mor-mono); font-weight: 400; }
-    .mor-warm-m5 { font-family: var(--mor-mono); font-weight: 500; }
-    .mor-warm-n4 { font-family: var(--mor-serif); font-weight: 400; font-style: normal; }
-    .mor-warm-n4i { font-family: var(--mor-serif); font-weight: 400; font-style: italic; }
-
-    @media (max-width: 580px) {
-      .mor-page {
-        padding: 14px 12px;
-      }
-
-      .mor-vessel {
-        width: calc(100vw - 24px);
-        padding: 6px;
-        border-radius: 20px;
-      }
-
-      .mor-stage {
-        height: 244px;
-        border-radius: 14px;
-      }
-
-      .mor-hud-metals {
-        display: none;
-      }
-
-      .mor-hud {
-        justify-content: flex-end;
-      }
-
-      .mor-footer {
-        padding: 11px 8px 6px;
-        gap: 10px;
-      }
-
-      .mor-readout-row {
-        flex-direction: column;
-        gap: 5px;
-      }
-
-      .mor-caption {
-        font-size: 14.5px;
-      }
-
-      .mor-controls {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 8px;
-      }
-
-      .mor-switcher {
-        width: 100%;
-      }
-
-      .mor-tab {
-        padding: 7px 8px;
-        font-size: 12.5px;
-      }
-
-      .mor-hints {
-        justify-content: center;
-      }
+    .mor-readout {
+      font-size: 9.5px;
+      letter-spacing: 0.045em;
     }
 
-    @media (prefers-reduced-motion: reduce) {
-      .mor-caption,
-      .mor-tab {
-        transition: none;
-      }
+    .mor-btn {
+      height: 28px;
+      padding: 0 10px;
+      font-size: 11px;
     }
-  </style>
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mor-btn,
+    .mor-popover {
+      transition: none;
+      animation: none;
+    }
+  }
+</style>
 </head>
 <body>
   <div class="mor-font-warm" aria-hidden="true">
-    <span class="mor-warm-i4">Joint</span>
-    <span class="mor-warm-i5">Separated</span>
-    <span class="mor-warm-i6">Rotating</span>
-    <span class="mor-warm-m4">1.56R</span>
-    <span class="mor-warm-m5">REACTION 86%</span>
-    <span class="mor-warm-n4">Metal</span>
-    <span class="mor-warm-n4i">pools</span>
+    <span style="font-family: Inter; font-weight: 400;">Joint</span>
+    <span style="font-family: Inter; font-weight: 500;">Separated</span>
+    <span style="font-family: Inter; font-weight: 600;">Rotating</span>
+    <span style="font-family: 'JetBrains Mono'; font-weight: 400;">0.65R</span>
+    <span style="font-family: 'JetBrains Mono'; font-weight: 500;">1.30</span>
   </div>
 
-  <main class="mor-page">
-    <section class="mor-vessel" aria-label="Liquid metal orbs simulation">
-      <div
-        class="mor-stage"
-        id="mor-stage"
-        tabindex="0"
-        role="img"
-        aria-label="Two liquid-metal spheres, one cool titanium and one molten copper, suspended over a twilight desert horizon"
-      >
-        <canvas class="mor-canvas" id="mor-canvas"></canvas>
-        <div class="mor-hud" aria-hidden="true">
-          <div class="mor-hud-metals">
-            <span class="mor-metal-tag"><span class="mor-dot mor-dot-cold"></span>Ti-6Al</span>
-            <span class="mor-metal-tag"><span class="mor-dot mor-dot-hot"></span>Cu-99</span>
-          </div>
-          <div class="mor-hud-telemetry" id="mor-hud-telemetry">2.00R APART · REACTION 75% · POOLED</div>
-        </div>
+  <main class="mor-viewport">
+    <img
+      class="mor-backdrop"
+      id="morBackdrop"
+      src="assets/desert-dusk.webp"
+      alt="Twilight desert dunes and volcanic mountain ridge under a calm dusk sky"
+      decoding="async"
+    >
+    <div class="mor-scrim" aria-hidden="true"></div>
+    <canvas class="mor-canvas" id="morCanvas" aria-label="Interactive liquid-metal orbs pooling over a dusk desert"></canvas>
+
+    <div class="mor-controls">
+      <div class="mor-readout-wrap">
+        <div class="mor-readout" id="morReadout" role="status" aria-live="off">0.65R APART &middot; REACTION 97% &middot; THRESHOLD 1.30</div>
       </div>
 
-      <div class="mor-footer">
-        <div class="mor-readout-row">
-          <p class="mor-caption" id="mor-caption" aria-live="polite">
-            Cold titanium and molten copper pool past the threshold into one meniscus.
-          </p>
-          <span class="mor-metric-pill" id="mor-metric-pill">k = 0.48 · 75%</span>
-        </div>
-
-        <div class="mor-controls">
-          <div class="mor-switcher" id="mor-switcher" role="radiogroup" aria-label="Orb pooling mode">
-            <div class="mor-pill" id="mor-pill" aria-hidden="true"></div>
-            <button type="button" class="mor-tab" role="radio" data-mode="joint" aria-checked="true">Joint</button>
-            <button type="button" class="mor-tab" role="radio" data-mode="separated" aria-checked="false">Separated</button>
-            <button type="button" class="mor-tab" role="radio" data-mode="rotating" aria-checked="false">Rotating</button>
-          </div>
-
-          <div class="mor-hints" aria-hidden="true">
-            <span class="mor-hint-group"><kbd class="mor-kbd">1–3</kbd><span>Mode</span></span>
-            <span class="mor-hint-group"><kbd class="mor-kbd">Drag</kbd><span>Tilt horizon</span></span>
-          </div>
-        </div>
+      <div class="mor-modes" role="radiogroup" aria-label="Orb formation">
+        <button type="button" class="mor-btn" role="radio" aria-checked="true" data-mode="joint">Joint</button>
+        <button type="button" class="mor-btn" role="radio" aria-checked="false" data-mode="separated">Separated</button>
+        <button type="button" class="mor-btn" role="radio" aria-checked="false" data-mode="rotating">Rotating</button>
       </div>
-    </section>
+
+      <div class="mor-tune-wrap">
+        <div class="mor-popover" id="morPopover" role="dialog" aria-label="Orb parameters" hidden>
+          <div class="mor-field">
+            <div class="mor-field-head">
+              <label class="mor-field-label" for="morSepSlider">Separation</label>
+              <span class="mor-field-val" id="morSepVal">0.65R</span>
+            </div>
+            <input class="mor-slider" id="morSepSlider" type="range" min="0.40" max="4.20" step="0.01" value="0.65">
+          </div>
+          <div class="mor-field">
+            <div class="mor-field-head">
+              <label class="mor-field-label" for="morThrSlider">Threshold</label>
+              <span class="mor-field-val" id="morThrVal">1.30</span>
+            </div>
+            <input class="mor-slider" id="morThrSlider" type="range" min="0.85" max="1.95" step="0.01" value="1.30">
+          </div>
+        </div>
+        <button type="button" class="mor-btn mor-tune-btn" id="morTuneBtn" aria-expanded="false" aria-controls="morPopover">Tune</button>
+      </div>
+    </div>
   </main>
 
-  <script>
-    (function () {
-      'use strict';
+<script>
+(() => {
+  'use strict';
 
-      // Warm declared Google Fonts explicitly
-      if (document.fonts && document.fonts.load) {
-        [
-          '400 14px Inter',
-          '500 14px Inter',
-          '600 14px Inter',
-          '400 12px "JetBrains Mono"',
-          '500 12px "JetBrains Mono"',
-          '400 16px Newsreader',
-          'italic 400 16px Newsreader'
-        ].forEach(function (spec) {
-          document.fonts.load(spec).catch(function () {});
-        });
+  const params = new URLSearchParams(location.search);
+  const queryStill = params.has('still') || params.get('static') === '1' || params.get('still') === '1';
+  const queryMode = (params.get('mode') || 'joint').toLowerCase();
+  const initialMode = ['joint', 'separated', 'rotating'].includes(queryMode) ? queryMode : 'joint';
+  const querySep = parseFloat(params.get('sep'));
+  const queryThr = parseFloat(params.get('threshold'));
+  const queryPhase = parseFloat(params.get('phase'));
+
+  const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedMotion = reducedMq.matches;
+  const onReducedChange = (e) => {
+    reducedMotion = e.matches;
+    if (reducedMotion) {
+      stopLoop();
+      renderFrame();
+    } else if (state.mode === 'rotating' && !queryStill) {
+      wake();
+    }
+  };
+  if (reducedMq.addEventListener) reducedMq.addEventListener('change', onReducedChange);
+  else if (reducedMq.addListener) reducedMq.addListener(onReducedChange);
+
+  const canvas = document.getElementById('morCanvas');
+  const backdrop = document.getElementById('morBackdrop');
+  const readoutEl = document.getElementById('morReadout');
+  const modeBtns = [...document.querySelectorAll('.mor-modes [data-mode]')];
+  const tuneBtn = document.getElementById('morTuneBtn');
+  const popover = document.getElementById('morPopover');
+  const sepSlider = document.getElementById('morSepSlider');
+  const thrSlider = document.getElementById('morThrSlider');
+  const sepValEl = document.getElementById('morSepVal');
+  const thrValEl = document.getElementById('morThrVal');
+
+  // Pre-warm webfonts
+  if (document.fonts && document.fonts.load) {
+    Promise.allSettled([
+      document.fonts.load('400 12px Inter'),
+      document.fonts.load('500 12px Inter'),
+      document.fonts.load('600 12px Inter'),
+      document.fonts.load('400 11px "JetBrains Mono"'),
+      document.fonts.load('500 11px "JetBrains Mono"')
+    ]).catch(() => {});
+  }
+
+  // Physics constants
+  const SPRING_K = 160;
+  const SPRING_D = 20;
+  const FIXED_DT = 1 / 180;
+  const SETTLE_EPS = 0.00025;
+  const MODE_PRESETS = {
+    joint: { sep: 0.65, angle: 0.0 },
+    separated: { sep: 3.45, angle: 0.0 },
+    rotating: { sep: 1.92, angle: 0.88 }
+  };
+
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+  // World geometry: R is single-orb radius in world units; camera z = 4.2, fl = 2.15
+  const ORB_R = 0.212;
+  const ORB_CENTER_Y_SHIFT = -0.055; // Nestles bubble right over the dark volcanic mountain ridge
+
+  const initSep = Number.isFinite(querySep)
+    ? clamp(querySep, 0.40, 4.20)
+    : MODE_PRESETS[initialMode].sep;
+  const initThr = Number.isFinite(queryThr)
+    ? clamp(queryThr, 0.85, 1.95)
+    : 1.30;
+  const initAngle = Number.isFinite(queryPhase)
+    ? queryPhase
+    : (initialMode === 'rotating' ? MODE_PRESETS.rotating.angle : 0.0);
+
+  // State: orb offsets in radius units relative to center
+  const halfInit = initSep * 0.5;
+  const state = {
+    mode: initialMode,
+    threshold: initThr,
+    targetThr: initThr,
+    velThr: 0,
+
+    // Target separation (radius units)
+    targetSep: initSep,
+    customSep: Number.isFinite(querySep),
+
+    // Orb positions in R-units (so dist(A, B) in R-units == apartR)
+    ax: -Math.cos(initAngle) * halfInit,
+    ay: -Math.sin(initAngle) * halfInit,
+    bx: Math.cos(initAngle) * halfInit,
+    by: Math.sin(initAngle) * halfInit,
+    vax: 0, vay: 0,
+    vbx: 0, vby: 0,
+
+    // Orbital & shader animation time (settled to an expressive plasma swirl composition)
+    orbitAngle: initAngle,
+    swirlTime: 2.38,
+
+    // Dragging state
+    dragging: false,
+    dragOrb: null, // 'a' or 'b'
+    dragPointerId: null,
+    dragWorldX: 0,
+    dragWorldY: 0,
+
+    // Loop control
+    rafId: 0,
+    lastTs: 0,
+    accum: 0
+  };
+
+  function computeReaction(apartR, threshold) {
+    // 0.65R @ 1.30 -> 97%, 1.00R @ 1.30 -> 90%, 2.30R @ 1.30 -> 40%, 3.45R @ 1.30 -> 3%
+    const reach = threshold * 2.42;
+    const norm = clamp(1.0 - Math.max(0, apartR - 0.58) / reach, 0, 1);
+    const shaped = Math.pow(norm, 1.18);
+    return clamp(shaped, 0, 1);
+  }
+
+  function currentApartR() {
+    const dx = state.bx - state.ax;
+    const dy = state.by - state.ay;
+    return Math.hypot(dx, dy);
+  }
+
+  function syncSliderVisual(input) {
+    const min = parseFloat(input.min);
+    const max = parseFloat(input.max);
+    const val = parseFloat(input.value);
+    const pct = ((val - min) / (max - min)) * 100;
+    input.style.setProperty('--mor-pct', `${pct.toFixed(1)}%`);
+  }
+
+  function updateUI() {
+    const apartR = currentApartR();
+    const reaction = computeReaction(apartR, state.threshold);
+    const pct = Math.round(reaction * 100);
+    const text = `${apartR.toFixed(2)}R APART \u00B7 REACTION ${pct}% \u00B7 THRESHOLD ${state.threshold.toFixed(2)}`;
+    if (readoutEl.textContent !== text) readoutEl.textContent = text;
+
+    const clampedSep = clamp(apartR, 0.40, 4.20);
+    if (document.activeElement !== sepSlider) {
+      sepSlider.value = clampedSep.toFixed(2);
+      syncSliderVisual(sepSlider);
+    }
+    sepValEl.textContent = `${clampedSep.toFixed(2)}R`;
+
+    if (document.activeElement !== thrSlider) {
+      thrSlider.value = state.threshold.toFixed(2);
+      syncSliderVisual(thrSlider);
+    }
+    thrValEl.textContent = state.threshold.toFixed(2);
+  }
+
+  function syncModeButtons() {
+    for (const btn of modeBtns) {
+      const active = btn.dataset.mode === state.mode;
+      btn.setAttribute('aria-checked', String(active));
+    }
+  }
+
+  // -------------------- WebGL2 Renderer (+ Canvas 2D Fallback) --------------------
+  const VERT_SRC = `#version 300 es
+  const vec2 POS[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+  void main() {
+    gl_Position = vec4(POS[gl_VertexID], 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  uniform vec2 uRes;
+  uniform vec2 uOrbA;       // Cold orb center in world XY
+  uniform vec2 uOrbB;       // Hot orb center in world XY
+  uniform float uRadius;    // Base orb radius
+  uniform float uThreshold; // Smoothness threshold (default 1.30)
+  uniform float uReaction;  // Reaction factor [0..1]
+  uniform float uTime;      // Internal caustic phase
+  uniform float uHasBgTex;  // 1.0 if desert-dusk.webp uploaded cleanly to WebGL
+  uniform vec4 uBgTransform;// object-fit: cover UV transform (sx, sy, ox, oy)
+  uniform sampler2D uBgTex;
+
+  out vec4 fragColor;
+
+  mat2 rot2(float a) {
+    float c = cos(a), s = sin(a);
+    return mat2(c, -s, s, c);
+  }
+
+  // Smooth cubic polynomial minimum returning vec2(dist, blend)
+  vec2 sminCubic(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / max(k, 1e-4);
+    float m = h * h * h * 0.5;
+    float s = m * k * (1.0 / 3.0);
+    return (a < b) ? vec2(a - s, m) : vec2(b - s, 1.0 - m);
+  }
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float noise1D(float x) {
+    float i = floor(x);
+    float f = fract(x);
+    float u = f * f * (3.0 - 2.0 * f);
+    return mix(hash12(vec2(i, 1.7)), hash12(vec2(i + 1.0, 1.7)), u);
+  }
+
+  float fbmRidge(float x) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += a * (1.0 - abs(noise1D(x) * 2.0 - 1.0));
+      x *= 2.07;
+      a *= 0.48;
+    }
+    return v;
+  }
+
+  // Procedural dusk desert match for file:// fallback when texImage2D is blocked
+  vec3 sampleProceduralDusk(vec2 uv) {
+    uv = clamp(uv, vec2(0.0), vec2(1.0));
+    // Twilight sky gradient matching desert-dusk.webp
+    vec3 zenith = vec3(0.035, 0.042, 0.075);
+    vec3 midSky = vec3(0.145, 0.132, 0.188);
+    vec3 horizon = vec3(0.365, 0.295, 0.335);
+    vec3 warmSide = vec3(0.455, 0.360, 0.375);
+
+    float skyT = smoothstep(0.36, 0.98, uv.y);
+    vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.42, skyT));
+    sky = mix(sky, zenith, smoothstep(0.35, 1.0, skyT));
+    sky = mix(sky, warmSide, smoothstep(0.30, 1.0, uv.x) * (1.0 - smoothstep(0.38, 0.72, uv.y)) * 0.55);
+
+    // Distant volcanic mountain ridge
+    float mFar = 0.39 + 0.095 * fbmRidge(uv.x * 4.2 + 1.1) + 0.03 * sin(uv.x * 9.0 + 0.5);
+    float mNear = 0.33 + 0.075 * fbmRidge(uv.x * 7.8 + 4.3);
+    vec3 col = sky;
+
+    float farMask = smoothstep(mFar + 0.008, mFar - 0.006, uv.y);
+    vec3 farCol = mix(vec3(0.11, 0.095, 0.125), vec3(0.19, 0.16, 0.19), smoothstep(0.30, mFar, uv.y));
+    col = mix(col, farCol, farMask);
+
+    float nearMask = smoothstep(mNear + 0.006, mNear - 0.006, uv.y);
+    float ridgeLit = 0.5 + 0.5 * sin(uv.x * 38.0 + uv.y * 16.0);
+    vec3 nearCol = mix(vec3(0.065, 0.060, 0.075), vec3(0.14, 0.125, 0.145), ridgeLit * 0.45);
+    col = mix(col, nearCol, nearMask);
+
+    // Sweeping foreground sand dunes
+    float dune1 = 0.27 + 0.055 * sin(uv.x * 5.2 - 0.9) + 0.025 * cos(uv.x * 11.0);
+    float duneMask = smoothstep(dune1 + 0.005, dune1 - 0.005, uv.y);
+    float crestLight = smoothstep(dune1 - 0.08, dune1, uv.y) * smoothstep(0.18, 0.62, uv.x);
+    vec3 duneCol = mix(vec3(0.135, 0.130, 0.155), vec3(0.32, 0.275, 0.295), crestLight * 0.72);
+    col = mix(col, duneCol, duneMask);
+
+    return col;
+  }
+
+  vec3 sampleBackdrop(vec2 screenUv) {
+    if (uHasBgTex > 0.5) {
+      vec2 bgUv = vec2(screenUv.x, 1.0 - screenUv.y);
+      bgUv = bgUv * uBgTransform.xy + uBgTransform.zw;
+      bgUv = clamp(bgUv, vec2(0.002), vec2(0.998));
+      return texture(uBgTex, bgUv).rgb;
+    }
+    return sampleProceduralDusk(screenUv);
+  }
+
+  // Smooth 3D gyroid field for silky looping caustic filaments (zero grain)
+  float gyroid(vec3 p) {
+    return dot(sin(p), cos(p.yzx));
+  }
+
+  // Metaball SDF returning vec2(signedDist, hotBlend)
+  vec2 mapScene(vec3 p) {
+    // Surface-tension rounding: when deeply pooled (reaction -> 1), droplets pull tighter into a near-sphere (page.png)
+    vec2 mid2 = 0.5 * (uOrbA + uOrbB);
+    float tensionPull = smoothstep(0.84, 0.99, uReaction) * 0.42;
+    vec2 pA = mix(uOrbA, mid2, tensionPull);
+    vec2 pB = mix(uOrbB, mid2, tensionPull);
+
+    float rEff = uRadius * (1.0 - 0.065 * uReaction);
+    float dA = length(p - vec3(pA, 0.0)) - rEff;
+    float dB = length(p - vec3(pB, 0.0)) - rEff;
+    float k = uRadius * 1.16 * (uThreshold / 1.30);
+    return sminCubic(dA, dB, k);
+  }
+
+  vec3 calcNormal(vec3 p) {
+    vec2 e = vec2(0.0014, 0.0);
+    return normalize(vec3(
+      mapScene(p + e.xyy).x - mapScene(p - e.xyy).x,
+      mapScene(p + e.yxy).x - mapScene(p - e.yxy).x,
+      mapScene(p + e.yyx).x - mapScene(p - e.yyx).x
+    ));
+  }
+
+  // Smooth 3-shell optical caustic evaluation (ZERO raymarch slicing / ZERO onion-ring stripes!)
+  // Produces velvety continuous liquid-plasma loops over deep obsidian crystal (page.png, t0-t2.png)
+  vec4 sampleCoreVolume(vec3 pHit, vec3 rdIn, float thickEst, vec3 N) {
+    vec2 mid2 = 0.5 * (uOrbA + uOrbB);
+    vec2 axisVec = uOrbB - uOrbA;
+    float axisLen = length(axisVec);
+    vec2 axisDir = (axisLen > 1e-4) ? (axisVec / axisLen) : vec2(1.0, 0.0);
+    vec2 perpDir = vec2(-axisDir.y, axisDir.x);
+
+    float poolWeight = smoothstep(0.40, 0.96, uReaction);
+    float t = uTime;
+
+    vec3 accumColor = vec3(0.0);
+    float accumAlpha = 0.0;
+
+    // 4 continuous optical depth shells inside the refracted crystal volume
+    const float DEPTHS[4] = float[4](0.20, 0.42, 0.64, 0.84);
+    const float WEIGHTS[4] = float[4](0.46, 0.58, 0.42, 0.24);
+
+    for (int i = 0; i < 4; i++) {
+      vec3 q = pHit + rdIn * (DEPTHS[i] * thickEst);
+      vec2 sdf = mapScene(q);
+      if (sdf.x > 0.02) continue;
+
+      float wallFade = smoothstep(0.015, -0.055, sdf.x);
+
+      vec3 relA = (q - vec3(uOrbA, 0.0)) / uRadius;
+      vec3 relB = (q - vec3(uOrbB, 0.0)) / uRadius;
+      vec3 relM = (q - vec3(mid2, 0.0)) / uRadius;
+
+      float rA = length(relA);
+      float rB = length(relB);
+      float rM = length(relM);
+
+      // Smooth continuous blend between orbA and orbB coordinates (ZERO ternary seam at midpoint!)
+      float sideW = smoothstep(-0.42, 0.42, rA - rB);
+      // Give cold orb and hot orb distinct 3D orientations when separated so they aren't identical twins
+      vec3 rotA = vec3(rot2(0.55) * relA.xy, relA.z);
+      vec3 rotB = vec3(rot2(-0.82) * relB.xy, relB.z + 0.65);
+      vec3 orbLocal = mix(rotA, rotB, sideW);
+      vec3 baseCoord = mix(orbLocal, relM * 1.38, poolWeight);
+      // Slight radial spherical bend so separated filaments form organic closed 3D loops (t2.png)
+      vec3 fq = baseCoord + vec3(0.0, 0.0, float(i) * 0.12);
+      fq.xz = rot2(0.45 * (1.0 - poolWeight) + float(i) * 0.08) * fq.xz;
+
+      // Organic fluid vortex swirl around the core center
+      float swirlAng = (0.72 + 0.68 * poolWeight) * exp(-length(fq.xy) * 0.78) + 0.32;
+      fq.xy = rot2(swirlAng) * fq.xy;
+
+      // Sculptural low-frequency 3D domain-warped gyroid -> bold looping molten caustic bands
+      vec3 warp = vec3(
+        gyroid(fq * 1.85 + vec3(0.42, t * 0.30, -0.52)),
+        gyroid(fq * 1.85 + vec3(-1.08, 0.74, t * 0.26)),
+        gyroid(fq * 1.85 + vec3(0.86, -t * 0.28, 1.15))
+      );
+
+      float g1 = gyroid(fq * 2.25 + warp * 0.96 + vec3(0.18, t * 0.16, 0.40));
+      float g2 = gyroid(fq * 3.05 - warp * 0.62 + vec3(1.65, -t * 0.14, -0.65));
+
+      // Silky C-infinity Gaussian ribbon profile
+      float ribWide = exp(-g1 * g1 * 5.2);
+      float ribHot  = exp(-g1 * g1 * 19.0);
+      float ribSub  = exp(-g2 * g2 * 8.2) * 0.40;
+      float band = ribWide * 0.84 + ribHot * 0.96 + ribSub;
+
+      // Confinement envelopes:
+      // - Separated (t2.png): luminous loops wrap richly across each individual sphere
+      // - Pooled (page.png / t1.png): compact jewel-like swirling core inside a clean clear-glass halo!
+      float sepEnv = max(smoothstep(1.02, 0.18, rA), smoothstep(1.02, 0.18, rB));
+      float poolEnv = smoothstep(0.66, 0.19, rM);
+
+      // Iconic dark obsidian vortex center eye (page.png & t1.png)
+      vec2 eyeOffset = relM.xy + warp.xy * 0.072;
+      float centerEye = mix(1.0, smoothstep(0.11, 0.27, length(eyeOffset)), poolWeight * 0.96);
+
+      // Soft misty turquoise-gold polar wisp drifting gently toward bottom & top poles (page.png & t1.png)
+      float alongAxis = dot(q.xy - mid2, axisDir) / uRadius;
+      float alongPerp = dot(q.xy - mid2, perpDir) / uRadius;
+      float polarPlume = exp(-pow((alongAxis + warp.x * 0.16) * 3.4, 2.0))
+                       * smoothstep(1.04, 0.34, abs(alongPerp))
+                       * smoothstep(0.20, 0.62, abs(alongPerp))
+                       * poolWeight * 0.30;
+
+      float env = mix(sepEnv, poolEnv, poolWeight) * centerEye * wallFade;
+      float energy = (band * env + polarPlume * wallFade * (0.42 + 0.58 * ribWide)) * WEIGHTS[i];
+
+      // Vivid cold-left (cobalt-cyan) vs hot-right (molten amber-gold) temperature split
+      float sepTemp = smoothstep(-0.24, 0.24, rA - rB);
+      float poolTemp = smoothstep(-0.20, 0.20, alongAxis + warp.y * 0.10);
+      float hotMix = mix(sepTemp, poolTemp, poolWeight * 0.90);
+
+      // Electric cyan-cobalt palette
+      vec3 coldDeep = vec3(0.06, 0.26, 0.98);
+      vec3 coldMid  = vec3(0.20, 0.70, 1.00);
+      vec3 coldPeak = vec3(0.86, 0.98, 1.00);
+      vec3 coldCol = mix(coldDeep, coldMid, smoothstep(0.10, 0.68, band));
+      coldCol = mix(coldCol, coldPeak, smoothstep(0.75, 1.48, band));
+
+      // Molten copper / amber-gold palette
+      vec3 warmDeep = vec3(0.72, 0.17, 0.03);
+      vec3 warmMid  = vec3(1.00, 0.56, 0.14);
+      vec3 warmPeak = vec3(1.00, 0.93, 0.68);
+      vec3 warmCol = mix(warmDeep, warmMid, smoothstep(0.10, 0.68, band));
+      warmCol = mix(warmCol, warmPeak, smoothstep(0.75, 1.48, band));
+
+      vec3 plasmaCol = mix(coldCol, warmCol, hotMix);
+
+      // Subtle misty turquoise-champagne glow in the polar plume (page.png lower plume)
+      vec3 plumeTint = vec3(0.54, 0.80, 0.78);
+      plasmaCol = mix(plasmaCol, plumeTint, polarPlume * 0.65);
+
+      accumColor += plasmaCol * energy * 1.32;
+      accumAlpha += energy * 0.85;
+    }
+
+    // Add soft internal volumetric ambient halo around the core so filaments glow smoothly into the dark glass
+    float haloM = exp(-pow(length((pHit.xy - mid2) / uRadius) * (1.2 + 0.65 * poolWeight), 2.0));
+    float haloSide = smoothstep(-0.25, 0.25, dot(pHit.xy - mid2, axisDir) / uRadius);
+    vec3 softGlowCol = mix(vec3(0.10, 0.44, 0.92), vec3(0.92, 0.48, 0.12), haloSide);
+    accumColor += softGlowCol * haloM * (0.14 + 0.12 * poolWeight) * smoothstep(0.05, 0.45, dot(N, vec3(0.0, 0.0, 1.0)));
+
+    return vec4(accumColor, clamp(accumAlpha, 0.0, 1.0));
+  }
+
+  vec3 acesSoft(vec3 x) {
+    return (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+  }
+
+  void main() {
+    vec2 screenUv = gl_FragCoord.xy / uRes;
+    float scaleDim = min(uRes.y, uRes.x * 1.38);
+    // Positioned cleanly over the dark volcanic mountain ridge above the sand dune trough
+    vec2 p = (gl_FragCoord.xy - vec2(0.5, 0.465) * uRes) / scaleDim;
+
+    vec3 ro = vec3(0.0, 0.0, 4.2);
+    vec3 rd = normalize(vec3(p, -2.15));
+
+    // Fast bounding-sphere early exit so outside pixels stay 100% transparent
+    vec2 mid2 = 0.5 * (uOrbA + uOrbB);
+    float boundR = length(uOrbB - uOrbA) * 0.5 + uRadius * 1.72;
+    vec3 toMid = vec3(mid2, 0.0) - ro;
+    float bProj = dot(toMid, rd);
+    float d2 = dot(toMid, toMid) - bProj * bProj;
+    if (d2 > boundR * boundR) {
+      fragColor = vec4(0.0);
+      return;
+    }
+
+    // Raymarch metaball surface with closest-approach distance for silky sub-pixel AA
+    float tMin = max(0.2, bProj - boundR);
+    float tMax = bProj + boundR;
+    float t = tMin;
+    float minD = 1e5;
+    float hitT = -1.0;
+    float hitBlend = 0.5;
+
+    for (int i = 0; i < 48; i++) {
+      vec3 pos = ro + rd * t;
+      vec2 res = mapScene(pos);
+      if (res.x < minD) minD = res.x;
+      if (res.x < 0.0006) {
+        hitT = t;
+        hitBlend = res.y;
+        break;
       }
+      t += res.x * 0.90;
+      if (t > tMax) break;
+    }
 
-      var params = new URLSearchParams(window.location.search);
-      var STATIC_MODE = params.get('static') === '1';
-      var reducedMotionMQ = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
-      var prefersReduced = !!(reducedMotionMQ && reducedMotionMQ.matches);
-
-      var MODES = ['joint', 'separated', 'rotating'];
-      var MODE_CONFIG = {
-        joint: {
-          index: 0,
-          halfDist: 0.54,
-          smoothK: 0.48,
-          elev: 0.0,
-          orbitAmp: 0.0,
-          caption: 'Cold titanium and molten copper pool past the threshold into one meniscus.'
-        },
-        separated: {
-          index: 1,
-          halfDist: 0.90,
-          smoothK: 0.22,
-          elev: 0.0,
-          orbitAmp: 0.0,
-          caption: 'Surface tension snaps clean; each orb holds its own dusk horizon.'
-        },
-        rotating: {
-          index: 2,
-          halfDist: 0.62,
-          smoothK: 0.42,
-          elev: 0.14,
-          orbitAmp: 1.0,
-          caption: 'Orbital shear twists the twilight horizon across a shifting liquid bridge.'
-        }
-      };
-
-      var initialMode = params.get('mode');
-      if (!MODE_CONFIG[initialMode]) initialMode = 'joint';
-
-      var ORB_RADIUS = 0.54;
-      var STATIC_ORBIT_ANGLE = 0.62;
-      var parsedPhase = parseFloat(params.get('phase'));
-      var initialAngle = Number.isFinite(parsedPhase) ? parsedPhase : STATIC_ORBIT_ANGLE;
-
-      var initTiltX = 0.0;
-      var initTiltY = 0.0;
-      var tiltParam = params.get('tilt');
-      if (tiltParam) {
-        var parts = tiltParam.split(',').map(Number);
-        if (Number.isFinite(parts[0])) initTiltX = Math.max(-1, Math.min(1, parts[0]));
-        if (Number.isFinite(parts[1])) initTiltY = Math.max(-1, Math.min(1, parts[1]));
+    float pxWorld = (4.2 / 2.15) / scaleDim;
+    if (hitT < 0.0) {
+      // Strictly continuous with the inner silhouette edge (zero dotted stepping!)
+      float halo = exp(-max(minD, 0.0) / (pxWorld * 8.0)) * (0.032 + 0.025 * uReaction);
+      if (halo < 0.002) {
+        fragColor = vec4(0.0);
+        return;
       }
-
-      // Spring-driven continuous simulation state
-      var state = {
-        mode: initialMode,
-        halfDist: MODE_CONFIG[initialMode].halfDist,
-        halfDistVel: 0,
-        smoothK: MODE_CONFIG[initialMode].smoothK,
-        smoothKVel: 0,
-        orbitWeight: MODE_CONFIG[initialMode].orbitAmp,
-        orbitWeightVel: 0,
-        orbitAngle: initialAngle,
-        ripple: 0,
-        rippleVel: 0,
-        tiltX: initTiltX,
-        tiltXVel: 0,
-        tiltY: initTiltY,
-        tiltYVel: 0,
-        targetTiltX: initTiltX,
-        targetTiltY: initTiltY,
-        pillPos: MODE_CONFIG[initialMode].index,
-        pillVel: 0
-      };
-
-      var stageEl = document.getElementById('mor-stage');
-      var canvas = document.getElementById('mor-canvas');
-      var telemetryEl = document.getElementById('mor-hud-telemetry');
-      var captionEl = document.getElementById('mor-caption');
-      var metricPillEl = document.getElementById('mor-metric-pill');
-      var pillEl = document.getElementById('mor-pill');
-      var tabs = Array.prototype.slice.call(document.querySelectorAll('.mor-tab'));
-
-      // Fixed-step spring integrator
-      function stepSpring(val, vel, target, stiffness, damping, dt) {
-        var force = (target - val) * stiffness - vel * damping;
-        vel += force * dt;
-        val += vel * dt;
-        return [val, vel];
-      }
-
-      function computeOrbPositions() {
-        var r = state.halfDist;
-        var w = state.orbitWeight;
-        var a = state.orbitAngle;
-        var cosA = Math.cos(a);
-        var sinA = Math.sin(a);
-        // Blend smoothly between horizontal alignment (w=0) and tilted 3D orbit (w=1)
-        var x = r * (1.0 - w + w * cosA);
-        var z = r * 0.62 * w * sinA;
-        var y = 0.14 * w * Math.sin(a + 0.55);
-        return {
-          a: [-x, 0.06 + y, -z],
-          b: [x, 0.06 - y, z]
-        };
-      }
-
-      function computeTelemetry(pos) {
-        var dx = pos.b[0] - pos.a[0];
-        var dy = pos.b[1] - pos.a[1];
-        var dz = pos.b[2] - pos.a[2];
-        var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        var ratio = dist / ORB_RADIUS;
-        // Reaction percentage peaks when orbs pool tightly, drops smoothly across threshold ~3.1R
-        var reactionRaw = Math.max(0, Math.min(1, 1.0 - (ratio - 1.48) / 1.92));
-        var reaction = Math.pow(reactionRaw, 0.92);
-        var reactionPct = Math.round(reaction * 100);
-        var phaseLabel = 'DETACHED';
-        if (state.orbitWeight > 0.45) {
-          phaseLabel = 'SHEAR BRIDGE';
-        } else if (ratio < 2.25) {
-          phaseLabel = 'POOLED';
-        } else if (ratio < 2.85) {
-          phaseLabel = 'NECK TENSION';
-        }
-        return {
-          ratio: ratio,
-          reaction: reaction,
-          reactionPct: reactionPct,
-          phaseLabel: phaseLabel
-        };
-      }
-
-      var lastTelemetryText = '';
-      var lastMetricText = '';
-      function syncReadouts(tel) {
-        var text = tel.ratio.toFixed(2) + 'R APART \u00B7 REACTION ' + tel.reactionPct + '% \u00B7 ' + tel.phaseLabel;
-        if (text !== lastTelemetryText) {
-          telemetryEl.textContent = text;
-          lastTelemetryText = text;
-        }
-        var mText = 'k = ' + state.smoothK.toFixed(2) + ' \u00B7 ' + tel.reactionPct + '%';
-        if (mText !== lastMetricText) {
-          metricPillEl.textContent = mText;
-          lastMetricText = mText;
-        }
-      }
-
-      function syncPill() {
-        pillEl.style.transform = 'translate3d(' + (state.pillPos * 100).toFixed(3) + '%, 0, 0)';
-      }
-
-      var captionTimer = 0;
-      function updateCaption(mode, immediate) {
-        var nextText = MODE_CONFIG[mode].caption;
-        if (immediate || prefersReduced || STATIC_MODE) {
-          captionEl.classList.remove('mor-caption-swap');
-          captionEl.textContent = nextText;
-          return;
-        }
-        if (captionTimer) clearTimeout(captionTimer);
-        captionEl.classList.add('mor-caption-swap');
-        captionTimer = setTimeout(function () {
-          captionEl.textContent = nextText;
-          captionEl.classList.remove('mor-caption-swap');
-          captionTimer = 0;
-        }, 120);
-      }
-
-      // =========================================================================
-      // WebGL2 Raymarched Liquid-Metal Smooth-Minimum + Twilight Desert Renderer
-      // =========================================================================
-      var gl = null;
-      var glProg = null;
-      var glLocs = null;
-      var ctx2d = null;
-      var useWebGL = false;
-
-      var VERT_SRC = `#version 300 es
-        const vec2 VERTS[3] = vec2[3](
-          vec2(-1.0, -1.0),
-          vec2( 3.0, -1.0),
-          vec2(-1.0,  3.0)
-        );
-        void main() {
-          gl_Position = vec4(VERTS[gl_VertexID], 0.0, 1.0);
-        }
-      `;
-
-      var FRAG_SRC = `#version 300 es
-        precision highp float;
-
-        uniform vec2 uRes;
-        uniform vec3 uPosA;
-        uniform vec3 uPosB;
-        uniform float uRadius;
-        uniform float uSmoothK;
-        uniform float uReaction;
-        uniform float uRipple;
-        uniform vec2 uTilt;
-
-        out vec4 fragColor;
-
-        // Deterministic hash & smooth 2D noise for twilight cirrus clouds and desert sand ripples
-        float hash21(vec2 p) {
-          p = fract(p * vec2(123.34, 456.21));
-          p += dot(p, p + 45.32);
-          return fract(p.x * p.y);
-        }
-
-        float noise2(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          vec2 u = f * f * (3.0 - 2.0 * f);
-          float a = hash21(i);
-          float b = hash21(i + vec2(1.0, 0.0));
-          float c = hash21(i + vec2(0.0, 1.0));
-          float d = hash21(i + vec2(1.0, 1.0));
-          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-        }
-
-        float fbm(vec2 p) {
-          float v = 0.0;
-          float a = 0.5;
-          mat2 m = mat2(0.80, 0.60, -0.60, 0.80);
-          for (int i = 0; i < 4; i++) {
-            v += a * noise2(p);
-            p = m * p * 2.04 + vec2(13.7, 7.3);
-            a *= 0.5;
-          }
-          return v;
-        }
-
-        // Distant desert mesa & dune ridge profile along horizon
-        float ridgeProfile(float az) {
-          float h1 = 0.022 * sin(az * 2.1 + 0.5) + 0.012 * sin(az * 5.4 - 1.1) + 0.005 * sin(az * 11.2 + 2.0);
-          float h2 = 0.018 * smoothstep(-0.2, 0.9, sin(az * 1.4 - 0.7));
-          return max(0.0, 0.016 + h1 * 0.55 + h2 * 0.65);
-        }
-
-        // Procedural twilight desert sky & horizon environment
-        vec3 sampleSky(vec3 rd, bool isBackground) {
-          vec3 sunDir = normalize(vec3(0.42, 0.055, -0.90));
-          vec3 coolDir = normalize(vec3(-0.58, 0.42, -0.68));
-
-          float y = clamp(rd.y, 0.0, 1.0);
-          float az = atan(rd.x, -rd.z);
-
-          // Rich moody twilight dusk palette: deep midnight indigo -> slate violet -> dusky plum -> burnt copper -> molten amber rim
-          vec3 zenith  = vec3(0.012, 0.022, 0.058);
-          vec3 midSky  = vec3(0.042, 0.058, 0.128);
-          vec3 mauve   = vec3(0.185, 0.095, 0.145);
-          vec3 amber   = vec3(0.620, 0.245, 0.115);
-          vec3 horizon = vec3(1.120, 0.580, 0.285);
-
-          vec3 col = mix(horizon, amber, smoothstep(0.0, 0.042, y));
-          col = mix(col, mauve, smoothstep(0.032, 0.125, y));
-          col = mix(col, midSky, smoothstep(0.10, 0.28, y));
-          col = mix(col, zenith, smoothstep(0.24, 0.68, y));
-
-          // Controlled sun scatter hugging the horizon without washing out upper dusk sky
-          float sunDot = max(dot(rd, sunDir), 0.0);
-          float lowMask = smoothstep(0.26, 0.0, y);
-          col += vec3(0.38, 0.15, 0.06) * pow(sunDot, 7.0) * lowMask;
-          col += vec3(1.25, 0.64, 0.30) * pow(sunDot, 54.0) * smoothstep(0.35, 0.0, y);
-          col += vec3(2.20, 1.50, 0.90) * pow(sunDot, 320.0);
-
-          // Cool glacial upper-left skylight lobe for titanium chrome reflections
-          float coolDot = max(dot(rd, coolDir), 0.0);
-          col += vec3(0.08, 0.18, 0.34) * pow(coolDot, 5.0) * smoothstep(0.06, 0.45, y);
-
-          // High-altitude twilight cirrus streaks
-          if (y > 0.015) {
-            vec2 cloudUV = rd.xz / (y + 0.13);
-            float c1 = fbm(cloudUV * vec2(0.85, 2.45) + vec2(1.2, -0.7));
-            float c2 = fbm(cloudUV * vec2(1.95, 4.70) + vec2(-2.4, 1.5));
-            float cloudMask = smoothstep(0.47, 0.80, c1 * 0.68 + c2 * 0.32);
-            cloudMask *= smoothstep(0.015, 0.10, y) * smoothstep(0.54, 0.14, y);
-            vec3 cloudDark = vec3(0.045, 0.045, 0.092);
-            vec3 cloudLit  = vec3(0.76, 0.34, 0.18);
-            vec3 cloudCol  = mix(cloudDark, cloudLit, pow(sunDot, 2.6) * 0.78 + smoothstep(0.22, 0.03, y) * 0.30);
-            col = mix(col, cloudCol, cloudMask * 0.58);
-          }
-
-          // Distant silhouette dune/mesa ridges hugging the horizon
-          float ridge = ridgeProfile(az);
-          if (y < ridge + 0.012) {
-            float mask = 1.0 - smoothstep(ridge - 0.0025, ridge + 0.0035, y);
-            vec3 ridgeCol = mix(vec3(0.042, 0.032, 0.052), vec3(0.11, 0.058, 0.055), pow(sunDot, 3.0) * 0.65);
-            col = mix(col, ridgeCol, mask * (isBackground ? 0.96 : 0.84));
-          }
-
-          // Razor-crisp molten horizon ribbon for iconic chrome equator warp
-          float seam = exp(-pow((y - 0.006) * 44.0, 2.0));
-          col += vec3(0.55, 0.28, 0.12) * seam * (0.48 + 0.85 * pow(sunDot, 2.0));
-
-          // Extra studio reflection contrast boost when sampled on chrome surface
-          if (!isBackground) {
-            col += vec3(0.45, 0.68, 0.98) * smoothstep(0.32, 0.62, y) * smoothstep(0.95, 0.55, y) * 0.22;
-          }
-
-          return col;
-        }
-
-        // Procedural dusk-lit wind-rippled desert sand floor
-        vec3 sampleGround(vec3 ro, vec3 rd, bool withOrbCast) {
-          vec3 sunDir = normalize(vec3(0.42, 0.055, -0.90));
-          float groundY = -0.84;
-          float t = (groundY - ro.y) / min(rd.y, -0.002);
-          t = clamp(t, 0.0, 90.0);
-          vec3 p = ro + rd * t;
-
-          // Undulating dunes + crisp wind-blown sand ripples
-          float dune = sin(p.x * 0.44 + p.z * 0.30) * 0.5 + sin(p.x * 0.18 - p.z * 0.52 + 1.4) * 0.5;
-          float ripple = sin(p.z * 6.8 + p.x * 1.4 + sin(p.x * 1.9) * 1.1) * 0.5 + 0.5;
-          float grain = noise2(p.xz * 2.5) * 0.35 + noise2(p.xz * 9.0) * 0.15;
-
-          float nx = cos(p.x * 0.44 + p.z * 0.30) * 0.13 + cos(p.z * 6.8 + p.x * 1.4) * 0.05;
-          float nz = sin(p.z * 6.8 + p.x * 1.4) * 0.18 + dune * 0.10;
-          vec3 gN = normalize(vec3(nx, 1.0, nz));
-
-          float sunDiff = max(dot(gN, sunDir), 0.0);
-          float spec = pow(max(dot(reflect(rd, gN), sunDir), 0.0), 22.0);
-
-          vec3 sandShadow = vec3(0.036, 0.028, 0.044);
-          vec3 sandWarm   = vec3(0.24, 0.12, 0.088);
-          vec3 sandCrest  = vec3(0.56, 0.28, 0.155);
-
-          vec3 col = mix(sandShadow, sandWarm, clamp(sunDiff * 1.55 + ripple * 0.24 + grain * 0.14, 0.0, 1.0));
-          col += sandCrest * spec * 0.42 * smoothstep(26.0, 2.0, t);
-
-          // Soft projected contact shadow + thermal caustic pools beneath the floating orbs
-          if (withOrbCast) {
-            float dA = length(p.xz - uPosA.xz);
-            float dB = length(p.xz - uPosB.xz);
-            float shA = 1.0 - 0.68 * exp(-dA * dA * 1.25);
-            float shB = 1.0 - 0.68 * exp(-dB * dB * 1.25);
-            col *= shA * shB;
-
-            // Subtle cold titanium & molten copper reflected glow on dusk sand
-            col += vec3(0.04, 0.11, 0.20) * exp(-dA * dA * 0.75) * 0.38;
-            col += vec3(0.24, 0.09, 0.03) * exp(-dB * dB * 0.75) * 0.48;
-          }
-
-          // Smooth exponential dusk haze merging sand floor into glowing horizon
-          float fog = 1.0 - exp(-t * 0.056);
-          vec3 horizonCol = sampleSky(normalize(vec3(rd.x, 0.010, rd.z)), false) * 0.58;
-          col = mix(col, horizonCol, clamp(fog, 0.0, 1.0));
-          return col;
-        }
-
-        vec3 sampleEnv(vec3 ro, vec3 rd, bool isBackground) {
-          if (rd.y >= 0.0) {
-            return sampleSky(rd, isBackground);
-          }
-          // Soft horizon blend just below 0 so reflections never alias harshly
-          vec3 g = sampleGround(ro, rd, isBackground);
-          vec3 s = sampleSky(normalize(vec3(rd.x, 0.002, rd.z)), isBackground);
-          float horizonSoft = smoothstep(-0.018, 0.0, rd.y);
-          return mix(g, s, horizonSoft);
-        }
-
-        // Smooth minimum returning vec2(distance, blendFactor 0=A cold -> 1=B hot)
-        vec2 sminMetal(float dA, float dB, float k) {
-          float h = clamp(0.5 + 0.5 * (dB - dA) / max(k, 0.001), 0.0, 1.0);
-          float d = mix(dB, dA, h) - k * h * (1.0 - h);
-          return vec2(d, 1.0 - h);
-        }
-
-        vec2 mapOrbs(vec3 p) {
-          float dA = length(p - uPosA) - uRadius;
-          float dB = length(p - uPosB) - uRadius;
-          vec2 res = sminMetal(dA, dB, uSmoothK);
-
-          // Subtle liquid-surface tension contour concentrated at the pooling neck
-          float collar = 4.0 * res.y * (1.0 - res.y);
-          if (uRipple > 0.001) {
-            float wave = sin(length(p - 0.5 * (uPosA + uPosB)) * 18.0 - uRipple * 14.0);
-            res.x += wave * 0.011 * collar * uRipple;
-          }
-          return res;
-        }
-
-        vec3 calcNormal(vec3 p) {
-          const float e = 0.0011;
-          const vec2 k = vec2(1.0, -1.0);
-          return normalize(
-            k.xyy * mapOrbs(p + k.xyy * e).x +
-            k.yyx * mapOrbs(p + k.yyx * e).x +
-            k.yxy * mapOrbs(p + k.yxy * e).x +
-            k.xxx * mapOrbs(p + k.xxx * e).x
-          );
-        }
-
-        // Raymarch primary or secondary ray
-        vec3 marchRay(vec3 ro, vec3 rd, int steps, float tMax) {
-          float t = 0.0;
-          float m = 0.0;
-          for (int i = 0; i < 96; i++) {
-            if (i >= steps) break;
-            vec2 h = mapOrbs(ro + rd * t);
-            if (h.x < 0.0006) {
-              return vec3(t, h.y, 1.0);
-            }
-            t += h.x;
-            m = h.y;
-            if (t > tMax) break;
-          }
-          return vec3(t, m, 0.0);
-        }
-
-        // Compute base metallic Fresnel reflectance F0 & thermal tint for blend factor m (0=cold, 1=hot)
-        vec3 metalF0(float m) {
-          vec3 coldF0 = vec3(0.76, 0.89, 1.00);  // Glacial titanium / silver-cyan liquid chrome
-          vec3 hotF0  = vec3(1.00, 0.52, 0.24);  // Molten copper / amber-gold liquid chrome
-          float t = smoothstep(0.18, 0.82, m);
-          return mix(coldF0, hotF0, t);
-        }
-
-        // Shade secondary inter-orb reflection bounce
-        vec3 shadeBounce(vec3 p, vec3 rd, float m) {
-          vec3 N = calcNormal(p);
-          vec3 R = reflect(rd, N);
-          float NdotV = clamp(dot(N, -rd), 0.0, 1.0);
-          vec3 F0 = metalF0(m);
-          vec3 F = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
-          vec3 env = sampleEnv(p, R, false);
-          return env * F * 1.35;
-        }
-
-        // ACES Filmic Tone Mapping
-        vec3 aces(vec3 x) {
-          const float a = 2.51;
-          const float b = 0.03;
-          const float c = 2.43;
-          const float d = 0.59;
-          const float e = 0.14;
-          return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
-        }
-
-        void main() {
-          vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-
-          // Camera with gentle pointer-driven orbital tilt
-          float yaw = uTilt.x * 0.46;
-          float pitch = -uTilt.y * 0.22;
-          float dist = 3.28;
-          vec3 ro = vec3(
-            sin(yaw) * cos(pitch) * dist,
-            0.02 + sin(pitch) * dist * 0.72,
-            cos(yaw) * cos(pitch) * dist
-          );
-          vec3 ta = vec3(0.0, 0.10, 0.0);
-          vec3 fw = normalize(ta - ro);
-          vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
-          vec3 up = cross(rt, fw);
-
-          vec3 rd = normalize(fw * 2.02 + rt * uv.x + up * uv.y);
-
-          vec3 col = sampleEnv(ro, rd, true);
-
-          // Raymarch the liquid-metal metaball sculpture
-          vec3 hit = marchRay(ro, rd, 84, 9.0);
-          if (hit.z > 0.5) {
-            vec3 p = ro + rd * hit.x;
-            float m = hit.y;
-            vec3 N = calcNormal(p);
-            vec3 V = -rd;
-            vec3 R = reflect(rd, N);
-            float NdotV = clamp(dot(N, V), 0.0, 1.0);
-
-            vec3 F0 = metalF0(m);
-            vec3 F = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
-
-            // Real-time environment reflection + self-reflection bounce between cold & hot orbs
-            vec3 refl = sampleEnv(p, R, false);
-            vec3 bounce = marchRay(p + N * 0.012, R, 28, 3.2);
-            if (bounce.z > 0.5) {
-              vec3 bp = p + N * 0.012 + R * bounce.x;
-              refl = shadeBounce(bp, R, bounce.y);
-            }
-
-            // Razor-sharp mirror chrome reflection + subtle broad metallic sheen
-            vec3 Rsoft = normalize(mix(R, N, 0.22));
-            vec3 softEnv = sampleEnv(p, Rsoft, false);
-
-            // Primary metallic chrome color (high-contrast mirror finish)
-            vec3 metalCol = refl * F * 1.48 + softEnv * F0 * 0.11;
-
-            // Directional key specular highlights (setting sun + cool twilight skylight + studio rim)
-            vec3 sunDir  = normalize(vec3(0.42, 0.055, -0.90));
-            vec3 coolDir = normalize(vec3(-0.58, 0.42, -0.68));
-            vec3 keyDir  = normalize(vec3(-0.36, 0.58, 0.72));
-
-            vec3 Hsun  = normalize(sunDir + V);
-            vec3 Hcool = normalize(coolDir + V);
-            vec3 Hkey  = normalize(keyDir + V);
-
-            float specSun  = pow(max(dot(N, Hsun), 0.0), 160.0) * 2.20 + pow(max(dot(N, Hsun), 0.0), 28.0) * 0.32;
-            float specCool = pow(max(dot(N, Hcool), 0.0), 96.0) * 0.95;
-            float specKey  = pow(max(dot(N, Hkey), 0.0), 72.0) * 0.62 + pow(max(dot(N, Hkey), 0.0), 18.0) * 0.12;
-
-            metalCol += vec3(1.25, 0.76, 0.40) * specSun * mix(vec3(0.84, 0.90, 1.0), vec3(1.16, 0.78, 0.48), m);
-            metalCol += vec3(0.62, 0.86, 1.12) * specCool * mix(vec3(1.22, 1.10, 1.0), vec3(0.76, 0.64, 0.58), m);
-            metalCol += vec3(0.95, 0.97, 1.02) * specKey * F0;
-
-            // Subtle pearlescent thermal reaction glint right along the pinched meniscus seam
-            float seam = exp(-pow((m - 0.5) / 0.11, 2.0)) * uReaction;
-            vec3 irid = 0.52 + 0.48 * cos(6.28318 * (vec3(0.05, 0.28, 0.58) + (1.0 - NdotV) * 0.65));
-            metalCol += irid * seam * (0.06 + 0.22 * pow(1.0 - NdotV, 2.4));
-
-            // Luminous grazing Fresnel rim separating chrome silhouettes crisply from dusk backdrop
-            float rim = pow(1.0 - NdotV, 3.8);
-            vec3 rimTint = mix(vec3(0.62, 0.86, 1.12), vec3(1.14, 0.62, 0.30), m);
-            metalCol += rimTint * rim * 0.52;
-
-            // Ambient occlusion in concave pooling valley
-            float ao = clamp(0.62 + 0.38 * (mapOrbs(p + N * 0.09).x / 0.09), 0.40, 1.0);
-            metalCol *= mix(0.76, 1.0, ao);
-
-            // Analytical anti-aliased edge blend
-            float edge = smoothstep(0.0, 0.18, NdotV);
-            col = mix(col, metalCol, mix(0.82, 1.0, edge));
-          }
-
-          // Subtle cinematic vignette & ACES tone mapping
-          vec2 q = gl_FragCoord.xy / uRes;
-          float vig = 0.84 + 0.16 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.22);
-          col *= vig;
-          col = aces(col * 1.06);
-          col = pow(col, vec3(1.0 / 2.2));
-
-          // Micro dither to eliminate 8-bit twilight sky banding
-          col += (hash21(gl_FragCoord.xy) - 0.5) / 255.0;
-
-          fragColor = vec4(col, 1.0);
-        }
-      `;
-
-      function initWebGL() {
-        try {
-          gl = canvas.getContext('webgl2', {
-            antialias: false,
-            alpha: false,
-            depth: false,
-            stencil: false,
-            powerPreference: 'high-performance',
-            preserveDrawingBuffer: true
-          });
-          if (!gl) return false;
-
-          function compile(type, src) {
-            var s = gl.createShader(type);
-            gl.shaderSource(s, src);
-            gl.compileShader(s);
-            if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-              gl.deleteShader(s);
-              return null;
-            }
-            return s;
-          }
-
-          var vs = compile(gl.VERTEX_SHADER, VERT_SRC);
-          var fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
-          if (!vs || !fs) return false;
-
-          var prog = gl.createProgram();
-          gl.attachShader(prog, vs);
-          gl.attachShader(prog, fs);
-          gl.linkProgram(prog);
-          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-            gl.deleteProgram(prog);
-            return false;
-          }
-
-          glProg = prog;
-          glLocs = {
-            uRes: gl.getUniformLocation(prog, 'uRes'),
-            uPosA: gl.getUniformLocation(prog, 'uPosA'),
-            uPosB: gl.getUniformLocation(prog, 'uPosB'),
-            uRadius: gl.getUniformLocation(prog, 'uRadius'),
-            uSmoothK: gl.getUniformLocation(prog, 'uSmoothK'),
-            uReaction: gl.getUniformLocation(prog, 'uReaction'),
-            uRipple: gl.getUniformLocation(prog, 'uRipple'),
-            uTilt: gl.getUniformLocation(prog, 'uTilt')
-          };
-          return true;
-        } catch (e) {
-          return false;
-        }
-      }
-
-      // Deterministic Canvas 2D fallback renderer (twilight desert + metallic pooled orbs)
-      function renderCanvas2D(pos, tel) {
-        if (!ctx2d) ctx2d = canvas.getContext('2d');
-        if (!ctx2d) return;
-        var w = canvas.width;
-        var h = canvas.height;
-        var ctx = ctx2d;
-        var horizonY = h * (0.56 + state.tiltY * 0.08);
-
-        // Sky gradient
-        var sky = ctx.createLinearGradient(0, 0, 0, horizonY);
-        sky.addColorStop(0.0, '#0C1429');
-        sky.addColorStop(0.45, '#242D4A');
-        sky.addColorStop(0.76, '#6E4352');
-        sky.addColorStop(0.94, '#D9753E');
-        sky.addColorStop(1.0, '#F5AE6A');
-        ctx.fillStyle = sky;
-        ctx.fillRect(0, 0, w, horizonY + 2);
-
-        // Desert floor gradient
-        var sand = ctx.createLinearGradient(0, horizonY, 0, h);
-        sand.addColorStop(0.0, '#8C4E38');
-        sand.addColorStop(0.28, '#3B2524');
-        sand.addColorStop(1.0, '#161117');
-        ctx.fillStyle = sand;
-        ctx.fillRect(0, horizonY, w, h - horizonY);
-
-        // Project two orbs to 2D
-        var scale = h * 0.34;
-        var cx = w * 0.5;
-        var cy = h * 0.48;
-        var ax = cx + pos.a[0] * scale;
-        var ay = cy - pos.a[1] * scale;
-        var bx = cx + pos.b[0] * scale;
-        var by = cy - pos.b[1] * scale;
-        var r = ORB_RADIUS * scale * 0.92;
-
-        // Contact shadows on sand
-        ctx.save();
-        var sh = ctx.createRadialGradient((ax + bx) * 0.5, horizonY + h * 0.24, r * 0.1, (ax + bx) * 0.5, horizonY + h * 0.24, r * 2.4);
-        sh.addColorStop(0, 'rgba(6, 5, 10, 0.58)');
-        sh.addColorStop(1, 'rgba(6, 5, 10, 0)');
-        ctx.fillStyle = sh;
-        ctx.fillRect(0, horizonY, w, h - horizonY);
-        ctx.restore();
-
-        // Draw pooled neck bridge when close
-        var d = Math.hypot(bx - ax, by - ay);
-        if (d < r * 2.45) {
-          var mx = (ax + bx) * 0.5;
-          var my = (ay + by) * 0.5;
-          var waist = Math.max(0.14, 1.0 - d / (r * 2.5)) * r * 0.92;
-          var gradBridge = ctx.createLinearGradient(ax, ay, bx, by);
-          gradBridge.addColorStop(0, '#96BCE0');
-          gradBridge.addColorStop(0.5, '#D8A28A');
-          gradBridge.addColorStop(1, '#E88A52');
-          ctx.fillStyle = gradBridge;
-          ctx.beginPath();
-          ctx.moveTo(ax, ay - r * 0.85);
-          ctx.quadraticCurveTo(mx, my - waist, bx, by - r * 0.85);
-          ctx.lineTo(bx, by + r * 0.85);
-          ctx.quadraticCurveTo(mx, my + waist, ax, ay + r * 0.85);
-          ctx.closePath();
-          ctx.fill();
-        }
-
-        function drawOrb(x, y, rad, isHot) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(x, y, rad, 0, Math.PI * 2);
-          ctx.clip();
-
-          // Reflected sky + glowing horizon band + desert inside chrome sphere
-          var envG = ctx.createLinearGradient(x, y - rad, x, y + rad);
-          if (isHot) {
-            envG.addColorStop(0.0, '#2B2230');
-            envG.addColorStop(0.38, '#7A423C');
-            envG.addColorStop(0.53, '#FFD19C');
-            envG.addColorStop(0.64, '#C25F32');
-            envG.addColorStop(1.0, '#301A18');
-          } else {
-            envG.addColorStop(0.0, '#14223E');
-            envG.addColorStop(0.38, '#5E7FA8');
-            envG.addColorStop(0.53, '#F2D6BE');
-            envG.addColorStop(0.66, '#56647A');
-            envG.addColorStop(1.0, '#1B2230');
-          }
-          ctx.fillStyle = envG;
-          ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-
-          // Specular highlight
-          var sp = ctx.createRadialGradient(x - rad * 0.32, y - rad * 0.34, rad * 0.04, x - rad * 0.32, y - rad * 0.34, rad * 0.65);
-          sp.addColorStop(0, isHot ? 'rgba(255, 236, 212, 0.88)' : 'rgba(232, 245, 255, 0.90)');
-          sp.addColorStop(1, 'rgba(255, 255, 255, 0)');
-          ctx.fillStyle = sp;
-          ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-          ctx.restore();
-        }
-
-        if (pos.a[2] < pos.b[2]) {
-          drawOrb(ax, ay, r, false);
-          drawOrb(bx, by, r, true);
-        } else {
-          drawOrb(bx, by, r, true);
-          drawOrb(ax, ay, r, false);
-        }
-      }
-
-      function renderFrame() {
-        var pos = computeOrbPositions();
-        var tel = computeTelemetry(pos);
-        syncReadouts(tel);
-        syncPill();
-
-        if (useWebGL && gl && glProg) {
-          gl.viewport(0, 0, canvas.width, canvas.height);
-          gl.useProgram(glProg);
-          gl.uniform2f(glLocs.uRes, canvas.width, canvas.height);
-          gl.uniform3f(glLocs.uPosA, pos.a[0], pos.a[1], pos.a[2]);
-          gl.uniform3f(glLocs.uPosB, pos.b[0], pos.b[1], pos.b[2]);
-          gl.uniform1f(glLocs.uRadius, ORB_RADIUS);
-          gl.uniform1f(glLocs.uSmoothK, state.smoothK);
-          gl.uniform1f(glLocs.uReaction, tel.reaction);
-          gl.uniform1f(glLocs.uRipple, state.ripple);
-          gl.uniform2f(glLocs.uTilt, state.tiltX, state.tiltY);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-        } else {
-          renderCanvas2D(pos, tel);
-        }
-      }
-
-      function resizeCanvas() {
-        var rect = stageEl.getBoundingClientRect();
-        var dpr = Math.min(window.devicePixelRatio || 1, 2);
-        var w = Math.max(1, Math.round(rect.width * dpr));
-        var h = Math.max(1, Math.round(rect.height * dpr));
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
-        }
-        renderFrame();
-      }
-
-      // Animation loop — strictly 0 idle rAF once settled or when static/reduced-motion
-      var rafId = 0;
-      var lastTs = 0;
-      var accumulator = 0;
-      var FIXED_DT = 1 / 180;
-
-      function isSettled() {
-        var cfg = MODE_CONFIG[state.mode];
-        if (state.mode === 'rotating' && !STATIC_MODE && !prefersReduced) {
-          return false;
-        }
-        var eps = 0.00035;
-        return (
-          Math.abs(state.halfDist - cfg.halfDist) < eps &&
-          Math.abs(state.halfDistVel) < eps &&
-          Math.abs(state.smoothK - cfg.smoothK) < eps &&
-          Math.abs(state.smoothKVel) < eps &&
-          Math.abs(state.orbitWeight - cfg.orbitAmp) < eps &&
-          Math.abs(state.orbitWeightVel) < eps &&
-          Math.abs(state.ripple) < eps &&
-          Math.abs(state.rippleVel) < eps &&
-          Math.abs(state.tiltX - state.targetTiltX) < eps &&
-          Math.abs(state.tiltXVel) < eps &&
-          Math.abs(state.tiltY - state.targetTiltY) < eps &&
-          Math.abs(state.tiltYVel) < eps &&
-          Math.abs(state.pillPos - cfg.index) < eps &&
-          Math.abs(state.pillVel) < eps
-        );
-      }
-
-      function snapToTarget() {
-        var cfg = MODE_CONFIG[state.mode];
-        state.halfDist = cfg.halfDist;
-        state.halfDistVel = 0;
-        state.smoothK = cfg.smoothK;
-        state.smoothKVel = 0;
-        state.orbitWeight = cfg.orbitAmp;
-        state.orbitWeightVel = 0;
-        state.ripple = 0;
-        state.rippleVel = 0;
-        state.tiltX = state.targetTiltX;
-        state.tiltXVel = 0;
-        state.tiltY = state.targetTiltY;
-        state.tiltYVel = 0;
-        state.pillPos = cfg.index;
-        state.pillVel = 0;
-        if (state.mode === 'rotating' && (STATIC_MODE || prefersReduced)) {
-          state.orbitAngle = STATIC_ORBIT_ANGLE;
-        }
-      }
-
-      function stepPhysics(dt) {
-        var cfg = MODE_CONFIG[state.mode];
-        var res;
-
-        res = stepSpring(state.halfDist, state.halfDistVel, cfg.halfDist, 145, 19.5, dt);
-        state.halfDist = res[0];
-        state.halfDistVel = res[1];
-
-        res = stepSpring(state.smoothK, state.smoothKVel, cfg.smoothK, 145, 20.0, dt);
-        state.smoothK = res[0];
-        state.smoothKVel = res[1];
-
-        res = stepSpring(state.orbitWeight, state.orbitWeightVel, cfg.orbitAmp, 120, 18.0, dt);
-        state.orbitWeight = res[0];
-        state.orbitWeightVel = res[1];
-
-        res = stepSpring(state.ripple, state.rippleVel, 0, 95, 11.5, dt);
-        state.ripple = Math.max(0, res[0]);
-        state.rippleVel = res[1];
-
-        res = stepSpring(state.tiltX, state.tiltXVel, state.targetTiltX, 170, 22.0, dt);
-        state.tiltX = res[0];
-        state.tiltXVel = res[1];
-
-        res = stepSpring(state.tiltY, state.tiltYVel, state.targetTiltY, 170, 22.0, dt);
-        state.tiltY = res[0];
-        state.tiltYVel = res[1];
-
-        res = stepSpring(state.pillPos, state.pillVel, cfg.index, 340, 31.0, dt);
-        state.pillPos = res[0];
-        state.pillVel = res[1];
-
-        if (state.orbitWeight > 0.002 && !STATIC_MODE && !prefersReduced) {
-          state.orbitAngle += dt * 1.18 * state.orbitWeight;
-        }
-      }
-
-      function tick(ts) {
-        rafId = 0;
-        if (!lastTs) lastTs = ts;
-        var frameDt = Math.min((ts - lastTs) / 1000, 0.05);
-        lastTs = ts;
-        accumulator += frameDt;
-
-        while (accumulator >= FIXED_DT) {
-          stepPhysics(FIXED_DT);
-          accumulator -= FIXED_DT;
-        }
-
-        if (isSettled()) {
-          snapToTarget();
-          renderFrame();
-          lastTs = 0;
-          accumulator = 0;
-          return;
-        }
-
-        renderFrame();
-        rafId = window.requestAnimationFrame(tick);
-      }
-
-      function scheduleLoop() {
-        if (STATIC_MODE || prefersReduced) {
-          snapToTarget();
-          renderFrame();
-          return;
-        }
-        if (!rafId) {
-          lastTs = 0;
-          accumulator = 0;
-          rafId = window.requestAnimationFrame(tick);
-        }
-      }
-
-      function setMode(nextMode, options) {
-        if (!MODE_CONFIG[nextMode]) return;
-        var immediate = options && options.immediate;
-        var changed = nextMode !== state.mode;
-        state.mode = nextMode;
-
-        tabs.forEach(function (btn) {
-          var active = btn.getAttribute('data-mode') === nextMode;
-          btn.setAttribute('aria-checked', active ? 'true' : 'false');
-          btn.tabIndex = active ? 0 : -1;
-        });
-
-        updateCaption(nextMode, immediate || !changed);
-
-        if (changed && !immediate && !STATIC_MODE && !prefersReduced) {
-          // Excites a crisp capillary ripple across the liquid neck on transition
-          state.ripple = Math.min(1.0, state.ripple + 0.65);
-          state.rippleVel = 1.4;
-        }
-
-        if (immediate || STATIC_MODE || prefersReduced) {
-          if (rafId) {
-            window.cancelAnimationFrame(rafId);
-            rafId = 0;
-          }
-          snapToTarget();
-          renderFrame();
-        } else {
-          scheduleLoop();
-        }
-      }
-
-      // Segmented switcher interactions
-      tabs.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          setMode(btn.getAttribute('data-mode'));
-        });
+      vec3 haloCol = mix(vec3(0.32, 0.66, 0.98), vec3(0.98, 0.70, 0.34), smoothstep(-0.18, 0.18, p.x));
+      fragColor = vec4(haloCol, halo);
+      return;
+    }
+
+    vec3 pHit = ro + rd * hitT;
+    vec3 N = calcNormal(pHit);
+    vec3 V = -rd;
+    float ndv = clamp(dot(N, V), 0.0, 1.0);
+
+    // Smooth silhouette anti-aliasing mask (fades cleanly to 0 at grazing boundary -> silky smooth rim!)
+    float silAA = smoothstep(0.0, 0.11, ndv);
+
+    // 1. Chromatically dispersed Snell refraction
+    vec3 refrRay = normalize(refract(rd, N, 1.0 / 1.36));
+    float thickEst = max(0.20, ndv * uRadius * (2.30 + 0.32 * uReaction));
+    vec2 refrShift = (refrRay.xy - rd.xy) * (0.48 + 0.28 * (1.0 - ndv));
+
+    float disp = 0.0055 * (1.0 - ndv * 0.65);
+    vec3 refrBg;
+    refrBg.r = sampleBackdrop(screenUv + refrShift * 0.96 + vec2(disp, 0.0)).r;
+    refrBg.g = sampleBackdrop(screenUv + refrShift).g;
+    refrBg.b = sampleBackdrop(screenUv + refrShift * 1.05 - vec2(disp, 0.0)).b;
+
+    // Deep smoked-crystal interior so dark mountains stay rich and luminous filaments pop
+    float darkFactor = mix(0.42, 0.20, smoothstep(0.12, 0.85, ndv));
+    vec3 glassBase = refrBg * darkFactor;
+
+    // 2. Smooth 4-shell volumetric incandescent blue-and-gold plasma core
+    vec4 core = sampleCoreVolume(pHit + refrRay * 0.006, refrRay, thickEst, N);
+    vec3 litCore = acesSoft(core.rgb * 1.48);
+
+    // 3. Silky, continuous pearlescent crystal Fresnel rim peaked cleanly INSIDE the anti-aliased boundary
+    float fres = pow(1.0 - ndv, 3.2) * silAA;
+    float rimBell = exp(-pow((ndv - 0.175) / 0.075, 2.0)) * smoothstep(0.03, 0.14, ndv);
+    float rimSoft = pow(1.0 - ndv, 5.0) * silAA;
+
+    float topMod = 0.44 + 0.56 * smoothstep(-0.35, 0.85, N.y * 0.78 - N.x * 0.28);
+    float botArc = smoothstep(0.08, -0.92, N.y) * (0.35 + 0.65 * uReaction);
+
+    vec3 rimTint = mix(vec3(0.68, 0.89, 1.00), vec3(1.00, 0.88, 0.66), hitBlend);
+    vec3 rimCol = mix(vec3(0.88, 0.92, 0.97), rimTint, 0.36);
+
+    vec3 botCausticCol = mix(vec3(0.24, 0.78, 1.00), vec3(1.00, 0.76, 0.40), smoothstep(-0.38, 0.42, N.x));
+    vec3 rimLight = rimCol * (rimBell * (0.58 * topMod + 0.24) + rimSoft * 0.26)
+                  + botCausticCol * botArc * fres * 0.76;
+
+    vec3 color;
+    float alpha;
+    if (uHasBgTex > 0.5) {
+      color = glassBase * (1.0 - core.a * 0.55) + litCore + rimLight;
+      alpha = silAA;
+    } else {
+      // Genuine smoked-crystal translucency over the real <img> dusk mountains
+      vec3 darkLens = glassBase * 0.44;
+      float lensAlpha = mix(0.40, 0.62, smoothstep(0.15, 0.88, ndv));
+      float corePresence = clamp(core.a * 0.92, 0.0, 0.97);
+      float rimPresence = clamp(rimBell * 0.82 + rimSoft * 0.46 + botArc * fres * 0.56, 0.0, 0.95);
+      alpha = clamp(max(lensAlpha, max(corePresence, rimPresence)), 0.0, 0.99) * silAA;
+      color = mix(darkLens, vec3(0.018, 0.022, 0.036), corePresence * 0.62) + litCore + rimLight;
+    }
+
+    // Subtle 1/255 dither
+    color += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
+    fragColor = vec4(clamp(color, 0.0, 1.0), clamp(alpha, 0.0, 1.0));
+  }`;
+
+  let gl = null;
+  let glProg = null;
+  let glVao = null;
+  let glTex = null;
+  let glHasBgTex = false;
+  let uniforms = null;
+  let ctx2d = null;
+
+  function initWebGL() {
+    try {
+      gl = canvas.getContext('webgl2', {
+        alpha: true,
+        antialias: true,
+        premultipliedAlpha: false,
+        powerPreference: 'high-performance'
       });
+    } catch {
+      gl = null;
+    }
+    if (!gl) return false;
 
-      // Keyboard shortcuts: 1-3 and ArrowLeft/ArrowRight
-      document.addEventListener('keydown', function (e) {
-        if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
-        if (e.key === '1') {
-          e.preventDefault();
-          setMode('joint');
-        } else if (e.key === '2') {
-          e.preventDefault();
-          setMode('separated');
-        } else if (e.key === '3') {
-          e.preventDefault();
-          setMode('rotating');
-        } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-          var idx = MODES.indexOf(state.mode);
-          var delta = e.key === 'ArrowRight' ? 1 : -1;
-          var nextIdx = (idx + delta + MODES.length) % MODES.length;
-          e.preventDefault();
-          setMode(MODES[nextIdx]);
-          if (document.activeElement && document.activeElement.classList.contains('mor-tab')) {
-            tabs[nextIdx].focus();
-          }
-        }
-      });
-
-      // Pointer drag & subtle hover horizon-tilt reflection response
-      var dragging = false;
-      var dragStartX = 0;
-      var dragStartY = 0;
-      var dragBaseTiltX = 0;
-      var dragBaseTiltY = 0;
-
-      stageEl.addEventListener('pointerdown', function (e) {
-        if (STATIC_MODE) return;
-        dragging = true;
-        stageEl.classList.add('mor-dragging');
-        if (stageEl.setPointerCapture) {
-          try { stageEl.setPointerCapture(e.pointerId); } catch (err) {}
-        }
-        dragStartX = e.clientX;
-        dragStartY = e.clientY;
-        dragBaseTiltX = state.targetTiltX;
-        dragBaseTiltY = state.targetTiltY;
-      });
-
-      stageEl.addEventListener('pointermove', function (e) {
-        if (STATIC_MODE) return;
-        var rect = stageEl.getBoundingClientRect();
-        if (dragging) {
-          var dx = (e.clientX - dragStartX) / Math.max(rect.width * 0.42, 1);
-          var dy = (e.clientY - dragStartY) / Math.max(rect.height * 0.42, 1);
-          state.targetTiltX = Math.max(-1, Math.min(1, dragBaseTiltX + dx));
-          state.targetTiltY = Math.max(-0.85, Math.min(0.85, dragBaseTiltY + dy));
-          scheduleLoop();
-        } else if (e.pointerType === 'mouse') {
-          var nx = ((e.clientX - rect.left) / rect.width - 0.5) * 0.36;
-          var ny = ((e.clientY - rect.top) / rect.height - 0.5) * 0.28;
-          state.targetTiltX = nx;
-          state.targetTiltY = ny;
-          scheduleLoop();
-        }
-      });
-
-      function endDrag() {
-        if (!dragging) return;
-        dragging = false;
-        stageEl.classList.remove('mor-dragging');
-        state.targetTiltX = 0;
-        state.targetTiltY = 0;
-        scheduleLoop();
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
       }
+      return sh;
+    };
 
-      stageEl.addEventListener('pointerup', endDrag);
-      stageEl.addEventListener('pointercancel', endDrag);
-      stageEl.addEventListener('pointerleave', function () {
-        if (!dragging && !STATIC_MODE) {
-          state.targetTiltX = 0;
-          state.targetTiltY = 0;
-          scheduleLoop();
-        }
-      });
+    const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+    const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+    if (!vs || !fs) return false;
 
-      if (reducedMotionMQ && reducedMotionMQ.addEventListener) {
-        reducedMotionMQ.addEventListener('change', function (e) {
-          prefersReduced = e.matches;
-          if (prefersReduced && rafId) {
-            window.cancelAnimationFrame(rafId);
-            rafId = 0;
-            snapToTarget();
-            renderFrame();
-          } else if (!prefersReduced && state.mode === 'rotating' && !STATIC_MODE) {
-            scheduleLoop();
-          }
-        });
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      gl.deleteProgram(prog);
+      return false;
+    }
+
+    glProg = prog;
+    glVao = gl.createVertexArray();
+    uniforms = {
+      uRes: gl.getUniformLocation(prog, 'uRes'),
+      uOrbA: gl.getUniformLocation(prog, 'uOrbA'),
+      uOrbB: gl.getUniformLocation(prog, 'uOrbB'),
+      uRadius: gl.getUniformLocation(prog, 'uRadius'),
+      uThreshold: gl.getUniformLocation(prog, 'uThreshold'),
+      uReaction: gl.getUniformLocation(prog, 'uReaction'),
+      uTime: gl.getUniformLocation(prog, 'uTime'),
+      uHasBgTex: gl.getUniformLocation(prog, 'uHasBgTex'),
+      uBgTransform: gl.getUniformLocation(prog, 'uBgTransform'),
+      uBgTex: gl.getUniformLocation(prog, 'uBgTex')
+    };
+
+    glTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, glTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    // 1x1 dark placeholder until real photograph uploads
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([16, 17, 24, 255]));
+
+    return true;
+  }
+
+  function tryUploadBackdropTexture() {
+    if (!gl || !glTex || !backdrop.complete || !backdrop.naturalWidth) return;
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, glTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, backdrop);
+      glHasBgTex = true;
+    } catch {
+      // On file:// origins, Chromium blocks texImage2D on local images; shader automatically uses matched dusk map.
+      glHasBgTex = false;
+    }
+  }
+
+  function computeCoverTransform(viewW, viewH) {
+    const natW = backdrop.naturalWidth || 1280;
+    const natH = backdrop.naturalHeight || 720;
+    const viewAspect = viewW / Math.max(1, viewH);
+    const imgAspect = natW / Math.max(1, natH);
+    let sx = 1, sy = 1, ox = 0, oy = 0;
+    if (viewAspect > imgAspect) {
+      // Crop vertically, centered at 52% to match CSS object-position: center 52%
+      sy = imgAspect / viewAspect;
+      oy = (1 - sy) * 0.52;
+    } else {
+      sx = viewAspect / imgAspect;
+      ox = (1 - sx) * 0.5;
+    }
+    return [sx, sy, ox, oy];
+  }
+
+  const hasWebGL = initWebGL();
+  if (!hasWebGL) {
+    ctx2d = canvas.getContext('2d');
+  }
+
+  // Resize canvas crisply
+  let cssW = window.innerWidth;
+  let cssH = window.innerHeight;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resize() {
+    cssW = window.innerWidth;
+    cssH = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pw = Math.max(1, Math.round(cssW * dpr));
+    const ph = Math.max(1, Math.round(cssH * dpr));
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    renderFrame();
+  }
+
+  // Coordinate conversions between screen CSS px and orb R-units
+  function worldScalePx() {
+    const scaleDim = Math.min(cssH, cssW * 1.38);
+    // 1 world unit maps to (fl / camZ) * scaleDim pixels
+    return (2.15 / 4.2) * scaleDim;
+  }
+
+  function clientToRUnits(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const px = clientX - rect.left - rect.width * 0.5;
+    // Match shader vertical center at 0.535 from top (0.465 from bottom in GL coords)
+    const py = -(clientY - rect.top - rect.height * 0.535);
+    const rPx = worldScalePx() * ORB_R;
+    return [px / rPx, py / rPx];
+  }
+
+  function renderWebGL() {
+    const pw = canvas.width;
+    const ph = canvas.height;
+    gl.viewport(0, 0, pw, ph);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    gl.useProgram(glProg);
+    gl.bindVertexArray(glVao);
+
+    const apartR = currentApartR();
+    const reaction = computeReaction(apartR, state.threshold);
+    const cov = computeCoverTransform(cssW, cssH);
+
+    gl.uniform2f(uniforms.uRes, pw, ph);
+    gl.uniform2f(uniforms.uOrbA, state.ax * ORB_R, state.ay * ORB_R);
+    gl.uniform2f(uniforms.uOrbB, state.bx * ORB_R, state.by * ORB_R);
+    gl.uniform1f(uniforms.uRadius, ORB_R);
+    gl.uniform1f(uniforms.uThreshold, state.threshold);
+    gl.uniform1f(uniforms.uReaction, reaction);
+    gl.uniform1f(uniforms.uTime, state.swirlTime);
+    gl.uniform1f(uniforms.uHasBgTex, glHasBgTex ? 1.0 : 0.0);
+    gl.uniform4f(uniforms.uBgTransform, cov[0], cov[1], cov[2], cov[3]);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, glTex);
+    gl.uniform1i(uniforms.uBgTex, 0);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // Artistic Canvas 2D fallback (only used if WebGL2 is unavailable)
+  function renderCanvas2D() {
+    if (!ctx2d) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx2d.clearRect(0, 0, w, h);
+    ctx2d.save();
+    ctx2d.scale(dpr, dpr);
+
+    const rPx = worldScalePx() * ORB_R;
+    const cx = cssW * 0.5;
+    const cy = cssH * 0.535;
+    const ax = cx + state.ax * rPx;
+    const ay = cy - state.ay * rPx;
+    const bx = cx + state.bx * rPx;
+    const by = cy - state.by * rPx;
+    const apartR = currentApartR();
+    const reaction = computeReaction(apartR, state.threshold);
+    const poolR = rPx * (1.0 + 0.24 * reaction);
+
+    const drawGlassOrb = (x, y, rad, hueSide) => {
+      const base = ctx2d.createRadialGradient(x, y, rad * 0.1, x, y, rad);
+      base.addColorStop(0, 'rgba(10, 12, 18, 0.52)');
+      base.addColorStop(0.75, 'rgba(16, 18, 28, 0.44)');
+      base.addColorStop(0.95, 'rgba(180, 200, 225, 0.22)');
+      base.addColorStop(1, 'rgba(235, 242, 255, 0.72)');
+      ctx2d.fillStyle = base;
+      ctx2d.beginPath();
+      ctx2d.arc(x, y, rad, 0, Math.PI * 2);
+      ctx2d.fill();
+
+      const glow = ctx2d.createRadialGradient(x, y, rad * 0.08, x, y, rad * 0.65);
+      if (hueSide === 'cold') {
+        glow.addColorStop(0, 'rgba(165, 238, 255, 0.85)');
+        glow.addColorStop(0.45, 'rgba(42, 152, 255, 0.55)');
+        glow.addColorStop(1, 'rgba(20, 62, 180, 0)');
+      } else {
+        glow.addColorStop(0, 'rgba(255, 230, 160, 0.85)');
+        glow.addColorStop(0.45, 'rgba(242, 134, 42, 0.55)');
+        glow.addColorStop(1, 'rgba(148, 42, 12, 0)');
       }
+      ctx2d.fillStyle = glow;
+      ctx2d.beginPath();
+      ctx2d.arc(x, y, rad * 0.68, 0, Math.PI * 2);
+      ctx2d.fill();
 
-      window.addEventListener('resize', resizeCanvas);
+      ctx2d.strokeStyle = 'rgba(235, 244, 255, 0.62)';
+      ctx2d.lineWidth = 1.5;
+      ctx2d.beginPath();
+      ctx2d.arc(x, y, rad - 0.75, 0, Math.PI * 2);
+      ctx2d.stroke();
+    };
 
-      // Initialize renderer & initial deterministic state
-      useWebGL = initWebGL();
-      setMode(initialMode, { immediate: true });
-      resizeCanvas();
+    if (reaction > 0.65) {
+      const mx = (ax + bx) * 0.5;
+      const my = (ay + by) * 0.5;
+      const rx = poolR * (1.0 + apartR * 0.16);
+      const ry = poolR * 0.98;
+      ctx2d.save();
+      ctx2d.translate(mx, my);
+      ctx2d.scale(rx / poolR, ry / poolR);
+      drawGlassOrb(0, 0, poolR, 'cold');
+      const warm = ctx2d.createRadialGradient(poolR * 0.16, 0, poolR * 0.06, poolR * 0.14, 0, poolR * 0.56);
+      warm.addColorStop(0, 'rgba(255, 224, 148, 0.88)');
+      warm.addColorStop(0.5, 'rgba(244, 144, 46, 0.56)');
+      warm.addColorStop(1, 'rgba(244, 144, 46, 0)');
+      ctx2d.fillStyle = warm;
+      ctx2d.beginPath();
+      ctx2d.arc(0, 0, poolR, 0, Math.PI * 2);
+      ctx2d.fill();
+      ctx2d.restore();
+    } else {
+      drawGlassOrb(ax, ay, rPx, 'cold');
+      drawGlassOrb(bx, by, rPx, 'hot');
+    }
 
-      // Start continuous orbit only if starting in live rotating mode
-      if (state.mode === 'rotating' && !STATIC_MODE && !prefersReduced) {
-        scheduleLoop();
+    ctx2d.restore();
+  }
+
+  function renderFrame() {
+    if (hasWebGL) renderWebGL();
+    else renderCanvas2D();
+    updateUI();
+  }
+
+  // -------------------- Physics Integration (Zero Idle rAF) --------------------
+  function computeTargets() {
+    if (state.dragging) {
+      const pull = 0.22; // gentle magnetic attraction on the free orb
+      if (state.dragOrb === 'a') {
+        const restX = state.targetSep * 0.5;
+        const tbx = restX * (1 - pull) + clamp(state.dragWorldX + 0.65, -2.5, 2.5) * pull;
+        const tby = state.dragWorldY * pull;
+        return { tax: state.dragWorldX, tay: state.dragWorldY, tbx, tby };
+      } else {
+        const restX = -state.targetSep * 0.5;
+        const tax = restX * (1 - pull) + clamp(state.dragWorldX - 0.65, -2.5, 2.5) * pull;
+        const tay = state.dragWorldY * pull;
+        return { tax, tay, tbx: state.dragWorldX, tby: state.dragWorldY };
       }
-    })();
-  </script>
+    }
+
+    if (state.mode === 'rotating') {
+      const breath = state.customSep
+        ? state.targetSep
+        : MODE_PRESETS.rotating.sep + 0.56 * Math.sin(state.orbitAngle * 1.4);
+      const half = breath * 0.5;
+      const cx = Math.cos(state.orbitAngle) * half;
+      const sy = Math.sin(state.orbitAngle) * half;
+      return { tax: -cx, tay: -sy, tbx: cx, tby: sy };
+    }
+
+    const half = state.targetSep * 0.5;
+    return { tax: -half, tay: 0, tbx: half, tby: 0 };
+  }
+
+  function stepPhysics(dt) {
+    const canAnimateOrbit = state.mode === 'rotating' && !state.dragging && !reducedMotion && !queryStill;
+    if (canAnimateOrbit) {
+      state.orbitAngle += dt * 0.92;
+      state.swirlTime += dt * 0.82;
+    }
+
+    const { tax, tay, tbx, tby } = computeTargets();
+
+    // Spring k=160, d=20 for both orbs (snappier follow for actively dragged orb)
+    const kA = (state.dragging && state.dragOrb === 'a') ? 320 : SPRING_K;
+    const dA = (state.dragging && state.dragOrb === 'a') ? 30 : SPRING_D;
+    const kB = (state.dragging && state.dragOrb === 'b') ? 320 : SPRING_K;
+    const dB = (state.dragging && state.dragOrb === 'b') ? 30 : SPRING_D;
+
+    state.vax += ((tax - state.ax) * kA - state.vax * dA) * dt;
+    state.vay += ((tay - state.ay) * kA - state.vay * dA) * dt;
+    state.vbx += ((tbx - state.bx) * kB - state.vbx * dB) * dt;
+    state.vby += ((tby - state.by) * kB - state.vby * dB) * dt;
+
+    state.ax += state.vax * dt;
+    state.ay += state.vay * dt;
+    state.bx += state.vbx * dt;
+    state.by += state.vby * dt;
+
+    state.velThr += ((state.targetThr - state.threshold) * SPRING_K - state.velThr * SPRING_D) * dt;
+    state.threshold += state.velThr * dt;
+
+    // Advance internal plasma swirl gently whenever orbs are actively moving or dragged
+    const speed = Math.hypot(state.vax, state.vay, state.vbx, state.vby);
+    if (!canAnimateOrbit && (speed > 0.005 || state.dragging)) {
+      state.swirlTime += dt * (0.28 + Math.min(speed * 0.25, 0.9));
+    }
+
+    // Check convergence
+    const errPos =
+      Math.abs(tax - state.ax) +
+      Math.abs(tay - state.ay) +
+      Math.abs(tbx - state.bx) +
+      Math.abs(tby - state.by) +
+      Math.abs(state.targetThr - state.threshold);
+    const errVel =
+      Math.abs(state.vax) +
+      Math.abs(state.vay) +
+      Math.abs(state.vbx) +
+      Math.abs(state.vby) +
+      Math.abs(state.velThr);
+
+    return {
+      settled: !canAnimateOrbit && !state.dragging && errPos < SETTLE_EPS && errVel < SETTLE_EPS,
+      tax, tay, tbx, tby
+    };
+  }
+
+  function stopLoop() {
+    if (state.rafId) {
+      cancelAnimationFrame(state.rafId);
+      state.rafId = 0;
+    }
+    state.lastTs = 0;
+    state.accum = 0;
+  }
+
+  function tick(ts) {
+    if (!state.lastTs) state.lastTs = ts;
+    const rawDt = Math.min((ts - state.lastTs) / 1000, 0.05);
+    state.lastTs = ts;
+    state.accum += rawDt;
+
+    let result = { settled: false, tax: state.ax, tay: state.ay, tbx: state.bx, tby: state.by };
+    while (state.accum >= FIXED_DT) {
+      result = stepPhysics(FIXED_DT);
+      state.accum -= FIXED_DT;
+    }
+
+    if (result.settled) {
+      state.ax = result.tax;
+      state.ay = result.tay;
+      state.bx = result.tbx;
+      state.by = result.tby;
+      state.vax = state.vay = state.vbx = state.vby = 0;
+      state.threshold = state.targetThr;
+      state.velThr = 0;
+      renderFrame();
+      stopLoop();
+      return;
+    }
+
+    renderFrame();
+    state.rafId = requestAnimationFrame(tick);
+  }
+
+  function wake() {
+    if (reducedMotion || queryStill) {
+      // Instant settle under reduced motion / static
+      const { tax, tay, tbx, tby } = computeTargets();
+      state.ax = tax;
+      state.ay = tay;
+      state.bx = tbx;
+      state.by = tby;
+      state.vax = state.vay = state.vbx = state.vby = 0;
+      state.threshold = state.targetThr;
+      state.velThr = 0;
+      renderFrame();
+      stopLoop();
+      return;
+    }
+    if (!state.rafId) {
+      state.lastTs = 0;
+      state.rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  // -------------------- Controls & Interactions --------------------
+  function setMode(nextMode) {
+    if (!MODE_PRESETS[nextMode]) return;
+    state.mode = nextMode;
+    state.customSep = false;
+    state.targetSep = MODE_PRESETS[nextMode].sep;
+    if (nextMode === 'rotating' && (reducedMotion || queryStill)) {
+      state.orbitAngle = MODE_PRESETS.rotating.angle;
+    }
+    syncModeButtons();
+    wake();
+  }
+
+  for (const btn of modeBtns) {
+    btn.addEventListener('click', () => setMode(btn.dataset.mode));
+  }
+
+  // Tune popover toggle
+  function setTuneOpen(open) {
+    popover.hidden = !open;
+    tuneBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  tuneBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setTuneOpen(popover.hidden);
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!popover.hidden && !popover.contains(e.target) && e.target !== tuneBtn) {
+      setTuneOpen(false);
+    }
+  });
+
+  sepSlider.addEventListener('input', () => {
+    const val = clamp(parseFloat(sepSlider.value), 0.40, 4.20);
+    state.targetSep = val;
+    state.customSep = true;
+    syncSliderVisual(sepSlider);
+    sepValEl.textContent = `${val.toFixed(2)}R`;
+    wake();
+  });
+
+  thrSlider.addEventListener('input', () => {
+    const val = clamp(parseFloat(thrSlider.value), 0.85, 1.95);
+    state.targetThr = val;
+    syncSliderVisual(thrSlider);
+    thrValEl.textContent = val.toFixed(2);
+    wake();
+  });
+
+  // Direct pointer drag on canvas: pull orbs closer to react & pool, or drag apart
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const [rx, ry] = clientToRUnits(e.clientX, e.clientY);
+    const dA = Math.hypot(rx - state.ax, ry - state.ay);
+    const dB = Math.hypot(rx - state.bx, ry - state.by);
+
+    state.dragging = true;
+    state.dragOrb = dA <= dB ? 'a' : 'b';
+    state.dragPointerId = e.pointerId;
+    state.dragWorldX = clamp(rx, -3.4, 3.4);
+    state.dragWorldY = clamp(ry, -1.9, 1.9);
+
+    canvas.classList.add('mor-dragging');
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    if (!popover.hidden) setTuneOpen(false);
+    wake();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!state.dragging || e.pointerId !== state.dragPointerId) return;
+    const [rx, ry] = clientToRUnits(e.clientX, e.clientY);
+    state.dragWorldX = clamp(rx, -3.4, 3.4);
+    state.dragWorldY = clamp(ry, -1.9, 1.9);
+    wake();
+  });
+
+  function endDrag(e) {
+    if (!state.dragging) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== state.dragPointerId) return;
+    state.dragging = false;
+    state.dragOrb = null;
+    state.dragPointerId = null;
+    canvas.classList.remove('mor-dragging');
+    wake();
+  }
+
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  // Keyboard shortcuts: 1-3 mode, Left/Right adjust separation, T toggle Tune, Escape close Tune
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = document.activeElement && document.activeElement.tagName;
+    const isRange = tag === 'INPUT' && document.activeElement.type === 'range';
+
+    if (e.key === 'Escape' && !popover.hidden) {
+      e.preventDefault();
+      setTuneOpen(false);
+      tuneBtn.focus();
+      return;
+    }
+
+    if (e.key === '1') {
+      e.preventDefault();
+      setMode('joint');
+    } else if (e.key === '2') {
+      e.preventDefault();
+      setMode('separated');
+    } else if (e.key === '3') {
+      e.preventDefault();
+      setMode('rotating');
+    } else if (e.key === 't' || e.key === 'T') {
+      e.preventDefault();
+      setTuneOpen(popover.hidden);
+    } else if (!isRange && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      const delta = e.key === 'ArrowRight' ? 0.18 : -0.18;
+      state.targetSep = clamp(currentApartR() + delta, 0.40, 4.20);
+      state.customSep = true;
+      wake();
+    }
+  });
+
+  // Backdrop photo load hook -> upload into WebGL texture for genuine photographic refraction
+  const onBackdropReady = () => {
+    tryUploadBackdropTexture();
+    renderFrame();
+  };
+  if (backdrop.complete && backdrop.naturalWidth) {
+    onBackdropReady();
+  } else {
+    backdrop.addEventListener('load', onBackdropReady, { once: true });
+  }
+
+  window.addEventListener('resize', resize);
+
+  // Initial settled render (0 idle rAF in Joint / Separated / ?still)
+  syncModeButtons();
+  syncSliderVisual(sepSlider);
+  syncSliderVisual(thrSlider);
+  resize();
+
+  if (state.mode === 'rotating' && !reducedMotion && !queryStill) {
+    wake();
+  }
+})();
+</script>
 </body>
 </html>

@@ -1,1741 +1,1470 @@
-<!doctype html>
+<!DOCTYPE html>
 <!--
-  技法复刻 / Technique Study: Bencho Finds · Gooey filter bar（原设计 Albia）
-  Reference: https://bencho.dev/finds/albiahossain-gooey-filter-bar
-  100% original standalone vanilla HTML/CSS/JS implementation (SVG feGaussianBlur + feColorMatrix
-  metaball ink bridge, fixed-step spring physics k=300 d=24, vertical odometer counter, filtered
-  studio preview grid). Code written from scratch. License: MIT.
+  Bencho Finds · Gooey filter bar（原设计 Albia）
+  https://bencho.dev/finds/albiahossain-gooey-filter-bar
+  技法复刻，代码与动画物理 100% 原创自写，MIT License
 -->
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gooey Metaball Filter Bar</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
-<script>
-(() => {
-  const theme = new URLSearchParams(window.location.search).get('theme');
-  if (theme === 'light' || theme === 'dark') {
-    document.documentElement.dataset.theme = theme;
-  }
-})();
-</script>
-<style>
-:root {
-  color-scheme: light;
-  --gfb-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --gfb-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
-
-  --gfb-bg: #F4F4F6;
-  --gfb-surface: #FFFFFF;
-  --gfb-surface-subtle: #ECECF0;
-  --gfb-surface-hover: #FAFAFC;
-  --gfb-border: rgba(18, 18, 24, 0.09);
-  --gfb-border-strong: rgba(18, 18, 24, 0.18);
-
-  --gfb-fg: #141418;
-  --gfb-fg-secondary: #52525E;
-  --gfb-fg-muted: #6C6C7A;
-
-  --gfb-pill-bg: #121216;
-  --gfb-pill-fg: #FFFFFF;
-  --gfb-pill-muted: rgba(255, 255, 255, 0.64);
-  --gfb-pill-tag-bg: rgba(255, 255, 255, 0.14);
-  --gfb-pill-tag-hover: rgba(255, 255, 255, 0.24);
-  --gfb-pill-divider: rgba(255, 255, 255, 0.16);
-  --gfb-pill-shadow: 0 8px 22px rgba(14, 14, 20, 0.18), 0 2px 6px rgba(14, 14, 20, 0.10);
-
-  --gfb-chip-bg: #FFFFFF;
-  --gfb-chip-shadow: 0 1px 2px rgba(18, 18, 24, 0.06), 0 0 0 1px rgba(18, 18, 24, 0.08);
-  --gfb-chip-shadow-hover: 0 4px 12px rgba(18, 18, 24, 0.09), 0 0 0 1px rgba(18, 18, 24, 0.16);
-
-  --gfb-card-bg: #FFFFFF;
-  --gfb-card-shadow: 0 1px 3px rgba(18, 18, 24, 0.04), 0 0 0 1px rgba(18, 18, 24, 0.07);
-  --gfb-card-shadow-hover: 0 8px 20px rgba(18, 18, 24, 0.07), 0 0 0 1px rgba(18, 18, 24, 0.13);
-  --gfb-specimen-bg: #F7F7FA;
-  --gfb-specimen-stroke: #2A2A34;
-  --gfb-specimen-muted: rgba(42, 42, 52, 0.22);
-
-  --gfb-tag-bg: #F1F1F5;
-  --gfb-tag-active-bg: #18181D;
-  --gfb-tag-active-fg: #FFFFFF;
-
-  --gfb-focus: #2563EB;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --gfb-bg: #0D0E11;
-    --gfb-surface: #16171C;
-    --gfb-surface-subtle: #1D1F26;
-    --gfb-surface-hover: #21232B;
-    --gfb-border: rgba(255, 255, 255, 0.09);
-    --gfb-border-strong: rgba(255, 255, 255, 0.18);
-
-    --gfb-fg: #F4F4F7;
-    --gfb-fg-secondary: #A6A6B4;
-    --gfb-fg-muted: #868696;
-
-    --gfb-pill-bg: #F2F2F5;
-    --gfb-pill-fg: #111115;
-    --gfb-pill-muted: rgba(17, 17, 21, 0.62);
-    --gfb-pill-tag-bg: rgba(17, 17, 21, 0.10);
-    --gfb-pill-tag-hover: rgba(17, 17, 21, 0.18);
-    --gfb-pill-divider: rgba(17, 17, 21, 0.14);
-    --gfb-pill-shadow: 0 10px 26px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.30);
-
-    --gfb-chip-bg: #181920;
-    --gfb-chip-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.09);
-    --gfb-chip-shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.18);
-
-    --gfb-card-bg: #15161B;
-    --gfb-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
-    --gfb-card-shadow-hover: 0 10px 24px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.16);
-    --gfb-specimen-bg: #1B1C23;
-    --gfb-specimen-stroke: #D8D8E4;
-    --gfb-specimen-muted: rgba(216, 216, 228, 0.22);
-
-    --gfb-tag-bg: #22242C;
-    --gfb-tag-active-bg: #ECECF2;
-    --gfb-tag-active-fg: #111115;
-
-    --gfb-focus: #60A5FA;
-  }
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --gfb-bg: #0D0E11;
-  --gfb-surface: #16171C;
-  --gfb-surface-subtle: #1D1F26;
-  --gfb-surface-hover: #21232B;
-  --gfb-border: rgba(255, 255, 255, 0.09);
-  --gfb-border-strong: rgba(255, 255, 255, 0.18);
-
-  --gfb-fg: #F4F4F7;
-  --gfb-fg-secondary: #A6A6B4;
-  --gfb-fg-muted: #868696;
-
-  --gfb-pill-bg: #F2F2F5;
-  --gfb-pill-fg: #111115;
-  --gfb-pill-muted: rgba(17, 17, 21, 0.62);
-  --gfb-pill-tag-bg: rgba(17, 17, 21, 0.10);
-  --gfb-pill-tag-hover: rgba(17, 17, 21, 0.18);
-  --gfb-pill-divider: rgba(17, 17, 21, 0.14);
-  --gfb-pill-shadow: 0 10px 26px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.30);
-
-  --gfb-chip-bg: #181920;
-  --gfb-chip-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.09);
-  --gfb-chip-shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.18);
-
-  --gfb-card-bg: #15161B;
-  --gfb-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --gfb-card-shadow-hover: 0 10px 24px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.16);
-  --gfb-specimen-bg: #1B1C23;
-  --gfb-specimen-stroke: #D8D8E4;
-  --gfb-specimen-muted: rgba(216, 216, 228, 0.22);
-
-  --gfb-tag-bg: #22242C;
-  --gfb-tag-active-bg: #ECECF2;
-  --gfb-tag-active-fg: #111115;
-
-  --gfb-focus: #60A5FA;
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-*, *::before, *::after {
-  box-sizing: border-box;
-}
-
-html, body {
-  margin: 0;
-  padding: 0;
-  min-height: 100%;
-  background: var(--gfb-bg);
-  color: var(--gfb-fg);
-  font-family: var(--gfb-sans);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
-}
-
-.gfb-prewarm {
-  position: fixed;
-  left: 0;
-  top: 0;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.gfb-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.gfb-svg-defs {
-  position: fixed;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.gfb-shell {
-  width: 100%;
-  max-width: 744px;
-  margin: 0 auto;
-  padding: 26px 24px 28px;
-}
-
-/* Header */
-.gfb-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.gfb-title-group {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-
-.gfb-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  color: var(--gfb-fg);
-}
-
-.gfb-subtitle {
-  font-family: var(--gfb-mono);
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--gfb-fg-muted);
-  letter-spacing: 0.01em;
-}
-
-.gfb-kbd-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--gfb-mono);
-  font-size: 11px;
-  color: var(--gfb-fg-muted);
-  flex-shrink: 0;
-}
-
-.gfb-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 20px;
-  padding: 0 5.5px;
-  border-radius: 5px;
-  background: var(--gfb-surface);
-  border: 1px solid var(--gfb-border);
-  font-family: var(--gfb-mono);
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--gfb-fg-secondary);
-  line-height: 1;
-}
-
-/* ======================== GOOEY FILTER BAR ======================== */
-.gfb-bar-wrap {
-  position: relative;
-  margin-bottom: 22px;
-}
-
-.gfb-bar-stage {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  min-height: 44px;
-}
-
-/* Layer 1: SVG Metaball Ink Layer */
-.gfb-goo-layer {
-  position: absolute;
-  inset: -22px -28px;
-  pointer-events: none;
-  z-index: 1;
-  will-change: filter;
-}
-
-.gfb-goo-layer[data-goo="active"] {
-  filter: url(#gfb-goo);
-}
-
-.gfb-goo-pill {
-  position: absolute;
-  top: 22px;
-  left: 28px;
-  height: 42px;
-  border-radius: 999px;
-  background: var(--gfb-pill-bg);
-  transform-origin: left center;
-  will-change: width, transform;
-}
-
-.gfb-goo-drop {
-  position: absolute;
-  top: 22px;
-  left: 28px;
-  height: 40px;
-  border-radius: 999px;
-  background: var(--gfb-pill-bg);
-  transform-origin: center center;
-  will-change: transform, width, opacity;
-}
-
-/* Soft ambient shadow behind pill (unfiltered so shadows never muddy metaball threshold) */
-.gfb-pill-shadow-proxy {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 42px;
-  border-radius: 999px;
-  box-shadow: var(--gfb-pill-shadow);
-  pointer-events: none;
-  z-index: 0;
-  will-change: width;
-}
-
-.gfb-drop-shadow-proxy {
-  position: absolute;
-  top: 1px;
-  left: 0;
-  height: 40px;
-  border-radius: 999px;
-  box-shadow: var(--gfb-pill-shadow);
-  pointer-events: none;
-  z-index: 0;
-  will-change: transform, width, opacity;
-}
-
-/* Layer 2: Crisp Foreground Results Pill */
-.gfb-pill {
-  position: relative;
-  z-index: 3;
-  height: 42px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  overflow: hidden;
-  color: var(--gfb-pill-fg);
-  user-select: none;
-  will-change: width;
-}
-
-.gfb-pill-inner {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 15px 0 15px;
-  white-space: nowrap;
-}
-
-.gfb-count-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 13.5px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: var(--gfb-pill-fg);
-}
-
-/* Vertical Odometer Digit Ticker */
-.gfb-odometer {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  line-height: 18px;
-  font-family: var(--gfb-mono);
-  font-size: 13.5px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-}
-
-.gfb-digit-slot {
-  position: relative;
-  display: inline-block;
-  height: 18px;
-  overflow: hidden;
-  width: 0.64em;
-  text-align: center;
-  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
-}
-
-.gfb-digit-slot[data-collapsed="true"] {
-  width: 0;
-  opacity: 0;
-}
-
-.gfb-digit-reel {
-  display: flex;
-  flex-direction: column;
-  will-change: transform;
-}
-
-.gfb-digit-reel span {
-  display: block;
-  height: 18px;
-  line-height: 18px;
-}
-
-.gfb-count-label {
-  color: var(--gfb-pill-muted);
-  font-weight: 400;
-}
-
-.gfb-pill-sep {
-  width: 1px;
-  height: 16px;
-  background: var(--gfb-pill-divider);
-  flex-shrink: 0;
-}
-
-.gfb-active-list {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.gfb-active-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 7px 0 9px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--gfb-pill-tag-bg);
-  color: var(--gfb-pill-fg);
-  font-family: var(--gfb-sans);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  transition: background-color 0.14s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
-}
-
-.gfb-active-tag:active {
-  transform: scale(0.94);
-}
-
-.gfb-active-tag:focus-visible {
-  outline: 2px solid var(--gfb-focus);
-  outline-offset: 2px;
-}
-
-.gfb-active-tag-x {
-  width: 13px;
-  height: 13px;
-  opacity: 0.72;
-  flex-shrink: 0;
-  transition: opacity 0.14s ease;
-}
-
-.gfb-reset-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 26px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--gfb-pill-muted);
-  font-family: var(--gfb-sans);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
-}
-
-.gfb-reset-btn:active {
-  transform: scale(0.94);
-}
-
-.gfb-reset-btn:focus-visible {
-  outline: 2px solid var(--gfb-focus);
-  outline-offset: 2px;
-}
-
-/* Available Filter Chips Tray */
-.gfb-chip-tray {
-  position: relative;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.gfb-chip {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 14px 0 12px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--gfb-chip-bg);
-  box-shadow: var(--gfb-chip-shadow);
-  color: var(--gfb-fg);
-  font-family: var(--gfb-sans);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  user-select: none;
-  will-change: transform, opacity;
-  transition: box-shadow 0.16s ease, background-color 0.16s ease, color 0.16s ease;
-}
-
-.gfb-chip[data-pressed="true"] {
-  transform: scale(0.95);
-}
-
-.gfb-chip[data-ghost="true"] {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.gfb-chip:focus-visible {
-  outline: 2px solid var(--gfb-focus);
-  outline-offset: 2px;
-}
-
-.gfb-chip-ico {
-  width: 14px;
-  height: 14px;
-  color: var(--gfb-fg-muted);
-  flex-shrink: 0;
-  transition: color 0.14s ease;
-}
-
-/* Crisp Flying Label Layer (unfiltered, rides on top of gooey ink droplets) */
-.gfb-fly-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 4;
-}
-
-.gfb-fly-label {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 14px 0 12px;
-  border-radius: 999px;
-  color: var(--gfb-pill-fg);
-  font-family: var(--gfb-sans);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  will-change: transform, opacity;
-}
-
-.gfb-fly-label svg {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  opacity: 0.85;
-}
-
-/* ======================== PREVIEW GRID ======================== */
-.gfb-grid-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--gfb-border);
-}
-
-.gfb-grid-label {
-  font-family: var(--gfb-mono);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--gfb-fg-muted);
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.gfb-grid-ratio {
-  font-family: var(--gfb-mono);
-  font-size: 11px;
-  color: var(--gfb-fg-muted);
-  font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-}
-
-.gfb-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.gfb-card {
-  display: flex;
-  flex-direction: column;
-  border-radius: 14px;
-  padding: 8px;
-  background: var(--gfb-card-bg);
-  box-shadow: var(--gfb-card-shadow);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, opacity 0.22s ease;
-  min-width: 0;
-}
-
-.gfb-card[data-entering="true"] {
-  opacity: 0;
-  transform: translateY(6px) scale(0.98);
-}
-
-.gfb-specimen {
-  position: relative;
-  height: 68px;
-  border-radius: 8px;
-  background: var(--gfb-specimen-bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  margin-bottom: 9px;
-}
-
-.gfb-specimen svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.gfb-card-code {
-  position: absolute;
-  top: 6px;
-  left: 7px;
-  font-family: var(--gfb-mono);
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--gfb-fg-muted);
-  font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-}
-
-.gfb-card-metric {
-  position: absolute;
-  top: 6px;
-  right: 7px;
-  font-family: var(--gfb-mono);
-  font-size: 10px;
-  font-weight: 400;
-  color: var(--gfb-fg-muted);
-  font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
-}
-
-.gfb-card-body {
-  padding: 0 3px 2px;
-  min-width: 0;
-}
-
-.gfb-card-title {
-  margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-  color: var(--gfb-fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.gfb-card-tags {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.gfb-card-tag {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--gfb-tag-bg);
-  color: var(--gfb-fg-secondary);
-  font-family: var(--gfb-mono);
-  font-size: 10px;
-  font-weight: 400;
-  line-height: 1;
-}
-
-.gfb-card-tag[data-matched="true"] {
-  background: var(--gfb-tag-active-bg);
-  color: var(--gfb-tag-active-fg);
-  font-weight: 500;
-}
-
-/* Empty State */
-.gfb-empty {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 40px 20px;
-  border-radius: 14px;
-  background: var(--gfb-surface);
-  box-shadow: var(--gfb-card-shadow);
-  text-align: center;
-}
-
-.gfb-empty-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--gfb-fg);
-}
-
-.gfb-empty-desc {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--gfb-fg-muted);
-}
-
-.gfb-empty-btn {
-  margin-top: 4px;
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--gfb-pill-bg);
-  color: var(--gfb-pill-fg);
-  font-family: var(--gfb-sans);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.gfb-empty-btn:focus-visible {
-  outline: 2px solid var(--gfb-focus);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .gfb-chip:hover {
-    background: var(--gfb-surface-hover);
-    box-shadow: var(--gfb-chip-shadow-hover);
-  }
-  .gfb-chip:hover .gfb-chip-ico {
-    color: var(--gfb-fg);
-  }
-  .gfb-active-tag:hover {
-    background: var(--gfb-pill-tag-hover);
-  }
-  .gfb-active-tag:hover .gfb-active-tag-x {
-    opacity: 1;
-  }
-  .gfb-reset-btn:hover {
-    color: var(--gfb-pill-fg);
-    background: var(--gfb-pill-tag-bg);
-  }
-  .gfb-card:hover {
-    box-shadow: var(--gfb-card-shadow-hover);
-    transform: translateY(-1px);
-  }
-}
-
-/* Responsive Mobile (< 640px) */
-@media (max-width: 640px) {
-  .gfb-shell {
-    padding: 18px 16px 28px;
-  }
-  .gfb-header {
-    margin-bottom: 14px;
-  }
-  .gfb-kbd-hint {
-    display: none;
-  }
-  .gfb-pill {
-    max-width: 100%;
-  }
-  .gfb-pill-inner {
-    padding: 0 12px;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .gfb-pill-inner::-webkit-scrollbar {
-    display: none;
-  }
-  .gfb-chip {
-    height: 38px;
-    padding: 0 12px 0 10px;
-    font-size: 12.5px;
-  }
-  .gfb-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-}
-
-@media (max-width: 360px) {
-  .gfb-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gfb-goo-layer[data-goo="active"] {
-    filter: none;
-  }
-  .gfb-digit-slot,
-  .gfb-active-tag,
-  .gfb-reset-btn,
-  .gfb-chip,
-  .gfb-card {
-    transition: none;
-  }
-}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gooey Filter Bar</title>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'dark' || theme === 'light') {
+        document.documentElement.dataset.theme = theme;
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --gfb-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --gfb-bg: #f5f5f4;
+      --gfb-ink: #0a0a0a;
+      --gfb-pill-fg: #ffffff;
+      --gfb-pill-muted: #8a8a90;
+      --gfb-pill-divider: rgba(255, 255, 255, 0.24);
+      --gfb-chip-stroke: #111111;
+      --gfb-chip-fg: #111111;
+      --gfb-focus: #111111;
+      --gfb-focus-ring: rgba(17, 17, 17, 0.28);
+
+      --gfb-h: 60px;
+      --gfb-r: 30px;
+      --gfb-fs: 21px;
+      --gfb-gap: 15px;
+      --gfb-bridge-gap: 7px;
+      --gfb-pill-pad: 24px;
+      --gfb-chip-pad: 23px;
+      --gfb-stroke: 2px;
+      --gfb-digit-h: 26px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --gfb-bg: #111112;
+        --gfb-ink: #f4f4f2;
+        --gfb-pill-fg: #0a0a0a;
+        --gfb-pill-muted: #6a6a70;
+        --gfb-pill-divider: rgba(10, 10, 10, 0.22);
+        --gfb-chip-stroke: #ececea;
+        --gfb-chip-fg: #ececea;
+        --gfb-focus: #f4f4f2;
+        --gfb-focus-ring: rgba(244, 244, 242, 0.34);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --gfb-bg: #111112;
+      --gfb-ink: #f4f4f2;
+      --gfb-pill-fg: #0a0a0a;
+      --gfb-pill-muted: #6a6a70;
+      --gfb-pill-divider: rgba(10, 10, 10, 0.22);
+      --gfb-chip-stroke: #ececea;
+      --gfb-chip-fg: #ececea;
+      --gfb-focus: #f4f4f2;
+      --gfb-focus-ring: rgba(244, 244, 242, 0.34);
+    }
+
+    @media (max-width: 580px) {
+      :root {
+        --gfb-h: 44px;
+        --gfb-r: 22px;
+        --gfb-fs: 14.5px;
+        --gfb-gap: 8px;
+        --gfb-bridge-gap: 5.5px;
+        --gfb-pill-pad: 14px;
+        --gfb-chip-pad: 13px;
+        --gfb-stroke: 1.75px;
+        --gfb-digit-h: 18px;
+      }
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: var(--gfb-bg);
+      color: var(--gfb-chip-fg);
+      font-family: var(--gfb-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+    }
+
+    body {
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: 20px 12px;
+      user-select: none;
+    }
+
+    .gfb-prewarm {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .gfb-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .gfb-stage {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--gfb-gap);
+      max-width: 100%;
+    }
+
+    .gfb-stage.is-bridged {
+      gap: var(--gfb-bridge-gap);
+    }
+
+    /* Layer 1: Real SVG metaball gooey ink layer strictly behind crisp text */
+    .gfb-goo-svg {
+      position: absolute;
+      left: -48px;
+      top: -48px;
+      pointer-events: none;
+      z-index: 1;
+      overflow: visible;
+    }
+
+    .gfb-goo-shape {
+      fill: var(--gfb-ink);
+    }
+
+    /* Layer 2: Crisp unblurred results capsule */
+    .gfb-pill {
+      position: relative;
+      z-index: 3;
+      height: var(--gfb-h);
+      display: inline-flex;
+      align-items: center;
+      padding: 0 var(--gfb-pill-pad);
+      border-radius: 999px;
+      color: var(--gfb-pill-fg);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .gfb-count-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      line-height: 1;
+    }
+
+    @media (max-width: 580px) {
+      .gfb-count-group {
+        gap: 5px;
+      }
+    }
+
+    .gfb-odometer {
+      display: inline-flex;
+      align-items: center;
+      height: var(--gfb-digit-h);
+      font-size: var(--gfb-fs);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums; /* tnum-checked: verified clean separator spacing */
+      color: var(--gfb-pill-fg);
+    }
+
+    .gfb-digit-slot {
+      position: relative;
+      display: inline-block;
+      height: var(--gfb-digit-h);
+      overflow: hidden;
+      width: 0.64em;
+      will-change: width;
+    }
+
+    .gfb-digit-slot.is-zero-collapsed {
+      width: 0;
+    }
+
+    .gfb-digit-reel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      will-change: transform;
+    }
+
+    .gfb-digit-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: var(--gfb-digit-h);
+      line-height: var(--gfb-digit-h);
+      width: 0.64em;
+    }
+
+    .gfb-results-word {
+      font-size: var(--gfb-fs);
+      font-weight: 500;
+      letter-spacing: -0.015em;
+      color: var(--gfb-pill-muted);
+      height: var(--gfb-digit-h);
+      line-height: var(--gfb-digit-h);
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .gfb-merged-list {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .gfb-merged-item {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .gfb-divider {
+      width: 1px;
+      height: calc(var(--gfb-h) * 0.44);
+      background: var(--gfb-pill-divider);
+      margin: 0 15px;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 580px) {
+      .gfb-divider {
+        margin: 0 9px;
+      }
+    }
+
+    .gfb-merged-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--gfb-pill-fg);
+      font-family: var(--gfb-sans);
+      font-size: var(--gfb-fs);
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1;
+      padding: 6px 2px;
+      margin: -6px -2px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .gfb-merged-btn:hover {
+      opacity: 0.82;
+      transform: translateX(1.5px);
+    }
+
+    .gfb-merged-btn:active {
+      transform: scale(0.95) translateX(2px);
+    }
+
+    .gfb-merged-btn:focus-visible {
+      outline: 2px solid var(--gfb-pill-fg);
+      outline-offset: 4px;
+    }
+
+    /* Layer 2b: Outlined & bridged filter chips */
+    .gfb-chip-row {
+      position: relative;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--gfb-gap);
+    }
+
+    .gfb-chip {
+      position: relative;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      height: var(--gfb-h);
+      padding: 0 var(--gfb-chip-pad);
+      border-radius: 999px;
+      color: var(--gfb-chip-fg);
+      font-family: var(--gfb-sans);
+      font-size: var(--gfb-fs);
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      flex-shrink: 0;
+      -webkit-tap-highlight-color: transparent;
+      will-change: transform;
+    }
+
+    .gfb-chip:focus-visible {
+      outline: 2.5px solid var(--gfb-focus);
+      outline-offset: 4px;
+    }
+
+    .gfb-chip-svg {
+      position: absolute;
+      inset: -8px;
+      width: calc(100% + 16px);
+      height: calc(100% + 16px);
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .gfb-chip-outline {
+      fill: none;
+      stroke: var(--gfb-chip-stroke);
+      stroke-width: var(--gfb-stroke);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .gfb-chip-label {
+      position: relative;
+      z-index: 2;
+      pointer-events: none;
+      transform: translateY(-0.5px);
+    }
+
+    /* Bridged showcase state (?active=1): ink capsule rendered in SVG goo layer */
+    .gfb-chip.is-bridged {
+      color: var(--gfb-pill-fg);
+      z-index: 3;
+      margin-right: 8px;
+    }
+
+    .gfb-chip.is-bridged .gfb-chip-svg {
+      opacity: 0;
+    }
+
+    .gfb-chip.is-bridged:focus-visible {
+      outline-color: var(--gfb-focus);
+    }
+
+    /* Layer 3: Crisp unblurred flying text during spring transitions */
+    .gfb-fly-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      overflow: visible;
+    }
+
+    .gfb-fly-label {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: var(--gfb-h);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--gfb-sans);
+      font-size: var(--gfb-fs);
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1;
+      white-space: nowrap;
+      will-change: transform, color, opacity;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .gfb-merged-btn,
+      .gfb-chip {
+        transition: none !important;
+      }
+    }
+  </style>
 </head>
 <body>
+  <div class="gfb-prewarm" aria-hidden="true">
+    <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 500;">results</span>
+    <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 600;">Rowing Hiking Cycling</span>
+    <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 700;">0123456789</span>
+  </div>
 
-<!-- Prewarm hidden spans for all loaded font weights -->
-<div class="gfb-prewarm" aria-hidden="true">
-  <span style="font-family:Inter;font-weight:400">results</span>
-  <span style="font-family:Inter;font-weight:500">Motion Glass 3D Shaders Audio</span>
-  <span style="font-family:Inter;font-weight:600">Studio Archive</span>
-  <span style="font-family:'JetBrains Mono';font-weight:400">0123456789</span>
-  <span style="font-family:'JetBrains Mono';font-weight:500">24 11 05 Esc</span>
-</div>
+  <main class="gfb-stage" id="gfb-stage" role="region" aria-label="Filter bar">
+    <svg class="gfb-goo-svg" id="gfb-goo-svg" aria-hidden="true">
+      <defs>
+        <filter id="gfb-goo" x="-25%" y="-80%" width="150%" height="260%" color-interpolation-filters="sRGB">
+          <feGaussianBlur id="gfb-goo-blur" in="SourceGraphic" stdDeviation="8.5" result="blur" />
+          <feColorMatrix
+            id="gfb-goo-matrix"
+            in="blur"
+            mode="matrix"
+            values="
+              1 0 0 0 0
+              0 1 0 0 0
+              0 0 1 0 0
+              0 0 0 36 -14.5"
+            result="goo"
+          />
+          <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+        </filter>
+      </defs>
+      <g id="gfb-goo-group" transform="translate(48, 48)">
+        <rect class="gfb-goo-shape" id="gfb-goo-pill" x="0" y="0" width="148" height="56" rx="28" ry="28" />
+        <g id="gfb-goo-drops"></g>
+      </g>
+    </svg>
 
-<!-- SVG Gooey Metaball Filter Definition -->
-<svg class="gfb-svg-defs" aria-hidden="true" focusable="false">
-  <defs>
-    <filter id="gfb-goo" x="-20%" y="-80%" width="140%" height="260%" color-interpolation-filters="sRGB">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="7.5" result="blur"/>
-      <feColorMatrix in="blur" mode="matrix" values="
-        1 0 0 0 0
-        0 1 0 0 0
-        0 0 1 0 0
-        0 0 0 21 -8.8" result="goo"/>
-      <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
-    </filter>
-  </defs>
-</svg>
-
-<main class="gfb-shell" aria-label="Gooey metaball filter bar demo">
-  <header class="gfb-header">
-    <div class="gfb-title-group">
-      <h1 class="gfb-title">Studio Index</h1>
-      <span class="gfb-subtitle">SVG Metaball Filter</span>
-    </div>
-    <div class="gfb-kbd-hint" aria-hidden="true">
-      <kbd class="gfb-kbd">Tab</kbd>
-      <kbd class="gfb-kbd">Enter</kbd>
-      <kbd class="gfb-kbd">Esc</kbd>
-      <span>clear</span>
-    </div>
-  </header>
-
-  <section class="gfb-bar-wrap" aria-label="Filter controls">
-    <div class="gfb-bar-stage" id="gfbStage">
-      <div class="gfb-pill-shadow-proxy" id="gfbShadowProxy" aria-hidden="true"></div>
-
-      <!-- Layer 1: Filtered Metaball Ink Layer -->
-      <div class="gfb-goo-layer" id="gfbGooLayer" data-goo="idle" aria-hidden="true">
-        <div class="gfb-goo-pill" id="gfbGooPill"></div>
+    <div class="gfb-pill" id="gfb-pill">
+      <div class="gfb-count-group">
+        <span class="gfb-odometer" id="gfb-odometer" aria-hidden="true">
+          <span class="gfb-digit-slot" id="gfb-slot-tens">
+            <span class="gfb-digit-reel" id="gfb-reel-tens"></span>
+          </span>
+          <span class="gfb-digit-slot" id="gfb-slot-ones">
+            <span class="gfb-digit-reel" id="gfb-reel-ones"></span>
+          </span>
+        </span>
+        <span class="gfb-results-word" id="gfb-results-word">results</span>
       </div>
-
-      <!-- Layer 2: Crisp Unfiltered Results Pill -->
-      <div class="gfb-pill" id="gfbPill" role="region" aria-label="Active filters and result count">
-        <div class="gfb-pill-inner" id="gfbPillInner">
-          <div class="gfb-count-group">
-            <span class="gfb-odometer" id="gfbOdometer" aria-hidden="true">
-              <span class="gfb-digit-slot" id="gfbTensSlot">
-                <span class="gfb-digit-reel" id="gfbTensReel">
-                  <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span>
-                </span>
-              </span>
-              <span class="gfb-digit-slot" id="gfbOnesSlot">
-                <span class="gfb-digit-reel" id="gfbOnesReel">
-                  <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span>
-                </span>
-              </span>
-            </span>
-            <span class="gfb-count-label" id="gfbCountLabel">results</span>
-          </div>
-
-          <span class="gfb-pill-sep" id="gfbPillSep" hidden></span>
-          <div class="gfb-active-list" id="gfbActiveList" hidden></div>
-          <button type="button" class="gfb-reset-btn" id="gfbResetBtn" hidden aria-label="Reset all filters">Reset</button>
-        </div>
-      </div>
-
-      <!-- Tactile Available Filter Chips -->
-      <div class="gfb-chip-tray" id="gfbChipTray" role="group" aria-label="Available filter chips"></div>
-
-      <!-- Crisp Flying Chip Labels synced above ink droplets -->
-      <div class="gfb-fly-layer" id="gfbFlyLayer" aria-hidden="true"></div>
+      <div class="gfb-merged-list" id="gfb-merged-list"></div>
     </div>
-  </section>
 
-  <section aria-label="Filtered studio studies">
-    <div class="gfb-grid-meta">
-      <span class="gfb-grid-label" id="gfbGridLabel">All Studies</span>
-      <span class="gfb-grid-ratio" id="gfbGridRatio">24 / 24</span>
-    </div>
-    <div class="gfb-grid" id="gfbGrid"></div>
-  </section>
-</main>
+    <div class="gfb-chip-row" id="gfb-chip-row" role="group" aria-label="Activity filters"></div>
 
-<div class="gfb-sr" id="gfbLive" aria-live="polite"></div>
+    <div class="gfb-fly-layer" id="gfb-fly-layer" aria-hidden="true"></div>
+    <span class="gfb-sr-only" id="gfb-live" aria-live="polite" aria-atomic="true"></span>
+  </main>
 
-<script>
-(() => {
-  const params = new URLSearchParams(window.location.search);
-  const isStatic = params.get('static') === '1';
-  const midParam = params.get('mid');
-  const isMidFrozen = midParam !== null && midParam !== '0' && midParam !== 'false';
-  const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+  <script>
+    (function () {
+      'use strict';
 
-  // Sync theme if user switches OS appearance without explicit ?theme=
-  darkMql.addEventListener('change', () => {
-    const t = new URLSearchParams(window.location.search).get('theme');
-    if (t !== 'light' && t !== 'dark') {
-      delete document.documentElement.dataset.theme;
-    }
-  });
+      var SVG_NS = 'http://www.w3.org/2000/svg';
+      var PAD = 48;
+      var FIXED_DT = 1 / 240;
+      var SPRING_K = 340;
+      var SPRING_D = 27;
+      var WOBBLE_K = 280;
+      var WOBBLE_D = 21;
+      var ODO_K = 280;
+      var ODO_D = 25;
 
-  // Preload exact Google Font weights
-  if (document.fonts && document.fonts.load) {
-    Promise.allSettled([
-      document.fonts.load('400 13px Inter'),
-      document.fonts.load('500 13px Inter'),
-      document.fonts.load('600 16px Inter'),
-      document.fonts.load('400 11px "JetBrains Mono"'),
-      document.fonts.load('500 13px "JetBrains Mono"'),
-    ]).then(() => {
-      syncLayoutImmediate();
-    });
-  }
+      var FILTERS = [
+        { id: 'rowing', label: 'Rowing' },
+        { id: 'hiking', label: 'Hiking' },
+        { id: 'cycling', label: 'Cycling' }
+      ];
 
-  // ---------- Filter Definitions & Original Icons ----------
-  const FILTERS = [
-    {
-      id: 'motion',
-      label: 'Motion',
-      icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M2.5 11.5C4.5 11.5 5.2 4.5 8 4.5C10.8 4.5 11.5 11.5 13.5 11.5"/><circle cx="8" cy="4.5" r="1.4" fill="currentColor" stroke="none"/></svg>',
-    },
-    {
-      id: 'glass',
-      label: 'Glass',
-      icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45"><circle cx="6.5" cy="8" r="4"/><circle cx="9.8" cy="8" r="4" opacity="0.55"/></svg>',
-    },
-    {
-      id: '3d',
-      label: '3D',
-      icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 2.2L13 5.1v5.8L8 13.8 3 10.9V5.1L8 2.2z"/><path d="M8 8l5-2.9M8 8L3 5.1M8 8v5.8"/></svg>',
-    },
-    {
-      id: 'shaders',
-      label: 'Shaders',
-      icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.5 5.2c1.8-1.4 3.6-1.4 5.5 0s3.7 1.4 5.5 0"/><path d="M2.5 8.2c1.8-1.4 3.6-1.4 5.5 0s3.7 1.4 5.5 0"/><path d="M2.5 11.2c1.8-1.4 3.6-1.4 5.5 0s3.7 1.4 5.5 0"/></svg>',
-    },
-    {
-      id: 'audio',
-      label: 'Audio',
-      icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3.2 6.8v2.4M6.4 4.2v7.6M9.6 5.6v4.8M12.8 3.6v8.8"/></svg>',
-    },
-  ];
-  const FILTER_MAP = Object.fromEntries(FILTERS.map((f) => [f.id, f]));
+      // Deterministic 24-item combinatorial counts for AND intersection
+      var COUNTS = {
+        '': 24,
+        'rowing': 15,
+        'hiking': 14,
+        'cycling': 16,
+        'hiking,rowing': 9,
+        'cycling,rowing': 10,
+        'cycling,hiking': 8,
+        'cycling,hiking,rowing': 5
+      };
 
-  // ---------- 24 Studio Studies Dataset ----------
-  // Counts: total=24 | motion=11 | glass=10 | 3d=10 | shaders=10 | audio=9
-  // Intersections: motion+3d=5 | motion+glass=5 | motion+3d+glass=1
-  const STUDIES = [
-    { id: '01', title: 'Orbital Spring Dial',    tags: ['motion', '3d', 'glass'],       metric: '120 Hz', art: 'orbital' },
-    { id: '02', title: 'Parallax Depth Stack',   tags: ['motion', '3d', 'shaders'],     metric: '60 fps', art: 'stack' },
-    { id: '03', title: 'Kinetic Sound Cube',     tags: ['motion', '3d', 'audio'],       metric: '48 kHz', art: 'cube' },
-    { id: '04', title: 'Inertial Card Tilt',     tags: ['motion', '3d'],                metric: 'k=300',  art: 'tilt' },
-    { id: '05', title: 'Magnetic Ribbon Fold',   tags: ['motion', '3d'],                metric: 'd=24',   art: 'ribbon' },
-    { id: '06', title: 'Refractive Sheet Blur',  tags: ['motion', 'glass', 'shaders'],  metric: '18 px',  art: 'lens' },
-    { id: '07', title: 'Acoustic Frosted Dock',  tags: ['motion', 'glass', 'audio'],    metric: '-14 dB', art: 'dock' },
-    { id: '08', title: 'Caustic Edge Drawer',    tags: ['motion', 'glass'],             metric: '240 Hz', art: 'prism' },
-    { id: '09', title: 'Liquid Lens Switch',     tags: ['motion', 'glass'],             metric: '0.28 s', art: 'orbital' },
-    { id: '10', title: 'Harmonic Field Mesh',    tags: ['motion', 'shaders', 'audio'],  metric: '64 bin', art: 'wave' },
-    { id: '11', title: 'Phase Ripple Meter',     tags: ['motion', 'shaders', 'audio'],  metric: '0.4 ms', art: 'pulse' },
-    { id: '12', title: 'Isometric Glass Loupe',  tags: ['glass', '3d'],                 metric: '1.45 n', art: 'lens' },
-    { id: '13', title: 'Specular Bezel Frame',   tags: ['glass', '3d'],                 metric: '22 deg', art: 'stack' },
-    { id: '14', title: 'Chromatic Fresnel Ring', tags: ['glass', 'shaders'],            metric: '420 nm', art: 'prism' },
-    { id: '15', title: 'Resonant Glass Chime',   tags: ['glass', 'audio'],              metric: '440 Hz', art: 'dock' },
-    { id: '16', title: 'Frosted Elevation Card', tags: ['glass'],                       metric: '12 px',  art: 'tilt' },
-    { id: '17', title: 'Wireframe Torus Field',  tags: ['3d', 'shaders'],               metric: '32 seg', art: 'cube' },
-    { id: '18', title: 'Normal Map Relief',      tags: ['3d', 'shaders'],               metric: '8 bit',  art: 'ribbon' },
-    { id: '19', title: 'Spatial Panning Stage',  tags: ['3d', 'audio'],                 metric: '360°',   art: 'orbital' },
-    { id: '20', title: 'Spectral Moire Grid',    tags: ['shaders', 'audio'],            metric: '16 ch',  art: 'wave' },
-    { id: '21', title: 'Halftone Contour Map',   tags: ['shaders'],                     metric: '4x4',    art: 'prism' },
-    { id: '22', title: 'Signed Distance Pill',   tags: ['shaders'],                     metric: 'sdf',    art: 'lens' },
-    { id: '23', title: 'Formant Step Sequencer', tags: ['audio'],                       metric: '118 bpm',art: 'pulse' },
-    { id: '24', title: 'Granular Tape Scrub',    tags: ['audio'],                       metric: '24 bit', art: 'dock' },
-  ];
+      var params = new URLSearchParams(window.location.search);
+      var isStaticParam = params.get('static') === '1';
+      var isActiveDemo = params.get('active') === '1' || params.get('demo') === '1';
+      var reducedMotionMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var colorSchemeMQ = window.matchMedia('(prefers-color-scheme: dark)');
 
-  // Crisp monochrome technical SVG specimens
-  function renderSpecimen(art) {
-    const s = 'var(--gfb-specimen-stroke)';
-    const m = 'var(--gfb-specimen-muted)';
-    switch (art) {
-      case 'orbital':
-        return `<svg viewBox="0 0 180 68" fill="none" aria-hidden="true">
-          <ellipse cx="90" cy="34" rx="46" ry="16" stroke="${m}" stroke-width="1"/>
-          <ellipse cx="90" cy="34" rx="30" ry="22" stroke="${m}" stroke-width="1" transform="rotate(-18 90 34)"/>
-          <circle cx="90" cy="34" r="11" stroke="${s}" stroke-width="1.3"/>
-          <circle cx="128" cy="26" r="3.2" fill="${s}"/>
-          <circle cx="56" cy="42" r="2.2" fill="${m}"/>
-        </svg>`;
-      case 'stack':
-        return `<svg viewBox="0 0 180 68" fill="none" aria-hidden="true">
-          <rect x="64" y="12" width="52" height="28" rx="6" stroke="${m}" stroke-width="1" transform="skewX(-14)"/>
-          <rect x="68" y="20" width="52" height="28" rx="6" stroke="${m}" stroke-width="1.1" transform="skewX(-14)"/>
-          <rect x="72" y="28" width="52" height="28" rx="6" stroke="${s}" stroke-width="1.35" transform="skewX(-14)"/>
-        </svg>`;
-      case 'cube':
-        return `<svg viewBox="0 0 180 68" fill="none" aria-hidden="true">
-          <path d="M90 12L116 26v22L90 60 64 48V26L90 12z" stroke="${s}" stroke-width="1.3" stroke-linejoin="round"/>
-          <path d="M90 36l26-10M90 36L64 26M90 36v24" stroke="${m}" stroke-width="1"/>
-          <path d="M40 34h14M126 34h14M44 27v14M136 25v18" stroke="${s}" stroke-width="1.2" stroke-linecap="round"/>
-        </svg>`;
-      case 'tilt':
-        return `<svg viewBox="0 0 180 68" fill="none" aria-hidden="true">
-          <path d="M56 49L70 19h54L110 49H56z" stroke="${s}" stroke-width="1.3" stroke-linejoin="round"/>
-          <path d="M68 34h46M83 19l-14 30M105 19L91 49" stroke="${m}" stroke-width="1"/>
-          <circle cx="90" cy="34" r="2.6" fill="${s}"/>
-        </svg>`;
-      case 'ribbon':
-        return `<svg viewBox="0 0 180 68" fill="none" aria-hidden="true">
-          <path d="M36 44C54 44 58 18 78 18S102 50 122 50s18-24 26-24" stroke="${s}" stroke-width="1.4" stroke-linecap="round"/>
-          <path d="M36 50C54 50 58 24 78 24S102 56 122 56s18-24 26-24" stroke="${m}" stroke-width="1" stroke-linecap="round"/>
-          <circle cx="78" cy="18" r="2.5" fill="${s}"/>
-          <circle cx="122" cy="50" r="2.5" fill="${s}"/>
-        </svg>`;
-      case 'lens':
-        return `<svg viewBox="0 0 180 68" fill="none" aria-hidden="true">
-          <circle cx="78" cy="34" r="19" stroke="${s}" stroke-width="1.3"/>
-          <circle cx="102" cy="34" r="19" stroke="${m}" stroke-width="1.2"/>
-          <path d="M90 19a19 19 0 0 0 0 30a19 19 0 0 0 0-30z" fill="${m}"/>
-        </svg>`;
-      case 'prism':
-        return `<svg viewBox="0 0 180 68" fill="none" aria-hidden="true">
-          <polygon points="90,13 118,54 62,54" stroke="${s}" stroke-width="1.3" stroke-linejoin="round"/>
-          <path d="M40 38L74 34M106 34l34-8M106 34l34 4M106 34l34 14" stroke="${m}" stroke-width="1.1" stroke-linecap="round"/>
-        </svg>`;
-      case 'dock':
-        return `<svg viewBox="0 0 180 68" fill="none" aria-hidden="true">
-          <rect x="44" y="24" width="92" height="22" rx="11" stroke="${m}" stroke-width="1.1"/>
-          <circle cx="62" cy="35" r="4.2" fill="${s}"/>
-          <circle cx="78" cy="35" r="3.4" stroke="${s}" stroke-width="1.2"/>
-          <circle cx="94" cy="35" r="3.4" stroke="${s}" stroke-width="1.2"/>
-          <rect x="108" y="31" width="18" height="8" rx="4" fill="${m}"/>
-        </svg>`;
-      case 'wave':
-        return `<svg viewBox="0 0 180 68" fill="none" aria-hidden="true">
-          <path d="M36 24c14-9 28 9 42 0s28 9 42 0 24 9 24 0" stroke="${m}" stroke-width="1"/>
-          <path d="M36 34c14-10 28 10 42 0s28 10 42 0 24 10 24 0" stroke="${s}" stroke-width="1.35"/>
-          <path d="M36 44c14-9 28 9 42 0s28 9 42 0 24 9 24 0" stroke="${m}" stroke-width="1"/>
-        </svg>`;
-      default:
-        return `<svg viewBox="0 0 180 68" fill="none" aria-hidden="true">
-          <path d="M46 34h8M60 22v24M70 28v12M80 16v36M90 25v18M100 19v30M110 28v12M120 23v22M126 34h8" stroke="${s}" stroke-width="1.4" stroke-linecap="round"/>
-        </svg>`;
-    }
-  }
-
-  // ---------- DOM Refs ----------
-  const stageEl = document.getElementById('gfbStage');
-  const shadowProxyEl = document.getElementById('gfbShadowProxy');
-  const gooLayerEl = document.getElementById('gfbGooLayer');
-  const gooPillEl = document.getElementById('gfbGooPill');
-  const pillEl = document.getElementById('gfbPill');
-  const pillInnerEl = document.getElementById('gfbPillInner');
-  const tensSlotEl = document.getElementById('gfbTensSlot');
-  const tensReelEl = document.getElementById('gfbTensReel');
-  const onesReelEl = document.getElementById('gfbOnesReel');
-  const countLabelEl = document.getElementById('gfbCountLabel');
-  const pillSepEl = document.getElementById('gfbPillSep');
-  const activeListEl = document.getElementById('gfbActiveList');
-  const resetBtnEl = document.getElementById('gfbResetBtn');
-  const chipTrayEl = document.getElementById('gfbChipTray');
-  const flyLayerEl = document.getElementById('gfbFlyLayer');
-  const gridLabelEl = document.getElementById('gfbGridLabel');
-  const gridRatioEl = document.getElementById('gfbGridRatio');
-  const gridEl = document.getElementById('gfbGrid');
-  const liveEl = document.getElementById('gfbLive');
-
-  // ---------- State ----------
-  const activeFilters = [];
-  const rawFilters = (params.get('filters') || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  for (const id of rawFilters) {
-    if (FILTER_MAP[id] && !activeFilters.includes(id)) activeFilters.push(id);
-  }
-
-  // Frozen mid-bridge target id (when ?mid=1 or ?mid=3d)
-  let frozenBridgeId = null;
-  if (isMidFrozen) {
-    if (FILTER_MAP[midParam]) {
-      frozenBridgeId = midParam;
-      const idx = activeFilters.indexOf(frozenBridgeId);
-      if (idx !== -1) activeFilters.splice(idx, 1);
-    } else if (activeFilters.length > 0) {
-      frozenBridgeId = activeFilters.pop();
-    } else {
-      frozenBridgeId = '3d';
-    }
-  }
-
-  // ---------- Spring Engine (Fixed-Step k=300, d=24, 0 Idle rAF) ----------
-  const SPRING_K = 300;
-  const SPRING_D = 24;
-  const FIXED_DT = 1 / 240;
-
-  let pillW = 0;
-  let pillWv = 0;
-  let pillWTarget = 0;
-
-  let tensVal = 0;
-  let tensVel = 0;
-  let tensTarget = 0;
-  let onesVal = 0;
-  let onesVel = 0;
-  let onesTarget = 0;
-
-  const droplets = []; // { id, mode, x, vx, tx, y, vy, ty, w, vw, tw, gooEl, flyEl }
-  const chipOffsets = new Map(); // id -> { x, vx, y, vy, el }
-  let rafId = 0;
-  let lastFrameTime = 0;
-
-  function canAnimate() {
-    return !isStatic && !reducedMql.matches;
-  }
-
-  function getMatchingStudies() {
-    if (activeFilters.length === 0) return STUDIES;
-    return STUDIES.filter((item) => activeFilters.every((f) => item.tags.includes(f)));
-  }
-
-  function measureNaturalPillWidth() {
-    const prevW = pillEl.style.width;
-    pillEl.style.width = 'auto';
-    const measured = Math.ceil(pillInnerEl.scrollWidth);
-    const maxAllowed = stageEl.clientWidth || 700;
-    pillEl.style.width = prevW;
-    return Math.min(measured, maxAllowed);
-  }
-
-  function applyPillWidth(w) {
-    const px = `${w.toFixed(2)}px`;
-    pillEl.style.width = px;
-    gooPillEl.style.width = px;
-    shadowProxyEl.style.width = px;
-  }
-
-  function applyOdometer(tVal, oVal) {
-    tensReelEl.style.transform = `translate3d(0, ${(-tVal * 18).toFixed(2)}px, 0)`;
-    onesReelEl.style.transform = `translate3d(0, ${(-oVal * 18).toFixed(2)}px, 0)`;
-  }
-
-  function updateCountUI(count, immediate) {
-    const clamped = Math.max(0, Math.min(99, count));
-    const t = Math.floor(clamped / 10);
-    const o = clamped % 10;
-    tensTarget = t;
-    onesTarget = o;
-    tensSlotEl.dataset.collapsed = clamped < 10 ? 'true' : 'false';
-    countLabelEl.textContent = clamped === 1 ? 'result' : 'results';
-
-    if (immediate || !canAnimate()) {
-      tensVal = t;
-      tensVel = 0;
-      onesVal = o;
-      onesVel = 0;
-      applyOdometer(tensVal, onesVal);
-    }
-  }
-
-  function renderPillTags() {
-    const hasActive = activeFilters.length > 0;
-    pillSepEl.hidden = !hasActive;
-    activeListEl.hidden = !hasActive;
-    resetBtnEl.hidden = !hasActive;
-
-    activeListEl.innerHTML = '';
-    for (const id of activeFilters) {
-      const f = FILTER_MAP[id];
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'gfb-active-tag';
-      btn.dataset.filterId = id;
-      btn.setAttribute('aria-label', `Remove ${f.label} filter`);
-      btn.innerHTML = `<span>${f.label}</span><svg class="gfb-active-tag-x" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l6 6M10 4l-6 6"/></svg>`;
-      btn.addEventListener('click', () => removeFilter(id));
-      activeListEl.appendChild(btn);
-    }
-  }
-
-  function renderChipTray(hiddenChipIds = new Set()) {
-    chipTrayEl.innerHTML = '';
-    for (const f of FILTERS) {
-      if (activeFilters.includes(f.id)) continue;
-      if (frozenBridgeId === f.id) continue;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'gfb-chip';
-      btn.dataset.filterId = f.id;
-      if (hiddenChipIds.has(f.id)) {
-        btn.dataset.ghost = 'true';
-      }
-      btn.setAttribute('aria-pressed', 'false');
-      btn.innerHTML = `<span class="gfb-chip-ico" aria-hidden="true">${f.icon}</span><span>${f.label}</span>`;
-      btn.addEventListener('pointerdown', () => {
-        btn.dataset.pressed = 'true';
+      colorSchemeMQ.addEventListener('change', function () {
+        if (!params.get('theme')) {
+          syncGooGeometry();
+        }
       });
-      const clearPress = () => { delete btn.dataset.pressed; };
-      btn.addEventListener('pointerup', clearPress);
-      btn.addEventListener('pointerleave', clearPress);
-      btn.addEventListener('pointercancel', clearPress);
-      btn.addEventListener('click', () => addFilter(f.id, btn));
-      chipTrayEl.appendChild(btn);
-    }
-  }
 
-  function renderGrid(animateEnter) {
-    const matched = getMatchingStudies();
-    const activeSet = new Set(activeFilters);
-
-    gridRatioEl.textContent = `${matched.length} / ${STUDIES.length}`;
-    if (activeFilters.length === 0) {
-      gridLabelEl.textContent = 'All Studies';
-    } else {
-      gridLabelEl.textContent = activeFilters.map((id) => FILTER_MAP[id].label).join(' + ');
-    }
-
-    gridEl.innerHTML = '';
-    if (matched.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'gfb-empty';
-      empty.innerHTML = `
-        <p class="gfb-empty-title">No studies match all ${activeFilters.length} filters</p>
-        <p class="gfb-empty-desc">Remove a filter tag from the ink pill or reset to browse all ${STUDIES.length} studies.</p>
-        <button type="button" class="gfb-empty-btn">Reset filters</button>
-      `;
-      empty.querySelector('.gfb-empty-btn').addEventListener('click', clearAllFilters);
-      gridEl.appendChild(empty);
-      return;
-    }
-
-    const frag = document.createDocumentFragment();
-    for (const item of matched) {
-      const card = document.createElement('article');
-      card.className = 'gfb-card';
-      if (animateEnter && canAnimate()) {
-        card.dataset.entering = 'true';
-      }
-      const tagsHtml = item.tags.map((tid) => {
-        const isHit = activeSet.has(tid);
-        return `<span class="gfb-card-tag" data-matched="${isHit ? 'true' : 'false'}">${FILTER_MAP[tid].label}</span>`;
-      }).join('');
-      card.innerHTML = `
-        <div class="gfb-specimen">
-          <span class="gfb-card-code">#${item.id}</span>
-          <span class="gfb-card-metric">${item.metric}</span>
-          ${renderSpecimen(item.art)}
-        </div>
-        <div class="gfb-card-body">
-          <h2 class="gfb-card-title">${item.title}</h2>
-          <div class="gfb-card-tags">${tagsHtml}</div>
-        </div>
-      `;
-      frag.appendChild(card);
-    }
-    gridEl.appendChild(frag);
-
-    if (animateEnter && canAnimate()) {
-      // Trigger single-shot CSS reveal on next paint without idle loop
-      void gridEl.offsetHeight;
-      for (const el of gridEl.children) {
-        delete el.dataset.entering;
-      }
-    }
-  }
-
-  function snapshotChipPositions() {
-    const stageRect = stageEl.getBoundingClientRect();
-    const map = new Map();
-    for (const el of chipTrayEl.querySelectorAll('.gfb-chip')) {
-      const r = el.getBoundingClientRect();
-      map.set(el.dataset.filterId, {
-        x: r.left - stageRect.left,
-        y: r.top - stageRect.top,
-        w: r.width,
-      });
-    }
-    return map;
-  }
-
-  function applyChipFlip(prevMap) {
-    if (!canAnimate()) return;
-    const stageRect = stageEl.getBoundingClientRect();
-    chipOffsets.clear();
-    for (const el of chipTrayEl.querySelectorAll('.gfb-chip')) {
-      const id = el.dataset.filterId;
-      const oldPos = prevMap.get(id);
-      if (!oldPos) continue;
-      const r = el.getBoundingClientRect();
-      const dx = oldPos.x - (r.left - stageRect.left);
-      const dy = oldPos.y - (r.top - stageRect.top);
-      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
-        chipOffsets.set(id, { x: dx, vx: 0, y: dy, vy: 0, el });
-        el.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`;
-      }
-    }
-  }
-
-  function spawnDroplet({ id, mode, sx, sy, sw, tx, ty, tw }) {
-    const f = FILTER_MAP[id];
-    const gooEl = document.createElement('div');
-    gooEl.className = 'gfb-goo-drop';
-    gooLayerEl.appendChild(gooEl);
-
-    const shadowEl = document.createElement('div');
-    shadowEl.className = 'gfb-drop-shadow-proxy';
-    stageEl.insertBefore(shadowEl, gooLayerEl);
-
-    const flyEl = document.createElement('div');
-    flyEl.className = 'gfb-fly-label';
-    flyEl.innerHTML = `${f.icon}<span>${f.label}</span>`;
-    flyLayerEl.appendChild(flyEl);
-
-    const drop = {
-      id,
-      mode,
-      x: sx, vx: 0, tx,
-      y: sy, vy: 0, ty,
-      w: sw, vw: 0, tw,
-      gooEl,
-      shadowEl,
-      flyEl,
-    };
-    positionDroplet(drop);
-    droplets.push(drop);
-    gooLayerEl.dataset.goo = 'active';
-    return drop;
-  }
-
-  function positionDroplet(d) {
-    // Subtle liquid stretch proportional to horizontal speed
-    const speed = Math.hypot(d.vx, d.vy);
-    const stretchX = 1 + Math.min(0.16, speed / 4200);
-    const stretchY = 1 - Math.min(0.12, speed / 5400);
-    const widthPx = `${Math.max(32, d.w).toFixed(2)}px`;
-    const xform = `translate3d(${d.x.toFixed(2)}px, ${(d.y + 1).toFixed(2)}px, 0) scale(${stretchX.toFixed(3)}, ${stretchY.toFixed(3)})`;
-    d.gooEl.style.width = widthPx;
-    d.gooEl.style.transform = xform;
-    if (d.shadowEl) {
-      d.shadowEl.style.width = widthPx;
-      d.shadowEl.style.transform = `translate3d(${d.x.toFixed(2)}px, ${d.y.toFixed(2)}px, 0)`;
-    }
-
-    // Fade crisp label cleanly inside pill boundary
-    const totalDist = Math.max(1, Math.hypot(d.tx - d.x, d.ty - d.y));
-    let labelOpacity = 1;
-    if (d.mode === 'in') {
-      labelOpacity = Math.max(0, Math.min(1, (totalDist - 10) / 36));
-    } else {
-      labelOpacity = Math.max(0, Math.min(1, 1 - totalDist / 90));
-    }
-    d.flyEl.style.width = widthPx;
-    d.flyEl.style.transform = `translate3d(${d.x.toFixed(2)}px, ${(d.y + 1).toFixed(2)}px, 0)`;
-    d.flyEl.style.opacity = labelOpacity.toFixed(3);
-  }
-
-  function clearDroplets() {
-    while (droplets.length) {
-      const d = droplets.pop();
-      d.gooEl.remove();
-      if (d.shadowEl) d.shadowEl.remove();
-      d.flyEl.remove();
-    }
-    chipTrayEl.style.marginLeft = '';
-    if (!frozenBridgeId) {
-      gooLayerEl.dataset.goo = 'idle';
-    }
-  }
-
-  function stepSpring(pos, vel, target, dt) {
-    const force = -SPRING_K * (pos - target) - SPRING_D * vel;
-    const nextVel = vel + force * dt;
-    const nextPos = pos + nextVel * dt;
-    return [nextPos, nextVel];
-  }
-
-  function tickFrame(now) {
-    if (!lastFrameTime) lastFrameTime = now;
-    const rawDt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
-    lastFrameTime = now;
-
-    const steps = Math.max(1, Math.round(rawDt / FIXED_DT));
-    const dt = rawDt / steps;
-    let active = false;
-
-    for (let s = 0; s < steps; s++) {
-      // Pill width spring
-      [pillW, pillWv] = stepSpring(pillW, pillWv, pillWTarget, dt);
-      // Odometer springs
-      [tensVal, tensVel] = stepSpring(tensVal, tensVel, tensTarget, dt);
-      [onesVal, onesVel] = stepSpring(onesVal, onesVel, onesTarget, dt);
-
-      // Droplet springs
-      for (const d of droplets) {
-        [d.x, d.vx] = stepSpring(d.x, d.vx, d.tx, dt);
-        [d.y, d.vy] = stepSpring(d.y, d.vy, d.ty, dt);
-        [d.w, d.vw] = stepSpring(d.w, d.vw, d.tw, dt);
+      function isReducedMotion() {
+        return reducedMotionMQ.matches || isStaticParam;
       }
 
-      // Sibling chip FLIP springs
-      for (const c of chipOffsets.values()) {
-        [c.x, c.vx] = stepSpring(c.x, c.vx, 0, dt);
-        [c.y, c.vy] = stepSpring(c.y, c.vy, 0, dt);
+      // DOM refs
+      var stageEl = document.getElementById('gfb-stage');
+      var gooSvgEl = document.getElementById('gfb-goo-svg');
+      var gooGroupEl = document.getElementById('gfb-goo-group');
+      var gooBlurEl = document.getElementById('gfb-goo-blur');
+      var gooPillEl = document.getElementById('gfb-goo-pill');
+      var gooDropsEl = document.getElementById('gfb-goo-drops');
+      var pillEl = document.getElementById('gfb-pill');
+      var mergedListEl = document.getElementById('gfb-merged-list');
+      var chipRowEl = document.getElementById('gfb-chip-row');
+      var flyLayerEl = document.getElementById('gfb-fly-layer');
+      var slotTensEl = document.getElementById('gfb-slot-tens');
+      var reelTensEl = document.getElementById('gfb-reel-tens');
+      var reelOnesEl = document.getElementById('gfb-reel-ones');
+      var resultsWordEl = document.getElementById('gfb-results-word');
+      var liveEl = document.getElementById('gfb-live');
+
+      // Populate odometer digit reels 0-9
+      function buildReel(reelEl) {
+        var frag = document.createDocumentFragment();
+        for (var i = 0; i <= 9; i++) {
+          var cell = document.createElement('span');
+          cell.className = 'gfb-digit-cell';
+          cell.textContent = String(i);
+          frag.appendChild(cell);
+        }
+        reelEl.appendChild(frag);
       }
-    }
+      buildReel(reelTensEl);
+      buildReel(reelOnesEl);
 
-    // Apply pill width
-    if (Math.abs(pillW - pillWTarget) > 0.12 || Math.abs(pillWv) > 0.4) {
-      active = true;
-    } else {
-      pillW = pillWTarget;
-      pillWv = 0;
-    }
-    applyPillWidth(pillW);
+      // State
+      var activeIds = []; // settled merged filters inside black pill
+      var bridgedId = null; // single showcase bridged chip (used by ?active=1)
+      var orderIds = FILTERS.map(function (f) { return f.id; }); // chip ordering for unselected row
+      var flights = []; // active in-flight gooey droplets
+      var chipStates = {}; // per-chip hover/press contour springs + flip offsets
+      var chipNodes = {};
 
-    // Apply odometer
-    if (
-      Math.abs(tensVal - tensTarget) > 0.004 || Math.abs(tensVel) > 0.02 ||
-      Math.abs(onesVal - onesTarget) > 0.004 || Math.abs(onesVel) > 0.02
-    ) {
-      active = true;
-    } else {
-      tensVal = tensTarget;
-      tensVel = 0;
-      onesVal = onesTarget;
-      onesVel = 0;
-    }
-    applyOdometer(tensVal, onesVal);
+      var pillWidthSpring = { x: 0, v: 0, target: 0, initialized: false };
+      var odoTensSpring = { x: 2, v: 0, target: 2 };
+      var odoOnesSpring = { x: 4, v: 0, target: 4 };
+      var tensWidthSpring = { x: 1, v: 0, target: 1 };
 
-    // Apply droplets & prune settled
-    for (let i = droplets.length - 1; i >= 0; i--) {
-      const d = droplets[i];
-      positionDroplet(d);
-      const dist = Math.hypot(d.x - d.tx, d.y - d.ty) + Math.abs(d.w - d.tw);
-      const spd = Math.hypot(d.vx, d.vy) + Math.abs(d.vw);
+      var rafId = 0;
+      var lastTs = 0;
+      var accumulator = 0;
 
-      if (d.mode === 'out' && dist < 16) {
-        const realChip = chipTrayEl.querySelector(`.gfb-chip[data-filter-id="${d.id}"]`);
-        if (realChip && realChip.dataset.ghost === 'true') {
-          delete realChip.dataset.ghost;
+      function getFilterById(id) {
+        for (var i = 0; i < FILTERS.length; i++) {
+          if (FILTERS[i].id === id) return FILTERS[i];
+        }
+        return null;
+      }
+
+      function getCurrentCount() {
+        var ids = activeIds.slice();
+        if (bridgedId && ids.indexOf(bridgedId) === -1) ids.push(bridgedId);
+        // Include incoming flights in target count immediately so odometer rolls as droplet merges
+        for (var i = 0; i < flights.length; i++) {
+          if (flights[i].dir === 'in' && ids.indexOf(flights[i].id) === -1) {
+            ids.push(flights[i].id);
+          }
+        }
+        ids.sort();
+        var key = ids.join(',');
+        return COUNTS[key] !== undefined ? COUNTS[key] : 24;
+      }
+
+      function readCssPx(prop, fallback) {
+        var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(prop));
+        return Number.isFinite(v) ? v : fallback;
+      }
+
+      function updateOdometerTarget(immediate) {
+        var count = getCurrentCount();
+        var tens = Math.floor(count / 10);
+        var ones = count % 10;
+        var showTens = count >= 10 ? 1 : 0;
+
+        resultsWordEl.textContent = count === 1 ? 'result' : 'results';
+
+        odoTensSpring.target = tens;
+        odoOnesSpring.target = ones;
+        tensWidthSpring.target = showTens;
+
+        if (immediate || isReducedMotion()) {
+          odoTensSpring.x = tens;
+          odoTensSpring.v = 0;
+          odoOnesSpring.x = ones;
+          odoOnesSpring.v = 0;
+          tensWidthSpring.x = showTens;
+          tensWidthSpring.v = 0;
+          renderOdometer();
+        } else {
+          startLoop();
         }
       }
 
-      if (dist < 0.8 && spd < 3) {
-        d.gooEl.remove();
-        if (d.shadowEl) d.shadowEl.remove();
-        d.flyEl.remove();
-        droplets.splice(i, 1);
-      } else {
-        active = true;
+      function renderOdometer() {
+        var digitH = readCssPx('--gfb-digit-h', 24);
+        reelTensEl.style.transform = 'translate3d(0,' + (-odoTensSpring.x * digitH).toFixed(2) + 'px,0)';
+        reelOnesEl.style.transform = 'translate3d(0,' + (-odoOnesSpring.x * digitH).toFixed(2) + 'px,0)';
+        slotTensEl.style.width = (0.64 * Math.max(0, tensWidthSpring.x)).toFixed(3) + 'em';
       }
-    }
 
-    if (droplets.length === 0 && !frozenBridgeId) {
-      gooLayerEl.dataset.goo = 'idle';
-    }
+      // Build smooth stadium pill path with optional organic liquid wobble
+      // Coords are in SVG viewBox where chip box starts at (8, 8) with size (w, h)
+      function buildWobblyPillPath(w, h, hoverAmt, pressAmt, pointerNorm) {
+        var ox = 8;
+        var oy = 8;
+        var r = h / 2;
+        var k = r * 0.55228475; // cubic approximation for quarter circle
+        var xL = ox + r;
+        var xR = ox + w - r;
+        var midX = ox + w / 2;
+        var topY = oy;
+        var botY = oy + h;
+        var midY = oy + r;
 
-    // Apply sibling FLIP offsets
-    for (const [id, c] of chipOffsets.entries()) {
-      const dist = Math.hypot(c.x, c.y);
-      const spd = Math.hypot(c.vx, c.vy);
-      if (dist < 0.15 && spd < 0.5) {
-        c.el.style.transform = '';
-        chipOffsets.delete(id);
-      } else {
-        c.el.style.transform = `translate3d(${c.x.toFixed(2)}px, ${c.y.toFixed(2)}px, 0)`;
-        active = true;
+        // Organic liquid wave displacement when hovered or pressed (exact Albia squishy contour)
+        var amp = hoverAmt * 3.1 + pressAmt * 1.4;
+        var p = (pointerNorm - 0.5) * 2; // -1..1
+        // Wave dips softly on one side and gently swells on the opposite side
+        var topDip = amp * (0.95 - p * 0.25);
+        var topLift = -amp * (0.55 + p * 0.25);
+        var botDip = amp * (0.85 + p * 0.35);
+        var botLift = -amp * (0.45 - p * 0.2);
+        var pinchY = pressAmt * 1.6;
+        var stretchX = pressAmt * 1.8;
+
+        var span = Math.max(2, xR - xL);
+        var q1x = xL + span * 0.28;
+        var q3x = xL + span * 0.72;
+
+        // Smooth closed path: Top-left -> Top-right -> Right cap -> Bottom-right -> Bottom-left -> Left cap
+        var d = [
+          'M', (xL).toFixed(2), (topY + pinchY).toFixed(2),
+          'C', q1x.toFixed(2), (topY + pinchY + topDip).toFixed(2),
+               q3x.toFixed(2), (topY + pinchY + topLift).toFixed(2),
+               xR.toFixed(2), (topY + pinchY).toFixed(2),
+          // Right semicircle top-half -> rightmost -> bottom-half
+          'C', (xR + k + stretchX).toFixed(2), (topY + pinchY).toFixed(2),
+               (ox + w + stretchX).toFixed(2), (midY - k).toFixed(2),
+               (ox + w + stretchX).toFixed(2), midY.toFixed(2),
+          'C', (ox + w + stretchX).toFixed(2), (midY + k).toFixed(2),
+               (xR + k + stretchX).toFixed(2), (botY - pinchY).toFixed(2),
+               xR.toFixed(2), (botY - pinchY).toFixed(2),
+          // Bottom edge right -> left with complementary organic contour
+          'C', q3x.toFixed(2), (botY - pinchY + botDip).toFixed(2),
+               q1x.toFixed(2), (botY - pinchY + botLift).toFixed(2),
+               xL.toFixed(2), (botY - pinchY).toFixed(2),
+          // Left semicircle bottom-half -> leftmost -> top-half
+          'C', (xL - k - stretchX).toFixed(2), (botY - pinchY).toFixed(2),
+               (ox - stretchX).toFixed(2), (midY + k).toFixed(2),
+               (ox - stretchX).toFixed(2), midY.toFixed(2),
+          'C', (ox - stretchX).toFixed(2), (midY - k).toFixed(2),
+               (xL - k - stretchX).toFixed(2), (topY + pinchY).toFixed(2),
+               xL.toFixed(2), (topY + pinchY).toFixed(2),
+          'Z'
+        ].join(' ');
+        return d;
       }
-    }
 
-    if (active) {
-      rafId = requestAnimationFrame(tickFrame);
-    } else {
-      rafId = 0;
-      lastFrameTime = 0;
-    }
-  }
-
-  function ensureRunning() {
-    if (!rafId) {
-      lastFrameTime = 0;
-      rafId = requestAnimationFrame(tickFrame);
-    }
-  }
-
-  // ---------- Filter Actions ----------
-  function addFilter(id, chipBtn) {
-    if (activeFilters.includes(id)) return;
-    if (frozenBridgeId) {
-      frozenBridgeId = null;
-      clearDroplets();
-    }
-
-    const stageRect = stageEl.getBoundingClientRect();
-    const chipRect = chipBtn ? chipBtn.getBoundingClientRect() : null;
-    const prevChips = snapshotChipPositions();
-
-    activeFilters.push(id);
-    renderPillTags();
-    renderChipTray();
-    const matched = getMatchingStudies();
-    updateCountUI(matched.length, false);
-    renderGrid(true);
-
-    pillWTarget = measureNaturalPillWidth();
-
-    if (canAnimate() && chipRect) {
-      const sx = chipRect.left - stageRect.left;
-      const sy = chipRect.top - stageRect.top;
-      const sw = chipRect.width;
-      const tx = Math.max(10, pillWTarget - Math.min(sw, 56) - 8);
-      spawnDroplet({ id, mode: 'in', sx, sy, sw, tx, ty: 0, tw: Math.min(sw, 44) });
-      applyChipFlip(prevChips);
-      ensureRunning();
-    } else {
-      pillW = pillWTarget;
-      pillWv = 0;
-      applyPillWidth(pillW);
-    }
-
-    liveEl.textContent = `${FILTER_MAP[id].label} filter added. ${matched.length} ${matched.length === 1 ? 'result' : 'results'}.`;
-  }
-
-  function removeFilter(id) {
-    const idx = activeFilters.indexOf(id);
-    if (idx === -1) return;
-    if (frozenBridgeId) {
-      frozenBridgeId = null;
-      clearDroplets();
-    }
-
-    const prevChips = snapshotChipPositions();
-    const prevPillW = pillW;
-
-    activeFilters.splice(idx, 1);
-    renderPillTags();
-    renderChipTray(canAnimate() ? new Set([id]) : new Set());
-
-    const matched = getMatchingStudies();
-    updateCountUI(matched.length, false);
-    renderGrid(true);
-    pillWTarget = measureNaturalPillWidth();
-
-    if (canAnimate()) {
-      const stageRect = stageEl.getBoundingClientRect();
-      const destChip = chipTrayEl.querySelector(`.gfb-chip[data-filter-id="${id}"]`);
-      if (destChip) {
-        const dr = destChip.getBoundingClientRect();
-        const tx = dr.left - stageRect.left;
-        const ty = dr.top - stageRect.top;
-        const tw = dr.width;
-        const sx = Math.max(10, prevPillW - Math.min(tw, 50) - 6);
-        spawnDroplet({ id, mode: 'out', sx, sy: 0, sw: Math.min(tw, 46), tx, ty, tw });
+      function updateChipOutline(id) {
+        var btn = chipNodes[id];
+        var st = chipStates[id];
+        if (!btn || !st || !btn.isConnected) return;
+        var w = btn.offsetWidth;
+        var h = btn.offsetHeight;
+        if (!w || !h) return;
+        var svg = btn.querySelector('.gfb-chip-svg');
+        var path = btn.querySelector('.gfb-chip-outline');
+        svg.setAttribute('viewBox', '0 0 ' + (w + 16) + ' ' + (h + 16));
+        path.setAttribute('d', buildWobblyPillPath(w, h, st.hover.x, st.press.x, st.px.x));
       }
-      applyChipFlip(prevChips);
-      ensureRunning();
-    } else {
-      pillW = pillWTarget;
-      pillWv = 0;
-      applyPillWidth(pillW);
-    }
 
-    liveEl.textContent = `${FILTER_MAP[id].label} filter removed. ${matched.length} ${matched.length === 1 ? 'result' : 'results'}.`;
-  }
+      function createChipButton(filter) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'gfb-chip';
+        btn.dataset.filterId = filter.id;
+        btn.setAttribute('aria-pressed', 'false');
 
-  function clearAllFilters() {
-    if (activeFilters.length === 0 && !frozenBridgeId) return;
-    const removed = [...activeFilters];
-    if (frozenBridgeId) {
-      frozenBridgeId = null;
-      clearDroplets();
-    }
-    const prevChips = snapshotChipPositions();
-    const prevPillW = pillW;
+        var svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('class', 'gfb-chip-svg');
+        svg.setAttribute('aria-hidden', 'true');
+        var path = document.createElementNS(SVG_NS, 'path');
+        path.setAttribute('class', 'gfb-chip-outline');
+        svg.appendChild(path);
 
-    activeFilters.length = 0;
-    renderPillTags();
-    renderChipTray(canAnimate() ? new Set(removed) : new Set());
+        var label = document.createElement('span');
+        label.className = 'gfb-chip-label';
+        label.textContent = filter.label;
 
-    const matched = getMatchingStudies();
-    updateCountUI(matched.length, false);
-    renderGrid(true);
-    pillWTarget = measureNaturalPillWidth();
+        btn.appendChild(svg);
+        btn.appendChild(label);
 
-    if (canAnimate() && removed.length > 0) {
-      const stageRect = stageEl.getBoundingClientRect();
-      removed.forEach((id, i) => {
-        const destChip = chipTrayEl.querySelector(`.gfb-chip[data-filter-id="${id}"]`);
-        if (!destChip) return;
-        const dr = destChip.getBoundingClientRect();
-        const tx = dr.left - stageRect.left;
-        const ty = dr.top - stageRect.top;
-        const tw = dr.width;
-        const sx = Math.max(8, prevPillW - 52 - i * 14);
-        spawnDroplet({ id, mode: 'out', sx, sy: 0, sw: 42, tx, ty, tw });
+        chipStates[filter.id] = {
+          hover: { x: 0, v: 0, target: 0 },
+          press: { x: 0, v: 0, target: 0 },
+          px: { x: 0.45, v: 0, target: 0.45 },
+          flipX: { x: 0, v: 0, target: 0 }
+        };
+
+        btn.addEventListener('pointerenter', function (e) {
+          if (isReducedMotion() || btn.classList.contains('is-bridged')) return;
+          var rect = btn.getBoundingClientRect();
+          var st = chipStates[filter.id];
+          st.hover.target = 1;
+          st.px.target = rect.width ? Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) : 0.5;
+          startLoop();
+        });
+
+        btn.addEventListener('pointermove', function (e) {
+          if (isReducedMotion() || btn.classList.contains('is-bridged')) return;
+          var rect = btn.getBoundingClientRect();
+          var st = chipStates[filter.id];
+          if (st.hover.target > 0) {
+            st.px.target = rect.width ? Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) : 0.5;
+            startLoop();
+          }
+        });
+
+        btn.addEventListener('pointerleave', function () {
+          var st = chipStates[filter.id];
+          st.hover.target = 0;
+          st.press.target = 0;
+          if (!isReducedMotion()) startLoop();
+        });
+
+        btn.addEventListener('pointerdown', function () {
+          if (isReducedMotion() || btn.classList.contains('is-bridged')) return;
+          chipStates[filter.id].press.target = 1;
+          startLoop();
+        });
+
+        btn.addEventListener('pointerup', function () {
+          chipStates[filter.id].press.target = 0;
+          if (!isReducedMotion()) startLoop();
+        });
+
+        btn.addEventListener('pointercancel', function () {
+          chipStates[filter.id].press.target = 0;
+          chipStates[filter.id].hover.target = 0;
+          if (!isReducedMotion()) startLoop();
+        });
+
+        btn.addEventListener('click', function () {
+          if (bridgedId === filter.id) {
+            releaseBridgedChip();
+          } else {
+            activateFilter(filter.id);
+          }
+        });
+
+        chipNodes[filter.id] = btn;
+        return btn;
+      }
+
+      FILTERS.forEach(createChipButton);
+
+      function renderMergedList() {
+        mergedListEl.innerHTML = '';
+        for (var i = 0; i < activeIds.length; i++) {
+          (function (id) {
+            var filter = getFilterById(id);
+            if (!filter) return;
+            var wrap = document.createElement('span');
+            wrap.className = 'gfb-merged-item';
+            wrap.dataset.mergedId = id;
+
+            var div = document.createElement('span');
+            div.className = 'gfb-divider';
+            div.setAttribute('aria-hidden', 'true');
+
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'gfb-merged-btn';
+            btn.textContent = filter.label;
+            btn.setAttribute('aria-pressed', 'true');
+            btn.setAttribute('aria-label', 'Remove ' + filter.label + ' filter');
+            btn.addEventListener('click', function () {
+              deactivateFilter(id);
+            });
+
+            wrap.appendChild(div);
+            wrap.appendChild(btn);
+            mergedListEl.appendChild(wrap);
+          })(activeIds[i]);
+        }
+      }
+
+      function renderChipRow() {
+        // Chips shown in row: bridged chip first (if any), then remaining unselected chips not currently flying
+        var flyingIds = {};
+        for (var i = 0; i < flights.length; i++) {
+          flyingIds[flights[i].id] = true;
+        }
+
+        chipRowEl.innerHTML = '';
+
+        if (bridgedId) {
+          var bBtn = chipNodes[bridgedId];
+          bBtn.classList.add('is-bridged');
+          bBtn.setAttribute('aria-pressed', 'true');
+          bBtn.setAttribute('aria-label', 'Remove ' + getFilterById(bridgedId).label + ' filter');
+          chipRowEl.appendChild(bBtn);
+        }
+
+        for (var j = 0; j < orderIds.length; j++) {
+          var id = orderIds[j];
+          if (activeIds.indexOf(id) !== -1) continue;
+          if (id === bridgedId) continue;
+          if (flyingIds[id]) continue;
+          var btn = chipNodes[id];
+          btn.classList.remove('is-bridged');
+          btn.setAttribute('aria-pressed', 'false');
+          btn.removeAttribute('aria-label');
+          chipRowEl.appendChild(btn);
+        }
+
+        stageEl.classList.toggle('is-bridged', Boolean(bridgedId));
+      }
+
+      function measureNaturalPillWidth() {
+        var prev = pillEl.style.width;
+        pillEl.style.width = 'auto';
+        var w = pillEl.getBoundingClientRect().width;
+        pillEl.style.width = prev;
+        return w;
+      }
+
+      function captureChipPositions() {
+        var map = {};
+        var stageRect = stageEl.getBoundingClientRect();
+        var children = chipRowEl.children;
+        for (var i = 0; i < children.length; i++) {
+          var el = children[i];
+          var id = el.dataset.filterId;
+          var r = el.getBoundingClientRect();
+          map[id] = {
+            x: r.left - stageRect.left,
+            y: r.top - stageRect.top,
+            w: r.width,
+            h: r.height
+          };
+        }
+        return map;
+      }
+
+      function applyFlipFrom(beforePositions) {
+        if (isReducedMotion()) return;
+        var stageRect = stageEl.getBoundingClientRect();
+        var children = chipRowEl.children;
+        for (var i = 0; i < children.length; i++) {
+          var el = children[i];
+          var id = el.dataset.filterId;
+          if (!beforePositions[id]) continue;
+          var r = el.getBoundingClientRect();
+          var dx = beforePositions[id].x - (r.left - stageRect.left);
+          if (Math.abs(dx) > 0.5) {
+            var st = chipStates[id];
+            st.flipX.x += dx;
+            st.flipX.target = 0;
+            el.style.transform = 'translate3d(' + st.flipX.x.toFixed(2) + 'px,0,0)';
+          }
+        }
+      }
+
+      function createFlightVisual(filter, startBox, dir) {
+        var rect = document.createElementNS(SVG_NS, 'rect');
+        rect.setAttribute('class', 'gfb-goo-shape');
+        rect.setAttribute('x', startBox.x.toFixed(2));
+        rect.setAttribute('y', startBox.y.toFixed(2));
+        rect.setAttribute('width', startBox.w.toFixed(2));
+        rect.setAttribute('height', startBox.h.toFixed(2));
+        rect.setAttribute('rx', (startBox.h / 2).toFixed(2));
+        rect.setAttribute('ry', (startBox.h / 2).toFixed(2));
+        gooDropsEl.appendChild(rect);
+
+        var label = document.createElement('span');
+        label.className = 'gfb-fly-label';
+        label.textContent = filter.label;
+        label.style.width = startBox.w.toFixed(2) + 'px';
+        flyLayerEl.appendChild(label);
+
+        return { rect: rect, label: label };
+      }
+
+      function announceChange() {
+        var count = getCurrentCount();
+        var activeLabels = activeIds.map(function (id) { return getFilterById(id).label; });
+        if (bridgedId) activeLabels.unshift(getFilterById(bridgedId).label);
+        if (activeLabels.length === 0) {
+          liveEl.textContent = count + ' results, no filters active';
+        } else {
+          liveEl.textContent = count + ' results, active filters: ' + activeLabels.join(', ');
+        }
+      }
+
+      function settleBridgedIntoPill() {
+        if (!bridgedId) return;
+        var id = bridgedId;
+        bridgedId = null;
+        if (activeIds.indexOf(id) === -1) {
+          activeIds.push(id);
+        }
+      }
+
+      function releaseBridgedChip() {
+        if (!bridgedId) return;
+        var id = bridgedId;
+        var filter = getFilterById(id);
+        var before = captureChipPositions();
+        var startBox = before[id];
+
+        bridgedId = null;
+        // Move released chip to the end of the unselected row cleanly
+        orderIds = orderIds.filter(function (x) { return x !== id; });
+        orderIds.push(id);
+
+        if (isReducedMotion() || !startBox) {
+          renderMergedList();
+          renderChipRow();
+          syncStaticLayout();
+          updateOdometerTarget(true);
+          announceChange();
+          return;
+        }
+
+        // Launch a subtle outward snap flight from bridged position to its new slot
+        renderMergedList();
+        renderChipRow();
+        var targetBtn = chipNodes[id];
+        var stageRect = stageEl.getBoundingClientRect();
+        var endR = targetBtn.getBoundingClientRect();
+        var endBox = {
+          x: endR.left - stageRect.left,
+          y: endR.top - stageRect.top,
+          w: endR.width,
+          h: endR.height
+        };
+
+        // Temporarily hide target chip while flying out
+        var vis = createFlightVisual(filter, startBox, 'out');
+        flights.push({
+          id: id,
+          dir: 'out',
+          x: { x: startBox.x, v: 420, target: endBox.x },
+          y: startBox.y,
+          w: { x: startBox.w, v: 0, target: endBox.w },
+          h: startBox.h,
+          progress: 0,
+          visual: vis
+        });
+
+        renderChipRow();
+        applyFlipFrom(before);
+        pillWidthSpring.target = measureNaturalPillWidth();
+        updateOdometerTarget(false);
+        announceChange();
+        startLoop();
+      }
+
+      function activateFilter(id) {
+        if (activeIds.indexOf(id) !== -1) return;
+        for (var i = 0; i < flights.length; i++) {
+          if (flights[i].id === id) return;
+        }
+
+        var filter = getFilterById(id);
+        if (!filter) return;
+
+        var before = captureChipPositions();
+        var startBox = before[id];
+
+        // If a bridged showcase chip was sitting beside the pill, commit it smoothly into the pill first
+        settleBridgedIntoPill();
+
+        if (isReducedMotion() || !startBox) {
+          activeIds.push(id);
+          renderMergedList();
+          renderChipRow();
+          syncStaticLayout();
+          updateOdometerTarget(true);
+          announceChange();
+          return;
+        }
+
+        // Reset hover/press springs on launching chip
+        chipStates[id].hover.x = 0;
+        chipStates[id].hover.v = 0;
+        chipStates[id].hover.target = 0;
+        chipStates[id].press.x = 0;
+        chipStates[id].press.v = 0;
+        chipStates[id].press.target = 0;
+
+        // Pre-measure pill width AFTER this chip is merged
+        var currentPillW = pillWidthSpring.initialized ? pillWidthSpring.x : pillEl.getBoundingClientRect().width;
+        activeIds.push(id);
+        renderMergedList();
+        var targetPillW = measureNaturalPillWidth();
+        // Temporarily hold off showing merged item text until droplet lands
+        var mergedItem = mergedListEl.querySelector('[data-merged-id="' + id + '"]');
+        if (mergedItem) {
+          mergedItem.style.opacity = '0';
+          mergedItem.style.pointerEvents = 'none';
+        }
+        // Keep activeIds containing id so count and width expand synchronously
+        var targetX = Math.max(0, targetPillW - startBox.w + 4);
+
+        var vis = createFlightVisual(filter, startBox, 'in');
+        flights.push({
+          id: id,
+          dir: 'in',
+          x: { x: startBox.x, v: -260, target: targetX },
+          y: startBox.y,
+          w: { x: startBox.w, v: 0, target: startBox.w },
+          h: startBox.h,
+          startX: startBox.x,
+          targetX: targetX,
+          visual: vis
+        });
+
+        pillEl.style.width = currentPillW.toFixed(2) + 'px';
+        pillWidthSpring.x = currentPillW;
+        pillWidthSpring.target = targetPillW;
+        pillWidthSpring.initialized = true;
+
+        renderChipRow();
+        applyFlipFrom(before);
+        updateOdometerTarget(false);
+        announceChange();
+        startLoop();
+      }
+
+      function deactivateFilter(id) {
+        var idx = activeIds.indexOf(id);
+        if (idx === -1) return;
+
+        var filter = getFilterById(id);
+        var stageRect = stageEl.getBoundingClientRect();
+        var mergedItem = mergedListEl.querySelector('[data-merged-id="' + id + '"]');
+        var pillRect = pillEl.getBoundingClientRect();
+        var startR = mergedItem ? mergedItem.getBoundingClientRect() : pillRect;
+        var before = captureChipPositions();
+
+        activeIds.splice(idx, 1);
+        // Move released chip to the end of the unselected row (just like Bencho original)
+        orderIds = orderIds.filter(function (x) { return x !== id; });
+        orderIds.push(id);
+
+        if (isReducedMotion()) {
+          renderMergedList();
+          renderChipRow();
+          syncStaticLayout();
+          updateOdometerTarget(true);
+          announceChange();
+          return;
+        }
+
+        var currentPillW = pillWidthSpring.initialized ? pillWidthSpring.x : pillRect.width;
+        renderMergedList();
+        var targetPillW = measureNaturalPillWidth();
+
+        // Temporarily append chip to measure its landing box
+        renderChipRow();
+        var targetBtn = chipNodes[id];
+        var endR = targetBtn.getBoundingClientRect();
+        var gap = readCssPx('--gfb-gap', 16);
+        // Compute projected landing x after pill shrinks to targetPillW
+        var deltaPillW = targetPillW - currentPillW;
+        var endBox = {
+          x: (endR.left - stageRect.left) + deltaPillW,
+          y: endR.top - stageRect.top,
+          w: endR.width,
+          h: endR.height
+        };
+
+        var startBox = {
+          x: Math.max(0, (startR.left - stageRect.left) - 10),
+          y: pillRect.top - stageRect.top,
+          w: endBox.w,
+          h: pillRect.height
+        };
+
+        var vis = createFlightVisual(filter, startBox, 'out');
+        flights.push({
+          id: id,
+          dir: 'out',
+          x: { x: startBox.x, v: 340, target: endBox.x },
+          y: startBox.y,
+          w: { x: startBox.w, v: 0, target: endBox.w },
+          h: startBox.h,
+          startX: startBox.x,
+          targetX: endBox.x,
+          visual: vis
+        });
+
+        pillEl.style.width = currentPillW.toFixed(2) + 'px';
+        pillWidthSpring.x = currentPillW;
+        pillWidthSpring.target = targetPillW;
+        pillWidthSpring.initialized = true;
+
+        renderChipRow();
+        applyFlipFrom(before);
+        updateOdometerTarget(false);
+        announceChange();
+        startLoop();
+      }
+
+      function clearAllFilters() {
+        if (bridgedId) {
+          releaseBridgedChip();
+          return;
+        }
+        if (activeIds.length === 0) return;
+        var copy = activeIds.slice().reverse();
+        for (var i = 0; i < copy.length; i++) {
+          deactivateFilter(copy[i]);
+        }
+      }
+
+      function stepSpring(s, k, d, dt) {
+        var f = -k * (s.x - s.target) - d * s.v;
+        s.v += f * dt;
+        s.x += s.v * dt;
+      }
+
+      function isSpringSettled(s, posTol, velTol) {
+        return Math.abs(s.x - s.target) < posTol && Math.abs(s.v) < velTol;
+      }
+
+      function syncGooGeometry() {
+        var stageRect = stageEl.getBoundingClientRect();
+        var pillRect = pillEl.getBoundingClientRect();
+        var h = pillRect.height || readCssPx('--gfb-h', 56);
+        var r = h / 2;
+
+        gooSvgEl.setAttribute('width', Math.ceil(stageRect.width + PAD * 2));
+        gooSvgEl.setAttribute('height', Math.ceil(stageRect.height + PAD * 2));
+
+        // Adapt blur radius slightly for compact mobile pill height
+        var blurStd = h < 50 ? 6.8 : 8.6;
+        gooBlurEl.setAttribute('stdDeviation', String(blurStd));
+
+        var pillW = pillWidthSpring.initialized ? pillWidthSpring.x : pillRect.width;
+        gooPillEl.setAttribute('x', '0');
+        gooPillEl.setAttribute('y', (pillRect.top - stageRect.top).toFixed(2));
+        gooPillEl.setAttribute('width', Math.max(h, pillW).toFixed(2));
+        gooPillEl.setAttribute('height', h.toFixed(2));
+        gooPillEl.setAttribute('rx', r.toFixed(2));
+        gooPillEl.setAttribute('ry', r.toFixed(2));
+
+        // Render bridged chip ink capsule if in ?active=1 bridged mode
+        var existingBridgeRect = gooDropsEl.querySelector('[data-bridge-rect="1"]');
+        if (bridgedId && flights.length === 0) {
+          var bBtn = chipNodes[bridgedId];
+          var bRect = bBtn.getBoundingClientRect();
+          if (!existingBridgeRect) {
+            existingBridgeRect = document.createElementNS(SVG_NS, 'rect');
+            existingBridgeRect.setAttribute('class', 'gfb-goo-shape');
+            existingBridgeRect.setAttribute('data-bridge-rect', '1');
+            gooDropsEl.appendChild(existingBridgeRect);
+          }
+          existingBridgeRect.setAttribute('x', (bRect.left - stageRect.left).toFixed(2));
+          existingBridgeRect.setAttribute('y', (bRect.top - stageRect.top).toFixed(2));
+          existingBridgeRect.setAttribute('width', bRect.width.toFixed(2));
+          existingBridgeRect.setAttribute('height', bRect.height.toFixed(2));
+          existingBridgeRect.setAttribute('rx', (bRect.height / 2).toFixed(2));
+          existingBridgeRect.setAttribute('ry', (bRect.height / 2).toFixed(2));
+        } else if (existingBridgeRect) {
+          existingBridgeRect.remove();
+        }
+
+        // Only activate SVG gooey filter while liquid bridge is visible (flight or ?active=1 bridged pose)
+        var shouldGoo = (flights.length > 0 || Boolean(bridgedId)) && !reducedMotionMQ.matches;
+        if (shouldGoo) {
+          gooGroupEl.setAttribute('filter', 'url(#gfb-goo)');
+        } else {
+          gooGroupEl.removeAttribute('filter');
+        }
+      }
+
+      function syncStaticLayout() {
+        pillEl.style.width = 'auto';
+        var w = pillEl.getBoundingClientRect().width;
+        pillWidthSpring.x = w;
+        pillWidthSpring.target = w;
+        pillWidthSpring.v = 0;
+        pillWidthSpring.initialized = true;
+
+        for (var i = 0; i < FILTERS.length; i++) {
+          var id = FILTERS[i].id;
+          var btn = chipNodes[id];
+          if (btn && btn.isConnected) {
+            btn.style.transform = '';
+            chipStates[id].flipX.x = 0;
+            chipStates[id].flipX.v = 0;
+            updateChipOutline(id);
+          }
+        }
+        syncGooGeometry();
+      }
+
+      function startLoop() {
+        if (rafId) return;
+        lastTs = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function tick(now) {
+        var elapsed = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
+        lastTs = now;
+        accumulator += elapsed;
+
+        var steps = 0;
+        while (accumulator >= FIXED_DT && steps < 12) {
+          accumulator -= FIXED_DT;
+          steps++;
+
+          // 1. Pill width spring
+          if (pillWidthSpring.initialized) {
+            stepSpring(pillWidthSpring, SPRING_K, SPRING_D, FIXED_DT);
+          }
+
+          // 2. Odometer springs
+          stepSpring(odoTensSpring, ODO_K, ODO_D, FIXED_DT);
+          stepSpring(odoOnesSpring, ODO_K, ODO_D, FIXED_DT);
+          stepSpring(tensWidthSpring, ODO_K, ODO_D, FIXED_DT);
+
+          // 3. Chip hover/press wobble & FLIP springs
+          for (var i = 0; i < FILTERS.length; i++) {
+            var st = chipStates[FILTERS[i].id];
+            stepSpring(st.hover, WOBBLE_K, WOBBLE_D, FIXED_DT);
+            stepSpring(st.press, 380, 26, FIXED_DT);
+            stepSpring(st.px, 220, 22, FIXED_DT);
+            stepSpring(st.flipX, SPRING_K, SPRING_D, FIXED_DT);
+          }
+
+          // 4. Flying gooey droplets
+          for (var j = 0; j < flights.length; j++) {
+            var fl = flights[j];
+            stepSpring(fl.x, SPRING_K, SPRING_D, FIXED_DT);
+            stepSpring(fl.w, SPRING_K, SPRING_D, FIXED_DT);
+          }
+        }
+
+        // Apply DOM & SVG updates
+        var stillMoving = false;
+
+        // Pill width
+        if (pillWidthSpring.initialized) {
+          if (isSpringSettled(pillWidthSpring, 0.15, 0.6)) {
+            pillWidthSpring.x = pillWidthSpring.target;
+            pillWidthSpring.v = 0;
+            if (flights.length === 0) {
+              pillEl.style.width = 'auto';
+            } else {
+              pillEl.style.width = pillWidthSpring.x.toFixed(2) + 'px';
+            }
+          } else {
+            stillMoving = true;
+            pillEl.style.width = pillWidthSpring.x.toFixed(2) + 'px';
+          }
+        }
+
+        // Odometer
+        if (
+          !isSpringSettled(odoTensSpring, 0.004, 0.04) ||
+          !isSpringSettled(odoOnesSpring, 0.004, 0.04) ||
+          !isSpringSettled(tensWidthSpring, 0.004, 0.04)
+        ) {
+          stillMoving = true;
+        } else {
+          odoTensSpring.x = odoTensSpring.target;
+          odoTensSpring.v = 0;
+          odoOnesSpring.x = odoOnesSpring.target;
+          odoOnesSpring.v = 0;
+          tensWidthSpring.x = tensWidthSpring.target;
+          tensWidthSpring.v = 0;
+        }
+        renderOdometer();
+
+        // Chip outlines + FLIP
+        for (var c = 0; c < FILTERS.length; c++) {
+          var cid = FILTERS[c].id;
+          var cst = chipStates[cid];
+          var cbtn = chipNodes[cid];
+          var wobbleBusy =
+            !isSpringSettled(cst.hover, 0.002, 0.01) ||
+            !isSpringSettled(cst.press, 0.002, 0.01) ||
+            !isSpringSettled(cst.px, 0.002, 0.01);
+          var flipBusy = !isSpringSettled(cst.flipX, 0.12, 0.5);
+
+          if (!wobbleBusy) {
+            cst.hover.x = cst.hover.target;
+            cst.hover.v = 0;
+            cst.press.x = cst.press.target;
+            cst.press.v = 0;
+            cst.px.x = cst.px.target;
+            cst.px.v = 0;
+          } else {
+            stillMoving = true;
+          }
+
+          if (!flipBusy) {
+            cst.flipX.x = 0;
+            cst.flipX.v = 0;
+          } else {
+            stillMoving = true;
+          }
+
+          if (cbtn && cbtn.isConnected) {
+            updateChipOutline(cid);
+            cbtn.style.transform = Math.abs(cst.flipX.x) > 0.05
+              ? 'translate3d(' + cst.flipX.x.toFixed(2) + 'px,0,0)'
+              : '';
+          }
+        }
+
+        // Flying droplets
+        var pillFg = getComputedStyle(document.documentElement).getPropertyValue('--gfb-pill-fg').trim();
+        var completed = [];
+        for (var f = 0; f < flights.length; f++) {
+          var flt = flights[f];
+          var speed = Math.abs(flt.x.v);
+          var stretch = Math.min(0.14, speed / 5200);
+          var w = flt.w.x * (1 + stretch);
+          var h = flt.h * (1 - stretch * 0.6);
+          var dx = flt.x.x - (w - flt.w.x) * 0.5;
+          var dy = flt.y + (flt.h - h) * 0.5;
+
+          flt.visual.rect.setAttribute('x', dx.toFixed(2));
+          flt.visual.rect.setAttribute('y', dy.toFixed(2));
+          flt.visual.rect.setAttribute('width', w.toFixed(2));
+          flt.visual.rect.setAttribute('height', h.toFixed(2));
+          flt.visual.rect.setAttribute('rx', (h / 2).toFixed(2));
+          flt.visual.rect.setAttribute('ry', (h / 2).toFixed(2));
+
+          flt.visual.label.style.transform = 'translate3d(' + flt.x.x.toFixed(2) + 'px,' + flt.y.toFixed(2) + 'px,0)';
+          flt.visual.label.style.color = pillFg;
+
+          var totalDist = Math.max(1, Math.abs(flt.targetX - flt.startX));
+          var remDist = Math.abs(flt.targetX - flt.x.x);
+          var prog = Math.min(1, Math.max(0, 1 - remDist / totalDist));
+
+          if (flt.dir === 'in') {
+            var mergedItem = mergedListEl.querySelector('[data-merged-id="' + flt.id + '"]');
+            if (prog > 0.72 && mergedItem) {
+              var fade = (prog - 0.72) / 0.28;
+              mergedItem.style.opacity = fade.toFixed(3);
+              flt.visual.label.style.opacity = (1 - fade).toFixed(3);
+            } else {
+              flt.visual.label.style.opacity = '1';
+            }
+          } else {
+            // Outward flight fades solid black droplet cleanly as it lands into outlined chip
+            flt.visual.label.style.opacity = (1 - Math.max(0, (prog - 0.75) / 0.25)).toFixed(3);
+          }
+
+          if (isSpringSettled(flt.x, 0.35, 3.5)) {
+            completed.push(f);
+          } else {
+            stillMoving = true;
+          }
+        }
+
+        if (completed.length > 0) {
+          for (var k = completed.length - 1; k >= 0; k--) {
+            var done = flights.splice(completed[k], 1)[0];
+            done.visual.rect.remove();
+            done.visual.label.remove();
+            if (done.dir === 'in') {
+              var mItem = mergedListEl.querySelector('[data-merged-id="' + done.id + '"]');
+              if (mItem) {
+                mItem.style.opacity = '';
+                mItem.style.pointerEvents = '';
+              }
+            }
+          }
+          renderChipRow();
+          for (var u = 0; u < FILTERS.length; u++) {
+            updateChipOutline(FILTERS[u].id);
+          }
+          if (flights.length === 0 && isSpringSettled(pillWidthSpring, 0.2, 1)) {
+            pillEl.style.width = 'auto';
+            pillWidthSpring.x = pillEl.getBoundingClientRect().width;
+            pillWidthSpring.target = pillWidthSpring.x;
+          }
+        }
+
+        syncGooGeometry();
+
+        if (stillMoving) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          rafId = 0;
+          accumulator = 0;
+        }
+      }
+
+      // Keyboard Escape clears all active filters
+      document.addEventListener('keydown', function (e) {
+        if (e.isComposing) return;
+        if (e.key === 'Escape') {
+          clearAllFilters();
+        }
       });
-      applyChipFlip(prevChips);
-      ensureRunning();
-    } else {
-      pillW = pillWTarget;
-      pillWv = 0;
-      applyPillWidth(pillW);
-    }
 
-    liveEl.textContent = `All filters cleared. ${matched.length} results.`;
-  }
+      window.addEventListener('resize', function () {
+        if (flights.length === 0) {
+          syncStaticLayout();
+          renderOdometer();
+        }
+      });
 
-  // ---------- Frozen Mid-Bridge Renderer (?mid=1) ----------
-  function renderFrozenMidBridge() {
-    if (!frozenBridgeId) return;
-    clearDroplets();
-    const f = FILTER_MAP[frozenBridgeId];
-    const dropW = Math.max(66, f.label.length * 9 + 40);
-    const stageW = stageEl.clientWidth || 700;
-    const fitsInline = pillW + 8.5 + dropW <= stageW;
-    // Position the ink droplet right at the metaball meniscus kiss distance
-    const bridgeX = fitsInline ? pillW + 8.5 : Math.max(0, Math.min(stageW - dropW, 18));
-    const bridgeY = fitsInline ? 0 : 48;
+      // Initialize state from URL params
+      if (isActiveDemo) {
+        bridgedId = 'rowing';
+      } else if (params.get('filters')) {
+        var requested = params.get('filters').split(',');
+        for (var i = 0; i < requested.length; i++) {
+          var fid = requested[i].trim().toLowerCase();
+          if (getFilterById(fid) && activeIds.indexOf(fid) === -1) {
+            activeIds.push(fid);
+          }
+        }
+      }
 
-    const gooEl = document.createElement('div');
-    gooEl.className = 'gfb-goo-drop';
-    gooEl.style.width = `${dropW}px`;
-    gooEl.style.transform = `translate3d(${bridgeX.toFixed(2)}px, ${(bridgeY + 1).toFixed(2)}px, 0) scale(1.04, 0.96)`;
-    gooLayerEl.appendChild(gooEl);
-    gooLayerEl.dataset.goo = 'active';
+      renderMergedList();
+      renderChipRow();
+      updateOdometerTarget(true);
+      syncStaticLayout();
 
-    const shadowEl = document.createElement('div');
-    shadowEl.className = 'gfb-drop-shadow-proxy';
-    shadowEl.style.width = `${dropW}px`;
-    shadowEl.style.transform = `translate3d(${bridgeX.toFixed(2)}px, ${bridgeY.toFixed(2)}px, 0)`;
-    stageEl.insertBefore(shadowEl, gooLayerEl);
-
-    if (fitsInline) {
-      chipTrayEl.style.marginLeft = `${(dropW + 14).toFixed(0)}px`;
-    } else {
-      chipTrayEl.style.marginLeft = `${(bridgeX + dropW + 10).toFixed(0)}px`;
-    }
-
-    const flyEl = document.createElement('div');
-    flyEl.className = 'gfb-fly-label';
-    flyEl.innerHTML = `${f.icon}<span>${f.label}</span>`;
-    flyEl.style.width = `${dropW}px`;
-    flyEl.style.transform = `translate3d(${bridgeX.toFixed(2)}px, ${(bridgeY + 1).toFixed(2)}px, 0)`;
-    flyEl.style.opacity = '1';
-    flyLayerEl.appendChild(flyEl);
-
-    droplets.push({
-      id: frozenBridgeId,
-      mode: 'in',
-      x: bridgeX, vx: 0, tx: bridgeX,
-      y: bridgeY, vy: 0, ty: bridgeY,
-      w: dropW, vw: 0, tw: dropW,
-      gooEl,
-      shadowEl,
-      flyEl,
-    });
-  }
-
-  function syncLayoutImmediate() {
-    pillWTarget = measureNaturalPillWidth();
-    pillW = pillWTarget;
-    pillWv = 0;
-    applyPillWidth(pillW);
-    if (frozenBridgeId) {
-      chipTrayEl.style.marginLeft = '';
-      renderFrozenMidBridge();
-    }
-  }
-
-  // ---------- Keyboard & Controls ----------
-  resetBtnEl.addEventListener('click', clearAllFilters);
-
-  window.addEventListener('keydown', (e) => {
-    if (e.isComposing) return;
-    if (e.key === 'Escape' && (activeFilters.length > 0 || frozenBridgeId)) {
-      e.preventDefault();
-      clearAllFilters();
-    }
-  });
-
-  window.addEventListener('resize', () => {
-    if (!rafId) {
-      syncLayoutImmediate();
-    } else {
-      pillWTarget = measureNaturalPillWidth();
-    }
-  });
-
-  // ---------- Initial Hydrate (0 idle rAF) ----------
-  renderPillTags();
-  renderChipTray();
-  const initialMatched = getMatchingStudies();
-  updateCountUI(initialMatched.length, true);
-  renderGrid(false);
-  syncLayoutImmediate();
-})();
-</script>
+      // Re-measure cleanly once Google Fonts settle
+      if (document.fonts && document.fonts.ready) {
+        Promise.all([
+          document.fonts.load('500 20px "Plus Jakarta Sans"'),
+          document.fonts.load('600 20px "Plus Jakarta Sans"'),
+          document.fonts.load('700 20px "Plus Jakarta Sans"')
+        ]).catch(function () {}).then(function () {
+          if (flights.length === 0) {
+            syncStaticLayout();
+            renderOdometer();
+          }
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
