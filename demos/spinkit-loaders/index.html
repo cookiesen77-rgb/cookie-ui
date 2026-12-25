@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpinKit 纯 CSS 加载指示器</title>
+<!-- 技法复刻 SpinKit（https://github.com/tobiasahlin/SpinKit，MIT，© Tobias Ahlin）：时长、错位延迟、缓动按原站实测；代码自写。 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<style>
+:root { color-scheme: light; --bg: #f4f4f5; --card: #fff; --fg: #18181b; --muted: #5f5f66; --line: rgb(0 0 0 / .08);
+  --seg: rgb(0 0 0 / .05); --focus: #2b4bff; --ink-accent: #2b4bff; --ink-warm: #d35400; }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #0f0f11; --card: #1b1b1f; --fg: #f4f4f5; --muted: #a1a1aa; --line: rgb(255 255 255 / .08);
+  --seg: rgb(255 255 255 / .06); --focus: #8ea0ff; --ink-accent: #8ea0ff; --ink-warm: #ff8a3d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: var(--bg); color: var(--fg);
+  font: 14px/20px Inter, "PingFang SC", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.wrap { width: 100%; max-width: 960px; display: grid; gap: 16px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.bar h1 { margin: 0 auto 0 0; font-size: 15px; line-height: 20px; font-weight: 500; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--seg); }
+.seg button { min-width: 32px; height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--muted);
+  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color .15s, color .15s; }
+.seg button[aria-checked="true"] { background: var(--card); color: var(--fg); box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / .08); }
+.seg .sw { min-width: 28px; padding: 0; display: grid; place-items: center; }
+.sw i { width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+.seg button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.grid { --s: 60px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none;
+  color: var(--fg); }
+.grid[data-size="m"] { --s: 40px; }
+.grid[data-size="s"] { --s: 24px; }
+.grid[data-ink="accent"] { color: var(--ink-accent); }
+.grid[data-ink="warm"] { color: var(--ink-warm); }
+.cell { height: 140px; display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; padding: 12px 8px 10px;
+  border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.cell span { font-size: 12px; line-height: 16px; color: var(--muted); }
+
+/* 所有尺寸都相对 --s：原站 60px 下的像素值换算成比例，切大小时形状不变 */
+.sk { position: relative; width: var(--s); height: var(--s); }
+.sk > *, .sk > *::before { box-sizing: border-box; }
+
+.plane { background: currentColor; animation: plane 1.2s ease-in-out infinite; }
+@keyframes plane {
+  0% { transform: perspective(calc(var(--s) * 2)) rotateX(0) rotateY(0); }
+  50% { transform: perspective(calc(var(--s) * 2)) rotateX(-180.1deg) rotateY(0); }
+  100% { transform: perspective(calc(var(--s) * 2)) rotateX(-180deg) rotateY(-179.9deg); }
+}
+
+.chase { animation: spin 2.5s linear infinite both; }
+.chase > i { position: absolute; inset: 0; animation: chase-dot 2s ease-in-out infinite both; animation-delay: calc(var(--i) * .1s - 1.1s); }
+.chase > i::before { content: ""; display: block; width: 25%; height: 25%; border-radius: 50%; background: currentColor;
+  animation: chase-dot-scale 2s ease-in-out infinite both; animation-delay: inherit; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes chase-dot { 80%, 100% { transform: rotate(360deg); } }
+@keyframes chase-dot-scale { 50% { transform: scale(.4); } 0%, 100% { transform: scale(1); } }
+
+.bounce > i { position: absolute; inset: 0; border-radius: 50%; background: currentColor; opacity: .6; animation: grow 2s ease-in-out infinite; }
+.bounce > i + i { animation-delay: -1s; }
+@keyframes grow { 0%, 100% { transform: scale(0); } 50% { transform: scale(1); } }
+
+.wave { display: flex; justify-content: center; gap: 5%; }
+.wave > i { width: 11.67%; height: 100%; background: currentColor; animation: stretch 1.2s ease-in-out infinite; animation-delay: calc(var(--i) * .1s - 1.2s); }
+@keyframes stretch { 0%, 40%, 100% { transform: scaleY(.4); } 20% { transform: scaleY(1); } }
+
+.wander > i { position: absolute; top: 0; left: 0; width: 26.67%; height: 26.67%; background: currentColor; animation: wander 1.8s ease-in-out infinite; }
+.wander > i + i { animation-delay: -.9s; }
+@keyframes wander {
+  25% { transform: translateX(calc(var(--s) * .7)) rotate(-90deg) scale(.5); }
+  50% { transform: translateX(calc(var(--s) * .7)) translateY(calc(var(--s) * .7)) rotate(-179deg); }
+  50.1% { transform: translateX(calc(var(--s) * .7)) translateY(calc(var(--s) * .7)) rotate(-180deg); }
+  75% { transform: translateX(0) translateY(calc(var(--s) * .7)) rotate(-270deg) scale(.5); }
+  100% { transform: rotate(-360deg); }
+}
+
+.pulse { border-radius: 50%; background: currentColor; animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 0% { transform: scale(0); } 100% { transform: scale(1); opacity: 0; } }
+
+.orbit { animation: spin 2s linear infinite; }
+.orbit > i { position: absolute; left: 20%; top: 0; width: 60%; height: 60%; border-radius: 50%; background: currentColor; animation: grow 2s ease-in-out infinite; }
+.orbit > i + i { top: auto; bottom: 0; animation-delay: -1s; }
+
+.dots { width: calc(var(--s) * 4 / 3); display: flex; align-items: center; justify-content: center; gap: 13.33%; }
+.dots > i { width: 22.5%; aspect-ratio: 1; border-radius: 50%; background: currentColor; animation: pop 1.4s ease-in-out infinite both; }
+.dots > i:nth-child(1) { animation-delay: -.32s; }
+.dots > i:nth-child(2) { animation-delay: -.16s; }
+@keyframes pop { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+
+.ring > i, .fade > i { position: absolute; inset: 0; transform: rotate(calc(var(--i) * 30deg)); }
+.ring > i::before, .fade > i::before { content: ""; display: block; width: 15%; height: 15%; margin: 0 auto; border-radius: 50%; background: currentColor; }
+.ring > i::before { animation: pop 1.2s ease-in-out infinite both; animation-delay: calc(var(--i) * .1s - 1.2s); }
+.fade > i::before { animation: blink 1.2s ease-in-out infinite both; animation-delay: calc(var(--i) * .1s - 1.2s); }
+@keyframes blink { 0%, 39%, 100% { opacity: 0; } 40% { opacity: 1; } }
+
+.cubes { display: grid; grid-template-columns: repeat(3, 1fr); }
+.cubes > i { background: currentColor; animation: cube 1.3s ease-in-out infinite; animation-delay: calc(var(--d) * .1s); }
+@keyframes cube { 0%, 70%, 100% { transform: scale3d(1, 1, 1); } 35% { transform: scale3d(0, 0, 1); } }
+
+.fold { display: grid; grid-template-columns: 1fr 1fr; transform: rotate(45deg) scale(.707); }
+.fold > i { position: relative; transform: scale(1.1) rotate(calc(var(--q) * 90deg)); }
+.fold > i::before { content: ""; position: absolute; inset: 0; background: currentColor; transform-origin: 100% 100%;
+  animation: fold 2.4s linear infinite both; animation-delay: calc(var(--q) * .3s); }
+@keyframes fold {
+  0%, 10% { transform: perspective(calc(var(--s) * 2.33)) rotateX(-180deg); opacity: 0; }
+  25%, 75% { transform: perspective(calc(var(--s) * 2.33)) rotateX(0); opacity: 1; }
+  90%, 100% { transform: perspective(calc(var(--s) * 2.33)) rotateY(180deg); opacity: 0; }
+}
+
+.grid[data-paused] *, .grid[data-paused] *::before { animation-play-state: paused; }
+
+/* 加载指示器不能因为减少动态就消失：停掉旋转和位移，整体换成慢速透明度呼吸，仍能读出「在进行」 */
+@media (prefers-reduced-motion: reduce) {
+  .sk, .sk *, .sk *::before { animation: none !important; }
+  .sk { animation: breathe 2.4s ease-in-out infinite !important; }
+  .bounce > i, .orbit > i, .dots > i, .ring > i::before { transform: scale(.8); }
+  @keyframes breathe { 50% { opacity: .35; } }
+}
+/* 6 列在 640 宽起步，再窄就 3 列 4 行 */
+@media (max-width: 620px) {
+  body { padding: 16px; place-items: start center; }
+  .grid { grid-template-columns: repeat(3, 1fr); }
+  .cell { height: 120px; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="bar">
+    <h1>纯 CSS 加载指示器</h1>
+    <div class="seg" role="radiogroup" aria-label="尺寸" data-key="size">
+      <button type="button" role="radio" data-value="s" aria-checked="false">S</button>
+      <button type="button" role="radio" data-value="m" aria-checked="false">M</button>
+      <button type="button" role="radio" data-value="l" aria-checked="true">L</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="颜色" data-key="ink">
+      <button type="button" class="sw" role="radio" data-value="fg" aria-checked="true" aria-label="墨色" style="color: var(--fg)"><i></i></button>
+      <button type="button" class="sw" role="radio" data-value="accent" aria-checked="false" aria-label="蓝" style="color: var(--ink-accent)"><i></i></button>
+      <button type="button" class="sw" role="radio" data-value="warm" aria-checked="false" aria-label="橙" style="color: var(--ink-warm)"><i></i></button>
+    </div>
+    <div class="seg"><button type="button" id="pause" aria-pressed="false">暂停</button></div>
+  </div>
+  <ul class="grid" id="grid" data-size="l" data-ink="fg" role="status" aria-label="12 种加载指示器，正在加载">
+    <li class="cell"><div class="sk plane" aria-hidden="true"></div><span>Plane</span></li>
+    <li class="cell"><div class="sk chase" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i></div><span>Chase</span></li>
+    <li class="cell"><div class="sk bounce" aria-hidden="true"><i></i><i></i></div><span>Bounce</span></li>
+    <li class="cell"><div class="sk wave" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i></div><span>Wave</span></li>
+    <li class="cell"><div class="sk wander" aria-hidden="true"><i></i><i></i></div><span>Wander</span></li>
+    <li class="cell"><div class="sk pulse" aria-hidden="true"></div><span>Pulse</span></li>
+    <li class="cell"><div class="sk orbit" aria-hidden="true"><i></i><i></i></div><span>Orbit</span></li>
+    <li class="cell"><div class="sk dots" aria-hidden="true"><i></i><i></i><i></i></div><span>Dots</span></li>
+    <li class="cell"><div class="sk ring" aria-hidden="true"></div><span>Circle</span></li>
+    <li class="cell"><div class="sk cubes" aria-hidden="true"><i style="--d:2"></i><i style="--d:3"></i><i style="--d:4"></i><i style="--d:1"></i><i style="--d:2"></i><i style="--d:3"></i><i style="--d:0"></i><i style="--d:1"></i><i style="--d:2"></i></div><span>Grid</span></li>
+    <li class="cell"><div class="sk fade" aria-hidden="true"></div><span>Fade</span></li>
+    <li class="cell"><div class="sk fold" aria-hidden="true"><i style="--q:0"></i><i style="--q:1"></i><i style="--q:3"></i><i style="--q:2"></i></div><span>Fold</span></li>
+  </ul>
+</main>
+<script>
+const params = new URLSearchParams(location.search)
+const grid = document.getElementById('grid')
+const theme = params.get('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+document.documentElement.dataset.theme = theme
+
+// 两个 12 点圆环的 12 个子元素结构相同，用 --i 驱动旋转角和错位延迟，不写 12 条 nth-child
+for (const ring of document.querySelectorAll('.ring, .fade')) {
+  ring.innerHTML = Array.from({ length: 12 }, (_, i) => `<i style="--i:${i}"></i>`).join('')
+}
+
+const setChoice = (group, value) => {
+  for (const b of group.querySelectorAll('[role="radio"]')) b.setAttribute('aria-checked', String(b.dataset.value === value))
+  grid.dataset[group.dataset.key] = value
+}
+for (const group of document.querySelectorAll('[role="radiogroup"]')) {
+  const radios = [...group.querySelectorAll('[role="radio"]')]
+  // 单选组只留当前项在 Tab 序列里，组内用方向键移动
+  const sync = () => radios.forEach(b => { b.tabIndex = b.getAttribute('aria-checked') === 'true' ? 0 : -1 })
+  group.addEventListener('click', e => { const b = e.target.closest('[role="radio"]'); if (b) { setChoice(group, b.dataset.value); sync() } })
+  group.addEventListener('keydown', e => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const next = radios[(radios.indexOf(document.activeElement) + step + radios.length) % radios.length]
+    setChoice(group, next.dataset.value); sync(); next.focus()
+  })
+  const initial = params.get(group.dataset.key)
+  if (initial && radios.some(b => b.dataset.value === initial)) setChoice(group, initial)
+  sync()
+}
+
+const pause = document.getElementById('pause')
+pause.addEventListener('click', () => {
+  const paused = !grid.hasAttribute('data-paused')
+  grid.toggleAttribute('data-paused', paused)
+  pause.setAttribute('aria-pressed', String(paused))
+  pause.textContent = paused ? '继续' : '暂停'
+})
+
+// ?freeze=<ms>：所有动画停在同一时刻，截图可复现
+if (params.has('freeze')) {
+  const t = Number(params.get('freeze'))
+  document.getAnimations().forEach(a => { a.pause(); a.currentTime = t })
+}
+</script>
+</body>
+</html>
