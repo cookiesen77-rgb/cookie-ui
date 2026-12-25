@@ -1,0 +1,1339 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Voice Note（https://beui.dev/agents/voice-note · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写。
+    Adapted from beUI Voice Note (https://beui.dev/agents/voice-note · https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Zero-dependency standalone vanilla HTML/CSS/JS rewrite.
+  -->
+  <title>Voice Note — Spring Clip-Path Morph &amp; Rolling Waveform</title>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+      if (params.get('static') === '1') {
+        document.documentElement.setAttribute('data-static', '1');
+      }
+      var mql = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      if (mql) {
+        var syncSystem = function () {
+          var t = new URLSearchParams(window.location.search).get('theme');
+          if (t !== 'light' && t !== 'dark') {
+            document.documentElement.removeAttribute('data-theme');
+          }
+        };
+        if (mql.addEventListener) mql.addEventListener('change', syncSystem);
+        else if (mql.addListener) mql.addListener(syncSystem);
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+      --bg: #fcfcfc;
+      --surface: #ffffff;
+      --fg: #171717;
+      --muted: #f2f2f2;
+      --muted-fg: #6b6b6b;
+      --border: #e2e2e4;
+      --border-soft: rgba(23, 23, 23, 0.08);
+      --hover-tint: rgba(23, 23, 23, 0.06);
+      --primary: #171717;
+      --primary-hover: #2e2e2e;
+      --primary-fg: #fafafa;
+      --wave-bar: rgba(23, 23, 23, 0.72);
+      --rose: #e11d48;
+      --emerald: #059669;
+      --emerald-text: #047857;
+      --emerald-soft: rgba(5, 150, 105, 0.09);
+      --emerald-border: rgba(5, 150, 105, 0.24);
+      --tooltip-bg: #171717;
+      --tooltip-fg: #fafafa;
+      --focus-solid: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --surface: #191919;
+        --fg: #f2f2f2;
+        --muted: #222222;
+        --muted-fg: #949494;
+        --border: #2e2e30;
+        --border-soft: rgba(255, 255, 255, 0.09);
+        --hover-tint: rgba(255, 255, 255, 0.08);
+        --primary: #f5f5f5;
+        --primary-hover: #dfdfdf;
+        --primary-fg: #151515;
+        --wave-bar: rgba(242, 242, 242, 0.72);
+        --rose: #fb7185;
+        --emerald: #34d399;
+        --emerald-text: #34d399;
+        --emerald-soft: rgba(52, 211, 153, 0.12);
+        --emerald-border: rgba(52, 211, 153, 0.26);
+        --tooltip-bg: #f5f5f5;
+        --tooltip-fg: #151515;
+        --focus-solid: #f2f2f2;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --surface: #191919;
+      --fg: #f2f2f2;
+      --muted: #222222;
+      --muted-fg: #949494;
+      --border: #2e2e30;
+      --border-soft: rgba(255, 255, 255, 0.09);
+      --hover-tint: rgba(255, 255, 255, 0.08);
+      --primary: #f5f5f5;
+      --primary-hover: #dfdfdf;
+      --primary-fg: #151515;
+      --wave-bar: rgba(242, 242, 242, 0.72);
+      --rose: #fb7185;
+      --emerald: #34d399;
+      --emerald-text: #34d399;
+      --emerald-soft: rgba(52, 211, 153, 0.12);
+      --emerald-border: rgba(52, 211, 153, 0.26);
+      --tooltip-bg: #f5f5f5;
+      --tooltip-fg: #151515;
+      --focus-solid: #f2f2f2;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: clip;
+    }
+
+    .vnt-sr-only,
+    .vnt-font-warm {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+      pointer-events: none;
+    }
+
+    .vnt-warm-sans-400 { font-family: var(--font-sans); font-weight: 400; }
+    .vnt-warm-sans-500 { font-family: var(--font-sans); font-weight: 500; }
+    .vnt-warm-mono-400 { font-family: var(--font-mono); font-weight: 400; }
+    .vnt-warm-mono-500 { font-family: var(--font-mono); font-weight: 500; }
+
+    .vnt-stage {
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px;
+      background: var(--bg);
+      color: var(--fg);
+      overflow-x: clip;
+    }
+
+    .vnt-wrap {
+      width: 100%;
+      max-width: 384px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* VoiceNote control root */
+    .vnt-root {
+      position: relative;
+      display: flex;
+      height: 40px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    /* Idle / Sent circular mic button */
+    .vnt-btn-anchor {
+      position: relative;
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+
+    .vnt-mic {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted-fg);
+      cursor: pointer;
+      outline: none;
+      transition: color 150ms var(--ease-out), transform 140ms var(--ease-out);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .vnt-mic:hover {
+        color: var(--fg);
+      }
+    }
+
+    .vnt-mic:active {
+      transform: scale(0.95);
+    }
+
+    .vnt-mic:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-solid);
+    }
+
+    .vnt-root[data-state="sent"] .vnt-mic,
+    .vnt-root[data-state="sent"] .vnt-mic:hover {
+      color: var(--emerald);
+    }
+
+    .vnt-root[data-bar-shown="true"] .vnt-mic {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* IconSwap inside mic button */
+    .vnt-icon-slot {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      transition: opacity 180ms var(--ease-out), transform 220ms var(--ease-out);
+      will-change: transform, opacity;
+    }
+
+    .vnt-icon-slot--check {
+      opacity: 0;
+      transform: scale(0.65);
+    }
+
+    .vnt-root[data-state="sent"] .vnt-icon-slot--mic {
+      opacity: 0;
+      transform: scale(0.65);
+    }
+
+    .vnt-root[data-state="sent"] .vnt-icon-slot--check {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Morphing outer frame (extends OVERSHOOT = 16px on each side) */
+    .vnt-frame {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -16px;
+      right: -16px;
+      padding: 1px;
+      border-radius: 20px;
+      background: var(--border);
+      clip-path: inset(0 16px round 20px);
+      will-change: clip-path;
+    }
+
+    /* Inner pill surface clipped by the same inset -> travelling 1px border ring */
+    .vnt-surface {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 19px;
+      background: var(--surface);
+      clip-path: inset(0 16px round 19px);
+      will-change: clip-path;
+    }
+
+    /* Center icon that fades in as the pill folds back into the mic circle */
+    .vnt-fold-icon {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      color: var(--muted-fg);
+      opacity: 0;
+      transition: opacity 100ms var(--ease-out);
+    }
+
+    .vnt-root[data-state="sent"] .vnt-fold-icon {
+      color: var(--emerald);
+    }
+
+    .vnt-root[data-bar-shown="true"]:not([data-state="recording"]) .vnt-fold-icon {
+      opacity: 1;
+      transition: opacity 160ms var(--ease-out) 60ms;
+    }
+
+    /* Controls row: starts OVERSHOOT (16px) + 3px concentric padding = 19px inside surface */
+    .vnt-controls {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      align-items: center;
+      gap: 8px;
+      padding: 0 19px;
+      opacity: 0;
+      transition: opacity 100ms var(--ease-out);
+    }
+
+    .vnt-root[data-state="recording"] .vnt-controls {
+      opacity: 1;
+      transition: opacity 200ms var(--ease-out) 80ms;
+    }
+
+    /* Discard & Send circular action buttons (32x32 concentric inside 38px inner surface) */
+    .vnt-action-btn {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      flex-shrink: 0;
+      border-radius: 9999px;
+      border: 0;
+      cursor: pointer;
+      outline: none;
+      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 140ms var(--ease-out);
+    }
+
+    .vnt-action-btn:active {
+      transform: scale(0.95);
+    }
+
+    .vnt-discard {
+      background: transparent;
+      color: var(--muted-fg);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .vnt-discard:hover {
+        background: var(--hover-tint);
+        color: var(--rose);
+      }
+    }
+
+    .vnt-discard:focus-visible {
+      box-shadow: 0 0 0 2px var(--focus-solid);
+    }
+
+    .vnt-send {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .vnt-send:hover {
+        background: var(--primary-hover);
+      }
+    }
+
+    .vnt-send:focus-visible {
+      box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus-solid);
+    }
+
+    .vnt-svg {
+      display: block;
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+
+    /* Monospace timer + pulsing red recording indicator */
+    .vnt-timer {
+      display: inline-flex;
+      flex-shrink: 0;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+      user-select: none;
+    }
+
+    .vnt-dot {
+      width: 6px;
+      height: 6px;
+      flex-shrink: 0;
+      border-radius: 9999px;
+      background: var(--rose);
+    }
+
+    .vnt-root[data-state="recording"] .vnt-dot {
+      animation: vnt-pulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes vnt-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    /* Rolling waveform: 56 bars, newest on right, oldest fade out across left 28px mask */
+    .vnt-wave-mask {
+      display: flex;
+      height: 24px;
+      min-width: 0;
+      flex: 1;
+      align-items: center;
+      justify-content: flex-end;
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+      mask-image: linear-gradient(to right, transparent, #000 28px);
+    }
+
+    .vnt-wave-strip {
+      display: flex;
+      height: 100%;
+      flex-shrink: 0;
+      align-items: center;
+      gap: 2px;
+      will-change: transform;
+    }
+
+    .vnt-bar {
+      width: 3px;
+      height: 100%;
+      flex-shrink: 0;
+      border-radius: 9999px;
+      background: var(--wave-bar);
+      transform-origin: center center;
+      transform: scaleY(0.12);
+      will-change: transform;
+    }
+
+    /* Tooltips */
+    .vnt-tip {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 8px);
+      transform: translate3d(-50%, 3px, 0);
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--tooltip-bg);
+      color: var(--tooltip-fg);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      line-height: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 10;
+      transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .vnt-btn-anchor:hover > .vnt-tip {
+        opacity: 1;
+        transform: translate3d(-50%, 0, 0);
+      }
+    }
+
+    .vnt-btn-anchor:has(:focus-visible) > .vnt-tip {
+      opacity: 1;
+      transform: translate3d(-50%, 0, 0);
+    }
+
+    .vnt-root[data-bar-shown="true"] .vnt-mic + .vnt-tip {
+      opacity: 0;
+    }
+
+    /* Subtle meta bar below the pill (fixed height -> zero vertical jump) */
+    .vnt-meta {
+      min-height: 26px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted-fg);
+    }
+
+    .vnt-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted-fg);
+    }
+
+    .vnt-kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 1;
+      font-weight: 500;
+      color: var(--muted-fg);
+    }
+
+    .vnt-cadence-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted-fg);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      cursor: pointer;
+      outline: none;
+      transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .vnt-cadence-btn:hover {
+        color: var(--fg);
+        background: var(--muted);
+      }
+    }
+
+    .vnt-cadence-btn:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-solid);
+      color: var(--fg);
+    }
+
+    .vnt-cadence-icon {
+      display: block;
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+    }
+
+    .vnt-cadence-value {
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .vnt-toast {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 9999px;
+      border: 1px solid var(--emerald-border);
+      background: var(--emerald-soft);
+      color: var(--emerald-text);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+    }
+
+    .vnt-toast-icon {
+      display: block;
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+      color: var(--emerald);
+    }
+
+    html[data-static="1"] *,
+    html[data-static="1"] *::before,
+    html[data-static="1"] *::after {
+      transition-duration: 0ms !important;
+      transition-delay: 0ms !important;
+      animation: none !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0ms !important;
+        transition-delay: 0ms !important;
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="vnt-font-warm" aria-hidden="true">
+    <span class="vnt-warm-sans-400">Record voice note Speaking</span>
+    <span class="vnt-warm-sans-500">Voice note sent</span>
+    <span class="vnt-warm-mono-400">0:14 0:00</span>
+    <span class="vnt-warm-mono-500">Space Esc</span>
+  </div>
+
+  <main class="vnt-stage">
+    <div class="vnt-wrap">
+      <div class="vnt-root" id="vnt-root" data-state="idle" data-bar-shown="false">
+        <span class="vnt-sr-only" aria-live="polite" id="vnt-live"></span>
+
+        <span class="vnt-btn-anchor">
+          <button
+            type="button"
+            class="vnt-mic"
+            id="vnt-mic"
+            aria-label="Record voice note"
+          >
+            <span class="vnt-icon-slot vnt-icon-slot--mic" aria-hidden="true">
+              <svg class="vnt-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" x2="12" y1="19" y2="22"/>
+              </svg>
+            </span>
+            <span class="vnt-icon-slot vnt-icon-slot--check" aria-hidden="true">
+              <svg class="vnt-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </span>
+          </button>
+          <span class="vnt-tip" role="tooltip">Record voice note</span>
+        </span>
+
+        <div class="vnt-frame" id="vnt-frame" hidden>
+          <div class="vnt-surface" id="vnt-surface">
+            <span class="vnt-fold-icon" id="vnt-fold-icon" aria-hidden="true">
+              <svg class="vnt-svg" id="vnt-fold-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" x2="12" y1="19" y2="22"/>
+              </svg>
+              <svg class="vnt-svg" id="vnt-fold-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </span>
+
+            <div class="vnt-controls" id="vnt-controls">
+              <span class="vnt-btn-anchor">
+                <button
+                  type="button"
+                  class="vnt-action-btn vnt-discard"
+                  id="vnt-discard"
+                  aria-label="Discard recording"
+                >
+                  <svg class="vnt-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 6h18"/>
+                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                    <line x1="10" x2="10" y1="11" y2="17"/>
+                    <line x1="14" x2="14" y1="11" y2="17"/>
+                  </svg>
+                </button>
+                <span class="vnt-tip" role="tooltip">Discard recording</span>
+              </span>
+
+              <span class="vnt-timer" aria-hidden="true">
+                <span class="vnt-dot"></span>
+                <span id="vnt-clock">0:00</span>
+              </span>
+
+              <span class="vnt-wave-mask" aria-hidden="true">
+                <span class="vnt-wave-strip" id="vnt-wave-strip"></span>
+              </span>
+
+              <span class="vnt-btn-anchor">
+                <button
+                  type="button"
+                  class="vnt-action-btn vnt-send"
+                  id="vnt-send"
+                  aria-label="Send voice note"
+                >
+                  <svg class="vnt-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m5 12 7-7 7 7"/>
+                    <path d="M12 19V5"/>
+                  </svg>
+                </button>
+                <span class="vnt-tip" role="tooltip">Send voice note</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="vnt-meta" id="vnt-meta">
+        <span class="vnt-hint" id="vnt-hint">
+          <span>Press</span>
+          <kbd class="vnt-kbd">Space</kbd>
+          <span>or tap mic to record</span>
+        </span>
+
+        <button
+          type="button"
+          class="vnt-cadence-btn"
+          id="vnt-cadence"
+          aria-pressed="false"
+          hidden
+        >
+          <svg class="vnt-cadence-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 10v4"/>
+            <path d="M8 6v12"/>
+            <path d="M12 3v18"/>
+            <path d="M16 7v10"/>
+            <path d="M20 10v4"/>
+          </svg>
+          <span>Input:</span>
+          <span class="vnt-cadence-value" id="vnt-cadence-value">Speaking</span>
+        </button>
+
+        <span class="vnt-toast" id="vnt-toast" hidden>
+          <svg class="vnt-toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 6 9 17l-5-5"/>
+          </svg>
+          <span id="vnt-toast-text">Voice note sent</span>
+        </span>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      var reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var paused = false;
+
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('400 14px Inter');
+        document.fonts.load('500 14px Inter');
+        document.fonts.load('400 12px "JetBrains Mono"');
+        document.fonts.load('500 12px "JetBrains Mono"');
+      }
+
+      function skipMotion() {
+        return isStatic || reduceMql.matches || paused;
+      }
+
+      /* Physics & timing constants (faithful to beUI VoiceNote) */
+      var RADIUS = 20;
+      var OVERSHOOT = 16;
+      var BARS = 56;
+      var SAMPLE_MS = 90;
+      var BAR_STEP = 5; /* 3px bar + 2px gap */
+      var SMOOTHING = 0.6;
+      var BAR_IN_MS = 140;
+      var SENT_MS = 1200;
+
+      /* Spring equivalents of Motion { duration: 0.55, bounce: 0.34 } and { duration: 0.5, bounce: 0.25 } */
+      var OPEN_BOUNCE = { stiffness: 130.5, damping: 15.08, mass: 1 };
+      var CLOSE_BOUNCE = { stiffness: 157.91, damping: 18.85, mass: 1 };
+
+      function easeOut(t) {
+        return 1 - Math.pow(1 - t, 3.4);
+      }
+
+      function stepSpring(s, cfg, dt) {
+        var rem = Math.min(dt, 0.064);
+        var h = 0.004;
+        while (rem > 0) {
+          var step = rem < h ? rem : h;
+          var f = -cfg.stiffness * (s.pos - s.target) - cfg.damping * s.vel;
+          s.vel += (f / cfg.mass) * step;
+          s.pos += s.vel * step;
+          rem -= step;
+        }
+        if (Math.abs(s.target - s.pos) < 0.06 && Math.abs(s.vel) < 0.2) {
+          s.pos = s.target;
+          s.vel = 0;
+          return false;
+        }
+        return true;
+      }
+
+      /* Deterministic organic speech level generator (never opens MediaDevices) */
+      function hash01(n) {
+        var x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return x - Math.floor(x);
+      }
+
+      function rawLevelAt(step, quiet) {
+        if (quiet) {
+          return 0.13 + 0.08 * (0.5 + 0.5 * Math.sin(step * 0.42)) + 0.05 * hash01(step);
+        }
+        var t = step * 0.09;
+        var phrase = Math.sin(t * 1.35 + 0.4) * 0.62 + Math.sin(t * 0.62 - 0.5) * 0.38;
+        if (phrase < -0.42) {
+          return 0.12 + 0.08 * hash01(step + 19);
+        }
+        var syll = Math.pow(0.5 + 0.5 * Math.sin(t * 8.6 + Math.sin(t * 2.1) * 1.4), 1.35);
+        var word = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 3.4 + 0.9));
+        var burst = 0.65 + 0.35 * hash01(step * 7 + 11);
+        var env = Math.max(0, Math.min(1, (phrase + 0.42) / 0.85));
+        var val = 0.14 + (0.14 + 0.86 * env) * (0.12 + 0.92 * syll * word) * burst;
+        return Math.max(0.12, Math.min(0.98, val));
+      }
+
+      function formatClock(ms) {
+        var seconds = Math.max(0, Math.floor(ms / 1000));
+        return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+      }
+
+      /* DOM references */
+      var rootEl = document.getElementById('vnt-root');
+      var liveEl = document.getElementById('vnt-live');
+      var micBtn = document.getElementById('vnt-mic');
+      var frameEl = document.getElementById('vnt-frame');
+      var surfaceEl = document.getElementById('vnt-surface');
+      var foldMicEl = document.getElementById('vnt-fold-mic');
+      var foldCheckEl = document.getElementById('vnt-fold-check');
+      var discardBtn = document.getElementById('vnt-discard');
+      var sendBtn = document.getElementById('vnt-send');
+      var clockEl = document.getElementById('vnt-clock');
+      var stripEl = document.getElementById('vnt-wave-strip');
+      var hintEl = document.getElementById('vnt-hint');
+      var cadenceBtn = document.getElementById('vnt-cadence');
+      var cadenceValEl = document.getElementById('vnt-cadence-value');
+      var toastEl = document.getElementById('vnt-toast');
+      var toastTextEl = document.getElementById('vnt-toast-text');
+
+      /* Build 56 bar elements once */
+      var bars = [];
+      for (var i = 0; i < BARS; i++) {
+        var el = document.createElement('span');
+        el.className = 'vnt-bar';
+        stripEl.appendChild(el);
+        bars.push({
+          el: el,
+          from: 0.12,
+          target: 0.12,
+          cur: 0.12,
+          growStart: 0,
+          growing: false
+        });
+      }
+
+      /* State */
+      var state = 'idle'; /* 'idle' | 'recording' | 'sent' */
+      var barShown = false;
+      var quietMode = false;
+      var startedAt = 0;
+      var baseElapsedMs = 0;
+      var lastSentMs = 0;
+      var lastClockSec = -1;
+      var sampleStep = 0;
+      var smoothed = 0;
+      var lastSampleAt = 0;
+
+      var morphActive = false;
+      var morphCfg = OPEN_BOUNCE;
+      var insetSpring = { pos: 188, target: 188, vel: 0 };
+
+      var rafId = 0;
+      var lastFrameTime = 0;
+      var sentTimer = 0;
+      var reducedTimer = 0;
+
+      function closedInset() {
+        var w = rootEl.offsetWidth || 384;
+        return Math.max(0, w / 2 + OVERSHOOT - RADIUS);
+      }
+
+      function applyClip(insetPx) {
+        var v = Math.max(0, insetPx).toFixed(2);
+        frameEl.style.clipPath = 'inset(0 ' + v + 'px round ' + RADIUS + 'px)';
+        surfaceEl.style.clipPath = 'inset(0 ' + v + 'px round ' + (RADIUS - 1) + 'px)';
+      }
+
+      function setClockDisplay(ms) {
+        var sec = Math.max(0, Math.floor(ms / 1000));
+        if (sec !== lastClockSec) {
+          lastClockSec = sec;
+          clockEl.textContent = formatClock(ms);
+        }
+      }
+
+      function syncDomAttributes() {
+        rootEl.setAttribute('data-state', state);
+        rootEl.setAttribute('data-bar-shown', barShown ? 'true' : 'false');
+
+        frameEl.hidden = !barShown;
+        micBtn.tabIndex = barShown ? -1 : 0;
+        if (barShown) micBtn.setAttribute('aria-hidden', 'true');
+        else micBtn.removeAttribute('aria-hidden');
+
+        var recording = state === 'recording';
+        discardBtn.disabled = !recording;
+        sendBtn.disabled = !recording;
+
+        foldMicEl.hidden = state === 'sent';
+        foldCheckEl.hidden = state !== 'sent';
+
+        hintEl.hidden = state !== 'idle';
+        cadenceBtn.hidden = !recording;
+        toastEl.hidden = state !== 'sent';
+        if (state === 'sent') {
+          toastTextEl.textContent = lastSentMs >= 1000
+            ? ('Voice note sent · ' + formatClock(lastSentMs))
+            : 'Voice note sent';
+        }
+      }
+
+      function clearWave() {
+        smoothed = 0;
+        for (var k = 0; k < bars.length; k++) {
+          bars[k].from = 0.12;
+          bars[k].target = 0.12;
+          bars[k].cur = 0.12;
+          bars[k].growing = false;
+          bars[k].el.style.transform = 'scaleY(0.12)';
+        }
+        stripEl.style.transform = 'translate3d(0px, 0, 0)';
+      }
+
+      function seedWaveAtElapsed(elapsedSec) {
+        var endStep = Math.max(1, Math.round(elapsedSec / (SAMPLE_MS / 1000)));
+        var startStep = Math.max(0, endStep - (BARS + 8));
+        var s = 0;
+        var vals = [];
+        for (var st = startStep; st <= endStep; st++) {
+          var raw = rawLevelAt(st, quietMode);
+          s += (Math.max(0, Math.min(1, raw)) - s) * SMOOTHING;
+          vals.push(Math.max(0.12, s));
+        }
+        smoothed = s;
+        sampleStep = endStep;
+        var tail = vals.slice(-BARS);
+        var pad = BARS - tail.length;
+        for (var j = 0; j < BARS; j++) {
+          var v = j < pad ? 0.12 : tail[j - pad];
+          bars[j].from = v;
+          bars[j].target = v;
+          bars[j].cur = v;
+          bars[j].growing = false;
+          bars[j].el.style.transform = 'scaleY(' + v.toFixed(3) + ')';
+        }
+        stripEl.style.transform = 'translate3d(0px, 0, 0)';
+      }
+
+      function pushSample(now, animateGrowth) {
+        sampleStep += 1;
+        var raw = rawLevelAt(sampleStep, quietMode);
+        smoothed += (Math.max(0, Math.min(1, raw)) - smoothed) * SMOOTHING;
+        var target = Math.max(0.12, smoothed);
+
+        /* Recycle oldest bar to the right end without allocating DOM nodes */
+        var recycled = bars.shift();
+        bars.push(recycled);
+        stripEl.appendChild(recycled.el);
+
+        if (animateGrowth) {
+          recycled.from = 0.12;
+          recycled.target = target;
+          recycled.cur = 0.12;
+          recycled.growStart = now;
+          recycled.growing = true;
+          recycled.el.style.transform = 'scaleY(0.12)';
+        } else {
+          recycled.from = target;
+          recycled.target = target;
+          recycled.cur = target;
+          recycled.growing = false;
+          recycled.el.style.transform = 'scaleY(' + target.toFixed(3) + ')';
+        }
+      }
+
+      function stopLoops() {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        lastFrameTime = 0;
+        if (reducedTimer) {
+          clearInterval(reducedTimer);
+          reducedTimer = 0;
+        }
+      }
+
+      function ensureLoop() {
+        if (rafId || skipMotion()) return;
+        lastFrameTime = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function tick(now) {
+        rafId = 0;
+        if (skipMotion()) {
+          snapCurrentState();
+          return;
+        }
+
+        var dt = lastFrameTime ? (now - lastFrameTime) / 1000 : 0.016;
+        lastFrameTime = now;
+        var keepRunning = false;
+
+        /* 1. Morph clip-path spring */
+        if (morphActive) {
+          var stillMoving = stepSpring(insetSpring, morphCfg, dt);
+          applyClip(insetSpring.pos);
+          if (stillMoving) {
+            keepRunning = true;
+          } else {
+            morphActive = false;
+            if (state !== 'recording' && barShown) {
+              barShown = false;
+              syncDomAttributes();
+              if (!isStatic) micBtn.focus({ preventScroll: true });
+            }
+          }
+        }
+
+        /* 2. Live waveform sampling, strip scroll & newest bar grow-in */
+        if (state === 'recording') {
+          keepRunning = true;
+          var elapsed = baseElapsedMs + (now - startedAt);
+          setClockDisplay(elapsed);
+
+          if (!lastSampleAt) lastSampleAt = now;
+          var sinceSample = now - lastSampleAt;
+          if (sinceSample >= SAMPLE_MS) {
+            var steps = Math.min(3, Math.floor(sinceSample / SAMPLE_MS));
+            for (var s = 0; s < steps; s++) {
+              pushSample(now, true);
+            }
+            lastSampleAt += steps * SAMPLE_MS;
+          }
+
+          var frac = Math.max(0, Math.min(1, (now - lastSampleAt) / SAMPLE_MS));
+          var scrollX = BAR_STEP * (1 - frac);
+          stripEl.style.transform = 'translate3d(' + scrollX.toFixed(2) + 'px, 0, 0)';
+
+          for (var b = bars.length - 1; b >= 0; b--) {
+            var bar = bars[b];
+            if (!bar.growing) continue;
+            var p = (now - bar.growStart) / BAR_IN_MS;
+            if (p >= 1) {
+              bar.cur = bar.target;
+              bar.growing = false;
+            } else {
+              bar.cur = bar.from + (bar.target - bar.from) * easeOut(Math.max(0, p));
+            }
+            bar.el.style.transform = 'scaleY(' + bar.cur.toFixed(3) + ')';
+          }
+        }
+
+        if (keepRunning) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          lastFrameTime = 0;
+        }
+      }
+
+      function startReducedRecorder() {
+        if (reducedTimer || isStatic) return;
+        reducedTimer = setInterval(function () {
+          if (state !== 'recording' || paused) {
+            clearInterval(reducedTimer);
+            reducedTimer = 0;
+            return;
+          }
+          var now = performance.now();
+          setClockDisplay(baseElapsedMs + (now - startedAt));
+          pushSample(now, false);
+        }, SAMPLE_MS);
+      }
+
+      function snapCurrentState() {
+        stopLoops();
+        morphActive = false;
+        if (state === 'recording') {
+          barShown = true;
+          insetSpring.pos = OVERSHOOT;
+          insetSpring.target = OVERSHOOT;
+          insetSpring.vel = 0;
+          applyClip(OVERSHOOT);
+          stripEl.style.transform = 'translate3d(0px, 0, 0)';
+          for (var i = 0; i < bars.length; i++) {
+            bars[i].cur = bars[i].target;
+            bars[i].growing = false;
+            bars[i].el.style.transform = 'scaleY(' + bars[i].target.toFixed(3) + ')';
+          }
+          if (!isStatic && reduceMql.matches && !paused) {
+            startReducedRecorder();
+          }
+        } else {
+          barShown = false;
+          var c = closedInset();
+          insetSpring.pos = c;
+          insetSpring.target = c;
+          insetSpring.vel = 0;
+          applyClip(c);
+        }
+        syncDomAttributes();
+      }
+
+      function startRecording(initialElapsedSec) {
+        if (state === 'recording') return;
+        if (sentTimer) {
+          clearTimeout(sentTimer);
+          sentTimer = 0;
+        }
+
+        var prevShown = barShown;
+        state = 'recording';
+        barShown = true;
+        baseElapsedMs = Math.max(0, (initialElapsedSec || 0) * 1000);
+        startedAt = performance.now();
+        lastSampleAt = startedAt;
+        lastClockSec = -1;
+        setClockDisplay(baseElapsedMs);
+
+        if (baseElapsedMs > 0) {
+          seedWaveAtElapsed(baseElapsedMs / 1000);
+        } else {
+          sampleStep = 0;
+          clearWave();
+        }
+
+        syncDomAttributes();
+        liveEl.textContent = 'Recording';
+
+        if (skipMotion()) {
+          insetSpring.pos = OVERSHOOT;
+          insetSpring.target = OVERSHOOT;
+          insetSpring.vel = 0;
+          morphActive = false;
+          applyClip(OVERSHOOT);
+          if (!isStatic && !paused) startReducedRecorder();
+        } else {
+          if (!prevShown) {
+            insetSpring.pos = closedInset();
+            insetSpring.vel = 0;
+            applyClip(insetSpring.pos);
+          }
+          insetSpring.target = OVERSHOOT;
+          morphCfg = OPEN_BOUNCE;
+          morphActive = true;
+          ensureLoop();
+        }
+
+        if (!isStatic) {
+          sendBtn.focus({ preventScroll: true });
+        }
+      }
+
+      function stopRecording(send) {
+        if (state !== 'recording') return;
+        if (reducedTimer) {
+          clearInterval(reducedTimer);
+          reducedTimer = 0;
+        }
+
+        var dur = baseElapsedMs + (performance.now() - startedAt);
+        if (send) {
+          lastSentMs = dur;
+          state = 'sent';
+          liveEl.textContent = 'Voice note sent';
+        } else {
+          state = 'idle';
+          liveEl.textContent = 'Recording discarded';
+        }
+
+        if (skipMotion()) {
+          stopLoops();
+          barShown = false;
+          morphActive = false;
+          var c = closedInset();
+          insetSpring.pos = c;
+          insetSpring.target = c;
+          insetSpring.vel = 0;
+          applyClip(c);
+          syncDomAttributes();
+          if (!isStatic) micBtn.focus({ preventScroll: true });
+        } else {
+          syncDomAttributes();
+          insetSpring.target = closedInset();
+          morphCfg = CLOSE_BOUNCE;
+          morphActive = true;
+          ensureLoop();
+        }
+
+        if (send && !isStatic) {
+          if (sentTimer) clearTimeout(sentTimer);
+          sentTimer = setTimeout(function () {
+            sentTimer = 0;
+            if (state === 'sent') {
+              state = 'idle';
+              syncDomAttributes();
+            }
+          }, SENT_MS);
+        }
+      }
+
+      /* Interactions */
+      micBtn.addEventListener('click', function () {
+        startRecording(0);
+      });
+
+      discardBtn.addEventListener('click', function () {
+        stopRecording(false);
+      });
+
+      sendBtn.addEventListener('click', function () {
+        stopRecording(true);
+      });
+
+      cadenceBtn.addEventListener('click', function () {
+        quietMode = !quietMode;
+        cadenceBtn.setAttribute('aria-pressed', quietMode ? 'true' : 'false');
+        cadenceValEl.textContent = quietMode ? 'Quiet' : 'Speaking';
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+
+        if (e.key === 'Escape' && state === 'recording') {
+          e.preventDefault();
+          stopRecording(false);
+          return;
+        }
+
+        if (e.key === ' ' || e.key === 'Enter') {
+          var active = document.activeElement;
+          if (state === 'recording') {
+            if (active === discardBtn || active === cadenceBtn) return;
+            e.preventDefault();
+            stopRecording(true);
+          } else {
+            if (active === micBtn) return;
+            e.preventDefault();
+            startRecording(0);
+          }
+        }
+      });
+
+      window.addEventListener('resize', function () {
+        if (barShown && state !== 'recording') {
+          insetSpring.target = closedInset();
+          if (!morphActive) applyClip(insetSpring.target);
+        }
+      });
+
+      if (reduceMql.addEventListener) {
+        reduceMql.addEventListener('change', function () {
+          if (reduceMql.matches) snapCurrentState();
+          else if (state === 'recording' && !isStatic && !paused) {
+            if (reducedTimer) {
+              clearInterval(reducedTimer);
+              reducedTimer = 0;
+            }
+            lastSampleAt = performance.now();
+            ensureLoop();
+          }
+        });
+      }
+
+      window.addEventListener('cui:pause', function () {
+        paused = true;
+        stopLoops();
+      });
+
+      window.addEventListener('cui:resume', function () {
+        paused = false;
+        if (!isStatic && state === 'recording') {
+          if (reduceMql.matches) startReducedRecorder();
+          else {
+            lastSampleAt = performance.now();
+            ensureLoop();
+          }
+        }
+      });
+
+      /* Bootstrap from URL params: ?state=idle|recording|sent & ?elapsed=<sec> */
+      var initState = params.get('state') || 'idle';
+      var rawElapsed = parseFloat(params.get('elapsed'));
+      var initElapsed = isFinite(rawElapsed) && rawElapsed >= 0 ? rawElapsed : 0;
+
+      if (initState === 'recording') {
+        state = 'recording';
+        barShown = true;
+        baseElapsedMs = initElapsed * 1000;
+        startedAt = performance.now();
+        lastSampleAt = startedAt;
+        lastClockSec = -1;
+        setClockDisplay(baseElapsedMs);
+        if (initElapsed > 0) {
+          seedWaveAtElapsed(initElapsed);
+        } else {
+          clearWave();
+        }
+        insetSpring.pos = OVERSHOOT;
+        insetSpring.target = OVERSHOOT;
+        insetSpring.vel = 0;
+        applyClip(OVERSHOOT);
+        syncDomAttributes();
+        if (!isStatic) {
+          if (reduceMql.matches) startReducedRecorder();
+          else ensureLoop();
+        }
+      } else if (initState === 'sent') {
+        state = 'sent';
+        barShown = false;
+        lastSentMs = initElapsed * 1000;
+        var closedVal = closedInset();
+        insetSpring.pos = closedVal;
+        insetSpring.target = closedVal;
+        applyClip(closedVal);
+        syncDomAttributes();
+      } else {
+        state = 'idle';
+        barShown = false;
+        var idleClosed = closedInset();
+        insetSpring.pos = idleClosed;
+        insetSpring.target = idleClosed;
+        applyClip(idleClosed);
+        syncDomAttributes();
+      }
+    })();
+  </script>
+</body>
+</html>
