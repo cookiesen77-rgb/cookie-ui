@@ -1,0 +1,1814 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    改写自 beUI Image Generation（https://beui.dev/agents/image-generation · https://github.com/starc007/ui-components），
+    Copyright (c) 2026 Saurabh Chauhan，MIT License；零依赖原生单文件 HTML/CSS/JS 重写，内联 SVG 画面为原创建筑雕塑静物。
+    Adapted from beUI Image Generation (https://beui.dev/agents/image-generation · https://github.com/starc007/ui-components),
+    Copyright (c) 2026 Saurabh Chauhan, MIT License. Zero-dependency standalone vanilla HTML/CSS/JS rewrite with original inline SVG artwork.
+  -->
+  <title>Image Generation — Progressive Dither Reveal</title>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var theme = params.get('theme');
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+      if (params.get('static') === '1') {
+        document.documentElement.setAttribute('data-static', '1');
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+      --bg: #fcfcfc;
+      --fg: #171717;
+      --fg-80: rgba(23, 23, 23, 0.8);
+      --fg-06: rgba(23, 23, 23, 0.06);
+      --card: #f7f7f7;
+      --muted: #f0efec;
+      --muted-rgb: 240, 239, 236;
+      --muted-fg: #666666;
+      --muted-fg-70: rgba(102, 102, 102, 0.72);
+      --border: rgba(23, 23, 23, 0.08);
+      --border-strong: rgba(23, 23, 23, 0.14);
+      --primary: #171717;
+      --primary-fg: #fafafa;
+      --seg-thumb: #ffffff;
+      --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      --badge-bg: rgba(252, 252, 252, 0.82);
+      --badge-fg: #525252;
+      --badge-border: rgba(23, 23, 23, 0.08);
+      --img-bar-track: rgba(23, 23, 23, 0.1);
+      --progress-fill: #171717;
+      --shimmer-peak: rgba(255, 255, 255, 0.42);
+      --shimmer-mid: rgba(255, 255, 255, 0.14);
+      --destructive: #dc2626;
+      --destructive-bg: rgba(220, 38, 38, 0.09);
+      --destructive-border: rgba(220, 38, 38, 0.22);
+      --error-scrim: rgba(252, 252, 252, 0.78);
+      --focus-solid: #171717;
+      --frame-shadow: 0 1px 2px rgba(23, 23, 23, 0.05), 0 8px 24px -12px rgba(23, 23, 23, 0.1);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #151515;
+        --fg: #f2f2f2;
+        --fg-80: rgba(242, 242, 242, 0.82);
+        --fg-06: rgba(255, 255, 255, 0.07);
+        --card: #1c1c1c;
+        --muted: #202020;
+        --muted-rgb: 32, 32, 32;
+        --muted-fg: #949494;
+        --muted-fg-70: rgba(148, 148, 148, 0.75);
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.15);
+        --primary: #f5f5f5;
+        --primary-fg: #151515;
+        --seg-thumb: #2a2a2a;
+        --seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
+        --badge-bg: rgba(21, 21, 21, 0.78);
+        --badge-fg: #b5b5b5;
+        --badge-border: rgba(255, 255, 255, 0.1);
+        --img-bar-track: rgba(255, 255, 255, 0.14);
+        --progress-fill: #f5f5f5;
+        --shimmer-peak: rgba(255, 255, 255, 0.18);
+        --shimmer-mid: rgba(255, 255, 255, 0.06);
+        --destructive: #f87171;
+        --destructive-bg: rgba(248, 113, 113, 0.12);
+        --destructive-border: rgba(248, 113, 113, 0.28);
+        --error-scrim: rgba(21, 21, 21, 0.76);
+        --focus-solid: #f2f2f2;
+        --frame-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 12px 28px -12px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #151515;
+      --fg: #f2f2f2;
+      --fg-80: rgba(242, 242, 242, 0.82);
+      --fg-06: rgba(255, 255, 255, 0.07);
+      --card: #1c1c1c;
+      --muted: #202020;
+      --muted-rgb: 32, 32, 32;
+      --muted-fg: #949494;
+      --muted-fg-70: rgba(148, 148, 148, 0.75);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --primary: #f5f5f5;
+      --primary-fg: #151515;
+      --seg-thumb: #2a2a2a;
+      --seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
+      --badge-bg: rgba(21, 21, 21, 0.78);
+      --badge-fg: #b5b5b5;
+      --badge-border: rgba(255, 255, 255, 0.1);
+      --img-bar-track: rgba(255, 255, 255, 0.14);
+      --progress-fill: #f5f5f5;
+      --shimmer-peak: rgba(255, 255, 255, 0.18);
+      --shimmer-mid: rgba(255, 255, 255, 0.06);
+      --destructive: #f87171;
+      --destructive-bg: rgba(248, 113, 113, 0.12);
+      --destructive-border: rgba(248, 113, 113, 0.28);
+      --error-scrim: rgba(21, 21, 21, 0.76);
+      --focus-solid: #f2f2f2;
+      --frame-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 12px 28px -12px rgba(0, 0, 0, 0.45);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: clip;
+    }
+
+    .img-sr-only,
+    .img-font-warm {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+      pointer-events: none;
+    }
+
+    .img-warm-s400 { font-family: var(--font-sans); font-weight: 400; }
+    .img-warm-s500 { font-family: var(--font-sans); font-weight: 500; }
+    .img-warm-s600 { font-family: var(--font-sans); font-weight: 600; }
+    .img-warm-m400 { font-family: var(--font-mono); font-weight: 400; }
+    .img-warm-m500 { font-family: var(--font-mono); font-weight: 500; }
+
+    .img-stage {
+      min-height: 100vh;
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+      background: var(--bg);
+      color: var(--fg);
+      overflow-x: clip;
+    }
+
+    .img-shell {
+      width: 100%;
+      max-width: 448px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Top control strip */
+    .img-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .img-tabs-scroll {
+      max-width: 100%;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .img-tabs-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .img-tabs {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+
+    .img-tabs-thumb {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 0;
+      width: 0;
+      border-radius: 9999px;
+      background: var(--seg-thumb);
+      box-shadow: var(--seg-shadow);
+      pointer-events: none;
+      will-change: transform, width;
+    }
+
+    .img-tab {
+      position: relative;
+      z-index: 1;
+      appearance: none;
+      height: 26px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--muted-fg);
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+      outline: none;
+      transition: color 150ms var(--ease-out);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .img-tab:hover {
+        color: var(--fg);
+      }
+    }
+
+    .img-tab[aria-selected="true"] {
+      color: var(--fg);
+    }
+
+    .img-tab:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-solid);
+    }
+
+    .img-replay-btn {
+      flex-shrink: 0;
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 32px;
+      padding: 0 11px 0 9px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--fg-80);
+      cursor: pointer;
+      user-select: none;
+      outline: none;
+      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 120ms var(--ease-out);
+    }
+
+    .img-replay-btn svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+      display: block;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .img-replay-btn:hover {
+        background: var(--fg-06);
+        border-color: var(--border-strong);
+        color: var(--fg);
+      }
+    }
+
+    .img-replay-btn:active {
+      transform: scale(0.96);
+    }
+
+    .img-replay-btn:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-solid);
+    }
+
+    /* Image generation root */
+    .img-root {
+      width: 100%;
+      min-width: 0;
+    }
+
+    .img-frame {
+      position: relative;
+      isolation: isolate;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      overflow: hidden;
+      border-radius: 16px;
+      background: var(--muted);
+      border: 1px solid var(--border);
+      box-shadow: var(--frame-shadow);
+    }
+
+    .img-media {
+      position: absolute;
+      inset: 0;
+      will-change: transform, opacity, filter;
+      transform: scale(1.02);
+      opacity: 0;
+      filter: blur(5px) saturate(0.75);
+      transition: opacity 400ms var(--ease-out), filter 400ms var(--ease-out), transform 400ms var(--ease-out);
+    }
+
+    .img-root[data-live-progress="true"] .img-media {
+      transition: none;
+    }
+
+    .img-art {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Progressive dither overlay */
+    .img-dither-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: auto;
+      opacity: 1;
+      transition: opacity 320ms var(--ease-out);
+    }
+
+    .img-dither-layer[data-interactive="false"] {
+      pointer-events: none;
+    }
+
+    .img-dither-veil {
+      position: absolute;
+      inset: 0;
+      background: rgb(var(--muted-rgb));
+      opacity: 1;
+      pointer-events: none;
+      transition: opacity 280ms var(--ease-out);
+    }
+
+    .img-root[data-live-progress="true"] .img-dither-veil {
+      transition: none;
+    }
+
+    .img-dither-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      color: var(--fg);
+      opacity: 1;
+      transition: opacity 280ms var(--ease-out);
+    }
+
+    .img-root[data-live-progress="true"] .img-dither-canvas {
+      transition: none;
+    }
+
+    /* Subtle shimmer sweep during generation */
+    .img-shimmer {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      opacity: 0;
+      overflow: hidden;
+      transition: opacity 260ms var(--ease-out);
+    }
+
+    .img-shimmer-band {
+      position: absolute;
+      top: -12%;
+      bottom: -12%;
+      left: 0;
+      width: 44%;
+      background: linear-gradient(
+        104deg,
+        transparent 0%,
+        var(--shimmer-mid) 30%,
+        var(--shimmer-peak) 50%,
+        var(--shimmer-mid) 70%,
+        transparent 100%
+      );
+      transform: translate3d(-110%, 0, 0);
+      will-change: transform;
+    }
+
+    .img-root[data-state="generating"] .img-shimmer {
+      opacity: 1;
+    }
+
+    .img-root[data-state="generating"][data-animate-shimmer="true"] .img-shimmer-band {
+      animation: img-shimmer-sweep 2.1s var(--ease-in-out) infinite;
+    }
+
+    @keyframes img-shimmer-sweep {
+      0% { transform: translate3d(-115%, 0, 0); }
+      100% { transform: translate3d(335%, 0, 0); }
+    }
+
+    /* Resolution pill badge (top-right inside frame) */
+    .img-res-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 6;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      background: var(--badge-bg);
+      border: 1px solid var(--badge-border);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 15px;
+      font-weight: 500;
+      color: var(--badge-fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+      user-select: none;
+    }
+
+    /* Hairline bottom progress track inside frame */
+    .img-progress-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 6;
+      height: 3px;
+      background: var(--img-bar-track);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 240ms var(--ease-out);
+    }
+
+    .img-root[data-state="queued"] .img-progress-track,
+    .img-root[data-state="generating"] .img-progress-track {
+      opacity: 1;
+    }
+
+    .img-progress-fill {
+      width: 100%;
+      height: 100%;
+      background: var(--progress-fill);
+      transform-origin: left center;
+      transform: scaleX(0);
+      will-change: transform;
+    }
+
+    /* Complete state: hover / focus floating action bar */
+    .img-actions-bar {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      z-index: 7;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 9999px;
+      /* theme: fixed — translucent dark frosted control over artwork */
+      background: rgba(20, 20, 22, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+      pointer-events: none;
+      transition: opacity 180ms var(--ease-out), transform 220ms var(--ease-out);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .img-root[data-state="complete"] .img-frame:hover .img-actions-bar {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+        pointer-events: auto;
+      }
+    }
+
+    .img-root[data-state="complete"] .img-frame:focus-within .img-actions-bar {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      pointer-events: auto;
+    }
+
+    @media (hover: none) {
+      .img-root[data-state="complete"] .img-actions-bar {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+        pointer-events: auto;
+      }
+    }
+
+    .img-action-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 10px 0 8px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      /* theme: fixed — light label on dark frosted glass over artwork */
+      color: #f5f5f5;
+      cursor: pointer;
+      outline: none;
+      white-space: nowrap;
+      transition: background-color 140ms var(--ease-out), transform 110ms var(--ease-out);
+    }
+
+    .img-action-btn svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+      display: block;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .img-action-btn:hover {
+        background: rgba(255, 255, 255, 0.14);
+      }
+    }
+
+    .img-action-btn:active {
+      transform: scale(0.95);
+    }
+
+    .img-action-btn:focus-visible {
+      box-shadow: 0 0 0 2px rgba(20, 20, 22, 0.85), 0 0 0 4px #ffffff;
+    }
+
+    /* Error state overlay inside frame */
+    .img-error-surface {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 20px;
+      text-align: center;
+      background: var(--error-scrim);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+
+    .img-error-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 9999px;
+      display: grid;
+      place-items: center;
+      background: var(--destructive-bg);
+      border: 1px solid var(--destructive-border);
+      color: var(--destructive);
+    }
+
+    .img-error-badge svg {
+      width: 18px;
+      height: 18px;
+      display: block;
+    }
+
+    .img-error-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-width: 280px;
+    }
+
+    .img-error-title {
+      margin: 0;
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .img-error-desc {
+      margin: 0;
+      font-size: 12px;
+      line-height: 17px;
+      color: var(--muted-fg);
+    }
+
+    .img-retry-btn {
+      margin-top: 2px;
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 14px 0 11px;
+      border-radius: 9999px;
+      border: 1px solid var(--border-strong);
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      cursor: pointer;
+      outline: none;
+      transition: opacity 150ms var(--ease-out), transform 110ms var(--ease-out);
+    }
+
+    .img-retry-btn svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .img-retry-btn:hover {
+        opacity: 0.9;
+      }
+    }
+
+    .img-retry-btn:active {
+      transform: scale(0.96);
+    }
+
+    .img-retry-btn:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-solid);
+    }
+
+    /* Footer: status line, live readout, prompt caption & metadata */
+    .img-footer {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .img-status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 20px;
+      min-width: 0;
+    }
+
+    .img-status-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--fg);
+      transition: color 180ms var(--ease-out);
+    }
+
+    .img-root[data-state="error"] .img-status-left {
+      color: var(--destructive);
+    }
+
+    .img-icon-slot {
+      position: relative;
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+    }
+
+    .img-dither-mark {
+      width: 14px;
+      height: 14px;
+      display: grid;
+      grid-template-columns: repeat(2, 4px);
+      grid-template-rows: repeat(2, 4px);
+      place-content: center;
+      gap: 2px;
+    }
+
+    .img-dither-mark[data-spin="true"] {
+      animation: img-dither-spin 2.4s var(--ease-in-out) infinite;
+    }
+
+    @keyframes img-dither-spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .img-dither-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 1px;
+      background: currentColor;
+    }
+
+    .img-dither-dot-dim {
+      opacity: 0.55;
+    }
+
+    .img-status-svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+    }
+
+    .img-status-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .img-status-text[data-swap="in"] {
+      animation: img-text-in 160ms var(--ease-out);
+    }
+
+    @keyframes img-text-in {
+      from { opacity: 0; transform: translate3d(0, 4px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+
+    .img-status-meta {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--muted-fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+    }
+
+    .img-phase-sep {
+      opacity: 0.45;
+    }
+
+    .img-pct-readout {
+      color: var(--fg);
+      font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */
+    }
+
+    .img-prompt {
+      margin: 0;
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--muted-fg);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 420px) {
+      .img-tab {
+        padding: 0 8px;
+        font-size: 11.5px;
+      }
+
+      .img-replay-btn {
+        padding: 0 9px 0 8px;
+        font-size: 11.5px;
+      }
+
+      .img-action-btn {
+        padding: 0 8px 0 7px;
+        font-size: 11.5px;
+      }
+    }
+
+    html[data-static="1"] *,
+    html[data-static="1"] *::before,
+    html[data-static="1"] *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+      animation-iteration-count: 1 !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0ms !important;
+        animation-duration: 0ms !important;
+        animation-iteration-count: 1 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="img-font-warm" aria-hidden="true">
+    <span class="img-warm-s400">Sunlit plaster courtyard with a terracotta monolith</span>
+    <span class="img-warm-s500">Generating image Queued Complete Error Replay</span>
+    <span class="img-warm-s600">Generation failed</span>
+    <span class="img-warm-m400">16:10 step 18/28</span>
+    <span class="img-warm-m500">1280 × 800 64%</span>
+  </div>
+
+  <main class="img-stage">
+    <section class="img-shell" aria-label="AI Image Generation Demo">
+      <!-- State & lifecycle control strip -->
+      <div class="img-topbar">
+        <div class="img-tabs-scroll">
+          <div class="img-tabs" id="img-tabs" role="tablist" aria-label="Generation state">
+            <span class="img-tabs-thumb" id="img-tabs-thumb" aria-hidden="true"></span>
+            <button type="button" class="img-tab" role="tab" data-state="queued" aria-selected="false">Queued</button>
+            <button type="button" class="img-tab" role="tab" data-state="generating" aria-selected="true">Generating</button>
+            <button type="button" class="img-tab" role="tab" data-state="complete" aria-selected="false">Complete</button>
+            <button type="button" class="img-tab" role="tab" data-state="error" aria-selected="false">Error</button>
+          </div>
+        </div>
+        <button type="button" class="img-replay-btn" id="img-replay" aria-label="Replay full generation lifecycle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+          <span>Replay</span>
+        </button>
+      </div>
+
+      <!-- Image Generation Card -->
+      <div class="img-root" id="img-root" data-state="generating" aria-busy="true">
+        <div class="img-frame" id="img-frame" role="img" aria-label="Generating image: Sunlit plaster courtyard with a terracotta monolith and suspended cobalt sphere, sharp midday architectural shadows">
+          <!-- Original studio architectural still-life inline SVG -->
+          <div class="img-media" id="img-media">
+            <svg class="img-art" id="img-svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <!-- Zenith Mediterranean sky -->
+                <linearGradient id="img-sky" x1="0" y1="0" x2="0.18" y2="1">
+                  <stop offset="0%" stop-color="#c9dced"/>
+                  <stop offset="56%" stop-color="#e3ebf0"/>
+                  <stop offset="100%" stop-color="#f3e6d7"/>
+                </linearGradient>
+                <!-- Upper-left sun glow -->
+                <radialGradient id="img-sun" cx="0.14" cy="0.08" r="0.58">
+                  <stop offset="0%" stop-color="#fffaf0" stop-opacity="0.92"/>
+                  <stop offset="45%" stop-color="#fff4e0" stop-opacity="0.28"/>
+                  <stop offset="100%" stop-color="#fff4e0" stop-opacity="0"/>
+                </radialGradient>
+                <!-- Rear plaster courtyard wall -->
+                <linearGradient id="img-rear-wall" x1="0" y1="0" x2="1" y2="0.9">
+                  <stop offset="0%" stop-color="#f2e6d8"/>
+                  <stop offset="58%" stop-color="#e7d6c3"/>
+                  <stop offset="100%" stop-color="#d7c2ab"/>
+                </linearGradient>
+                <!-- Left sunlit angled wall -->
+                <linearGradient id="img-left-wall" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#f6ede2"/>
+                  <stop offset="100%" stop-color="#e5d3be"/>
+                </linearGradient>
+                <!-- Right shaded architectural wing -->
+                <linearGradient id="img-right-wall" x1="0" y1="0" x2="1" y2="0.8">
+                  <stop offset="0%" stop-color="#cfc2b7"/>
+                  <stop offset="55%" stop-color="#beb0a5"/>
+                  <stop offset="100%" stop-color="#a7988d"/>
+                </linearGradient>
+                <!-- Vaulted archway interior -->
+                <linearGradient id="img-arch-depth" x1="0" y1="0" x2="0.85" y2="1">
+                  <stop offset="0%" stop-color="#3c3330"/>
+                  <stop offset="55%" stop-color="#5e4d45"/>
+                  <stop offset="100%" stop-color="#7c665a"/>
+                </linearGradient>
+                <!-- Sunlit travertine floor -->
+                <linearGradient id="img-floor" x1="0.1" y1="0" x2="0.9" y2="1">
+                  <stop offset="0%" stop-color="#efe0ce"/>
+                  <stop offset="55%" stop-color="#e2ccb5"/>
+                  <stop offset="100%" stop-color="#cfb499"/>
+                </linearGradient>
+                <!-- Terracotta monolith front sunlit face -->
+                <linearGradient id="img-mono-front" x1="0.1" y1="0" x2="0.85" y2="1">
+                  <stop offset="0%" stop-color="#df734c"/>
+                  <stop offset="48%" stop-color="#c65835"/>
+                  <stop offset="100%" stop-color="#a64326"/>
+                </linearGradient>
+                <!-- Terracotta monolith shadow side -->
+                <linearGradient id="img-mono-side" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#8b3820"/>
+                  <stop offset="100%" stop-color="#612313"/>
+                </linearGradient>
+                <!-- Monolith recessed niche -->
+                <linearGradient id="img-niche" x1="0" y1="0" x2="1" y2="0.9">
+                  <stop offset="0%" stop-color="#6e2916"/>
+                  <stop offset="65%" stop-color="#963d23"/>
+                  <stop offset="100%" stop-color="#b85031"/>
+                </linearGradient>
+                <!-- Floating cobalt sphere -->
+                <radialGradient id="img-cobalt" cx="0.33" cy="0.29" r="0.72" fx="0.30" fy="0.26">
+                  <stop offset="0%" stop-color="#8cb4ff"/>
+                  <stop offset="22%" stop-color="#3d73ef"/>
+                  <stop offset="58%" stop-color="#1b43b8"/>
+                  <stop offset="86%" stop-color="#10297a"/>
+                  <stop offset="100%" stop-color="#0b1a52"/>
+                </radialGradient>
+                <!-- Warm terracotta bounce light on sphere bottom-left rim -->
+                <radialGradient id="img-sphere-bounce" cx="0.18" cy="0.76" r="0.52">
+                  <stop offset="0%" stop-color="#eb8e68" stop-opacity="0.46"/>
+                  <stop offset="55%" stop-color="#d46842" stop-opacity="0.14"/>
+                  <stop offset="100%" stop-color="#d46842" stop-opacity="0"/>
+                </radialGradient>
+                <!-- Limestone plinth faces -->
+                <linearGradient id="img-plinth-top" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#f7efe5"/>
+                  <stop offset="100%" stop-color="#e4d4c2"/>
+                </linearGradient>
+                <linearGradient id="img-plinth-front" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#dfd0be"/>
+                  <stop offset="100%" stop-color="#cbb8a4"/>
+                </linearGradient>
+                <linearGradient id="img-plinth-side" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#b3a191"/>
+                  <stop offset="100%" stop-color="#958476"/>
+                </linearGradient>
+                <!-- Midday light shaft -->
+                <linearGradient id="img-light-beam" x1="0" y1="0" x2="0.9" y2="1">
+                  <stop offset="0%" stop-color="#fffaf0" stop-opacity="0.3"/>
+                  <stop offset="65%" stop-color="#fff8eb" stop-opacity="0.08"/>
+                  <stop offset="100%" stop-color="#fff8eb" stop-opacity="0"/>
+                </linearGradient>
+                <!-- Architectural cast shadow tone -->
+                <linearGradient id="img-cast-shadow" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#5a4539" stop-opacity="0.44"/>
+                  <stop offset="100%" stop-color="#6c5649" stop-opacity="0.22"/>
+                </linearGradient>
+              </defs>
+
+              <!-- 1. Sky backdrop + sun wash -->
+              <rect width="800" height="500" fill="url(#img-sky)"/>
+              <rect width="800" height="320" fill="url(#img-sun)"/>
+
+              <!-- 2. Rear courtyard wall with parapet -->
+              <polygon points="88,118 648,118 648,348 88,348" fill="url(#img-rear-wall)"/>
+              <rect x="88" y="114" width="560" height="6" fill="#f9f2e8"/>
+              <line x1="88" y1="120" x2="648" y2="120" stroke="#cbb8a3" stroke-width="1"/>
+
+              <!-- Sculptural recessed archway on rear wall -->
+              <path d="M126,348 L126,216 A46,46 0 0 1 218,216 L218,348 Z" fill="url(#img-arch-depth)"/>
+              <!-- Inner sunlit archway reveal on right edge -->
+              <path d="M196,348 L196,214 A46,46 0 0 0 174,175 A46,46 0 0 1 218,216 L218,348 Z" fill="#cfb69c" opacity="0.72"/>
+              <!-- Floor sliver inside archway -->
+              <polygon points="126,348 218,348 202,332 140,332" fill="#9a8272" opacity="0.6"/>
+
+              <!-- Right recessed courtyard wall (cool bounce light) -->
+              <polygon points="648,72 800,32 800,418 648,348" fill="url(#img-right-wall)"/>
+              <polygon points="648,72 800,32 800,40 648,79" fill="#dfd5cb"/>
+              <!-- Crisp corner shadow from parapet onto rear wall -->
+              <polygon points="574,118 648,118 648,348 614,348" fill="#9b897b" opacity="0.22"/>
+
+              <!-- Left angled sunlit plaster wall -->
+              <polygon points="0,42 96,104 96,356 0,432" fill="url(#img-left-wall)"/>
+              <polygon points="0,42 96,104 96,112 0,52" fill="#fffaf3"/>
+              <line x1="96" y1="104" x2="96" y2="356" stroke="#d5c1ab" stroke-width="1"/>
+
+              <!-- 3. Sunlit travertine courtyard floor -->
+              <polygon points="0,432 96,348 648,348 800,418 800,500 0,500" fill="url(#img-floor)"/>
+              <!-- Subtle perspective paving joints -->
+              <g stroke="#c4ab91" stroke-width="1" opacity="0.52">
+                <line x1="96" y1="348" x2="648" y2="348"/>
+                <line x1="36" y1="402" x2="764" y2="402"/>
+                <line x1="0" y1="464" x2="800" y2="464"/>
+                <line x1="210" y1="348" x2="112" y2="500"/>
+                <line x1="365" y1="348" x2="348" y2="500"/>
+                <line x1="518" y1="348" x2="588" y2="500"/>
+              </g>
+
+              <!-- 4. Cast shadows across courtyard floor (consistent upper-left midday sun) -->
+              <!-- Left wall foreground diagonal shadow -->
+              <polygon points="0,432 96,348 164,398 44,500 0,500" fill="#8b7462" opacity="0.2"/>
+              <!-- Terracotta monolith long geometric cast shadow -->
+              <polygon points="354,412 384,396 558,476 472,500 326,500" fill="url(#img-cast-shadow)"/>
+              <!-- Plinth cast shadow -->
+              <polygon points="598,426 622,412 778,488 708,500 572,500" fill="url(#img-cast-shadow)"/>
+
+              <!-- 5. Hero 1: Stepped Terracotta Monolith -->
+              <!-- Upper stepped crown -->
+              <polygon points="274,84 352,84 374,94 298,94" fill="#ee9673"/>
+              <polygon points="274,84 352,84 352,118 274,118" fill="#d96b45"/>
+              <polygon points="352,84 374,94 374,126 352,118" fill="#85341e"/>
+              <!-- Main monolith body -->
+              <polygon points="256,114 354,114 384,126 286,126" fill="#eb8d69"/>
+              <rect x="256" y="114" width="98" height="298" fill="url(#img-mono-front)"/>
+              <polygon points="354,114 384,126 384,396 354,412" fill="url(#img-mono-side)"/>
+              <!-- Crisp sunlit leading edge highlight -->
+              <line x1="256.5" y1="114" x2="256.5" y2="412" stroke="#f5a785" stroke-width="1.5" opacity="0.85"/>
+              <!-- Recessed geometric arch niche carved into monolith -->
+              <path d="M286,310 L286,210 A19,19 0 0 1 324,210 L324,310 Z" fill="url(#img-niche)"/>
+              <path d="M312,310 L312,208 A19,19 0 0 0 301,192 A19,19 0 0 1 324,210 L324,310 Z" fill="#db744e" opacity="0.7"/>
+              <polygon points="286,310 324,310 316,302 286,302" fill="#e2815d" opacity="0.6"/>
+              <!-- Subtle stone plinth base trim under monolith -->
+              <polygon points="250,408 356,408 388,392 388,398 356,416 250,416" fill="#82341f" opacity="0.26"/>
+
+              <!-- 6. Limestone Plinth under the floating sphere -->
+              <polygon points="484,352 598,352 622,340 510,340" fill="url(#img-plinth-top)"/>
+              <rect x="484" y="352" width="114" height="74" fill="url(#img-plinth-front)"/>
+              <polygon points="598,352 622,340 622,412 598,426" fill="url(#img-plinth-side)"/>
+              <line x1="484" y1="352.5" x2="598" y2="352.5" stroke="#fffaf3" stroke-width="1.2" opacity="0.9"/>
+              <!-- Levitating sphere's soft elliptical shadow directly on top of plinth -->
+              <ellipse cx="556" cy="347" rx="34" ry="7.5" fill="#4f3e34" opacity="0.34"/>
+              <ellipse cx="554" cy="347" rx="20" ry="4" fill="#3a2c24" opacity="0.28"/>
+
+              <!-- 7. Hero 2: Suspended Cobalt Sphere -->
+              <!-- Sphere body -->
+              <circle cx="534" cy="214" r="66" fill="url(#img-cobalt)"/>
+              <!-- Warm terracotta bounce light along bottom-left limb -->
+              <circle cx="534" cy="214" r="66" fill="url(#img-sphere-bounce)"/>
+              <!-- Crisp studio specular glint -->
+              <ellipse cx="509" cy="186" rx="16" ry="10" transform="rotate(-28 509 186)" fill="#ffffff" opacity="0.32"/>
+              <circle cx="503" cy="180" r="4.5" fill="#ffffff" opacity="0.62"/>
+
+              <!-- 8. Diagonal midday sunlight wash across the courtyard -->
+              <polygon points="0,0 310,0 620,500 260,500" fill="url(#img-light-beam)"/>
+            </svg>
+          </div>
+
+          <!-- Interactive Dither Dot Field Overlay (beUI signature) -->
+          <div class="img-dither-layer" id="img-dither-layer" data-interactive="true" aria-hidden="true">
+            <div class="img-dither-veil" id="img-dither-veil"></div>
+            <canvas class="img-dither-canvas" id="img-dither-canvas"></canvas>
+          </div>
+
+          <!-- Subtle shimmer sweep -->
+          <div class="img-shimmer" id="img-shimmer" aria-hidden="true">
+            <div class="img-shimmer-band" id="img-shimmer-band"></div>
+          </div>
+
+          <!-- Top-right resolution badge -->
+          <span class="img-res-badge" id="img-res-badge">1280 × 800</span>
+
+          <!-- Bottom hairline progress track -->
+          <div class="img-progress-track" aria-hidden="true">
+            <div class="img-progress-fill" id="img-progress-fill"></div>
+          </div>
+
+          <!-- Complete state: hover/focus action bar -->
+          <div class="img-actions-bar" id="img-actions-bar" role="toolbar" aria-label="Image actions">
+            <button type="button" class="img-action-btn" id="img-btn-download" aria-label="Download image">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span id="img-download-label">Download</span>
+            </button>
+            <button type="button" class="img-action-btn" id="img-btn-copy" aria-label="Copy prompt">
+              <svg id="img-copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span id="img-copy-label">Copy prompt</span>
+            </button>
+            <button type="button" class="img-action-btn" id="img-btn-regen" aria-label="Regenerate image">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                <path d="M3 3v5h5"/>
+              </svg>
+              <span>Regenerate</span>
+            </button>
+          </div>
+
+          <!-- Error state: clean failure surface with Retry -->
+          <div class="img-error-surface" id="img-error-surface" hidden>
+            <div class="img-error-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+            </div>
+            <div class="img-error-copy">
+              <p class="img-error-title">Generation failed</p>
+              <p class="img-error-desc">Renderer timed out while denoising step 18. No credits were deducted.</p>
+            </div>
+            <button type="button" class="img-retry-btn" id="img-retry-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                <path d="M3 3v5h5"/>
+              </svg>
+              <span>Try again</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Status line + live phase/percentage + prompt caption -->
+        <div class="img-footer">
+          <div class="img-status-row" aria-live="polite">
+            <div class="img-status-left">
+              <span class="img-icon-slot" id="img-icon-slot" aria-hidden="true">
+                <span class="img-dither-mark" id="img-dither-mark" data-spin="false">
+                  <span class="img-dither-dot"></span>
+                  <span class="img-dither-dot img-dither-dot-dim"></span>
+                  <span class="img-dither-dot img-dither-dot-dim"></span>
+                  <span class="img-dither-dot"></span>
+                </span>
+                <svg class="img-status-svg" id="img-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" hidden>
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <svg class="img-status-svg" id="img-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="12" y1="8" x2="12" y2="12"/>
+                  <line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+              </span>
+              <span class="img-status-text" id="img-status-text">Generating image</span>
+            </div>
+
+            <div class="img-status-meta" id="img-status-meta">
+              <span id="img-meta-phase">16:10</span>
+              <span class="img-phase-sep" id="img-phase-sep" aria-hidden="true">·</span>
+              <span class="img-pct-readout" id="img-pct-readout">64%</span>
+            </div>
+          </div>
+
+          <p class="img-prompt" id="img-prompt" title="Sunlit plaster courtyard with a terracotta monolith and suspended cobalt sphere, sharp midday architectural shadows">“Sunlit plaster courtyard with a terracotta monolith and suspended cobalt sphere, sharp midday architectural shadows”</p>
+        </div>
+      </div>
+
+      <span class="img-sr-only" aria-live="polite" id="img-live"></span>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var isStatic = params.get('static') === '1';
+      var darkMql = window.matchMedia('(prefers-color-scheme: dark)');
+      var reduceMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var hoverMql = window.matchMedia('(hover: hover) and (pointer: fine)');
+      var paused = false;
+
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('400 14px Inter');
+        document.fonts.load('500 14px Inter');
+        document.fonts.load('600 14px Inter');
+        document.fonts.load('400 12px "JetBrains Mono"');
+        document.fonts.load('500 12px "JetBrains Mono"');
+      }
+
+      function skipMotion() {
+        return isStatic || reduceMql.matches || paused;
+      }
+
+      /* DOM references */
+      var PROMPT_TEXT = 'Sunlit plaster courtyard with a terracotta monolith and suspended cobalt sphere, sharp midday architectural shadows';
+      var TOTAL_STEPS = 28;
+      var STATES = ['queued', 'generating', 'complete', 'error'];
+
+      var rootEl = document.getElementById('img-root');
+      var frameEl = document.getElementById('img-frame');
+      var mediaEl = document.getElementById('img-media');
+      var ditherLayerEl = document.getElementById('img-dither-layer');
+      var ditherVeilEl = document.getElementById('img-dither-veil');
+      var canvasEl = document.getElementById('img-dither-canvas');
+      var shimmerBandEl = document.getElementById('img-shimmer-band');
+      var progressFillEl = document.getElementById('img-progress-fill');
+      var errorSurfaceEl = document.getElementById('img-error-surface');
+      var ditherMarkEl = document.getElementById('img-dither-mark');
+      var checkIconEl = document.getElementById('img-check-icon');
+      var alertIconEl = document.getElementById('img-alert-icon');
+      var statusTextEl = document.getElementById('img-status-text');
+      var metaPhaseEl = document.getElementById('img-meta-phase');
+      var phaseSepEl = document.getElementById('img-phase-sep');
+      var pctReadoutEl = document.getElementById('img-pct-readout');
+      var liveEl = document.getElementById('img-live');
+
+      var tabsContainer = document.getElementById('img-tabs');
+      var thumbEl = document.getElementById('img-tabs-thumb');
+      var tabBtns = Array.prototype.slice.call(tabsContainer.querySelectorAll('.img-tab'));
+      var replayBtn = document.getElementById('img-replay');
+      var retryBtn = document.getElementById('img-retry-btn');
+      var downloadBtn = document.getElementById('img-btn-download');
+      var downloadLabelEl = document.getElementById('img-download-label');
+      var copyBtn = document.getElementById('img-btn-copy');
+      var copyLabelEl = document.getElementById('img-copy-label');
+      var regenBtn = document.getElementById('img-btn-regen');
+
+      var ctx = canvasEl.getContext('2d');
+      var DOT_GAP = 10;
+      var TWO_PI = Math.PI * 2;
+
+      /* State */
+      var currentState = 'generating';
+      var currentProgress = 64;
+      var lifecycleActive = false;
+      var lifecycleStart = 0;
+      var QUEUED_MS = 720;
+      var GENERATING_MS = 2800;
+
+      /* Dither canvas state */
+      var canvasW = 0;
+      var canvasH = 0;
+      var dotColor = '#171717';
+      var pointer = { x: 0, y: 0, targetX: 0, targetY: 0, inside: false };
+
+      /* Spring for sliding tab thumb (SPRING_LAYOUT: k=360, d=32, m=0.6) */
+      var SPRING_LAYOUT = { stiffness: 360, damping: 32, mass: 0.6 };
+      var thumbX = { pos: 0, target: 0, vel: 0 };
+      var thumbW = { pos: 0, target: 0, vel: 0 };
+      var thumbInitialized = false;
+
+      /* Single unified rAF scheduler — strictly 0 idle rAF */
+      var rafId = 0;
+      var lastFrameTime = 0;
+
+      function stepSpring(s, cfg, dt) {
+        var rem = Math.min(dt, 0.064);
+        var h = 0.004;
+        while (rem > 0) {
+          var step = rem < h ? rem : h;
+          var f = -cfg.stiffness * (s.pos - s.target) - cfg.damping * s.vel;
+          s.vel += (f / cfg.mass) * step;
+          s.pos += s.vel * step;
+          rem -= step;
+        }
+        if (Math.abs(s.target - s.pos) < 0.05 && Math.abs(s.vel) < 0.1) {
+          s.pos = s.target;
+          s.vel = 0;
+          return false;
+        }
+        return true;
+      }
+
+      function easeOutCubic(t) {
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function clampProgress(val) {
+        var n = Number(val);
+        if (!isFinite(n)) return 64;
+        return Math.max(0, Math.min(100, Math.round(n)));
+      }
+
+      function getStatusCopy(state, progress) {
+        if (state === 'queued') return 'Waiting to generate';
+        if (state === 'generating') {
+          if (progress >= 72) return 'Refining details';
+          return 'Generating image';
+        }
+        if (state === 'complete') return 'Image ready';
+        return 'Generation failed';
+      }
+
+      /* Resize & draw dither field */
+      function resizeCanvas() {
+        var rect = canvasEl.getBoundingClientRect();
+        canvasW = rect.width || canvasEl.clientWidth || 448;
+        canvasH = rect.height || canvasEl.clientHeight || 280;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvasEl.width = Math.round(canvasW * dpr);
+        canvasEl.height = Math.round(canvasH * dpr);
+        if (ctx) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        dotColor = window.getComputedStyle(canvasEl).color || '#171717';
+        setStaticFocalPoint();
+        drawDither(0, true);
+      }
+
+      function setStaticFocalPoint() {
+        if (currentState === 'generating') {
+          var p = currentProgress / 100;
+          pointer.x = canvasW * (0.28 + 0.56 * p);
+          pointer.y = canvasH * (0.52 - 0.12 * Math.sin(Math.PI * p));
+        } else {
+          pointer.x = canvasW * 0.5;
+          pointer.y = canvasH * 0.5;
+        }
+        pointer.targetX = pointer.x;
+        pointer.targetY = pointer.y;
+      }
+
+      function drawDither(now, snapFocal) {
+        if (!ctx || !canvasW || !canvasH) return;
+        ctx.clearRect(0, 0, canvasW, canvasH);
+
+        if (snapFocal || skipMotion()) {
+          if (!pointer.inside) {
+            setStaticFocalPoint();
+          } else {
+            pointer.x = pointer.targetX;
+            pointer.y = pointer.targetY;
+          }
+        } else {
+          if (!pointer.inside) {
+            pointer.targetX = canvasW * 0.5 + Math.sin(now / 1700) * canvasW * 0.14;
+            pointer.targetY = canvasH * 0.5 + Math.cos(now / 2100) * canvasH * 0.12;
+          }
+          var follow = pointer.inside ? 0.16 : 0.045;
+          pointer.x += (pointer.targetX - pointer.x) * follow;
+          pointer.y += (pointer.targetY - pointer.y) * follow;
+        }
+
+        var radius = Math.min(canvasW, canvasH) * 0.42;
+        var columns = Math.ceil(canvasW / DOT_GAP) + 1;
+        var rows = Math.ceil(canvasH / DOT_GAP) + 1;
+        var offsetX = (canvasW - (columns - 1) * DOT_GAP) / 2;
+        var offsetY = (canvasH - (rows - 1) * DOT_GAP) / 2;
+
+        ctx.fillStyle = dotColor;
+        for (var r = 0; r < rows; r++) {
+          for (var c = 0; c < columns; c++) {
+            var anchorX = offsetX + c * DOT_GAP;
+            var anchorY = offsetY + r * DOT_GAP;
+            var dx = anchorX - pointer.x;
+            var dy = anchorY - pointer.y;
+            var dist = Math.hypot(dx, dy);
+            var prox = Math.max(0, 1 - dist / radius);
+            var influence = prox * prox * (3 - 2 * prox);
+            var disp = influence * influence * 9;
+            var dirX = dist > 0 ? dx / dist : 0;
+            var dirY = dist > 0 ? dy / dist : 0;
+            var x = anchorX + dirX * disp;
+            var y = anchorY + dirY * disp;
+            var dotR = 0.65 + influence * 0.88;
+
+            ctx.globalAlpha = 0.17 + influence * 0.72;
+            ctx.beginPath();
+            ctx.arc(x, y, dotR, 0, TWO_PI);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      /* Sliding tab thumb target */
+      function measureActiveTab() {
+        var activeBtn = tabBtns.find(function (b) { return b.getAttribute('data-state') === currentState; });
+        if (!activeBtn) return;
+        thumbX.target = activeBtn.offsetLeft;
+        thumbW.target = activeBtn.offsetWidth;
+        if (!thumbInitialized || skipMotion()) {
+          thumbX.pos = thumbX.target;
+          thumbX.vel = 0;
+          thumbW.pos = thumbW.target;
+          thumbW.vel = 0;
+          thumbInitialized = true;
+          applyThumb();
+        }
+      }
+
+      function applyThumb() {
+        thumbEl.style.transform = 'translate3d(' + thumbX.pos.toFixed(2) + 'px, 0, 0)';
+        thumbEl.style.width = thumbW.pos.toFixed(2) + 'px';
+      }
+
+      /* Apply visual state to DOM */
+      var lastDisplayedStatusText = '';
+      function renderVisuals() {
+        var state = currentState;
+        var p = state === 'complete' ? 1 : (state === 'generating' ? currentProgress / 100 : 0);
+        var active = state === 'queued' || state === 'generating';
+
+        rootEl.setAttribute('data-state', state);
+        rootEl.setAttribute('aria-busy', active ? 'true' : 'false');
+        rootEl.setAttribute('data-live-progress', lifecycleActive ? 'true' : 'false');
+        rootEl.setAttribute('data-animate-shimmer', (state === 'generating' && !skipMotion()) ? 'true' : 'false');
+
+        /* Tabs aria */
+        tabBtns.forEach(function (btn) {
+          var sel = btn.getAttribute('data-state') === state;
+          btn.setAttribute('aria-selected', sel ? 'true' : 'false');
+          btn.setAttribute('tabindex', sel ? '0' : '-1');
+        });
+
+        /* Media blur / opacity / scale */
+        if (state === 'queued') {
+          mediaEl.style.opacity = '0';
+          mediaEl.style.filter = skipMotion() ? 'none' : 'blur(5px) saturate(0.75)';
+          mediaEl.style.transform = skipMotion() ? 'scale(1)' : 'scale(1.02)';
+        } else if (state === 'generating') {
+          var mediaOp = 0.08 + Math.pow(p, 0.72) * 0.90;
+          var blurPx = (1 - p) * 5.2;
+          var sat = 0.76 + p * 0.24;
+          var sc = 1 + (1 - p) * 0.02;
+          mediaEl.style.opacity = mediaOp.toFixed(3);
+          mediaEl.style.filter = 'blur(' + blurPx.toFixed(2) + 'px) saturate(' + sat.toFixed(2) + ')';
+          mediaEl.style.transform = skipMotion() ? 'scale(1)' : ('scale(' + sc.toFixed(4) + ')');
+        } else if (state === 'complete') {
+          mediaEl.style.opacity = '1';
+          mediaEl.style.filter = 'blur(0px) saturate(1)';
+          mediaEl.style.transform = 'scale(1)';
+        } else {
+          /* error */
+          mediaEl.style.opacity = '0.26';
+          mediaEl.style.filter = 'blur(2.4px) saturate(0.42)';
+          mediaEl.style.transform = 'scale(1)';
+        }
+
+        /* Dither overlay & veil */
+        if (active) {
+          ditherLayerEl.style.opacity = '1';
+          ditherLayerEl.setAttribute('data-interactive', 'true');
+          if (state === 'queued') {
+            ditherVeilEl.style.opacity = '1';
+            canvasEl.style.opacity = '1';
+          } else {
+            var veilOp = Math.max(0.06, (1 - p) * 0.78);
+            var dotsOp = Math.max(0.18, 1 - p * 0.56);
+            ditherVeilEl.style.opacity = veilOp.toFixed(3);
+            canvasEl.style.opacity = dotsOp.toFixed(3);
+          }
+        } else {
+          ditherLayerEl.style.opacity = '0';
+          ditherLayerEl.setAttribute('data-interactive', 'false');
+        }
+
+        /* Static shimmer position */
+        if (state === 'generating' && skipMotion()) {
+          /* Position diagonal shimmer cleanly around the reveal frontier */
+          var pctOffset = -15 + p * 175;
+          shimmerBandEl.style.transform = 'translate3d(' + pctOffset.toFixed(1) + '%, 0, 0)';
+        } else if (state !== 'generating') {
+          shimmerBandEl.style.transform = 'translate3d(-115%, 0, 0)';
+        }
+
+        /* Bottom progress fill */
+        progressFillEl.style.transform = 'scaleX(' + (state === 'generating' ? Math.max(0.02, p) : (state === 'queued' ? 0.04 : 0)).toFixed(4) + ')';
+
+        /* Error overlay */
+        errorSurfaceEl.toggleAttribute('hidden', state !== 'error');
+
+        /* Status icons (use toggleAttribute so SVGElement respects [hidden]) */
+        ditherMarkEl.toggleAttribute('hidden', !active);
+        ditherMarkEl.setAttribute('data-spin', (active && !skipMotion()) ? 'true' : 'false');
+        checkIconEl.toggleAttribute('hidden', state !== 'complete');
+        alertIconEl.toggleAttribute('hidden', state !== 'error');
+
+        /* Status copy */
+        var copy = getStatusCopy(state, currentProgress);
+        if (copy !== lastDisplayedStatusText) {
+          statusTextEl.textContent = copy;
+          if (!skipMotion() && lastDisplayedStatusText) {
+            statusTextEl.removeAttribute('data-swap');
+            void statusTextEl.offsetWidth;
+            statusTextEl.setAttribute('data-swap', 'in');
+          }
+          lastDisplayedStatusText = copy;
+        }
+
+        /* Right meta readout */
+        if (state === 'queued') {
+          metaPhaseEl.textContent = 'Queue #1';
+          phaseSepEl.hidden = false;
+          pctReadoutEl.hidden = false;
+          pctReadoutEl.textContent = '0%';
+        } else if (state === 'generating') {
+          var step = Math.max(1, Math.min(TOTAL_STEPS, Math.round((currentProgress / 100) * TOTAL_STEPS)));
+          metaPhaseEl.textContent = 'Step ' + step + '/' + TOTAL_STEPS;
+          phaseSepEl.hidden = false;
+          pctReadoutEl.hidden = false;
+          pctReadoutEl.textContent = currentProgress + '%';
+        } else if (state === 'complete') {
+          metaPhaseEl.textContent = '16:10';
+          phaseSepEl.hidden = false;
+          pctReadoutEl.hidden = false;
+          pctReadoutEl.textContent = '2.8s';
+        } else {
+          metaPhaseEl.textContent = 'Timeout';
+          phaseSepEl.hidden = true;
+          pctReadoutEl.hidden = true;
+        }
+
+        frameEl.setAttribute('aria-label', copy + ': ' + PROMPT_TEXT);
+      }
+
+      /* Needs animation loop? */
+      function needsLoop() {
+        if (skipMotion()) return false;
+        if (lifecycleActive) return true;
+        if (currentState === 'queued' || currentState === 'generating') return true;
+        if (Math.abs(thumbX.target - thumbX.pos) >= 0.05 || Math.abs(thumbX.vel) >= 0.1) return true;
+        if (Math.abs(thumbW.target - thumbW.pos) >= 0.05 || Math.abs(thumbW.vel) >= 0.1) return true;
+        return false;
+      }
+
+      function stopLoop() {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        lastFrameTime = 0;
+      }
+
+      function ensureLoop() {
+        if (rafId || !needsLoop()) return;
+        lastFrameTime = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function tick(now) {
+        rafId = 0;
+        if (skipMotion()) {
+          lifecycleActive = false;
+          measureActiveTab();
+          renderVisuals();
+          drawDither(0, true);
+          return;
+        }
+
+        var dt = lastFrameTime ? (now - lastFrameTime) / 1000 : 0.016;
+        lastFrameTime = now;
+
+        /* Advance thumb spring */
+        var thumbMoving = false;
+        if (stepSpring(thumbX, SPRING_LAYOUT, dt)) thumbMoving = true;
+        if (stepSpring(thumbW, SPRING_LAYOUT, dt)) thumbMoving = true;
+        applyThumb();
+
+        /* Advance full lifecycle playback if running */
+        if (lifecycleActive) {
+          var elapsed = now - lifecycleStart;
+          if (elapsed < QUEUED_MS) {
+            if (currentState !== 'queued') {
+              currentState = 'queued';
+              currentProgress = 0;
+              measureActiveTab();
+            }
+            renderVisuals();
+          } else if (elapsed < QUEUED_MS + GENERATING_MS) {
+            var genT = (elapsed - QUEUED_MS) / GENERATING_MS;
+            var eased = easeOutCubic(Math.min(1, Math.max(0, genT)));
+            var nextPct = Math.min(99, Math.max(1, Math.round(eased * 100)));
+            if (currentState !== 'generating') {
+              currentState = 'generating';
+              measureActiveTab();
+            }
+            currentProgress = nextPct;
+            renderVisuals();
+          } else {
+            lifecycleActive = false;
+            currentState = 'complete';
+            currentProgress = 100;
+            measureActiveTab();
+            renderVisuals();
+            liveEl.textContent = 'Image generation complete.';
+          }
+        }
+
+        /* Draw interactive dither field when active */
+        if (currentState === 'queued' || currentState === 'generating') {
+          drawDither(now, false);
+        }
+
+        if (needsLoop() || thumbMoving) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          lastFrameTime = 0;
+        }
+      }
+
+      function setState(nextState, opts) {
+        opts = opts || {};
+        lifecycleActive = false;
+        currentState = nextState;
+        if (nextState === 'queued') {
+          currentProgress = 0;
+        } else if (nextState === 'generating') {
+          currentProgress = typeof opts.progress === 'number' ? clampProgress(opts.progress) : 64;
+        } else if (nextState === 'complete') {
+          currentProgress = 100;
+        }
+
+        measureActiveTab();
+        renderVisuals();
+        if (nextState === 'queued' || nextState === 'generating') {
+          drawDither(performance.now(), skipMotion());
+        }
+
+        if (opts.announce) {
+          liveEl.textContent = getStatusCopy(currentState, currentProgress);
+        }
+
+        if (needsLoop()) {
+          ensureLoop();
+        } else {
+          stopLoop();
+        }
+      }
+
+      function startLifecycle() {
+        if (skipMotion()) {
+          setState('complete', { announce: true });
+          return;
+        }
+        lifecycleActive = true;
+        lifecycleStart = performance.now();
+        currentState = 'queued';
+        currentProgress = 0;
+        measureActiveTab();
+        renderVisuals();
+        drawDither(lifecycleStart, false);
+        liveEl.textContent = 'Starting image generation';
+        ensureLoop();
+      }
+
+      /* Pointer interaction on dither canvas */
+      frameEl.addEventListener('pointermove', function (e) {
+        if (skipMotion() || !hoverMql.matches) return;
+        if (currentState !== 'queued' && currentState !== 'generating') return;
+        var rect = canvasEl.getBoundingClientRect();
+        pointer.inside = true;
+        pointer.targetX = e.clientX - rect.left;
+        pointer.targetY = e.clientY - rect.top;
+      }, { passive: true });
+
+      frameEl.addEventListener('pointerleave', function () {
+        pointer.inside = false;
+      });
+
+      /* Tab bar clicks + keyboard navigation */
+      tabBtns.forEach(function (btn, idx) {
+        btn.addEventListener('click', function () {
+          var targetState = btn.getAttribute('data-state');
+          setState(targetState, { progress: 64, announce: true });
+        });
+
+        btn.addEventListener('keydown', function (e) {
+          var nextIdx = -1;
+          if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % tabBtns.length;
+          else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + tabBtns.length) % tabBtns.length;
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = tabBtns.length - 1;
+          if (nextIdx >= 0) {
+            e.preventDefault();
+            tabBtns[nextIdx].focus();
+            var targetState = tabBtns[nextIdx].getAttribute('data-state');
+            setState(targetState, { progress: 64, announce: true });
+          }
+        });
+      });
+
+      replayBtn.addEventListener('click', startLifecycle);
+      retryBtn.addEventListener('click', startLifecycle);
+      regenBtn.addEventListener('click', startLifecycle);
+
+      /* Download SVG artwork */
+      var downloadTimer = 0;
+      downloadBtn.addEventListener('click', function () {
+        try {
+          var svgEl = document.getElementById('img-svg');
+          var xml = new XMLSerializer().serializeToString(svgEl);
+          var blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = 'monolith-courtyard.svg';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        } catch (_) {}
+        downloadLabelEl.textContent = 'Saved';
+        liveEl.textContent = 'Image downloaded';
+        clearTimeout(downloadTimer);
+        downloadTimer = setTimeout(function () {
+          downloadLabelEl.textContent = 'Download';
+        }, 1600);
+      });
+
+      /* Copy prompt with fallback */
+      var copyTimer = 0;
+      copyBtn.addEventListener('click', function () {
+        function done() {
+          copyLabelEl.textContent = 'Copied';
+          liveEl.textContent = 'Prompt copied to clipboard';
+          clearTimeout(copyTimer);
+          copyTimer = setTimeout(function () {
+            copyLabelEl.textContent = 'Copy prompt';
+          }, 1600);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(PROMPT_TEXT).then(done, function () {
+            done();
+          });
+        } else {
+          try {
+            var ta = document.createElement('textarea');
+            ta.value = PROMPT_TEXT;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch (_) {}
+          done();
+        }
+      });
+
+      /* ResizeObserver & media queries */
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          resizeCanvas();
+          measureActiveTab();
+        });
+        ro.observe(canvasEl);
+        ro.observe(tabsContainer);
+      } else {
+        window.addEventListener('resize', function () {
+          resizeCanvas();
+          measureActiveTab();
+        });
+      }
+
+      function onColorSchemeChange() {
+        /* Re-sample computed dot color for theme switch */
+        dotColor = window.getComputedStyle(canvasEl).color || '#171717';
+        if (currentState === 'queued' || currentState === 'generating') {
+          drawDither(performance.now(), skipMotion());
+        }
+      }
+      if (darkMql.addEventListener) darkMql.addEventListener('change', onColorSchemeChange);
+      else if (darkMql.addListener) darkMql.addListener(onColorSchemeChange);
+
+      if (reduceMql.addEventListener) {
+        reduceMql.addEventListener('change', function () {
+          if (reduceMql.matches) {
+            lifecycleActive = false;
+            stopLoop();
+            measureActiveTab();
+            renderVisuals();
+            drawDither(0, true);
+          }
+        });
+      }
+
+      window.addEventListener('cui:pause', function () {
+        paused = true;
+        lifecycleActive = false;
+        stopLoop();
+        renderVisuals();
+        drawDither(0, true);
+      });
+
+      window.addEventListener('cui:resume', function () {
+        paused = false;
+        renderVisuals();
+        if (needsLoop()) ensureLoop();
+      });
+
+      /* Bootstrap from URL params */
+      var stateParam = (params.get('state') || '').toLowerCase();
+      var progressParam = params.get('progress');
+      var hasExplicitState = STATES.indexOf(stateParam) >= 0 || stateParam === 'refining';
+
+      resizeCanvas();
+
+      if (hasExplicitState) {
+        var resolvedState = stateParam === 'refining' ? 'generating' : stateParam;
+        var resolvedProgress = progressParam !== null
+          ? clampProgress(progressParam)
+          : (stateParam === 'refining' ? 84 : 64);
+        setState(resolvedState, { progress: resolvedProgress });
+      } else if (isStatic || reduceMql.matches) {
+        setState('generating', { progress: progressParam !== null ? clampProgress(progressParam) : 64 });
+      } else {
+        /* Interactive default: run one smooth full lifecycle and settle on complete (0 idle rAF) */
+        startLifecycle();
+      }
+    })();
+  </script>
+</body>
+</html>
