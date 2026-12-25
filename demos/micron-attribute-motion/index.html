@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>属性驱动的一次性微交互</title>
+<!-- 技法复刻 micron（https://github.com/webkul/micron，MIT，© Webkul）：12 段关键帧、默认时长与缓动按原站实测；代码自写。 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root { color-scheme: light; --bg: #f4f4f6; --card: #fff; --fg: #17171c; --muted: #61616b; --line: rgb(0 0 0 / .08); --seg: rgb(0 0 0 / .05);
+  --focus: #2a33ff; --tile-a: #202aff; --tile-b: #bcc5ff; --tile-glow: rgb(91 80 255 / .35); --tile-shadow: rgb(90 41 179 / .2);
+  --code: #3c3c46; --code-attr: #2a33ff; --code-val: #b4410f; }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #0e0e12; --card: #1a1a20; --fg: #f3f3f6; --muted: #a2a2ad; --line: rgb(255 255 255 / .08);
+  --seg: rgb(255 255 255 / .06); --focus: #9ea4ff; --tile-a: #3a42ff; --tile-b: #a9b3ff; --tile-glow: rgb(110 100 255 / .4); --tile-shadow: rgb(0 0 0 / .5);
+  --code: #c9c9d3; --code-attr: #9ea4ff; --code-val: #ffad7a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: var(--bg); color: var(--fg);
+  font: 14px/20px Inter, "PingFang SC", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.app { width: 100%; max-width: 880px; display: grid; grid-template-columns: 1fr 248px; gap: 12px; }
+.card { border-radius: 16px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+
+.stage { position: relative; min-height: 360px; display: grid; grid-template-rows: 1fr auto; overflow: hidden; }
+.stage-center { display: grid; place-items: center; }
+/* 目标本身是按钮：点它也播放（自身触发），外部「播放」按钮是绑定触发 */
+.tile { width: 120px; height: 120px; border: 0; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(135deg, var(--tile-a) 0%, var(--tile-b) 100%);
+  box-shadow: 0 15px 23px var(--tile-glow), 0 5px 15px var(--tile-shadow); }
+.tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.code { margin: 0; padding: 12px 16px 14px; border-top: 1px solid var(--line); color: var(--code);
+  font: 12px/18px "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
+.code b { font-weight: 400; color: var(--code-attr); }
+.code em { font-style: normal; color: var(--code-val); }
+
+.panel { padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+.field { display: grid; gap: 8px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.label { display: flex; justify-content: space-between; padding: 0; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }
+.label output { font-variant-numeric: tabular-nums; color: var(--fg); }
+.effects { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.chip, .seg button { height: 30px; padding: 0 4px; border: 0; border-radius: 8px; background: var(--seg); color: var(--muted);
+  font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; transition: background-color .15s, color .15s; }
+.chip:hover, .seg button:hover { color: var(--fg); }
+.chip[aria-checked="true"], .seg button[aria-checked="true"] { background: var(--fg); color: var(--card); }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+input[type="range"] { width: 100%; height: 20px; margin: 0; accent-color: var(--fg); cursor: pointer; }
+.play { margin-top: auto; height: 36px; border: 0; border-radius: 10px; background: var(--fg); color: var(--card); font: inherit; font-weight: 500; cursor: pointer;
+  transition: transform .1s cubic-bezier(.23, 1, .32, 1); }
+.play:active { transform: scale(.97); }
+:is(.chip, .seg button, .play):focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* 状态只挂一个属性：data-micron 存在即播放，animationend 时移除，下次可重放 */
+[data-micron] { animation-duration: var(--micron-duration, .45s); animation-timing-function: var(--micron-ease, cubic-bezier(.4, 0, .2, 1)); }
+[data-micron-timing="linear"] { --micron-ease: cubic-bezier(0, 0, 1, 1); }
+[data-micron-timing="ease-in"] { --micron-ease: cubic-bezier(.4, 0, 1, 1); }
+[data-micron-timing="ease-out"] { --micron-ease: cubic-bezier(0, 0, .2, 1); }
+[data-micron="shake"] { animation-name: m-shake; }
+[data-micron="fade"] { animation-name: m-fade; }
+[data-micron="jelly"] { animation-name: m-jelly; }
+[data-micron="bounce"] { animation-name: m-bounce; }
+[data-micron="tada"] { animation-name: m-tada; }
+[data-micron="groove"] { animation-name: m-groove; }
+[data-micron="swing"] { animation-name: m-swing; transform-origin: center top; }
+[data-micron="squeeze"] { animation-name: m-squeeze; }
+[data-micron="flicker"] { animation-name: m-flicker; }
+[data-micron="jerk"] { animation-name: m-jerk; }
+[data-micron="blink"] { animation-name: m-blink; }
+[data-micron="pop"] { animation-name: m-pop; }
+@keyframes m-shake { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(-3px); } 25%, 65% { transform: translateX(3px); } 45%, 85% { transform: translateX(-2px); } }
+@keyframes m-fade { 0%, 100% { opacity: 1; } 33% { opacity: .65; } 67% { opacity: .85; } }
+@keyframes m-jelly { 0%, 100% { transform: scaleX(1); } 20% { transform: scaleX(.9); } 50% { transform: scaleX(1.25); } 85% { transform: scaleX(.8); } }
+@keyframes m-bounce { 0%, 100% { transform: translateY(0); } 10% { transform: translateY(2px); } 50% { transform: translateY(-7px); } 90% { transform: translateY(4px); } }
+@keyframes m-tada { 0%, 100% { transform: scale(1); } 20% { transform: scale(1.1) rotate(3deg); } 40% { transform: scale(.97); } 60% { transform: scale(.99) rotate(-3deg); } 80% { transform: scale(1.05); } }
+@keyframes m-groove { 0%, 100% { transform: skewY(0) rotate(0); } 15% { transform: skewY(-10deg) rotate(8deg); } 35% { transform: skewY(10deg) rotate(-8deg); } 55% { transform: skewY(-6deg) rotate(-4deg); } 85% { transform: skewY(6deg) rotate(4deg); } }
+@keyframes m-swing { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(15deg); } 40% { transform: rotate(-15deg); } 60% { transform: rotate(7deg); } 80% { transform: rotate(-7deg); } }
+@keyframes m-squeeze { 0%, 100% { transform: scaleY(1); } 15%, 85% { transform: scaleY(.95); } 30% { transform: scaleY(.9); } 55% { transform: scaleY(.75); } 70% { transform: scaleY(1.3); } }
+@keyframes m-flicker { 0%, 100% { transform: skewX(0); } 20% { transform: skewX(8deg); } 40% { transform: skewX(-8deg); } 60% { transform: skewX(4deg); } 80% { transform: skewX(-4deg); } }
+@keyframes m-jerk { 0%, 100% { transform: translateX(0) rotate(0); } 20% { transform: translateX(-5px) rotate(-15deg); } 40% { transform: translateX(5px) rotate(15deg); } 60% { transform: translateX(-3px) rotate(5deg); } 80% { transform: translateX(3px) rotate(-5deg); } }
+@keyframes m-blink { 0%, 100% { transform: scale(1); } 25% { transform: scale(.95); } 50% { transform: scale(.97); } 75% { transform: scale(.93); } }
+@keyframes m-pop { 0%, 100% { transform: scale(1, 1); } 20%, 45% { transform: scale(1.35, .1); } 65% { transform: scale(.8, 1.7); } 80% { transform: scale(.6, .85); } }
+
+/* 减少动态：所有效果换成透明度起伏，反馈仍在，不动位置和形状 */
+@media (prefers-reduced-motion: reduce) {
+  [data-micron] { animation-name: m-fade !important; }
+  .play, .chip, .seg button { transition: none; }
+}
+@media (max-width: 620px) {
+  body { padding: 16px; place-items: start center; }
+  .app { grid-template-columns: 1fr; }
+  .stage { min-height: 280px; }
+}
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="card stage" aria-label="目标">
+    <div class="stage-center"><button class="tile" id="tile" type="button" aria-label="目标方块，点击播放当前效果"></button></div>
+    <pre class="code" id="code" aria-hidden="true"></pre>
+  </section>
+  <section class="card panel" aria-label="效果设置">
+    <div class="field">
+      <span class="label" id="effect-label">效果</span>
+      <div class="effects" role="radiogroup" aria-labelledby="effect-label" id="effects"></div>
+    </div>
+    <div class="field">
+      <label class="label" for="duration">时长 <output id="duration-out" for="duration">.45s</output></label>
+      <input type="range" id="duration" min="0.2" max="1.5" step="0.05" value="0.45">
+    </div>
+    <div class="field">
+      <span class="label" id="timing-label">缓动</span>
+      <div class="seg" role="radiogroup" aria-labelledby="timing-label" id="timing">
+        <button type="button" role="radio" data-value="linear" aria-checked="false">linear</button>
+        <button type="button" role="radio" data-value="ease-in" aria-checked="false">in</button>
+        <button type="button" role="radio" data-value="ease-out" aria-checked="false">out</button>
+        <button type="button" role="radio" data-value="ease-in-out" aria-checked="true">in-out</button>
+      </div>
+    </div>
+    <button class="play" id="play" type="button" data-micron-play="jelly" data-micron-for="tile" data-micron-duration=".45" data-micron-timing="ease-in-out">播放</button>
+  </section>
+</main>
+<script>
+const EFFECTS = ['shake', 'fade', 'jelly', 'bounce', 'tada', 'groove', 'swing', 'squeeze', 'flicker', 'jerk', 'blink', 'pop']
+const params = new URLSearchParams(location.search)
+document.documentElement.dataset.theme = params.get('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+
+const tile = document.getElementById('tile')
+const playBtn = document.getElementById('play')
+const effects = document.getElementById('effects')
+const timing = document.getElementById('timing')
+const duration = document.getElementById('duration')
+const durationOut = document.getElementById('duration-out')
+const code = document.getElementById('code')
+
+effects.innerHTML = EFFECTS.map(e => `<button type="button" class="chip" role="radio" data-value="${e}" aria-checked="false">${e}</button>`).join('')
+
+// 通用入口：任何带 data-micron-play 的元素被点击，就把它声明的效果播到 data-micron-for 指向的元素（没写就播自己）
+const play = (trigger) => {
+  const target = document.getElementById(trigger.dataset.micronFor) ?? trigger
+  target.removeAttribute('data-micron')
+  // 同一效果连点：先摘掉属性再强制回流，否则浏览器认为动画没变，不会重放
+  void target.offsetWidth
+  target.style.setProperty('--micron-duration', `${trigger.dataset.micronDuration}s`)
+  target.dataset.micronTiming = trigger.dataset.micronTiming
+  target.dataset.micron = trigger.dataset.micronPlay
+}
+document.addEventListener('click', (e) => {
+  const trigger = e.target.closest('[data-micron-play]')
+  if (trigger) play(trigger)
+})
+document.addEventListener('animationend', (e) => {
+  if (e.target.hasAttribute('data-micron')) e.target.removeAttribute('data-micron')
+})
+
+// 面板只负责改写触发器上的 data 属性；播放逻辑只读属性，不读面板状态
+const syncTriggers = () => {
+  for (const t of [playBtn, tile]) {
+    t.dataset.micronPlay = effects.querySelector('[aria-checked="true"]').dataset.value
+    t.dataset.micronDuration = Number(duration.value).toString().replace(/^0\./, '.')
+    t.dataset.micronTiming = timing.querySelector('[aria-checked="true"]').dataset.value
+  }
+  playBtn.dataset.micronFor = 'tile'
+  delete tile.dataset.micronFor
+  durationOut.textContent = `${playBtn.dataset.micronDuration}s`
+  const attr = (k, v) => `\n  <b>${k}</b>=<em>"${v}"</em>`
+  code.innerHTML = `&lt;button${attr('data-micron-play', playBtn.dataset.micronPlay)}${attr('data-micron-for', 'tile')}${attr('data-micron-duration', playBtn.dataset.micronDuration)}${attr('data-micron-timing', playBtn.dataset.micronTiming)}&gt;`
+}
+
+const select = (group, value) => {
+  for (const b of group.querySelectorAll('[role="radio"]')) {
+    const on = b.dataset.value === value
+    b.setAttribute('aria-checked', String(on))
+    b.tabIndex = on ? 0 : -1
+  }
+  syncTriggers()
+}
+for (const group of [effects, timing]) {
+  const radios = [...group.querySelectorAll('[role="radio"]')]
+  const cols = group === effects ? 4 : radios.length
+  group.addEventListener('click', (e) => {
+    const b = e.target.closest('[role="radio"]')
+    if (!b) return
+    select(group, b.dataset.value)
+    // 选效果顺手预览一次，选完就能看到差别
+    if (group === effects) play(playBtn)
+  })
+  group.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const next = radios[(radios.indexOf(document.activeElement) + step + radios.length) % radios.length]
+    select(group, next.dataset.value)
+    next.focus()
+  })
+}
+duration.addEventListener('input', syncTriggers)
+
+const initialEffect = EFFECTS.includes(params.get('effect')) ? params.get('effect') : 'jelly'
+select(effects, initialEffect)
+select(timing, timing.querySelector('[aria-checked="true"]').dataset.value)
+
+// ?effect=<名>&freeze=<0–1>：播放并停在该进度，截图可复现
+if (params.has('freeze')) {
+  play(playBtn)
+  const progress = Number(params.get('freeze'))
+  for (const a of tile.getAnimations()) { a.pause(); a.currentTime = progress * a.effect.getTiming().duration }
+}
+</script>
+</body>
+</html>
