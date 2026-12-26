@@ -30,29 +30,35 @@ body {
   font-family: Inter, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.seek { display: grid; place-items: center; width: 266px; height: 88px; }
-.skin { position: relative; width: 48px; height: 48px; border-radius: 24px; background: var(--slab); overflow: hidden; transition: scale 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.seek { display: grid; place-items: center; width: min(468px, calc(100vw - 32px)); height: 120px; }
+.skin { position: relative; width: 80px; height: 80px; border-radius: 40px; background: var(--slab); overflow: hidden; transition: scale 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
 .skin:has(.hit:active) { scale: 0.93; }
-.lens { position: absolute; left: 14px; top: 14px; fill: none; stroke: color-mix(in srgb, var(--on) 68%, var(--slab)); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; transition: stroke 0.22s; }
+.lens { position: absolute; left: 25px; top: 25px; width: 30px; height: 30px; fill: none; stroke: color-mix(in srgb, var(--on) 68%, var(--slab)); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; transition: stroke 0.22s; }
 .skin:hover .lens, .skin[data-open] .lens { stroke: var(--on); }
 .field {
   position: absolute;
-  left: 45px;
+  left: 72px;
   top: 0;
-  height: 48px;
+  height: 80px;
   padding: 0;
   border: 0;
   outline: 0;
   background: none;
   color: var(--on);
-  font: 400 16px/24px Inter, system-ui, sans-serif;
-  letter-spacing: -0.16px;
+  font: 400 26px/36px Inter, system-ui, sans-serif;
+  letter-spacing: -0.26px;
   opacity: 0;
   appearance: none;
 }
 .field::placeholder { color: color-mix(in srgb, var(--on) 60%, var(--slab)); opacity: 1; }
 .field::-webkit-search-cancel-button { display: none; }
-.hit { position: absolute; inset: 0; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: none; cursor: pointer; }
+.hit { position: absolute; inset: 0; width: 80px; height: 80px; padding: 0; border: 0; border-radius: 40px; background: none; cursor: pointer; }
+@media (max-width: 500px) {
+  .skin { width: 56px; height: 56px; border-radius: 28px; }
+  .lens { left: 17px; top: 17px; width: 22px; height: 22px; }
+  .field { left: 52px; height: 56px; font-size: 18px; line-height: 26px; letter-spacing: -0.18px; }
+  .hit { width: 56px; height: 56px; border-radius: 28px; }
+}
 .skin[data-open] .hit { display: none; }
 .skin:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .skin[data-open]:has(:focus-visible) { outline: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--on) 16%, transparent); }
@@ -71,9 +77,10 @@ body {
   <span class="sr" id="said" aria-live="polite"></span>
 </form>
 <script>
-const SHUT = 48
-const OPEN = 240
-const SPRING = { k: 400, c: 27.2 } // ζ≈0.68：展开时宽出约 12px 再收回，收起时窄进去约 12px 再鼓回来
+const dims = () => (window.innerWidth <= 500
+  ? { shut: 56, open: 316, rad: 28, pad: 68 }
+  : { shut: 80, open: 440, rad: 40, pad: 96 })
+const SPRING = { k: 400, c: 27.2 } // ζ≈0.68：展开时宽出约 6% 再收回，收起时窄进去约 6% 再鼓回来
 const reduce = matchMedia('(prefers-reduced-motion: reduce)')
 const $ = (id) => document.getElementById(id)
 const [seek, skin, field, hit, said] = ['seek', 'skin', 'field', 'hit', 'said'].map($)
@@ -93,14 +100,16 @@ function advance(dt) {
   return !done || alpha !== s.to
 }
 function paint() {
-  const w = SHUT + (OPEN - SHUT) * s.x
+  const { shut, open, rad, pad } = dims()
+  const w = shut + (open - shut) * s.x
   skin.style.width = `${w}px`
   // 高度不动；宽度比高度还窄的那一瞬，圆角跟着宽度走才不会变成尖头
-  skin.style.borderRadius = `${Math.min(24, w / 2)}px`
-  field.style.width = `${Math.max(0, w - 59)}px`
+  skin.style.borderRadius = `${Math.min(rad, w / 2)}px`
+  field.style.width = `${Math.max(0, w - pad)}px`
   field.style.opacity = String(alpha)
-  field.style.transform = `translateX(${-6 * (1 - alpha)}px)`
+  field.style.transform = `translateX(${-8 * (1 - alpha)}px)`
 }
+addEventListener('resize', paint)
 // 首帧没有上一帧可比，按 1/60s 走：rAF 时间戳可能早于触发时刻，相减得 0 或负数会被误判成已静止
 function tick(now) {
   const busy = advance(last === null ? 1 / 60 : Math.min(0.05, (now - last) / 1000))
