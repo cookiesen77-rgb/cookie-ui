@@ -39,25 +39,24 @@
 - **单张通行证卡片 `.csw-card`**：
   - 桌面 `256×340px`、`border-radius: 22px`、`padding: 18px 20px`（`<= 520px` 降为 `236×318px`、`border-radius: 20px`、`padding: 16px 18px`）；绝对定位居中并以 `margin-top: -170px; margin-left: -128px;` 对齐中轴。
   - 外层双效叠加：倾角联动金属箔光泽层 `.csw-card-sheen`（`115deg` 线性高光带，随卡片位移角度平移 `translate3d(-clampedD * 42%, 0, 0)`）与景深压暗层 `.csw-card-shade`（`#05060A`，透明度 `min(0.64, |d|^1.1 * 0.28)`），配合 `::after` 内发丝金属描边环。
-  - 内部自上而下 5 区：
-    1. 顶栏 `.csw-card-top`：左等宽 `PASS 01..05`（`10px`），右圆角标签 `ED · 26`（`9.5px`, `height: 20px`）。
-    2. 中央几何徽章 `.csw-emblem`（`height: 112px`，`108×108` 原创内联 SVG 精密几何纹章，无 emoji）。
-    3. 标题区 `.csw-title-block`：居中全大写类别眉标（`9.5px; font-weight: 600; letter-spacing: 0.16em;`）+ 主标题（`20px; font-weight: 700; letter-spacing: -0.025em;`）。
-    4. 结构化元数据行 `.csw-meta`（顶 1px 发丝分隔线，双列 `1fr auto`）：左 `ACCESS` + 权益地名，右 `SERIAL` + 右对齐等宽编码（`JetBrains Mono 500`, `11px`）。
-    5. 底部按钮区 `.csw-card-foot`：高对比胶囊钮 `.csw-cta`（`height: 30px; padding: 0 14px 0 16px; border-radius: 9999px; font-size: 11px; font-weight: 600;`），深色卡面用 `#F5F7FC` 白底黑字、陶瓷白卡面用 `#141720` 黑底白字；点击当前居中卡片的按钮可切换 `Select Pass` ↔ `Pass Active` 激活态。
+  - 内部采用全出血超现实建筑胶片摄影作卡面主视觉（`object-fit: cover` 铺满卡片，外覆底部暗角渐隐蒙层保障前景字对比度），自上而下 2 区：
+    1. 顶栏 `.csw-card-top`：左磨砂胶囊 `PASS 01..05`（`9.5px`, `height: 20px`），右磨砂胶囊 `ROOM 01..05`（`9.5px`, `height: 20px`），中间留出完整无遮挡的摄影画面窗口。
+    2. 底部信息区 `.csw-card-bottom`：居中全大写类别眉标（`9.5px; font-weight: 600; letter-spacing: 0.16em;`）+ 主标题（`20px; font-weight: 700; letter-spacing: -0.025em;`）+ 高对比胶囊钮 `.csw-cta`（`height: 30px; padding: 0 14px 0 16px; border-radius: 9999px; font-size: 11px; font-weight: 600;`，白底黑字；点击当前居中卡片可切换 `Select Pass` ↔ `Pass Active` 激活态）。
 - **底部导航控制条 `.csw-controls`**（`height: 36px; gap: 14px;`）：
   - 左/右 `34×34px` 圆形翻页钮 `.csw-nav-btn`（箭头做 `±0.5px` 光学居中偏移；首尾端禁用去阴影降对比）。
   - 中央 5 枚分页圆点 `.csw-dots`（`gap: 6px`）：未选中 `7×7px` 圆形，当前项平滑拉长至 `24×7px` 胶囊；用 `::before { inset: -11px -4px; }` 扩展点击热区。
 
-## 4. 五张工作室通行证卡组数据（默认居中 `index=2`）
+## 4. 五张超现实展馆通行证卡组（默认居中 `index=2`）
 
-| idx | variant | 材质色板 | Title | Eyebrow | Access | Serial | 几何 SVG 徽章 |
-|---:|---|---|---|---|---|---|---|
-| 0 | `nocturne` | 黑曜紫 `#2E1F5E → #151128 → #0B0916` | `Nocturne Pass` | `EVENING ACCESS` | `Gallery Late Hours` | `NCT-014` | 同心轨道环 + 弦月日蚀 + 子午刻度 |
-| 1 | `solstice` | 暖铜琥珀 `#562E19 → #26150E → #130B08` | `Solstice Edition` | `SEASONAL EXHIBITION` | `Pavilion Terrace` | `SLS-028` | 日晷双框菱形星盘 + 暖金中心盘 |
-| 2 | `atelier` | 钴蓝午夜 `#1E3259 → #101A31 → #0A0F1D` | `Atelier Tier` | `STUDIO MEMBERSHIP` | `Main Wing & Salon` | `ATL-035` | 等轴六边形棱柱建筑线框 + 银蓝节点 |
-| 3 | `meridian` | 暖白陶瓷 `#FAF8F3 → #ECE8DF → #E0DBD0` | `Meridian Access` | `CURATORIAL ACCESS` | `Archive Vault` | `MRD-042` | 石墨墨线经纬仪球体 + 琥珀定点标记 |
-| 4 | `kinetic` | 墨绿碳纤 `#15403A → #0D2421 → #081413` | `Kinetic Archive` | `RESEARCH ARCHIVE` | `Motion & Print Lab` | `KNT-059` | 四层递旋圆角方阵隧道 + 翡翠中心点 |
+整套卡面配图采用统一媒介与色调家族：**中画幅 120mm 胶片建筑超现实摄影**，暮色靛蓝、暖琥珀钨丝灯、窑烧赤陶与苔绿暗部，3:4 竖幅满出血构图、下方暗调留出文字区、画面零文字零水印：
+
+| idx | variant | Title | Eyebrow | 画面主题（不可能房间系列） |
+|---:|---|---|---|---|
+| 0 | `tide` | `Tide Parlor` | `NOCTURNE WING` | 积水倒影的维多利亚沙龙中，悬浮半空的红木三角钢琴与发光锦鲤环绕黄铜吊灯 |
+| 1 | `cloud` | `Cloud Conservatory` | `SEASONAL DOME` | 暮色玻璃温室中央，一团发光积雨云被栽在巨型陶土花盆中向下方铜椅细雨倾落 |
+| 2 | `velvet` | `Velvet Stairwell` | `MAIN EXHIBITION` | 午夜钴蓝丝绒垂幕展厅中，巨型白瓷鹦鹉螺构成内部泛着暖光的螺旋楼梯 |
+| 3 | `salt` | `Salt Library` | `CURATORIAL VAULT` | 粉色结晶岩盐雕成的巨型书架阅览室，暖铜台灯照亮大理石长桌浅水上的微型帆船 |
+| 4 | `moss` | `Moss Observatory` | `TWILIGHT ARCHIVE` | 暮色木构天文台穹顶天窗下，一只巨型发光翡翠长尾蛾静栖于古董黄铜望远镜筒上 |
 
 ## 5. 3D 圆柱变换与物理弹簧交互
 
