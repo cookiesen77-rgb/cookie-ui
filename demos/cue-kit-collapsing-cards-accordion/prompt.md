@@ -16,14 +16,14 @@
 ## 卡片
 
 - 每张：`position: relative; flex: .7; min-width: 92px; border-radius: 14px; overflow: hidden; cursor: pointer`，底色 `#1a1a1c`，`transition: flex 750ms cubic-bezier(.2, 1, .3, 1)`。激活卡 `flex: 2.6`。
-- **图片层**：`<img>` 绝对定位铺满、`object-fit: cover`、写 `alt`。5 张是一个系列的原创油画：1910 年代意大利形而上学派的梦境广场——空无一人的拱廊、拉得很长的午后斜影、赭石 / 陶土红 / 深青绿天空、哑光画布和笔触；每张一件不合常理的东西（从地砖里伸出握着油灯的巨大石膏手、影子朝向太阳的白马、通向悬空窗框的楼梯、比拱廊还高的石膏蛋、钟面头的人台）。窄条状态下也要能读出竖向的一条构图。静止 `transform: scale(1.04); filter: grayscale(30%) brightness(.75)`；激活 `scale(1); grayscale(0) brightness(.92)`；transform 900ms、filter 750ms，曲线同上。
+- **图片层**：`<img>` 绝对定位铺满、`object-fit: cover`、写 `alt`。5 张是一个系列的超现实静物摄影：120mm 中画幅博物馆式侧逆光影棚拍摄，居中竖向构图，饱和哑光宝石色纯色背景（钴蓝、焦陶红、深酒红、暖赭金、深林青），每张是一件违背自身材质物理规律的不可能雕塑（指尖像蜡烛一样融化燃烧的白大理石手、上半截化作积云的大理石旋转楼梯、盛着翻涌海浪的细长玻璃柱、长出翠绿铁线蕨的古铜钥匙、流淌旋转星云的铜框沙漏）。窄条状态下也能一眼读出居中的竖向剪影。静止 `transform: scale(1.04); filter: grayscale(30%) brightness(.75)`；激活 `scale(1); grayscale(0) brightness(.92)`；transform 900ms、filter 750ms，曲线同上。
 - **压暗层**（`::after`）：`linear-gradient(to top, rgb(0 0 0/.65) 0%, rgb(0 0 0/.28) 35%, rgb(0 0 0/.1) 60%, rgb(0 0 0/.4) 100%)`，不随主题变。
 - **内容层**：z-index 2，内边距 22px，纵向 flex，白字。
   - 左上编号 `01 / 05`：11px、500、字距 .14em、`rgb(255 255 255/.72)`、`tabular-nums`。
   - 底部一行（`margin-top: auto`，两端对齐，底对齐，间距 12px）：左边标题 22px / 500 / 字距 -.015em（行高继承 1.5）；右边「View ↗」链接 11px / 500 / 字距 .14em / 大写 / `rgb(255 255 255/.85)`，带 12px 斜箭头图标（`M7 17 17 7M8 7h9v9`）。
   - 标题与链接静止 `opacity: 0; translateY(6px)`，激活后归位：标题 opacity 350ms ease **延迟 150ms**、transform 500ms 同曲线延迟 150ms；链接两项都延迟 **200ms**。
   - 竖排词标：绝对定位 `left: 22px; bottom: 22px`，`writing-mode: vertical-rl; transform: rotate(180deg)`（从下往上读），13px / 500 / 字距 .12em / 大写 / `rgb(255 255 255/.85)`；激活卡上淡出（opacity 300ms ease）。
-- 5 张卡的词标与标题，与画同一世界观：Vigil「Vigil — the hand that keeps a lamp」、Gnomon「Gnomon — a shadow facing the sun」、Sill「Sill — a window with no wall」、Ovum「Ovum — someone lives inside」、Hour「Hour — two guests who never arrive」。
+- 5 张卡的词标与标题，与静物同一世界观：Vigil「Vigil — a marble hand burning like wax」、Gnomon「Gnomon — a staircase carved from clouds」、Vessel「Vessel — an ocean held in glass」、Pendulum「Pendulum — a brass key blooming into ferns」、Hour「Hour — an hourglass pouring starlight」。
 
 ## 交互
 
