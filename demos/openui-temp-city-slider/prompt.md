@@ -36,14 +36,15 @@
 - **主卡片 `.tcs-card`**：`position: relative; width: 100%; max-width: 348px; height: 432px; border-radius: 28px; padding: 18px 22px 18px; background: var(--tcs-surface); border: 1px solid var(--tcs-border); box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; justify-content: space-between; overflow: hidden; user-select: none;`
 - **顶部城市栏 `.tcs-top`**（`width: 100%; height: 28px; display: flex; align-items: center; justify-content: space-between;`）：
   - 左 `28×28` 占位；中居中大写城市名 `.tcs-city`（`11px; font-weight: 700; letter-spacing: 0.16em;` 默认 `KYOTO`）；右 `28×28` 圆形城市切换按钮 `.tcs-city-btn`（极简同心圆 SVG，点击或按 `C` 循环切换 `KYOTO` / `ZURICH` / `OSLO`）。
-- **中上部 3D 天气微缩雕塑 `.tcs-diorama`**（内联 `<svg viewBox="0 0 260 108" width="248" height="104">`）：
-  - 夜间月晕与 3 枚极细星点（`data-mode="night"` 显露）。
-  - 哑光珊瑚红太阳球（`cx="154" cy="37" r="30"`，径向渐变 `#FF7B7E → #EE383E → #AE171E`），随 `sun` 权重升降显隐。
-  - 7 枚交叠体积哑光黑炭球体构成的 3D 积云（底部柔和投影椭圆 `cx="129" cy="83" rx="64" ry="8"`，球心 `(75,67,r19)`, `(99,54,r24)`, `(129,49,r28)`, `(158,55,r23)`, `(182,67,r18.5)`, `(109,69,r21)`, `(147,69,r21.5)`，采用顶左柔光径向渐变 `#535864 → #292D35 → #14161B`）。
-  - 6 条斜 `16°` 蓝色胶囊雨滴（`#67C3FF → #1D8FE8`），在降水概率 > 0 时按降雨量显露。
+- **中上部 3D 气象微缩雕塑画框 `.tcs-diorama-wrap`**（`242×124px; border-radius: 18px; overflow: hidden;`）：
+  - 叠放 4 张成系列的**极简微缩雕塑棚拍摄影**横幅 `<img>`（统一使用石膏、火山浮石、漆木、纺毛与吹制玻璃材质，干净美术馆台面背景、柔和棚拍定向光、零文字零水印），随所选时刻在四幕间平滑交叉淡化与微幅缩放：
+    - `rain`（降水 ≥ 14%，默认封面态）：悬浮在白瓷碟上方的火山炭黑浮石云、露出一角的朱红漆球太阳与垂悬的钴蓝吹制玻璃雨滴。
+    - `day`（晴/少云）：朱红漆木太阳球不可思议地平衡在白色折纸石膏云尖端。
+    - `dusk`（晨雾/暮色）：发光磨砂桃色雪花石球卧在淡紫纺毛云团中，下方是两座微型黄铜风向标。
+    - `night`（夜间/星夜）：深墨炭底上的黑曜石浮云托着发光吹制玻璃弯月与悬挂银丝小星。
 - **中央巨型 3D 温度数字 `.tcs-temp-stage`**：
-  - `height: 118px; padding-left: 16px; font-family: var(--font-display); font-weight: 700; font-size: 118px; line-height: 0.94; letter-spacing: -0.02em; color: var(--tcs-temp-face); text-shadow: var(--tcs-temp-shadow); tabular-nums;`
-  - 十位与个位各置 `56×114` `perspective: 460px` 翻页槽内，右侧配 `62px` `°` 符号；温度切换时执行 `rotateX(±84deg)` 圆柱翻页滚转并经弹簧（`k=310, d=22`）落定回弹。
+  - `height: 108px; padding-left: 16px; font-family: var(--font-display); font-weight: 700; font-size: 108px; line-height: 0.94; letter-spacing: -0.02em; color: var(--tcs-temp-face); text-shadow: var(--tcs-temp-shadow); tabular-nums;`
+  - 十位与个位各置 `52×104` `perspective: 460px` 翻页槽内，右侧配 `62px` `°` 符号；温度切换时执行 `rotateX(±84deg)` 圆柱翻页滚转并经弹簧（`k=310, d=22`）落定回弹。
 - **天气状况行 `.tcs-cond`**（`font-size: 14px; font-weight: 700; gap: 6px;`）：如 `Rain` + 蓝字 `15%`（`var(--sky-blue-bright)`），或 `Cloudy` / `Calm Night`（**严禁使用 `Clear`**）。
 - **底部滑块区 `.tcs-slider-area`**（`width: 100%; padding-top: 26px; display: flex; flex-direction: column; gap: 6px; position: relative;`）：
   - 悬浮时间胶囊 `.tcs-time-badge`（`top: 0; height: 22px; min-width: 48px; padding: 0 9px; border-radius: 9999px; background: var(--sky-blue); color: #FFFFFF; font-size: 11px; font-weight: 700;`，夜间切 `#D8DEE9` / `#14171F`），弹簧（`k=380, d=30`）跟随当前时刻水平移动。
