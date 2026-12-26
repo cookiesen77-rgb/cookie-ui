@@ -11,12 +11,12 @@
 ## 结构与尺寸
 
 - 页面：背景跟随系统主题（浅 `#fff` / 深 `#111`），按钮在视口正中，页面上没有其他元素。
-- 按钮：原生 `<button>`，宽 280px、高 76px、圆角 999px、`overflow: hidden`；底色 `#101010`，3px 实线边框 `#333`；阴影三层：`inset 0 4px 8px rgb(0 0 0/.8)`、`inset 0 1px 1px rgb(255 255 255/.15)`、`0 15px 30px rgb(0 0 0/.25)`。按钮是固定深色实体，深浅主题下都不翻转。
-- 滑块：绝对定位，`left/top/bottom: 6px`，静止宽 96px，圆角 999px，`linear-gradient(180deg, #a4ff3b, #72d80b)`；高光阴影 `inset 0 3px 5px rgb(255 255 255/.6)`、`inset 0 -3px 5px rgb(0 0 0/.25)`、`0 4px 12px rgb(0 0 0/.3)`；内容水平垂直居中，在标签之上（z-index 2）。
+- 按钮：原生 `<button>`，宽 410px、高 112px（`≤480px` 窄屏缩为 `width: min(332px, calc(100vw - 32px)); height: 90px;`）、圆角 999px、`overflow: hidden`；底色 `#101010`，4px 实线边框 `#333`；阴影三层：`inset 0 5px 10px rgb(0 0 0/.8)`、`inset 0 1px 1px rgb(255 255 255/.15)`、`0 18px 36px rgb(0 0 0/.26)`。按钮是固定深色实体，深浅主题下都不翻转。
+- 滑块：绝对定位，`left/top/bottom: 8px`，静止宽 138px，圆角 999px，`linear-gradient(180deg, #a4ff3b, #72d80b)`；高光阴影 `inset 0 4px 6px rgb(255 255 255/.6)`、`inset 0 -4px 6px rgb(0 0 0/.25)`、`0 5px 14px rgb(0 0 0/.3)`；内容水平垂直居中，在标签之上（z-index 2）。
 - 滑块里叠放两个图标（同一个网格格子），颜色 `#111`：
-  - 点阵右箭头 32×32：viewBox 24，8 个半径 1.5 的圆点——横杆 (6,12)(10,12)(14,12)(18,12)，上翼 (14,8)(10,4)，下翼 (14,16)(10,20)。
-  - 电话振铃 26×26：线框电话听筒 + 右上两道同心弧（描边 2.2、圆头圆角）。静止时 `opacity: 0; transform: translateX(-40px) scale(.7)`。
-- 标签「Book a call」：绝对定位 `left: 122px`，白色 20px / 500 字重，字距 -0.3px，在滑块之下（z-index 1）。
+  - 点阵右箭头 46×46：viewBox 24，8 个半径 1.5 的圆点——横杆 (6,12)(10,12)(14,12)(18,12)，上翼 (14,8)(10,4)，下翼 (14,16)(10,20)。
+  - 电话振铃 38×38：线框电话听筒 + 右上两道同心弧（描边 2.2、圆头圆角）。静止时 `opacity: 0; transform: translateX(-56px) scale(.7)`。
+- 标签「Book a call」：绝对定位 `left: 174px`，白色 29px / 500 字重，字距 -0.4px，在滑块之下（z-index 1）。
 
 ## 悬停编排（`:hover`、`:focus-visible` 和 `.is-on` 三者同效）
 
