@@ -44,7 +44,7 @@
 - **双栏网格 `.afgl-grid`**（`padding: 46px 54px; grid-template-columns: 1.15fr 0.85fr; align-items: center; gap: 44px;`，`≤ 840px` 切单栏）：
   - **左栏（`.afgl-artboard-wrap`, `width: min(420px, 100%); aspect-ratio: 420 / 344; border-radius: 20px;`）**：外带柔焦暖灰光晕 `.afgl-artboard-aura`；框内用 Mulberry32(`8123`) 绘暖杏/藕粉/橄榄柔和油画底纹，左下贴边放置宽 `72%`、高 `79%`、右上圆角 `26px` 的白底面板 `.afgl-mini-panel`，面板右上配 `34×34px` 圆形 `⋯` 按钮（点击可真实展开/收起 4 项浮动菜单 `Select clips / View grid / Pin board / Share link`），左下浅色字幕 `Corner menu · interactive preview`。
   - **右栏（`.afgl-form-col`, `max-width: 356px; gap: 14px;`）**：
-    - 作者行：`22×22px` 几何人像圆标 SVG + `Maya Lin`（`13px / 600`）+ 蓝底白勾认证标 + 右对齐 `Replay ↻` 胶囊钮。
+    - 作者行：`22×22px` 几何人像圆标 SVG + `Rami Haddad`（`13px / 600`）+ 蓝底白勾认证标 + 右对齐 `Replay ↻` 胶囊钮。
     - `Title`（`12.5px / 500`）+ 右侧三圆点彩色标记 `AI suggested`（渐变 `#1FB6A6 → #8A5CF5 → #D44499`）；输入框（`height: 38px; border-radius: 10px;`）预填 `Spring-morphed corner menu`。
     - `Description` + `AI suggested`；3 行文本域（`min-height: 82px`）预填 `A clean rounded surface over a painterly backdrop with a corner action button that unfolds smoothly into a contextual menu.`
     - `Tags`：4 枚可删除标签胶囊（`Motion ×`、`Menu ×`、`Morph ×`、`Glass ×`）+ `Add tag` 内联新增按钮。
