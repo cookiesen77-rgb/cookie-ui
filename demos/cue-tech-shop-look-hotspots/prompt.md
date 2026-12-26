@@ -9,20 +9,20 @@
    - 全页底色 `var(--slh-bg)`（浅 `#f5f5f7` / 深 `#0a0a0a`），字色 `var(--slh-text)`（浅 `#1d1d1f` / 深 `#f5f5f7`），居中主组合容器 `.slh-scene`：`position: relative; width: min(1180px, 100%); height: 640px`（`800×600` 压缩至 `540px`；`<= 760px` 改为竖向堆叠 flex 列，零横向溢出）。
    - **默认三栏态（`data-expanded="false"`）**：
      - 左栏手风琴卡 `.slh-info`（宽 `278.5px; border-radius: 18px; padding: 9px; background: var(--slh-card)`）：6 条折叠行（`42px` 高，`Inter 500 15px/18px ls:-0.24px`，`grid-template-rows: 0fr → 1fr` `0.56s cubic-bezier(0.32,0.72,0,1)`）：`Delivery Options`（内含 ZIP 输入 + `#0071e3` `Check` 胶囊钮实时估算送达）、`About the Room`、`Shipping & Returns`、`Dimensions`、`Materials`、`Studio Wrapping`（内含可勾选 `Add gift wrap, $5` 复选框实时加价）。
-     - 中央场景卡 `.slh-stage`（收起态 `left: 288px; width: 547.5px; height: 563px; border-radius: 18px; background: var(--slh-stage)`，浅 `#ebebed` / 深 `#1a1a1a`）：居中呈现 100% 原创**日光石膏拱门工作室静物场景内联 SVG**（居中正方形/略竖画幅约 `460×500px`，圆角 `18px`，底色暖象牙灰 `#ece9e2` 置于 `#ebebed` 舞台中央，留出左右优雅灰边；拱门内柔和米灰墙面配斜窗日光投射，内含 4 件清晰可辨的工作室器物：顶部黄铜细杆垂吊的**暖乳白发光玻璃吊灯** `Opal Pendant`（球罩填充暖乳白 `#f5efe2` 至柔米黄渐变，确保与缩略图 SVG 的 `<defs>` 渐变 `id` 互不冲突）、右中墙面橡木框赤陶拱形版画 `Arch Lithograph`、中央三层洞石方台 `Plinth Side Table`、左下方深褐釉面陶壶 `Iron Clay Pitcher`）。右下角配 `36×36px` 圆形实心 `+` 触发徽标。
-     - 右栏材质故事卡 `.slh-mat`（宽 `330px; height: 340px; border-radius: 18px; background: #1b1210`）：暖深棕底纹内联 SVG + 居中磨砂暖玻璃卡（`border-radius: 30px; background: rgba(84,72,66,0.54); backdrop-filter: blur(18px); color: #fff`），含 `Stoneware` 标题、简短手工陶土说明与可点击展开全卡的 `Read More +` / `Show Less ×` 胶囊钮（`0.65s cubic-bezier(0.32,0.72,0,1)`）。
+     - 中央场景卡 `.slh-stage`（收起态 `left: 288px; width: 547.5px; height: 563px; border-radius: 18px; background: var(--slh-stage)`，浅 `#ebebed` / 深 `#1a1a1a`）：居中呈现 1:1 方形超现实地中海灰泥拱门展厅摄影（120mm 中画幅、柔光斜射、圆角 `14px`），画面四个互不拥挤的区域摆放 4 件超现实器物：上中黄铜杆垂吊的发光云朵玻璃吊灯 `Cloud Pendant`、右中墙面橡木框朱红太阳钴蓝拱门版画 `Horizon Lithograph`、下中面板悬空的洞石方台 `Floating Plinth`、左下深褐铁釉陶壶吐出珊瑚玻璃海葵触须 `Coral Vessel`。右下角配 `36×36px` 圆形实心 `+` 触发徽标。
+     - 右栏材质故事卡 `.slh-mat`（宽 `330px; height: 340px; border-radius: 18px; background: #1b1210`）：深色暗调手工拉坯铁陶釉面微距摄影 + 居中磨砂暖玻璃卡（`border-radius: 30px; background: rgba(84,72,66,0.54); backdrop-filter: blur(18px); color: #fff`），含 `Stoneware` 标题、简短手工陶土说明与可点击展开全卡的 `Read More +` / `Show Less ×` 胶囊钮（`0.65s cubic-bezier(0.32,0.72,0,1)`）。
    - **全幅热点展开态（`data-expanded="true"`，点击场景卡或 `?expanded=1` 进入）**：
      - 左右两栏柔和淡隐滑退，`.slh-stage` 在 `0.8s cubic-bezier(0.32,0.72,0,1)` 内平滑展开铺满 `1180×640px`（在 `1280×800` 下居中占据 `1180×640`，背景 `#ebebed` / 深 `#1a1a1a`，圆角 `18px`）。
      - **左上角 `Close` 胶囊**（`left: 16px; top: 16px; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--slh-float)`，浅 `#ffffff` / 深 `#2c2c2e`），点击或按 `Escape` 收回三栏并将焦点归还场景触发钮。
-     - **4 枚交互热点圆钮 `.slh-pin`**（精准锚定在场景 SVG 四件器物中心：`Opal Pendant` 上中、`Arch Lithograph` 右中墙画、`Plinth Side Table` 下中石台、`Iron Clay Pitcher` 左下陶壶）：默认 `28×28px` 纯白圆钮内含 `+` 细线图标（微影 `0 0 0 1px rgba(0,0,0,0.1), 0 4px 12px rgba(0,0,0,0.12)`）；桌面悬停/聚焦以 `grid-template-columns` 向右展出一句短标签（如 `Opal Pendant · $140`）。
-     - **左下角 4 枚单品缩略卡 `.slh-thumbs`**（`left: 16px; bottom: 16px; display: flex; gap: 8px`）：每枚 `62×72px`（窄屏 `50×58px`），`border-radius: 12px; background: var(--slh-thumb)`（浅 `#dfdfe2` / 深 `#262628`），依次内嵌吊灯、拱形版画、石台、陶壶的独立小尺寸原创内联 SVG；单品聚焦态给当前缩略卡加 `inset 0 0 0 2px var(--slh-text)` 描边。
+     - **4 枚交互热点圆钮 `.slh-pin`**（精准锚定在场景照片四件器物中心：`Cloud Pendant` 上中、`Horizon Lithograph` 右中墙画、`Floating Plinth` 下中石台、`Coral Vessel` 左下陶壶）：默认 `28×28px` 纯白圆钮内含 `+` 细线图标（微影 `0 0 0 1px rgba(0,0,0,0.1), 0 4px 12px rgba(0,0,0,0.12)`）；桌面悬停/聚焦以 `grid-template-columns` 向右展出一句短标签（如 `Cloud Pendant · $140`）。
+     - **左下角 4 枚单品缩略卡 `.slh-thumbs`**（`left: 16px; bottom: 16px; display: flex; gap: 8px`）：每枚 `62×72px`（窄屏 `50×58px`），`border-radius: 12px; overflow: hidden`，依次展示四件器物的近景裁切摄影缩略图；单品聚焦态给当前缩略卡加 `0 0 0 2px var(--slh-text)` 描边。
      - **右下角悬浮购买卡 `.slh-buy`**（`right: 16px; bottom: 16px; width: 348px; border-radius: 18px; padding: 16px; background: var(--slh-float)`，浅 `#ffffff` / 深 `#2c2c2e`）：
        - 整组模式：首行左 `The whole room`（`Inter 500 17px`）右 `$525`（加礼品包装时 `$530`，`tabular-nums` 加 `/* tnum-checked: Inter tabular numerals verified without widened separators */`），次行灰字 `Four pieces`（`14px`），底部通宽 `#0071e3` 蓝色胶囊钮 **`Add All to Bag`**（`height: 44px; border-radius: 980px; color: #ffffff`，点击反馈 `Added 4 pieces ✓`）。
-       - **单品聚焦模式（点击任一热点圆钮或缩略卡，或 `?item=0..3`）**：场景平滑缩放聚焦该器物（`scale(1.52)` 配坐标平移，`0.8s cubic-bezier(0.32,0.72,0,1)`），未选热点缩为 `11×11px` 小白点，右侧浮现 `Back` 胶囊钮，购买卡切换为对应单品标题、单价、短描述、左下规格标签与右半 `#0071e3` **`Add to Bag`** 按钮：
-         1. `Opal Pendant` / `$140` / `Warm frosted glass, brushed brass stem.` / `Warm 2700K`
-         2. `Arch Lithograph` / `$95` / `Cotton rag paper, oak shadow frame.` / `50 × 70 cm`
-         3. `Plinth Side Table` / `$190` / `Honed travertine slab, matte seal.` / `One size`
-         4. `Iron Clay Pitcher` / `$100` / `Raw stoneware, ash-glazed interior.` / `Hand-glazed`
+       - **单品聚焦模式（点击任一热点圆钮或缩略卡，或 `?item=0..3`）**：场景平滑缩放聚焦该器物（`scale(1.48)` 配坐标平移，`0.8s cubic-bezier(0.32,0.72,0,1)`），未选热点缩为 `11×11px` 小白点，右侧浮现 `Back` 胶囊钮，购买卡切换为对应单品标题、单价、短描述、左下规格标签与右半 `#0071e3` **`Add to Bag`** 按钮：
+         1. `Cloud Pendant` / `$140` / `Blown glass dome holding a glowing cloud, brass rod.` / `Warm 2700K`
+         2. `Horizon Lithograph` / `$95` / `Cotton rag print of sun and cobalt arch, oak frame.` / `Edition of 50`
+         3. `Floating Plinth` / `$190` / `Honed travertine slab suspended above carved stone.` / `46 × 48 cm`
+         4. `Coral Vessel` / `$100` / `Iron-glazed stoneware amphora with glass tendrils.` / `Hand-glazed`
    - **右下角轻量主题切钮**（`position: fixed; right: 16px; bottom: 10px; font: 400 12px/17.6px; color: var(--slh-muted)`）：`Dark` / `Light`。
 
 ## 字体、门禁与双主题 Token
