@@ -34,29 +34,29 @@
 ## 3. 页面布局与精确几何
 
 - 居中舞台 `.stage`：`min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px; overflow: hidden;`
-- 锚点容器 `.bloom-root`：`position: relative; display: inline-flex; align-items: center; justify-content: center;`，内部占位块 `.bloom-anchor-spacer` 固定 `width: 144px; height: 44px;`。
-- 居中形变舞台 `.bloom-stage`：`position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(86vw, 420px); height: 300px; pointer-events: none; z-index: 30;`
+- 锚点容器 `.bloom-root`：`position: relative; display: inline-flex; align-items: center; justify-content: center;`，内部占位块 `.bloom-anchor-spacer` 固定 `width: 168px; height: 52px;`。
+- 居中形变舞台 `.bloom-stage`：`position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(90vw, 500px); height: 340px; pointer-events: none; z-index: 30;`
 - **共享形变壳体 `.bloom-surface`**：
   - `position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(1); overflow: hidden; border: 1px solid var(--border); background: var(--card); box-shadow: var(--shadow-card); pointer-events: auto;`
-  - **收起态（触发胶囊）**：`width: 144px; height: 44px; border-radius: 22px;`
-    - 内部触发钮 `.bloom-trigger` 居中铺满 `144×44px`，`gap: 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--fg);`
-    - 文案 `New` + 右侧 `16×16` 加号 SVG（`viewBox="0 0 24 24"`, `stroke-width="1.75"`, `<path d="M5 12h14"/><path d="M12 5v14"/>`）。
-  - **展开态（绽放面板）**：`width: min(86vw, 420px)`（`640×400` 与 `1440×900` 下为 `420px`，`390×844` 下为 `335px`），高度贴合内部面板内容（`~243px`），`border-radius: 24px`。
-    - 内部内容容器 `.bloom-panel` 始终绝对居中（`left: 50%; top: 50%; transform: translate(-50%, -50%);`）且宽度锁死为 `targetW - 2`（如 `418px`），确保壳体形变缩放过程中文字与图标**零拉伸变形**。
+  - **收起态（触发胶囊）**：`width: 168px; height: 52px; border-radius: 26px;`
+    - 内部触发钮 `.bloom-trigger` 居中铺满 `168×52px`，`gap: 9px; font-size: 16px; line-height: 22px; font-weight: 500; color: var(--fg);`
+    - 文案 `New` + 右侧 `18×18` 加号 SVG（`viewBox="0 0 24 24"`, `stroke-width="1.75"`, `<path d="M5 12h14"/><path d="M12 5v14"/>`）。
+  - **展开态（绽放面板）**：`width: min(90vw, 500px)`（`640×400` 与 `1440×900` 下为 `500px`，`390×844` 下为 `351px`），高度贴合内部面板内容（`~285px`），`border-radius: 26px`。
+    - 内部内容容器 `.bloom-panel` 始终绝对居中（`left: 50%; top: 50%; transform: translate(-50%, -50%);`）且宽度锁死为 `targetW - 2`（如 `498px`），确保壳体形变缩放过程中文字与图标**零拉伸变形**。
 - **面板顶栏 `.bloom-header`**：
-  - `display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border);`
-  - 左侧标题：`New item`（`14px / 20px`, `font-weight: 500`, `color: var(--muted-fg)`）
-  - 右侧关闭钮 `.bloom-close`：`24×24px` 圆形按钮（`::before { inset: -6px }` 扩热区），内含 `16×16` `×` SVG（`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`），默认 `--muted-fg`，悬停 `--fg` + `--muted-hover`。
+  - `display: flex; align-items: center; justify-content: space-between; padding: 15px 20px; border-bottom: 1px solid var(--border);`
+  - 左侧标题：`New item`（`16px / 22px`, `font-weight: 500`, `color: var(--muted-fg)`）
+  - 右侧关闭钮 `.bloom-close`：`28×28px` 圆形按钮（`::before { inset: -6px }` 扩热区），内含 `18×18` `×` SVG（`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`），默认 `--muted-fg`，悬停 `--fg` + `--muted-hover`。
 - **3×2 动作网格 `.bloom-grid`**（`role="menu"`）：
   - `display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));`
-  - 6 枚单元格 `.bloom-item`（`role="menuitem"`）：`display: flex; align-items: center; justify-content: center; padding: 24px 12px; border: 0; background: transparent; color: var(--muted-fg); cursor: pointer;`
+  - 6 枚单元格 `.bloom-item`（`role="menuitem"`）：`display: flex; align-items: center; justify-content: center; padding: 30px 14px; border: 0; background: transparent; color: var(--muted-fg); cursor: pointer;`
   - 静态极细发丝分割线（避免入场动画导致线条闪烁）：
     - 非第 3 列（`:not(:nth-child(3n))`）：`border-right: 1px solid var(--border);`
     - 第 1 行（`:nth-child(-n+3)`）：`border-bottom: 1px solid var(--border);`
   - 悬停（`@media (hover: hover) and (pointer: fine)`）：`color: var(--fg); background: var(--muted-hover);`
   - `:focus-visible`：`color: var(--fg); background: var(--muted-hover); box-shadow: inset 0 0 0 2px var(--focus-ring);`
-  - 单元格内层 `.bloom-item-inner`：`display: flex; flex-direction: column; align-items: center; gap: 8px;`
-  - 图标 `20×20` 线性几何 SVG（`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="1.75"`, `stroke-linecap="round"`, `stroke-linejoin="round"`），标签 `14px / 20px`, `font-weight: 500`。
+  - 单元格内层 `.bloom-item-inner`：`display: flex; flex-direction: column; align-items: center; gap: 10px;`
+  - 图标 `24×24` 线性几何 SVG（`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="1.75"`, `stroke-linecap="round"`, `stroke-linejoin="round"`），标签 `16px / 22px`, `font-weight: 500`。
 - **6 项中性动作与 SVG 路径**（按行优先顺序）：
   1. `Note`：`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>`
   2. `Canvas`：4 枚 `7×7` 圆角 `rx="1"` 矩形，位于 `(3,3)`、`(14,3)`、`(14,14)`、`(3,14)`
@@ -69,7 +69,7 @@
 ## 4. 弹簧形变与中心向外虹膜编排
 
 使用 `requestAnimationFrame` 物理弹簧积分器（4 子步），所有过渡均可随时打断反向：
-1. **壳体形变弹簧 `SPRING_FOLDER`**：`stiffness = 300, damping = 32, mass = 0.9`，同步积分 `width`（`144 ↔ targetW`）、`height`（`44 ↔ targetH`）与 `borderRadius`（`22 ↔ 24`），展开带轻微过冲，收起沿同一路径平滑归位。
+1. **壳体形变弹簧 `SPRING_FOLDER`**：`stiffness = 300, damping = 32, mass = 0.9`，同步积分 `width`（`168 ↔ targetW`）、`height`（`52 ↔ targetH`）与 `borderRadius`（`26 ↔ 26`），展开带轻微过冲，收起沿同一路径平滑归位。
 2. **触发钮按压弹簧 `SPRING_PRESS`**：`stiffness = 500, damping = 30, mass = 0.6`，`pointerdown` 缩至 `0.97`，抬起弹回 `1`。
 3. **内容淡入与虹膜裁切**：
    - 展开时触发钮 `90ms` 淡出，面板整体延迟 `120ms` 后经 `200ms` `cubic-bezier(0.16, 1, 0.3, 1)` 淡入；
