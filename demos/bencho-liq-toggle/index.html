@@ -4,23 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>液态开关 · Liquid toggle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
 <!-- 技法参考 Bencho Block「Liquid toggle」（https://bencho.dev/blocks/liq-toggle）；只看效果实测数值，代码自写，MIT -->
 <style>
 :root {
   color-scheme: light dark;
   --stage: #f3f3f4;
-  --track-off: #ffffff;
+  --card: #ffffff;
+  --card-border: rgba(23, 24, 26, 0.08);
+  --card-shadow: 0 12px 32px -12px rgba(23, 24, 26, 0.10), 0 2px 6px rgba(23, 24, 26, 0.04);
+  --ink: #17181a;
+  --muted: #666870;
+  --track-off: #e5e5e8;
   --track-on: #17181a;
-  --thumb-off: #d3d3d4;
+  --thumb-off: #ffffff;
   --thumb-on: #ffffff;
   --focus: #2563eb;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --stage: #111113;
-    --track-off: #2a2b2f;
+    --card: #1c1d21;
+    --card-border: rgba(255, 255, 255, 0.08);
+    --card-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.52);
+    --ink: #f4f4f5;
+    --muted: #989aa3;
+    --track-off: #2e3036;
     --track-on: #f4f4f5;
-    --thumb-off: #56575c;
+    --thumb-off: #7a7c85;
     --thumb-on: #111113;
     --focus: #60a5fa;
   }
@@ -31,13 +44,51 @@ body {
   min-height: 100dvh;
   display: grid;
   place-items: center;
+  padding: 20px 16px;
   background: var(--stage);
+  color: var(--ink);
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.setting-card {
+  width: min(460px, calc(100vw - 32px));
+  padding: 28px 30px;
+  border-radius: 28px;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.setting-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.setting-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.setting-desc {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.35;
+  font-weight: 400;
+  color: var(--muted);
 }
 .switch {
   position: relative;
   display: block;
-  width: 92px;
-  height: 46px;
+  flex: 0 0 auto;
+  width: 116px;
+  height: 58px;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -48,41 +99,53 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 .switch[aria-checked="true"] { background: var(--track-on); }
-.switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .thumb {
   position: absolute;
   left: 0;
-  top: 5px;
-  width: 36px;
-  height: 36px;
+  top: 6px;
+  width: 46px;
+  height: 46px;
   border-radius: 999px;
   background: var(--thumb-off);
-  transform: translateX(5px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  transform: translateX(6px);
   transition: background-color 420ms ease;
   pointer-events: none;
 }
 .switch[aria-checked="true"] .thumb { background: var(--thumb-on); }
+@media (max-width: 440px) {
+  .setting-card { padding: 22px 20px; border-radius: 22px; gap: 14px; }
+  .setting-title { font-size: 17px; }
+  .setting-desc { font-size: 13.5px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .switch, .thumb { transition: none; }
 }
 </style>
 </head>
 <body>
-<button class="switch" id="sw" type="button" role="switch" aria-checked="false" aria-label="液态开关">
-  <span class="thumb" id="thumb" aria-hidden="true"></span>
-</button>
+<div class="setting-card">
+  <div class="setting-copy">
+    <p class="setting-title" id="sw-label">Focus mode</p>
+    <p class="setting-desc">Silence badges until morning</p>
+  </div>
+  <button class="switch" id="sw" type="button" role="switch" aria-checked="false" aria-labelledby="sw-label">
+    <span class="thumb" id="thumb" aria-hidden="true"></span>
+  </button>
+</div>
 <script>
 const sw = document.getElementById('sw')
 const thumb = document.getElementById('thumb')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
-const OFF_X = 5
-const ON_X = 51
+const OFF_X = 6
+const ON_X = 64
 const MID = (OFF_X + ON_X) / 2
 // 实测拟合：位置弹簧 k220 / c28（略欠阻尼，约 0.1px 过冲）；
-// 拉伸 = 速度 × 0.0006（上限 0.15），再经 k400 / c36 的弹簧跟随，所以峰值比速度峰晚约 110ms
+// 拉伸 = 速度 × 0.00048（按新行程等比缩放，上限 0.15），再经 k400 / c36 的弹簧跟随，所以峰值比速度峰晚约 110ms
 const POS = { k: 220, c: 28 }
-const STRETCH = { k: 400, c: 36, perSpeed: 0.0006, max: 0.15 }
+const STRETCH = { k: 400, c: 36, perSpeed: 0.00048, max: 0.15 }
 
 let on = false
 let x = OFF_X
@@ -175,10 +238,10 @@ sw.addEventListener('click', () => {
 
 render()
 
-// ?mid：开启途中定格——底色已到开启色，滑块在 40.5px 处横向拉伸 1.112、纵向 0.9，供截图
+// ?mid：开启途中定格——底色已到开启色，滑块在 51px 处横向拉伸 1.112、纵向 0.9，供截图
 if (new URLSearchParams(location.search).has('mid')) {
   setOn(true)
-  x = 40.5
+  x = 51
   s = 0.112
   render()
 }
