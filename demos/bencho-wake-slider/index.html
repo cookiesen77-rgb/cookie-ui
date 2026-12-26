@@ -39,16 +39,16 @@ body {
 .wake {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 16px;
+  gap: 24px;
+  padding: 20px;
 }
 .track {
-  width: 248px;
-  height: 52px;
+  width: 390px;
+  height: 92px;
   display: flex;
   align-items: center;
-  gap: 4px;
-  border-radius: 6px;
+  gap: 6px;
+  border-radius: 8px;
   cursor: pointer;
   touch-action: none;
   outline: none;
@@ -56,9 +56,9 @@ body {
 .track:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .bar {
   flex: none;
-  width: 3px;
-  height: 20px;
-  border-radius: 3px;
+  width: 5px;
+  height: 36px;
+  border-radius: 5px;
   background: var(--bar-off);
   /* 只动 transform：以竖条中心为原点纵向拉伸，上下对称伸长 */
   transform-origin: 50% 50%;
@@ -66,13 +66,19 @@ body {
 }
 .bar[data-on] { background: var(--bar-on); }
 .value {
-  min-width: 27px;
-  font-size: 14px;
-  line-height: 21px;
+  min-width: 48px;
+  font-size: 24px;
+  line-height: 32px;
   font-weight: 500;
-  letter-spacing: -0.14px;
+  letter-spacing: -0.24px;
   color: var(--value);
   font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .wake { gap: 14px; padding: 14px; }
+  .track { width: 248px; height: 52px; gap: 4px; }
+  .bar { width: 3px; height: 20px; border-radius: 3px; }
+  .value { min-width: 28px; font-size: 15px; line-height: 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bar { transition: none; }
@@ -90,10 +96,9 @@ const valueEl = document.getElementById('value')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
 const COUNT = 36
-const PITCH = 7          // 3px 条 + 4px 间距
-const BASE = 20          // 静止高度
-const LIFT_MAX = 20      // 尾迹最多再升 20px（到 40px）
-const LIFT_SPEED = 0.8   // 抬升 = 20·(1 − e^(−速度/0.8))：0.33px/ms 约 6px，1.3px/ms 约 16px 后趋于饱和
+const BASE = 36          // 桌面基准高度（比例缩放只用 lift/BASE，与窄屏一致）
+const LIFT_MAX = 36      // 尾迹最多再升 100%（2× 高）
+const LIFT_SPEED = 1.2   // 抬升 = LIFT_MAX·(1 − e^(−速度/LIFT_SPEED))
 const DECAY_MS = 150     // 指数回落的时间常数
 
 const bars = Array.from({ length: COUNT }, () => {
@@ -117,8 +122,11 @@ function setValue(v) {
   track.setAttribute('aria-valuenow', value)
 }
 
-// 取离指针最近的竖条（竖条中心在 7i + 1.5）
-const indexAt = (x) => Math.max(0, Math.min(COUNT - 1, Math.round((x - 1.5) / PITCH)))
+// 按当前轨道宽取离指针最近的竖条
+const indexAt = (x) => {
+  const w = track.clientWidth || 390
+  return Math.max(0, Math.min(COUNT - 1, Math.round(x / w * (COUNT - 1))))
+}
 
 function wake(fromX, toX, v) {
   if (reduced.matches) return
@@ -187,17 +195,20 @@ track.addEventListener('keydown', (e) => {
 
 setValue(50)
 
-// ?wake 用真实的尾迹逻辑模拟一次从左往右的快速扫动（8 次 pointermove，每次 21.75px），定格在最后一次移动的下一帧，供截图
+// ?wake 用真实的尾迹逻辑模拟一次从左往右的快速扫动（8 次 pointermove），定格在最后一次移动的下一帧，供截图
 if (new URLSearchParams(location.search).has('wake')) {
-  const STEP = 21.75
-  for (let x = 20; x < 194; x += STEP) {
+  const w = track.clientWidth || 390
+  const startX = w * 0.08
+  const endX = w * 0.78
+  const STEP = (endX - startX) / 8
+  for (let x = startX; x < endX - 0.1; x += STEP) {
     speed = speed * 0.15 + (STEP / 16) * 0.85
     wake(x, x + STEP, speed)
     decay(16)
   }
   cancelAnimationFrame(raf)
   raf = 0
-  setValue(194 / 248 * 100)
+  setValue(78)
 }
 </script>
 </body>

@@ -6,11 +6,11 @@
 
 ## 结构与尺寸
 - 背景浅色 `#f3f3f4`、深色 `#111113`；`body` 用 grid 居中。
-- 外层 `display: flex; align-items: center; gap: 16px; padding: 16px`。
-- 轨道 `role="slider"`、`tabindex="0"`、`aria-valuemin/max/now`：`248×52px`，`display: flex; align-items: center; gap: 4px; border-radius: 6px; cursor: pointer; touch-action: none`。
-- 36 根竖条：每根 `3×20px`、`border-radius: 3px`，竖直居中；升高只改 `transform: scaleY(…)`（`transform-origin: 50% 50%`），所以上下对称伸长、不触发布局。
+- 外层 `display: flex; align-items: center; gap: 24px; padding: 20px`（`≤ 520px` 窄屏收缩为 `gap: 14px; padding: 14px`）。
+- 轨道 `role="slider"`、`tabindex="0"`、`aria-valuemin/max/now`：桌面 `390×92px`、`gap: 6px`（窄屏 `248×52px`、`gap: 4px`），`display: flex; align-items: center; border-radius: 8px; cursor: pointer; touch-action: none`。
+- 36 根竖条：桌面每根 `5×36px`、`border-radius: 5px`（窄屏 `3×20px`、`border-radius: 3px`），竖直居中；升高只改 `transform: scaleY(…)`（`transform-origin: 50% 50%`），所以上下对称伸长、不触发布局。
   - 激活：第 `i` 根在 `i ≤ round(value/100 × 35)` 时为激活色（浅色 `#17181a`、深色 `#f4f4f5`），否则为未激活色（浅色 `#b5b5b6`、深色 `#45464a`）；颜色切换 `background-color 160ms ease`。
-- 数值：`14px / 21px`、字重 500、`letter-spacing: -0.14px`、`tabular-nums`、`min-width: 27px`（放得下 100），颜色浅色 `#58595a`、深色 `#a1a1aa`。
+- 数值：桌面 `24px / 32px`、`min-width: 48px`（窄屏 `15px / 22px`、`min-width: 28px`），字重 500、`tabular-nums`，颜色浅色 `#58595a`、深色 `#a1a1aa`。
 
 ## 交互
 - `pointerdown` 直接跳到按下位置的值（`round(x / 宽 × 100)`，夹在 0–100），并 `setPointerCapture`；拖动时持续更新。
