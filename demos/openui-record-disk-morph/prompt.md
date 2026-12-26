@@ -38,17 +38,17 @@
 - **底层笔记列表 `.rdm-library`**（`padding: 16px 16px 18px; gap: 10px;`）：
   - 顶栏 `.rdm-lib-head`（高 `28px`）：左 `Field Notes`（`18px`, `700`, `-0.025em`），右胶囊计数 `4 notes`（`JetBrains Mono 11px 500`, `tabular-nums`）。
   - 搜索栏 `.rdm-search`（高 `34px`, 圆角 `11px`）：放大镜 SVG + `Search notes, transcripts…`。
-  - 4 条虚构工作室笔记 `.rdm-note-row`（高 `60px`, 圆角 `15px`, 间距 `7px`），每条含 `36×36` 静态迷你虹彩光盘缩略图（分别旋转 `28deg / 112deg / 204deg / 294deg`）、标题、副标题与等宽时长：
-    1. `Harbor Rain Study` · `Today · Pier 4 ambient` · `02:18`（默认选中 `aria-pressed="true"`）
-    2. `Cedar Room Acoustic` · `Yesterday · Studio B` · `04:05`
-    3. `Late Tram Resonance` · `May 12 · North Line` · `01:36`
-    4. `Courtyard Morning` · `May 09 · Tape test` · `03:11`
+  - 4 条虚构工作室笔记 `.rdm-note-row`（高 `60px`, 圆角 `15px`, 间距 `7px`），每条含 `36×36` 圆形迷你绘瓷光盘缩略图 `<img>`（点击该行同步切换当前主盘图案）、标题、副标题与等宽时长：
+    1. `Harbor Rain Study` · `Today · Pier 4 ambient` · `02:18`（默认选中 `aria-pressed="true"`；雨港茶碟上倒立的玻璃灯塔）
+    2. `Cedar Room Acoustic` · `Yesterday · Studio B` · `04:05`（雪松大提琴音孔旋飞出纸蛾）
+    3. `Late Tram Resonance` · `May 12 · North Line` · `01:36`（沿盘绕磁带滑过雾夜屋顶的复古电车）
+    4. `Courtyard Morning` · `May 09 · Tape test` · `03:11`（栽在陶盆里开满晨光牵牛花的黄铜扩音筒）
 - **形变面板 `.rdm-sheet`**：由单变量物理弹簧 `p ∈ [0, 1]` 驱动（`0` = 展开底板，`1` = 顶部紧凑条）：
   - `p = 0`（展开）：`left: 0; top: 96px; width: W; height: 356px; border-radius: 26px 26px 28px 28px;`；底层列表 `translateY(0) scale(0.974)`、遮罩不透明度 `1`。顶部有 `36×4px` 拖拽条按钮与右上角 `28×28` 圆形收起钮。
   - `p = 1`（收起停靠顶栏）：`left: 12px; top: 12px; width: W - 24px; height: 60px; border-radius: 18px;`；底层列表平滑下移 `translateY(68px) scale(1)`、遮罩淡至 `0`，完整露出 4 条笔记。顶栏右侧淡入 5 柱迷你声波、`30×30` 播放/暂停钮与展开箭头，整条顶栏作为 `<button class="rdm-header-expand">` 点击即反向展开。
 - **单一共享元素层 `.rdm-shared-layer`（绝不卸载或替换 DOM）**：
-  - **触感拟物光学 CD 盘 `.rdm-disk-anchor`**（原生 `152×152px`，`transform-origin: center center`）：
-    - 旋转盘面 `.rdm-disk-platter`：多角度虹彩金属 `conic-gradient`（珍珠银 `#F7F8FA`、钢青蓝 `#758EAE/#A6BBD4`、镜面高光 `#FFFFFF`、暖铜桃 `#D68565/#EABAA1`、灰银 `#A5B0BF`）+ 副棱镜 `mix-blend-mode: screen` + 局部薄荷绿衍射高光斑 + 内联 SVG 9 道同心微米音轨细环与两段镜面弧光。
+  - **触感绘瓷光学 CD 盘 `.rdm-disk-anchor`**（原生 `152×152px`，`transform-origin: center center`）：
+    - 旋转盘面 `.rdm-disk-platter`：内嵌成系列**细腻蛋彩与水粉手绘超现实声音记忆插画** `<img>`（暖棉纸底、雾港蓝与暖陶桃柔和画廊色调、居中圆形徽章式构图、零文字零水印），外覆轻透虹彩折光层（`mix-blend-mode: screen`）与内联 SVG 9 道同心微米音轨细环及两段镜面弧光。
     - 固定光照与中心轴结构（不随盘面旋转）：135° 斜向镜面高光与内外倒角、35% 直径半透明聚碳酸酯夹环、24.5% 金属内轮毂、14.5% 凹陷中心轴孔。
     - 飞行轨迹：中心从 `(W/2, 266)` 按轻微左弧偏移 `-sin(p * π) * 14px` 滑翔至 `(42, 42)`，同步由 `scale(1)` 缩至 `scale(36 / 152)`。
   - **共享标题与计时器**：`Field Note #14`（`19px 700`）从居中 `( (W - titleW)/2, 122, scale 1 )` 连续过渡到顶栏左侧 `(70, 23, scale 0.74)`；计时行（6px 状态点 + `JetBrains Mono 13px 500` `00:42` + 状态标签 `REC` / `Paused`）从居中 `( (W - timerW)/2, 149, scale 1 )` 过渡到 `(70, 43.5, scale 0.88)`。
