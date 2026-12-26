@@ -26,8 +26,8 @@
 
 ## 3. 中性虚构卡片数据
 
-- 持卡人 / 卡片夹标题：`Clara Vance`
-- 卡片品牌标：`Atelier` + `10×10px` 旋转 `45deg` 圆角菱形（`border-radius: 2px; background: rgba(255, 255, 255, 0.85)`）
+- 持卡人 / 卡片夹标题：`Sybille Darroux`
+- 卡片品牌标：`Vellum` + `10×10px` 旋转 `45deg` 圆角菱形（`border-radius: 2px; background: rgba(255, 255, 255, 0.85)`）
 - 完整卡号：`4532 8910 2476 0806`；默认脱敏态：`•••• •••• •••• 0806`
 - 有效期：`08/29`
 - 安全码 CVV：`742`；默认脱敏态：`•••`
@@ -35,8 +35,8 @@
 ## 4. 三层结构、SVG 路径与精确几何
 
 - **居中舞台 `.cfd-stage`**：`min-height: 100vh; width: 100%; display: flex; align-items: center; justify-content: center; padding: 36px 24px; background: var(--bg); color: var(--fg); overflow-x: clip;`（`<= 479px`：`padding: 24px 16px;`）。
-- **卡片夹根容器 `.cfd-folder`**（`data-open="false|true"`, `data-details-visible="false|true"`）：`position: relative; width: 384px; max-width: 100%; aspect-ratio: 1029 / 592; user-select: none; perspective: 1200px;`
-- **整卡切换按钮 `.cfd-toggle`**（`type="button"`, `aria-expanded="false|true"`, `aria-label="Open/Close Clara Vance, card ending in 0806, expires 08/29"`）：
+- **卡片夹根容器 `.cfd-folder`**（`data-open="false|true"`, `data-details-visible="false|true"`）：`position: relative; width: 400px; max-width: 100%; aspect-ratio: 1029 / 592; user-select: none; perspective: 1200px;`
+- **整卡切换按钮 `.cfd-toggle`**（`type="button"`, `aria-expanded="false|true"`, `aria-label="Open/Close Sybille Darroux, card ending in 0806, expires 08/29"`）：
   - `position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 16px; background: transparent; text-align: left; cursor: pointer; outline: none;`
   - `:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-ring); }`
   - 按压反馈：`pointerdown` 以 `SPRING_PRESS (k=500, d=30, m=0.6)` 压至 `scale(0.96)`，抬起弹回 `scale(1)`。
@@ -46,14 +46,13 @@
 
 ### 层 2 — 卡片主体 `.cfd-card`
 - `position: absolute; left: 4.7%; right: 4.7%; top: 0; z-index: 10; aspect-ratio: 1.586 / 1; overflow: hidden; border-radius: 12px; border: 1px solid var(--folder-border); background: #111211; transform-origin: center bottom; will-change: transform; pointer-events: none;`
-- **固定炭黑金属卡面 `.cfd-card-art`**（`/* theme: fixed */` 双主题保持深炭黑高对比）：
-  - 背景：`linear-gradient(135deg, #383a38 0%, #202120 48%, #111211 100%)`，右上柔光 `radial-gradient(circle at 78% 8%, rgba(255, 255, 255, 0.11), transparent 32%)`。
-  - **18 道同心圆等高线 `<svg viewBox="0 0 640 404">`**（`position: absolute; inset: 0; width: 100%; height: 100%;`）：18 个 `<circle cx="-20" cy="-28" r="${72 + i * 24}" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-opacity="${(0.32 - i * 0.009).toFixed(3)}"/>`（`i = 0..17`）。
+- **固定深色艺术卡面 `.cfd-card-art`**（`/* theme: fixed */` 双主题保持深黑曜石高对比）：
+  - 全出血横幅卡面艺术摄影（3:2 比例，`object-fit: cover; object-position: 62% 48%`）：暗调黑曜石微距静物摄影——偏右侧悬浮着一枚带金缮细纹的烟熏玻璃菊石贝壳，下方是暗色液态水银涟漪，左侧与底部留出深炭黑静谧暗区；叠一层左深右浅与底深顶浅的渐变暗幕（`linear-gradient(108deg, rgba(8,9,11,0.72) 0%, rgba(8,9,11,0.30) 48%, rgba(8,9,11,0.08) 100%), linear-gradient(0deg, rgba(8,9,11,0.62) 0%, transparent 40%)`）保障白色卡面文字高对比。
   - **左上持卡人与卡号**（`left: 6%; top: 8%; display: flex; flex-direction: column; gap: 8px;`）：
-    - `CLARA VANCE`：`11px/15px`, `font-weight: 500`, `text-transform: uppercase`, `letter-spacing: 0.22em`, `rgba(255, 255, 255, 0.55)`。
+    - `SYBILLE DARROUX`：`11px/15px`, `font-weight: 500`, `text-transform: uppercase`, `letter-spacing: 0.22em`, `rgba(255, 255, 255, 0.55)`。
     - `DigitSwap` 卡号：`var(--font-mono)`, `12px/16px`, `letter-spacing: 0.13em`; 脱敏前段 `rgba(255, 255, 255, 0.65)`，揭示态与末 4 位 `rgba(255, 255, 255, 0.90)`。
   - **右上金属 EMV 芯片**（`top: 8%; right: 7%; height: 20%; width: 13%; border-radius: 18%; border: 1px solid rgba(0,0,0,0.30); background: linear-gradient(135deg, #f2f0ea 0%, #b9b7b1 45%, #e4e1d9 100%);`）：内置 1px 中竖线、上下 1/3 横线、左右 `width: 28%; height: 34%; border-radius: 35%; border: 1px solid rgba(0,0,0,0.30)` 触点耳。
-  - **左下品牌标**（`bottom: 9%; left: 6%; gap: 8px;`）：`Atelier`（`18px/24px font-weight: 500 letter-spacing: -0.04em color: #ffffff`）+ `10×10px` 旋转 `45deg` 菱形。
+  - **左下品牌标**（`bottom: 9%; left: 6%; gap: 8px;`）：`Vellum`（`18px/24px font-weight: 500 letter-spacing: -0.04em color: #ffffff`）+ `10×10px` 旋转 `45deg` 菱形。
   - **右下 Expiry / CVV**（`right: 7%; bottom: 10%; gap: 20px;`）：标签 `11px/13px uppercase letter-spacing: 0.16em rgba(255,255,255,0.40)`；`08/29`（`12px/16px font-weight: 500 rgba(255,255,255,0.90)`）与 `CVV` `DigitSwap`（`var(--font-mono) 12px/16px font-weight: 500 rgba(255,255,255,0.90)`）。
 
 ### 层 3 — 波浪折袋前襟 `.cfd-front`
@@ -67,7 +66,7 @@
     - 左：隐私切换按钮 `.cfd-eye-btn`（`36×36px` 圆钮，`pointer-events: auto`，`aria-label="Show/Hide card details"`, `aria-pressed="false|true"`，`color: var(--muted-fg)` 悬停 `var(--fg)`；内含 `16×16` `Eye` 与 `EyeOff` SVG，`260ms cubic-bezier(0.16, 1, 0.3, 1)` `scale(0.25) blur(4px) opacity: 0 ↔ scale(1) blur(0) opacity: 1` 交叉变形）。
     - 右（`display: flex; align-items: flex-end; gap: 14px; padding-top: 4px;`）：`EXPIRY`（`11px/11px font-weight: 500 uppercase letter-spacing: 0.12em var(--muted-fg-65)`）/ `08/29`（`12px/16px font-weight: 500 var(--fg)`, `tabular-nums` 带 `tnum-checked`）与 `CVV` / `DigitSwap`（`•••` / `742`，`12px/16px font-weight: 500 var(--fg)`）。
   - 下行（`display: flex; align-items: baseline; justify-content: space-between; gap: 16px; min-width: 0;`）：
-    - 左：`Clara Vance`（`18px`, `line-height: 1.25`, `font-weight: 500`, `color: var(--fg)`, 省略号截断）。
+    - 左：`Sybille Darroux`（`18px`, `line-height: 1.25`, `font-weight: 500`, `color: var(--fg)`, 省略号截断）。
     - 右：`DigitSwap` 卡号（`var(--font-mono)`, `12px/16px`, `letter-spacing: 0.08em`; 脱敏前段 `var(--muted-fg)`，揭示态与末 4 位 `var(--fg)`）。
 
 ## 5. 开合时序、`DigitSwap` 与无障碍
