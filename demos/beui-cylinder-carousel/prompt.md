@@ -64,24 +64,17 @@ Build a standalone single-file HTML/CSS/JS demo (zero frameworks, zero build too
   - Keyboard on stage: `ArrowRight` / `ArrowLeft` roll `+1` / `-1` carrying current velocity; announce centered orb name in an `aria-live="polite"` region.
   - `prefers-reduced-motion: reduce`: jumps directly to targets without spring animation and disables subtle SVG drift.
 
-## 4. Eight Exact Procedural Circular Orbs (Zero WebGL)
-Every orb `.cyl-orb` has: `position: relative; width: 100%; height: 100%; border-radius: 9999px; overflow: hidden; border: 1px solid var(--cyl-orb-border); box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.24), inset 0 -12px 24px rgba(0,0,0,0.20);` plus a `::after` spherical specular & vignette overlay: `radial-gradient(circle at 30% 24%, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 46%), radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 64%, rgba(0,0,0,0.22) 100%)`.
-Each orb contains an exact CSS gradient background + `<svg class="cyl-orb-svg" viewBox="0 0 200 200">` overlay (note: at `index=0`, visible orbs from left edge to right edge are **5, 6, 7, 0, 1, 2, 3**):
-- **Orb 0 (`Violet Stipple`)**: `radial-gradient(circle at 36% 32%, #d4b3ff 0%, #b98cff 26%, #6b43b8 56%, #1a1030 86%), #1a1030` + SVG `8×8` `<pattern>` stipple dots (`(2,2) r=1.45 #f0dfff 0.55`, `(6,6) r=1.0 #b98cff 0.45`) masked by radial gradient at `42% 38% r=60%` (`0.95 -> 0.45 -> 0.06`).
-- **Orb 1 (`Chrome Metaballs`)**: warm sand base `radial-gradient(circle at 52% 48%, #d8cab9 0%, #c9b9a8 65%, #ad9c8b 100%)` topped by 3 glossy chrome radial droplets at `(36% 38%)`, `(64% 56%)`, `(46% 68%)` (`#f4f4f8 -> #7d7d8e -> #1a1a22`) + SVG merged metallic blob path `M58 64 C78 46, 108 56, 114 82 C120 104, 146 100, 150 124 C154 148, 126 162, 102 148 C82 136, 76 154, 56 144 C36 134, 38 82, 58 64 Z` (`opacity 0.72`, radial gradient `#ffffff -> #b4b4c4 -> #2a2a35 -> #14141c`) and specular circles `(70,68) r=11` & `(126,116) r=7`.
-- **Orb 2 (`Chartreuse Warp`)**: layered chartreuse ellipses (`#dcff4d`, `#c8ff00`, `#88bb00`) over `conic-gradient(from 210deg at 50% 50%, #3a5a00, #88bb00, #c8ff00, #4b7200, #88bb00, #3a5a00)` + 2 SVG organic wave ribbons (`#3a5a00` `0.52`, `#e4ff66` `0.42`) and upper highlight curve (`#f2ff99` `stroke-width="5"`).
-- **Orb 3 (`Cobalt God Rays`)**: `#000000` base + `repeating-conic-gradient(from 166deg at 50% 10%, #000000 0deg 7deg, #00114d 7deg 13deg, #6a7bff 13deg 17deg, #00114d 17deg 23deg)` + top zenith glow at `50% 14%` + 3 SVG beam polygons fanning from `(100, 8)` to bottom (`(34..66)`, `(88..114)`, `(136..172)`).
-- **Orb 4 (`Crimson Swirl`)**: `#1a0000` + `conic-gradient(from 36deg at 52% 50%, #1a0000, #b31a57, #ff6a3d, #ffd1a8, #ff6a3d, #b31a57, #1a0000)` + peach core glow + 2 SVG spiral strokes (`#ffd1a8` `10px`, `#ff6a3d` `7px`).
-- **Orb 5 (`Silk Mesh Gradient`)**: four corner radial fields (`#e0eaff` at `24% 24%`, `#f75092` at `78% 28%`, `#9f50d3` at `26% 78%`, `#241d9a` at `76% 76%`) + rotated SVG bloom ellipse `(104, 94) rx=74 ry=52 rotate(-24)`.
-- **Orb 6 (`Tangerine Voronoi`)**: `radial-gradient(circle at 35% 28%, #fff078 0%, #ffe53d 32%, #ff9d3b 68%, #ff8247 100%)` + 7 SVG Voronoi polygons stroked `#fff394` (`stroke-width="2.2"`):
-  - `56,34 106,24 118,68 74,84 36,64` (`#ffe53d` `0.34`)
-  - `106,24 162,42 154,92 118,68` (`#ff9638` `0.36`)
-  - `36,64 74,84 68,132 24,118` (`#ff7438` `0.38`)
-  - `74,84 118,68 134,114 94,138 68,132` (`#ffe53d` `0.28`)
-  - `118,68 154,92 174,136 134,114` (`#ff8247` `0.42`)
-  - `68,132 94,138 112,182 54,176 24,118` (`#ffab3d` `0.32`)
-  - `94,138 134,114 174,136 152,180 112,182` (`#ff6f33` `0.38`)
-- **Orb 7 (`Electric Neuro Web`)**: `#05080f` base + two `#47a6ff` radial blooms at `(42% 38%)` and `(66% 64%)` + 4 SVG curved neural filament paths (`#47a6ff` `4.2px`/`3.5px`, `#9cd0ff` `2.4px`, `#ffffff` `1.6px`) and 3 glowing nodes at `(84,84) r=3.2`, `(126,96) r=2.8`, `(104,128) r=2.6`.
+## 4. Eight Surreal Specimen Orbs (1:1 Macro Film Series)
+Every orb `.cyl-orb` has: `position: relative; width: 100%; height: 100%; border-radius: 9999px; overflow: hidden; background: var(--cyl-card); border: 1px solid var(--cyl-orb-border); box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.24), inset 0 -12px 24px rgba(0,0,0,0.22), 0 8px 20px -10px rgba(0,0,0,0.26);` plus a `::after` spherical specular & edge vignette overlay (`radial-gradient(circle at 30% 24%, rgba(255,255,255,0.22) 0%, transparent 44%), radial-gradient(circle at 50% 50%, transparent 64%, rgba(0,0,0,0.26) 100%)`).
+Each orb displays a full-bleed `1:1` square `<img>` (`object-fit: cover; transform: scale(1.04)`) from a cohesive medium-format analog film macro series of hand-blown surreal glass/mineral specimen spheres (note: at `index=0`, visible orbs from left edge to right edge are **5, 6, 7, 0, 1, 2, 3**):
+- **Orb 0 (`Amethyst Moth Staircase`)**: Translucent lavender-violet glass sphere encasing a delicate spiral staircase of cream moth wings.
+- **Orb 1 (`Mercury Pearl Mist`)**: Brushed silver and smoked-quartz orb containing three floating white pearls in swirling graphite mist.
+- **Orb 2 (`Moss Fern Terrarium`)**: Translucent chartreuse jade glass orb packed with coiled emerald fern fiddleheads and dew droplets.
+- **Orb 3 (`Cobalt Paper Fleet`)**: Deep cobalt-sapphire crystal orb trapping diagonal golden sunbeams and three tiny paper sailboats on indigo water.
+- **Orb 4 (`Vermilion Coral Honey`)**: Translucent vermilion-crimson glass orb swirling with molten amber honey ribbons and red coral branches.
+- **Orb 5 (`Rose Quartz Medusae`)**: Rose-quartz crystal orb encasing a glowing peach-pink jellyfish bell floating in magenta dusk mist.
+- **Orb 6 (`Saffron Wax Honeycomb`)**: Warm translucent saffron beeswax sphere carved inside with glowing geometric honeycomb chambers.
+- **Orb 7 (`Obsidian Sea Filaments`)**: Midnight obsidian glass orb veined inside with luminous cyan bioluminescent sea-foam filaments and tiny glass stars.
 
 ## 5. URL Query Parameters & Capture Target
 - `?theme=light|dark`, `?variant=concave|convex`, `?index=<number>` (default `0`), `?static=1` (disables CSS drift and snaps tabs/orbs immediately).
