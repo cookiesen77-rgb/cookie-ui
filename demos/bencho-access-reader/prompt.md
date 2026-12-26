@@ -2,7 +2,7 @@
 
 > 技法复刻：借鉴「硬件风格插槽式读卡器、钴蓝身份工牌阻尼弹簧插拔、嵌入黑底 LED 点阵屏逐行错峰字符乱码解码与点阵绿勾锁定」的结构、配色与时序；人名、组织名、权限文案、SVG 图标与代码全部原创自写，MIT。
 
-做一个居中摆放的工业风硬件门禁读卡器（Access Badge Reader）：阳极氧化拉丝黑铝机身顶部卡槽里插着一张鲜明钴蓝色圆角身份工牌（带线框头像圆标、`Maya Chen` 与 `Lumen Labs`），右上外缘伸出一枚实体白色侧钮，机身正面依次排布顶眉向上三角指示标（`▲`）、嵌入式黑底 LED 微格点阵屏与 8 道圆拱竖向防滑凹槽。点击读卡器、工牌或右侧白色物理侧钮（或按 `Space`/`Enter`）后，工牌以固定步长阻尼弹簧下滑插入卡槽（仅在顶缘保留 `24px` 蓝边外露），右侧白钮同步微缩入内；`220ms` 后点阵屏自上而下按 `150ms` 错峰对 4 行权限条目逐行解码——左侧标签从暗灰亮起为纯白、右侧以随机点阵字符跳动配 8 点环状 LED 旋转指示器，锁定瞬间变为目标权限状态并弹亮 7 点组成的翠绿点阵对勾（`✓`）。再次点击或按键盘即可随时打断并弹出工牌、清空屏幕回到待机态。
+做一个居中摆放的工业风硬件门禁读卡器（Access Badge Reader）：阳极氧化拉丝黑铝机身顶部卡槽里插着一张鲜明钴蓝色圆角身份工牌（带线框头像圆标、`Petra Kolar` 与 `Tarn Optics`），右上外缘伸出一枚实体白色侧钮，机身正面依次排布顶眉向上三角指示标（`▲`）、嵌入式黑底 LED 微格点阵屏与 8 道圆拱竖向防滑凹槽。点击读卡器、工牌或右侧白色物理侧钮（或按 `Space`/`Enter`）后，工牌以固定步长阻尼弹簧下滑插入卡槽（仅在顶缘保留 `24px` 蓝边外露），右侧白钮同步微缩入内；`220ms` 后点阵屏自上而下按 `150ms` 错峰对 4 行权限条目逐行解码——左侧标签从暗灰亮起为纯白、右侧以随机点阵字符跳动配 8 点环状 LED 旋转指示器，锁定瞬间变为目标权限状态并弹亮 7 点组成的翠绿点阵对勾（`✓`）。再次点击或按键盘即可随时打断并弹出工牌、清空屏幕回到待机态。
 
 ## 公共约定
 - 单文件 HTML，零外部依赖，仅从 Google Fonts 加载 `Doto:wght@500;600;700` 与 `Inter:wght@400;500;600`（带 `preconnect` 与 `display=swap`），并用隐藏占位或 `document.fonts.load` 保证声明的全部字重完成加载；`-webkit-font-smoothing: antialiased`。
@@ -21,8 +21,8 @@
   - 表面：`background: linear-gradient(180deg, #2b78ff 0%, #156bf6 56%, #0b5ee6 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.30), inset 0 0 0 1px rgba(255,255,255,0.08), 0 6px 18px rgba(7,40,110,0.28);`
   - 左侧圆形头像徽章：`38×38px`，`border-radius: 50%; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.38);`，内嵌 `18×18px` 极简纯白线性人形 SVG（`viewBox="0 0 24 24"`, 头 `circle cx="12" cy="8.6" r="3.1"` + 肩弧 `M6.4 18.4 C7.0 15.1 9.0 13.7 12 13.7 C15.0 13.7 17.0 15.1 17.6 18.4` + 底线 `x1="6.4" y1="18.4" x2="17.6" y2="18.4"`，`stroke="#ffffff" stroke-width="1.6"`）。
   - 右侧两行文字（`gap: 2px; height: 38px; justify-content: center;`）：
-    - `Maya Chen`（Inter `16px/20px`, 500, `-0.015em`, `#ffffff`）
-    - `Lumen Labs`（Inter `12.5px/16px`, 400, `-0.005em`, `rgba(255,255,255,0.74)`）
+    - `Petra Kolar`（Inter `16px/20px`, 500, `-0.015em`, `#ffffff`）
+    - `Tarn Optics`（Inter `12.5px/16px`, 400, `-0.005em`, `rgba(255,255,255,0.74)`）
   - 位移：待机态 `translateY(0)`，插入态 `translateY(66px)`（仅露出机身顶缘上方 `24px` 蓝边，顶部头像圆弧微露一点点边缘）。
 - **右侧物理白色弹出侧钮 `.side-button`**（`z-index: 1`）：
   - `position: absolute; top: 104px; right: -9px; width: 15px; height: 26px; border-radius: 0 5px 5px 0;`
@@ -58,4 +58,4 @@
 - 解码时序：插入后 `220ms` 起 4 行按 `150ms` 间隔启动解码，每行持续 `320ms`，每 `42ms` 刷新未锁定字母数字乱码与 8 点 LED 旋转器；锁定瞬间点阵绿勾 `scale(0.55 → 1)` 配合 `cubic-bezier(0.22, 1.35, 0.36, 1)` 弹亮。中途再次点击立即取消所有定时器、清空屏幕并弹回工牌。
 - **截图与 URL 参数**：
   - 封面截图视口 `640×400`（DPR 2 输出 `1280×800`）、`query: "?state=verified&theme=dark"`：纯黑舞台居中呈现阳极氧化黑铝读卡器，钴蓝工牌插入仅顶缘露 `24px` 蓝边，右侧白钮微缩，嵌入式微格点阵屏 4 行全部亮白并锁定 `Verified / Scoped / Sealed / Limited` 与 4 枚翠绿点阵对勾，底部 8 道防滑凹槽柔和隐入纯黑底色。
-  - 另支持 `?state=standby`（工牌完整伸出显示 `Maya Chen / Lumen Labs`，点阵屏暗灰待机）、`?state=scanning`（前 2 行锁定、第 3 行解码 `Se4kR` 配旋转点阵、第 4 行等待）及 `?theme=light|dark`。
+  - 另支持 `?state=standby`（工牌完整伸出显示 `Petra Kolar / Tarn Optics`，点阵屏暗灰待机）、`?state=scanning`（前 2 行锁定、第 3 行解码 `Se4kR` 配旋转点阵、第 4 行等待）及 `?theme=light|dark`。
