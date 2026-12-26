@@ -42,19 +42,19 @@
 
 ## 3. 精确构图与 8 项原创目录（基准封面视口 `640×400`，输出 `1280×800`）
 
-- **舞台 `.bnav-stage`**：`min-height: 100svh; width: 100%; display: grid; place-items: center; padding: 24px; background: var(--bnav-bg); overflow-x: clip;`
+- **舞台 `.bnav-stage`**：`min-height: 100svh; width: 100%; display: grid; place-items: center; padding: 20px; background: var(--bnav-bg); overflow-x: clip;`
 - **目录容器 `.bnav-nav`**（`<nav aria-labelledby="bnavTitle">`）：
-  - 默认（含 `640×400` 封面与手机）：`width: 196px; max-width: 100%; display: flex; flex-direction: column;`
-  - 宽屏（`@media (min-width: 900px)`）：`width: 212px;`、标题 `15px/22px; margin-bottom: 16px`、行高 `36px`、字号 `15px`、导轨高度 `288px`、`peakDx = 9.5px`、`labelShift = 8.4px`。
-- **标题 `.bnav-title`**：`Page outline`（`font: 600 14px/20px var(--bnav-font); letter-spacing: -0.01em; color: var(--bnav-fg); margin: 0 0 14px 0;`）
+  - 默认（含 `640×400` 封面与手机）：`width: 240px; max-width: 100%; display: flex; flex-direction: column;`
+  - 宽屏（`@media (min-width: 900px)`）：`width: 260px;`、标题 `18px/24px; margin-bottom: 18px`、行高 `40px`、字号 `18px`、导轨高度 `320px`、`peakDx = 11.5px`、`labelShift = 10.0px`。
+- **标题 `.bnav-title`**：`Page outline`（`font: 600 17px/24px var(--bnav-font); letter-spacing: -0.012em; color: var(--bnav-fg); margin: 0 0 16px 0;`）
 - **列表体 `.bnav-body`**：`position: relative; display: flex; width: 100%; touch-action: pan-y;`
-  - **左侧连续导轨 SVG `.bnav-rail`**：`position: absolute; left: 0; top: 0; width: 22px; height: 256px; viewBox="0 0 22 256"; overflow: visible; pointer-events: none;`
-    - 灰轨 `<path id="bnavTrack">`：`fill: none; stroke: var(--bnav-track); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;`
-    - 活跃蓝段 `<path id="bnavActive">`：`fill: none; stroke: var(--bnav-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;`
-  - **8 项列表 `.bnav-list`**：`list-style: none; margin: 0; padding: 0 0 0 22px; width: 100%; display: flex; flex-direction: column;`
-    - 单行按钮 `.bnav-item`：`height: 32px; width: 100%; padding: 0 6px 0 0; display: flex; align-items: center; background: transparent; border: 0; border-radius: 6px; font: 400 14px/1 var(--bnav-font); letter-spacing: -0.008em; color: var(--bnav-fg-muted); text-align: left; cursor: pointer;`
+  - **左侧连续导轨 SVG `.bnav-rail`**：`position: absolute; left: 0; top: 0; width: 28px; height: 304px; viewBox="0 0 28 304"; overflow: visible; pointer-events: none;`
+    - 灰轨 `<path id="bnavTrack">`：`fill: none; stroke: var(--bnav-track); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;`
+    - 活跃蓝段 `<path id="bnavActive">`：`fill: none; stroke: var(--bnav-accent); stroke-width: 2.75; stroke-linecap: round; stroke-linejoin: round;`
+  - **8 项列表 `.bnav-list`**：`list-style: none; margin: 0; padding: 0 0 0 28px; width: 100%; display: flex; flex-direction: column;`
+    - 单行按钮 `.bnav-item`：`height: 38px; width: 100%; padding: 0 6px 0 0; display: flex; align-items: center; background: transparent; border: 0; border-radius: 6px; font: 400 17px/1 var(--bnav-font); letter-spacing: -0.008em; color: var(--bnav-fg-muted); text-align: left; cursor: pointer;`
     - 选中态 `[aria-current="true"]`：`color: var(--bnav-fg); font-weight: 500;`；次级悬停态 `.is-hovered`：`color: var(--bnav-fg-hover);`。
-    - 内部 `<span class="bnav-label">` 实时绑定 `transform: translateX(${(bend[i] * labelShift).toFixed(2)}px)`（默认 `labelShift = 7.5px`）。
+    - 内部 `<span class="bnav-label">` 实时绑定 `transform: translateX(${(bend[i] * labelShift).toFixed(2)}px)`（默认 `labelShift = 9.2px`）。
 - **8 个原创目录项**（索引 `0..7`）：
   0. `Type`
   1. `Surfaces`
@@ -69,9 +69,9 @@
 
 ## 4. 连续弹性弯折曲线与贴轨滑行物理
 
-- **几何常量（基准 `rowH = 32px`）**：
-  - `BASE_X = 2.5`、`totalH = 8 * rowH = 256`、`cy[i] = (i + 0.5) * rowH`
-  - 弯折峰偏 `peakDx = 8.5`（宽屏 `9.5`）、单峰半跨 `halfSpan = rowH * 0.68`（`21.76px`）、活跃蓝段半长 `segHalf = rowH * 0.62`（`19.84px`，总高约 `39.7px`）、次级悬停系数 `HOVER_BEND = 0.58`。
+- **几何常量（基准 `rowH = 38px`）**：
+  - `BASE_X = 3`、`totalH = 8 * rowH = 304`、`cy[i] = (i + 0.5) * rowH`
+  - 弯折峰偏 `peakDx = 10.5`（宽屏 `11.5`）、单峰半跨 `halfSpan = rowH * 0.68`（`25.84px`）、活跃蓝段半长 `segHalf = rowH * 0.62`（`23.56px`，总高约 `47.1px`）、次级悬停系数 `HOVER_BEND = 0.58`。
 - **C¹ 连续圆尖弯折核函数**：
   ```js
   function bump(dy, span) {
