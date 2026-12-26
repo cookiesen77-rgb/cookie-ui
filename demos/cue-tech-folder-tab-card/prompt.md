@@ -24,14 +24,16 @@
    - 描述文字 `.ftc-text`：`17px / 1.55`, `font-weight: 400`, `letter-spacing: -0.005em`, `var(--ftc-text)`。
    - 参数注脚 `.ftc-spec`：`margin-top: 22px; font-size: 13px; line-height: 16px; display: flex; gap: 10px; color: var(--ftc-muted);`，其中 `<b>` 为 `font-weight: 500; color: var(--ftc-text);`（如启用 `tabular-nums` 须加 `/* tnum-checked: Inter tabular numerals verified without widened separators */`）。
 
-## 4 组原创文案与内联 SVG 工作室作品（`viewBox="0 0 168 210"`, `preserveAspectRatio="xMidYMid slice"`）
+## 4 组原创文案与超现实工作室静物摄影（4:5 满幅构图，让四边三层毛玻璃自然折射边缘质感）
 
-| # | 标签 | 描述正文 | 规格 | 内联 SVG 画面构成 |
+四张是一个系列的 120mm 中画幅超现实静物摄影，统一暖矿物色系（矿青、朱红珊瑚、原色象牙石、白蜡木与钴蓝海面）与午后斜阳质感：
+
+| # | 标签 | 描述正文 | 规格 | 画面主题 |
 |---|---|---|---|---|
-| 0 | `Study` | `A bold study in mineral teal and vermilion, laid down in thin matte gouache washes so every edge stays crisp.` | `Medium` **`Gouache, scanned at 1200 dpi`** | 暖象牙底 `#F4ECE0`、矿青拱门 `#15616D`、朱红圆日 `#E24D34`（下半暗影 `#C93B24`）、白色细茎与鼠尾草绿/暖赭三叶、左上小红点与底部深青条 `#0E444D`。 |
-| 1 | `Stock` *(默认)* | `Pressed on 320 gsm mould-made cotton rag with a gentle tooth. Pigment inks keep warm corals vivid for a century.` | `Stock` **`320 gsm cotton rag`** | 暖米卡纸底 `#DFD5C7`（上斜影 `#D4C7B6`），三张交错叠放纸页：底层旋转 `-7deg` 珊瑚纸 `#E69A7B`（`18,20,132×172`）、中层旋转 `+4deg` 暖米棉纸 `#EFE6D8`（`20,20,128×170`）、顶层正放象牙棉纸 `#FAF6EF`（`23,22,122×166`），内含珊瑚色板画框 `#E56B55`（`37,36,94×72`）配浅桃圆日 `#F4B393`（`cx=84,cy=72,r=21`）与波浪山丘 `#C84B39`，下方两条浅灰纤维线（`y=122/131`）与右下盲压圆形印章（`cx=117,cy=158,r=14` 虚线内环+圆心点）。 |
-| 2 | `Mount` | `Kiln-dried ash, 2.2 cm deep, paired with a bevelled cotton mount and low-glare museum glass that guards color.` | `Finish` **`Natural oiled ash`** | 左上角白蜡木画框切面（`#D8AA78` / `#B98452` 木纹）、白色斜切棉质卡纸内窗 `#F8F5EE`、深钴蓝 `#1E4478` 与暖金圆日 `#E7A94B` 裱框作品及两条半透明斜向博物馆玻璃反光带。 |
-| 3 | `Scale` | `Three studio formats locked to the same 3:4 proportion so composition never crops. Packed flat, signed on verso.` | `Formats` **`30×40 · 45×60 · 60×80 cm`** | 暖石展墙 `#E8E4DC` 与底部展台 `#D5CEC1` 上 3 个左下对齐嵌套 3:4 画框（`108×144` / `81×108` / `54×72` 含微缩落日风景）与右侧虚线尺寸标尺刻度。 |
+| 0 | `Study` | `A bold study in mineral teal and vermilion, laid down in thin matte gouache washes so every edge stays crisp.` | `Medium` **`Gouache, scanned at 1200 dpi`** | 石灰岩拱门内矿青石柱上立着一只白瓷手，掌心上方悬浮着一颗发光朱红太阳。 |
+| 1 | `Stock` *(默认)* | `Pressed on 320 gsm mould-made cotton rag with a gentle tooth. Pigment inks keep warm corals vivid for a century.` | `Stock` **`320 gsm cotton rag`** | 厚重毛边手工棉纸悬浮在暖珊瑚陶土石桌上方，凝固成起伏的海浪曲线。 |
+| 2 | `Mount` | `Kiln-dried ash, 2.2 cm deep, paired with a bevelled cotton mount and low-glare museum glass that guards color.` | `Finish` **`Natural oiled ash`** | 倚墙而立的白蜡木画框里不是画纸，而是直接通往暮色钴蓝海面与满月的窗口。 |
+| 3 | `Scale` | `Three studio formats locked to the same 3:4 proportion so composition never crops. Packed flat, signed on verso.` | `Formats` **`30×40 · 45×60 · 60×80 cm`** | 三个层层套叠的白蜡木画框立在石台上，向内延伸成飘着白云的无限柔和天空长廊。 |
 
 ## 字体、门禁与双主题 Token
 
