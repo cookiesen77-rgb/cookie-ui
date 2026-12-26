@@ -36,14 +36,14 @@
 - `--shadow-disc: 0 12px 28px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.40)`
 - `--shadow-mini: 0 3px 8px rgba(0, 0, 0, 0.45)`
 
-## 3. 原创 5 张虚构光学唱片数据集
+## 3. 原创 5 张虚构超现实图盘唱片数据集
 
-全部 5 张唱片零外链图，采用 12 段 `conic-gradient(from 0deg, c0 0deg, c1 34deg, c2 64deg, c3 88deg, c1 118deg, c4 156deg, c0 184deg, c2 222deg, c3 254deg, c1 286deg, c4 326deg, c0 360deg)` 模拟拉丝光学高光，叠加同心微音轨纹路与内联几何 SVG 封面徽标（`viewBox="0 0 28 28"`）：
-0. **`Silver`** — `Glass Meridian` / `Kora Vane` / `03:42` / `accent: #6D7684` / `colors: [#2F343D, #D9DFE8, #6D7684, #F4F7FA, #3B414D]` / `sleeveBg: [#2A2F38, #596272]` / SVG：3 道错位同心半圆弧
-1. **`Cerulean`（默认加载）** — `Tidal Drift` / `Soren Hale` / `04:18` / `accent: #0284C7` / `colors: [#0B1F4B, #0284C7, #38BDF8, #1D4ED8, #064E74]` / `sleeveBg: [#082454, #0284C7]` / SVG：折射菱形棱镜（`polygon points="14,5 22.5,14 14,23 5.5,14"` 加十字轴线）
-2. **`Violet`** — `Nocturne Pulse` / `Mina Solis` / `03:55` / `accent: #7C3AED` / `colors: [#1E1548, #6D28D9, #A78BFA, #312E81, #4C1D95]` / `sleeveBg: [#231651, #6D28D9]` / SVG：双交叉倾斜椭圆星环与中心实圆
-3. **`Emerald`** — `Moss Telemetry` / `Lukas Vermeer` / `05:04` / `accent: #059669` / `colors: [#072E24, #059669, #6EE7B7, #065F46, #10B981]` / `sleeveBg: [#06372A, #059669]` / SVG：阶梯几何小方格矩阵
-4. **`Amber`** — `Solaris Tape` / `Nadia Okafor` / `04:29` / `accent: #D97706` / `colors: [#422006, #D97706, #FDE68A, #92400E, #F59E0B]` / `sleeveBg: [#4A2307, #D97706]` / SVG：8 向放射日晷短线与中心圆
+全部 5 张唱片盘面、底角缩略封套与托盘小碟均采用成系列的原创方形 AI 图盘素材（`<img>` 裁剪成圆并叠加半透明光学微音轨与中心主轴环），统一媒介为**俯拍定格动画微缩声音静物摄影**，居中放射构图、饱和单色哑光台面、零文字零水印：
+0. **`Silver`** — `Glass Meridian` / `Mireille Osei` / `03:42` / `accent: #6D7684`：拉丝锡灰底上由冰雕成的银色圆号，周围一圈悬浮水银珠
+1. **`Cerulean`（默认加载）** — `Tidal Drift` / `Taro Kanzaki` / `04:18` / `accent: #0284C7`：深蔚蓝底上的釉面陶瓷留声机喇叭，长出透明玻璃海葵与旋涡浪花
+2. **`Violet`** — `Nocturne Pulse` / `Bram Lindqvist` / `03:55` / `accent: #7C3AED`：深紫靛底上的丝绒紫蛾，双翼是雕刻小提琴涡卷，停在盘绕黄铜发条上
+3. **`Emerald`** — `Moss Telemetry` / `Paloma Echeverria` / `05:04` / `accent: #059669`：森林翡翠底上的复古绿色拨盘电话听筒，盘绕电话线上长满发光白蘑菇与卷蕨
+4. **`Amber`** — `Solaris Tape` / `Idris Al-Mansoor` / `04:29` / `accent: #D97706`：焦糖琥珀底上的蜂蜡磁带卷轴，绕出一圈圈蜂蜜丝带与风干柑橘月牙
 
 ## 4. 页面布局与精确几何（总高 370px，适配 `640×400` 封面无裁切）
 
