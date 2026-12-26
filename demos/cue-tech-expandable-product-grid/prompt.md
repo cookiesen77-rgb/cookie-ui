@@ -16,12 +16,12 @@
 2. **5 卡绝对定位变形 Bento 网格 `<section class="epg-grid">`（`position: relative; width: 100%`）**：
    - 桌面网格高度动态计算 `H = Math.max(520, Math.min(800, window.innerHeight - 100))`（`1440×900` 精确 `800px`，`1280×800` 精确 `700px`，`800×600` 适配 `500px`），卡间 `gap = 8px`。
    - 每张卡 `<article class="epg-card">`：`position: absolute; top: 0; left: 0; background: var(--epg-surface); border-radius: 20px; box-shadow: 0 0 0 6px var(--epg-bg); overflow: hidden; transition: transform 0.75s cubic-bezier(0.32,0.72,0,1), width 0.75s cubic-bezier(0.32,0.72,0,1), height 0.75s cubic-bezier(0.32,0.72,0,1), opacity 0.35s ease, visibility 0.35s ease;`
-   - **桌面 `All` 默认 5 卡排布**（`colW = (W - 16) / 3`, `rowH = (H - 8) / 2`；`1240×800` 下 `colW = 408`, `rowH = 396`）：
-     1. 左顶 `(0, 0, colW, rowH)`：**`Stone Carafe`** / `Objects` / `$220` — 哑光赤陶与暖砂双色柱形水瓶内联 SVG（配微弯提手、竖向细肋线、顶部椭口与软椭圆地面影）。
-     2. 中通高 `(colW + 8, 0, colW, H)`：**`Studio Suite`** / `Editions` / `$525`（规格 `Set A / Set B / Full`）— 居中柔和米灰石膏圆拱壁龛内联 SVG，搁板上错落摆放赤陶高瓶与圆黄铜镜，下方立着极简橡木圆凳。
-     3. 右顶 `(2 * (colW + 8), 0, colW, rowH)`：**`Linen Folio`** / `Editions` / `$45`（规格 `A5 / A4 / A3`）— 暖米白亚麻精装作品夹内联 SVG，封面中央嵌入陶土色圆徽，右侧配赤陶弹性绑带与微露内页。
-     4. 左底 `(0, rowH + 8, colW, rowH)`：**`Brass Loupe`** / `Objects` / `$120` — 45° 透视拉丝黄铜圆柱放大镜内联 SVG，滚花侧壁与顶部钴蓝折射渐变镜面。
-     5. 右底 `(2 * (colW + 8), rowH + 8, colW, rowH)`：**`Oak Stool`** / `Editions` / `$140`（规格 `Low / Mid / Tall`）— 极简白橡木圆面三/四腿矮凳内联 SVG，带榫点、细横撑与地面柔和椭影。
+   - **桌面 `All` 默认 5 卡排布**（`colW = (W - 16) / 3`, `rowH = (H - 8) / 2`；`1240×800` 下 `colW = 408`, `rowH = 396`）。5 张卡片内置同一系列的 120mm 中画幅超现实静物摄影（圆角画板裁切，统一斜射午后日光与哑光矿物灰泥背景，无白底商品图）：
+     1. 左顶 `(0, 0, colW, rowH)`：**`Cloud Carafe`** / `Objects` / `$220` — 哑光赤陶水壶立于洞石台面、壶嘴倾泻出一团洁白积云，背景石板蓝灰泥墙。
+     2. 中通高 `(colW + 8, 0, colW, H)`：**`Alcove Suite`** / `Editions` / `$525`（规格 `Set A / Set B / Full`）— 2:3 竖幅暖灰泥圆拱壁龛，迷你橡木阶梯通向洞石搁板，上方悬浮着装着金色雷雨云的玻璃球。
+     3. 右顶 `(2 * (colW + 8), 0, colW, rowH)`：**`Tide Folio`** / `Editions` / `$45`（规格 `A5 / A4 / A3`）— 微敞的亚麻精装书立在洞石上，书页间翻涌出细小碧蓝海浪与白沫，背景鼠尾草绿灰泥墙。
+     4. 左底 `(0, rowH + 8, colW, rowH)`：**`Eclipse Loupe`** / `Objects` / `$120` — 拉丝黄铜圆柱放大镜置于暖砂岩上，凸面镜片内显现日全食与深空星幕，背景浅陶红灰泥墙。
+     5. 右底 `(2 * (colW + 8), rowH + 8, colW, rowH)`：**`Moss Stool`** / `Editions` / `$140`（规格 `Low / Mid / Tall`）— 三腿白橡木圆凳立于洞石地面，木腿底部长出翠绿苔藓与细小白瓷蘑菇，背景暖赭石灰泥墙。
    - **过滤态**：`Objects` 将 `Stone Carafe` 与 `Brass Loupe` 平滑伸展为等宽两通高列（`gap = 8px`）；`Editions` 将 `Studio Suite`、`Linen Folio`、`Oak Stool` 排成等宽三通高列；非匹配卡淡隐。
    - **展开态（点击任意卡）**：
      - 选中卡平滑展大至左侧主槽 `(0, 0, W - railW - 8, H)`（桌面 `railW = 150px`，`1240×800` 下主卡精确 `1082×800`），插图向左侧轻移放大，右下角淡入详情块 `.epg-detail`（`width: 264px`，`h2` `29px/31.32px ls:-1.015px` + 灰色描述 + `Editions` 规格胶囊 + `#0071e3` `Add to Bag` 44px 胶囊钮 + 价格），右上角现 `40×40px` 圆形 `×` 关闭钮；
