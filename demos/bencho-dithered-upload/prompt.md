@@ -1,8 +1,8 @@
 # 有序抖动渐进显影上传卡（Dithered Upload）
 
-暖石膏工作室画布正中的圆角图片上传卡片（技法借鉴自 Bencho Finds · Dithered upload，原设计 Aadi）：空闲拖放区内置光标磁吸 4×4 Bayer 点阵场，拖入或点击上传后卡片切换为四阶段自上而下扫描线有序抖动显影（超粗 1-bit 黑白 → 6px 1-bit → 4px 四阶灰度 → 3px 亮度耦合彩色 Bayer 抖动 → 2px 精细彩抖 → 2× Retina 原图清晰显影），配底部 3 行 2px 微像素散裂边缘进度条与逆向粗抖动关闭消散；内建纯程序化 Canvas 2D 工作室静物画（石灰华石台、赤陶双枝瓶与墨绿釉面石球），同时支持拖放或选取真实本地图片实时显影。
+暖石膏工作室画布正中的圆角图片上传卡片（技法借鉴自 Bencho Finds · Dithered upload，原设计 Aadi）：空闲拖放区内置光标磁吸 4×4 Bayer 点阵场，拖入或点击上传后卡片切换为四阶段自上而下扫描线有序抖动显影（超粗 1-bit 黑白 → 6px 1-bit → 4px 四阶灰度 → 3px 亮度耦合彩色 Bayer 抖动 → 2px 精细彩抖 → 2× Retina 原图清晰显影），配底部 3 行 2px 微像素散裂边缘进度条与逆向粗抖动关闭消散；默认示例采用超现实中画幅工作室静物摄影（玻璃钟罩内的微缩雷雨云与长出红珊瑚的陶瓷蛋），同时支持拖放或选取真实本地图片实时显影。
 
-请产出**单个自包含 HTML 文件**（零外部依赖，仅允许 `<link>` 加载 Google Fonts，零外链图），严格还原以下精确构图、配色、程序化静物画几何、四阶段 Bayer 抖动算法与微像素进度条。
+请产出**单个自包含 HTML 文件**（零外部依赖，仅允许 `<link>` 加载 Google Fonts，零外链图），严格还原以下精确构图、配色、超现实静物图风格、四阶段 Bayer 抖动算法与微像素进度条。
 
 ---
 
@@ -44,23 +44,19 @@
   - 满铺 `<canvas class="dupl-dot-canvas">`（`PITCH = 7px`，常规 `1.5×1.5px` 微点，光标半径 `112px` 内以 `Math.pow(1 - dist/112, 1.25) * fieldStrength * 1.12 > (BAYER4[gy&3][gx&3] + 0.5)/16` 点亮 `2.5×2.5px` 锐利黑方点）。
   - 内缩 `8px` SVG 虚线框（`rx="11"`, `stroke-dasharray="6 6"`, `stroke-width="1.5"`）。
   - 居中 `44×44` 圆角 `12px` 白底图标盒（上传托盘箭头 SVG）、标题 `Drop an image to upload`（拖入变 `Drop to upload`，`500 15px/20px`）、副文案 `or browse · JPG, PNG or WEBP, up to 25 MB`（`400 12.5px/18px`）。
-  - 卡片正下方放置可拖拽/单击示例文件芯片 `.dupl-sample-chip`（`atelier-vessel-02.jpg · drag or click`，带 `26×26px` 缩略画布），在 `uploading` / `done` 态自动 `hidden`！
+  - 卡片正下方放置可拖拽/单击示例文件芯片 `.dupl-sample-chip`（`storm-bell-jar.jpg · drag or click`，带 `26×26px` 缩略图），在 `uploading` / `done` 态自动 `hidden`！
 - **上传中/完成态 `.dupl-active-view`**：
   - 顶部 `.dupl-media-wrap`：`width: 100%; height: 248px; border-radius: 14px; overflow: hidden;` 内嵌 `<canvas class="dupl-dither-canvas">`。
   - 底部 `.dupl-meta`：`padding: 14px 4px 4px;`
-    - 第一行 `.dupl-meta-top`（`display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px;`）：左文件名 `atelier-vessel-02.jpg`（`font: 500 13.5px/18px var(--dupl-mono); letter-spacing: -0.02em;`）；右上传中显示速率 `${speed} MB/s · ${remSec} s left`（`400 12.5px/18px var(--dupl-font)`, `tabular-nums`），完成态换为 `26×26px` 圆角 `7px` `×` 关闭钮。
+    - 第一行 `.dupl-meta-top`（`display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px;`）：左文件名 `storm-bell-jar.jpg`（`font: 500 13.5px/18px var(--dupl-mono); letter-spacing: -0.02em;`）；右上传中显示速率 `${speed} MB/s · ${remSec} s left`（`400 12.5px/18px var(--dupl-font)`, `tabular-nums`），完成态换为 `26×26px` 圆角 `7px` `×` 关闭钮。
     - 第二行 `.dupl-meta-sub`（`margin-top: 3px; min-height: 18px; display: flex; align-items: center; gap: 6px; font: 400 12.5px/18px var(--dupl-font);`）：上传中 `${sentMB} of 8.4 MB`；完成态鼠尾草绿 `13×13` 对勾 SVG + `Uploaded · 8.4 MB · 4032 × 2520`。
     - 第三行微像素进度条 `<canvas class="dupl-bar-canvas">`：`margin-top: 12px; width: 100%; height: 8px; display: block;`。
 
 ---
 
-## 3. 程序化工作室静物画（离屏 Retina `840×496`，下采样 `420×248`）
+## 3. 默认示例超现实静物摄影（离屏 Retina `840×496`，下采样 `420×248`）
 
-离屏画布 `HI_W = 840, HI_H = 496` 一次性绘制（下采样至 `LOGICAL_W = 420, LOGICAL_H = 248` 取 `sourcePixels`）：
-1. **墙面与桌面**：地平线 `horizonY = Math.round(H * 0.69)`（`342`）；墙面线性渐变 `(0,0)→(W,horizonY)` `#E7DACB → #D3C0AC (0.54) → #B49B85` + 右上角径向暖红晕 `(0.92W, 0.08H)` `rgba(164,112,86,0.34)→0`；桌面渐变 `#D7C7B7 → #C4B09C (0.55) → #AA927C` + 柔和地平过渡带。
-2. **左侧石灰华立方石台**：正面 `x ∈ [0.225W, 0.485W]`（`189..407`）、`y ∈ [0.448H, 0.838H]`（`222..416`），透视右侧宽 `dxSide = 28`、顶面偏移 `dyTop = -16`；向右投出柔和斜影，顶面 `#F7F4EE→#E5DFD5`，右侧面 `#CCC3B6→#B3A89A`，正面 `#F4F0E8 → #EAE4DA (0.65) → #DDD6CA`，顶沿 `2px` 柔和白高光与底沿接触阴影。
-3. **赤陶双枝瓶**：中心 `vcx = Math.round((px0+px1)*0.5 + 8)`（`306`）、瓶口 `rimY = Math.round(H * 0.145)`（`72`）、瓶底 `baseY = py0 - 4`（`218`），颈宽 `neckHW = 19`、口宽 `lipHW = 24`、腹宽 `bellyHW = 62`、足宽 `footHW = 35`、`neckY = rimY + 22`；瓶口伸出左右两根深褐弧形干枝（左支主干 `3.2px` + 分杈 `2.0px`，右支 `3.0px`）；瓶身横向曲面圆柱渐变 `#C56E49(0) → #DF8961(0.24) → #C46842(0.50) → #7A3820(0.78) → #642C18(0.93) → #854229(1)` + 左肩柔高光 + 瓶口深褐椭圆 `#431D10`（描边 `#D9845E`）。
-4. **右侧深墨绿釉面石球**：圆心 `scx = Math.round(W * 0.652)`（`548`）、`scy = Math.round(H * 0.692)`（`343`）、半径 `sr = Math.round(H * 0.114)`（`57`）；底部右向长柔影与锐利接触暗影，球面径向渐变从左上方 `(scx - 0.34sr, scy - 0.36sr)` `#72837B → #465750(0.24) → #222E29(0.58) → #131A17(0.88) → #1D2521` + 底部暖桌面反光。
+内容位使用 16:9 横版中画幅胶片静物摄影：暖米色灰泥墙面与斜射画廊日光下，一块温润石灰华方石台托着一只透明手工玻璃钟罩，钟罩内关着一团正在降下银白细雨并闪出微弱琥珀闪电的深青灰小乌云，右侧一枚裂口素白陶瓷蛋里长出鲜明朱红珊瑚枝。清晰明暗对比与暖米/深灰/朱红色相在四趟 Bayer 抖动显影中层次分明；同时为 `file://` 本地打开保留同源像素采样兜底，确保零跨域污染报错。
 
 ---
 
