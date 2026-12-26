@@ -19,16 +19,16 @@
 
 - 封面视口：`640×400`（缩放 2× 输出 `1280×800`）。
 - `.stage` 全屏居中（`min-height: 100svh; display: flex; align-items: center; justify-content: center; padding: 20px 16px; overflow: hidden;`）。
-- 外层定位容器 `.select-anchor`：**`width: min(284px, calc(100vw - 32px)); height: 264px; position: relative;`**。
-  - 固定总高 `264px`（触发钮 `44px` + 间距 `8px` + 菜单高 `212px`）使组件在 `640×400` 视口中精确垂直居中（触发钮顶边落在 `y = 68px`），确保 `1440×900`、`640×400` 与 `390×844` 均**零横向滚动**。
+- 外层定位容器 `.select-anchor`：**`width: min(352px, calc(100vw - 32px)); height: 320px; position: relative;`**。
+  - 固定总高 `320px`（触发钮 `54px` + 间距 `10px` + 菜单高 `256px`）使组件在 `640×400` 视口中精确垂直居中，确保 `1440×900`、`640×400` 与 `390×844` 均**零横向滚动**。
 - **胶囊触发钮 `.trigger-btn`**（`z-index: 20`，位于像素层之上保持白胶囊本体清晰）：
-  - `width: 100%; height: 44px; padding: 0 16px 0 18px; border-radius: 9999px; border: 1px solid var(--trigger-border); background: var(--surface); box-shadow: var(--trigger-shadow); display: flex; align-items: center; gap: 10px;`
-  - 左侧前缀 `.prefix`：`Tone`（`14px / 400`，`--fg-muted`）
-  - 中部值槽 `.value-slot`（`flex: 1; min-width: 0; height: 26px; display: flex; align-items: center; position: relative`）：内含 `.value-text`（`14px / 500 / ls -0.008em`，`--fg-primary`）与叠放其上的微型像素画布 `.label-burst-canvas`（`left: -4px; top: -2px; width: calc(100% + 8px); height: calc(100% + 4px); z-index: 25`）
-  - 右侧箭头 `.chevron`：`14×14` SVG（`M3.5 5.5 L7 9 L10.5 5.5`，`stroke-width: 1.75`），`aria-expanded="true"` 时 `rotate(180deg)`（`260ms cubic-bezier(0.22, 1, 0.36, 1)`）。
-- **下拉菜单卡片 `.menu-card`**（包裹于 `.menu-wrap`，`position: absolute; top: 52px; left: 0; width: 100%; z-index: 10`）：
-  - `border-radius: 16px; padding: 6px; background: var(--surface); border: 1px solid var(--menu-border); box-shadow: var(--menu-shadow);`
-  - **5 个选项行 `.option-row`**：每行 `height: 40px; padding: 0 12px; border-radius: 10px`（同心圆角 `16 - 6 = 10`），`font-size: 14px; font-weight: 400`，未选中字色 `--fg-secondary`，选中行 `aria-selected="true"` 为 `font-weight: 600`、`--fg-primary` 并于右侧显示 `14×14` 对勾 SVG（`M3 7.5 L6 10.5 L11.5 4.5`，`stroke-width: 1.85`）；悬停或键盘激活行背景 `--row-hover`。
+  - `width: 100%; height: 54px; padding: 0 20px 0 22px; border-radius: 9999px; border: 1px solid var(--trigger-border); background: var(--surface); box-shadow: var(--trigger-shadow); display: flex; align-items: center; gap: 12px;`
+  - 左侧前缀 `.prefix`：`Tone`（`17px / 400`，`--fg-muted`）
+  - 中部值槽 `.value-slot`（`flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; position: relative`）：内含 `.value-text`（`17px / 500 / ls -0.008em`，`--fg-primary`）与叠放其上的微型像素画布 `.label-burst-canvas`（`left: -4px; top: -2px; width: calc(100% + 8px); height: calc(100% + 4px); z-index: 25`）
+  - 右侧箭头 `.chevron`：`17×17` SVG（`M3.5 5.5 L7 9 L10.5 5.5`，`stroke-width: 1.75`），`aria-expanded="true"` 时 `rotate(180deg)`（`260ms cubic-bezier(0.22, 1, 0.36, 1)`）。
+- **下拉菜单卡片 `.menu-card`**（包裹于 `.menu-wrap`，`position: absolute; top: 64px; left: 0; width: 100%; z-index: 10`）：
+  - `border-radius: 20px; padding: 8px; background: var(--surface); border: 1px solid var(--menu-border); box-shadow: var(--menu-shadow);`
+  - **5 个选项行 `.option-row`**：每行 `height: 48px; padding: 0 14px; border-radius: 12px`（同心圆角 `20 - 8 = 12`），`font-size: 17px; font-weight: 400`，未选中字色 `--fg-secondary`，选中行 `aria-selected="true"` 为 `font-weight: 600`、`--fg-primary` 并于右侧显示 `17×17` 对勾 SVG（`M3 7.5 L6 10.5 L11.5 4.5`，`stroke-width: 1.85`）；悬停或键盘激活行背景 `--row-hover`。
 
 ---
 
@@ -50,7 +50,7 @@
 
 ## 4. 确定性 `4×4` 像素爆裂引擎（核心技法）
 
-在 `.select-anchor` 上叠加高 DPR 画布 `.burst-canvas`（`left: -76px; top: -54px; width: calc(100% + 152px); height: calc(100% + 108px); z-index: 15; pointer-events: none`），使用 `CELL = 4` CSS px 整数网格对齐渲染，所有噪声与随机值均由 **Mulberry32 确定性种子 `0x51A7F3C9`** 预生成（`64×64` 平滑 2D 值噪声 `noise2D` + `128×128` 单元哈希 `cellRand` 与选色哈希 `cellColorRand`）。
+在 `.select-anchor` 上叠加高 DPR 画布 `.burst-canvas`（`left: -80px; top: -54px; width: calc(100% + 160px); height: calc(100% + 108px); z-index: 15; pointer-events: none`），使用 `CELL = 5` CSS px 整数网格对齐渲染，所有噪声与随机值均由 **Mulberry32 确定性种子 `0x51A7F3C9`** 预生成（`64×64` 平滑 2D 值噪声 `noise2D` + `128×128` 单元哈希 `cellRand` 与选色哈希 `cellColorRand`）。
 
 ### 展开波（Opening，`duration: 620ms`，`p = easeOutCubic(t)`）
 1. **同步裁切菜单**：`revealDepth = clamp(p * 252 - 12, 0, 248)`，对 `.menu-card` 应用 `clip-path: inset(0px -36px <max(0, 212 - revealDepth)>px -36px)`（左右留 `-36px` 不裁切卡片阴影），使菜单从顶部随像素前沿下落逐行显现（在 `p = 0.58` 时 `revealDepth ≈ 134px`，清晰露出 `Prism Mist`、`Cinder Glow` 与半透现的 `Basalt Dusk`）。
