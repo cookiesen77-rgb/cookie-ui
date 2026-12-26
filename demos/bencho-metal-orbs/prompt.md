@@ -1,13 +1,13 @@
-# 暮色荒漠液态金属双球（Metal That Pools）
+# 暮色盐滩液态金属双球（Metal That Pools）
 
-全屏 100vw × 100vh 暮色荒漠实景上方的双液态金属/晶体液膜演示（技法参考 Bencho Finds · *Metal that pools*，原设计 Minsang Choi，`https://bencho.dev/finds/minsang-metal-orbs`，代码 100% 原创自写，MIT）：一颗冷冽钴青与一颗熔融琥珀金液态金属球悬浮于暮色荒漠山脊与沙丘摄影底图（`assets/desert-dusk.webp`）之前；全屏透明 WebGL2（GLSL 300 es，附 Canvas 2D 兜底）光线步进着色器实时渲染平滑最小值（`smin`）晶体液膜、色散折射与三维体积青金等离子反应核心，无任何外框、标题栏、斜体衬线副标题或 `<kbd>` 键帽提示条。
+全屏 100vw × 100vh 超现实暮色盐滩上方的双液态金属/晶体液膜演示（技法参考 Bencho Finds · *Metal that pools*，原设计 Minsang Choi，`https://bencho.dev/finds/minsang-metal-orbs`，代码 100% 原创自写，MIT）：一颗冷冽钴青与一颗熔融琥珀金液态金属球悬浮于超现实暮色黑曜石盐滩与巨型半埋石膏雕像手指摄影底图之前；全屏透明 WebGL2（GLSL 300 es，附 Canvas 2D 兜底）光线步进着色器实时渲染平滑最小值（`smin`）晶体液膜、色散折射与三维体积青金等离子反应核心，无任何外框、标题栏、斜体衬线副标题或 `<kbd>` 键帽提示条。
 
 ---
 
 ## 1. 构图与素材
 
 - **全屏电影感画幅**：`100vw × 100vh`（`100dvh`）铺满视口，零外围卡片边框、零 macOS 红绿灯、零文字说明栏。
-- **真实暮色荒漠底图**：`<img src="assets/desert-dusk.webp" alt="Twilight desert dunes and volcanic mountain ridge under a calm dusk sky">` 以 `object-fit: cover; object-position: center 52%` 铺满底层，同时上传至 WebGL2 `TEXTURE_2D`（同源 HTTP 下直接采样实景像素做色散折射，`file://` 受限时自动无缝降级为同色域暮色山脊与沙丘程序化环境折射，零报错）。
+- **超现实暮色盐滩底图**：全屏底图采用 16:9 蓝调暮色中画幅宽屏超现实摄影——无垠镜面黑曜石盐湖与暗沙之下，左下角静静破土而出三根风化的巨大古典白石膏雕像手指，指尖飘起微弱金雾，画面中央与右侧留出深邃开阔的靛蓝天际线与低矮暗山脊剪影承托正中双球；以 `object-fit: cover; object-position: center 52%` 铺满底层，并上传至 WebGL2 `TEXTURE_2D` 做真实色散折射（`file://` 下通过同源低分纹理兜底保持真实折射且零报错）。
 - **字体与命名**：
   - Google Fonts 静态字重：`Inter:wght@400;500;600`、`JetBrains+Mono:wght@400;500`（无衬线与等宽，零可变轴）。
   - 所有 CSS 类名前缀 `.mor-`，所有变量前缀 `--mor-`，包含 `[hidden] { display: none !important; }` 与 `/* tnum-checked: ... */`。
