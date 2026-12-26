@@ -9,9 +9,9 @@
 
 - Google Fonts `<link>`（带 `preconnect`、`display=swap`）：加载 `Inter:wght@400;500`。
 - 字体栈：`Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`，`body` 开启 `-webkit-font-smoothing: antialiased`。
-- 精确字号 / 字重 / 行高 / 字距（1440×900、400×250 封面与 390×844 一致）：
-  - 计数数字 `.lkh-digit`（`1`）：`30.4px` / `500` / `42.56px`（`1.4`）/ `normal` / `font-variant-numeric: tabular-nums`。
-  - 下方悬浮提示 `.lkh-tip`（未赞 `Love`，已赞 `Remove`）：`23.04px` / `500` / `27.648px`（`1.2`）/ `normal`。
+- 精确字号 / 字重 / 行高 / 字距（桌面与 `640×400` 封面一致，`≤480px` 等比收小）：
+  - 计数数字 `.lkh-digit`（`1`）：`68px` / `500` / `92px` / `normal` / `font-variant-numeric: tabular-nums`（窄屏 `46px / 62px`）。
+  - 下方悬浮提示 `.lkh-tip`（未赞 `Love`，已赞 `Remove`）：`42px` / `500` / `50px` / `normal`（窄屏 `28px / 34px`）。
 - 浅色主题（默认）：
   - 舞台背景 `#f4f4f5`；
   - 未赞心形色 `#5f5f66`；
@@ -25,10 +25,10 @@
 ## 结构与精确几何（1440×900 与 390×844 零横向滚动）
 
 - 全屏居中舞台 `.lkh-stage`：`min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: var(--stage-bg);`
-- 外包容器 `.lkh-wrap`：`position: relative; display: inline-flex; align-items: center; justify-content: center; font-size: 32px;`
+- 外包容器 `.lkh-wrap`：`position: relative; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 52px;`（让按钮与下方提示整体在视口中光学居中）。
 - 胶囊按钮 `<button class="lkh-btn" type="button" aria-pressed="false" aria-describedby="likeTip" aria-label="Love, 0 loves">`：
-  - `position: relative; height: 72px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--idle-fg); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: color 0.2s ease, transform 0.12s cubic-bezier(0.2, 0, 0, 1);`
-  - 精确宽度：未赞态 `72×72`（`16 + 40 + 16`），已赞态 `104.5×72`（`16 + 40 + 12.8 + 19.7 + 16`）。
+  - `position: relative; height: 162px; padding: 0 36px; border: 0; border-radius: 999px; background: transparent; color: var(--idle-fg); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: color 0.2s ease, transform 0.12s cubic-bezier(0.2, 0, 0, 1);`（`≤480px` 为 `height: 112px; padding: 0 24px;`）。
+  - 心形图标盒 `.lkh-icon` 为 `90×90px`（窄屏 `60×60px`），已赞态 `.lkh-count-wrap` 展开 `margin-left: 26px`（窄屏 `18px`），下方提示 `.lkh-tip` 位于 `top: calc(100% + 22px)`、`padding: 14px 28px`、`border-radius: 20px`。
   - 悬停（`@media (hover: hover) and (pointer: fine)`）、`.is-liked`、`.is-hovered` 或 `:focus-visible` 时，颜色切为 `var(--heart-fg)`；`:active` 时 `transform: scale(0.94)`。
 - 柔粉光晕 `.lkh-halo`（按钮第 1 个子元素，`aria-hidden="true"`）：
   - `position: absolute; inset: 0; border-radius: 999px; background: var(--halo-bg); opacity: 0; scale: 0.7; pointer-events: none; transition: opacity 0.22s ease, scale 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25);`
@@ -53,6 +53,6 @@
   - `?state=idle|liked|hover-idle|hover-liked`（默认 `liked`，无 `&static=1` 时加载 `450ms` 后自动从空心弹跳演示到已赞态；`hover-liked` 同时激活 `.is-liked` 与 `.is-hovered` 显示柔粉胶囊光晕、实心粉心、`1` 与下方深色 `Remove` 提示胶囊）；
   - `?static=1`（冻结入场动画直接落定终态）；
   - `?theme=light|dark`（可选覆盖主题）。
-- 封面截图配置：`400×250` 视口（`3.2×` → `1280×800`）+ `?state=hover-liked&static=1`。
+- 封面截图配置：`640×400` 视口（`2×` → `1280×800`）+ `?state=hover-liked&static=1`。
 
 English summary: a centered morphing pop-like pill button (`Inter` 400/500, light stage `#f4f4f5`, dark stage `#111113`). The button is `72px` tall with `0 16px` padding and `999px` radius (`72×72` idle circle, expanding smoothly via CSS Grid `0fr → 1fr` + `margin-left: 12.8px` over `0.34s cubic-bezier(0.22,1,0.36,1)` to `104.5×72` when liked). Inside sits a `40×40` heart icon box swapping a `#5f5f66` outline heart (`stroke-width: 1.9`) for a `#f5157a` filled heart that plays a `640ms` area-preserving squash-and-stretch pop keyframe, alongside a `30.4px/42.56px` `500` `tabular-nums` counter `1` that slides up in `0.38s`. On hover/focus (or `.is-hovered`), a `#fde3ee` pill halo scales from `0.7 → 1` (`0.32s cubic-bezier(0.2,0.9,0.3,1.25)`) behind the button and a `#1b1b1e` pill tooltip (`23.04px/27.648px`, `500`, `padding: 6.912px 13.824px`, `border-radius: 10.368px`, no arrow) appears `10px` below showing `Love` (idle) or `Remove` (liked). Supports interruptible clicks, keyboard activation + `Escape` tooltip dismiss, dark mode, reduced-motion fallback, and `?state=hover-liked&static=1` captured at `400×250`.
