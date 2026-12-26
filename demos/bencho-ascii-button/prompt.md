@@ -42,16 +42,16 @@
 
 - **舞台 `.asb-stage`**：`min-height: 100svh; width: 100%; display: grid; place-items: center; padding: 24px 16px; background: var(--asb-bg); overflow: clip;`
 - **包裹容器 `.asb-wrap`**：`position: relative; display: inline-flex; align-items: center; justify-content: center; isolation: isolate;`
-- **外层虹彩光晕容器 `.asb-aura`**：`position: absolute; inset: -24px; border-radius: 999px; pointer-events: none; z-index: 0; filter: blur(11px);`，内含铺满 `100% × 100%` 的 `<canvas class="asb-aura-canvas">`（扩展内边距 `auraPad = 24px`，宽 `btnW + 48`、高 `btnH + 48`）。
+- **外层虹彩光晕容器 `.asb-aura`**：`position: absolute; inset: -30px; border-radius: 999px; pointer-events: none; z-index: 0; filter: blur(13px);`，内含铺满 `100% × 100%` 的 `<canvas class="asb-aura-canvas">`（扩展内边距 `auraPad = 30px`，宽 `btnW + 60`、高 `btnH + 60`）。
 - **主胶囊按钮 `.asb-btn`**（`<button type="button">`）：
-  - `position: relative; z-index: 1; width: 308px; height: 92px; padding: 0 28px; border-radius: 999px; border: none; background: var(--asb-pill-bg); color: var(--asb-pill-fg); box-shadow: var(--asb-pill-shadow); overflow: hidden; cursor: pointer;`
+  - `position: relative; z-index: 1; width: 420px; height: 124px; padding: 0 36px; border-radius: 999px; border: none; background: var(--asb-pill-bg); color: var(--asb-pill-fg); box-shadow: var(--asb-pill-shadow); overflow: hidden; cursor: pointer;`
   - 伪元素 `::before` 绘制 `1px solid var(--asb-pill-border)` 胶囊细边（`z-index: 4`）；
   - `.is-pressed` 按压缩放 `transform: scale(0.97)`（`120ms cubic-bezier(0.22, 1, 0.36, 1)`）；`:focus-visible` 叠加 `0 0 0 3px var(--asb-bg), 0 0 0 5px var(--asb-focus)` 焦点环；
   - 内部由下至上三层：
     1. `<canvas class="asb-canvas">`（`position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1`）；
-    2. 文字保护暗核 `.asb-scrim`（`position: absolute; width: 214px; height: 54px; border-radius: 999px; z-index: 2; background: radial-gradient(ellipse at center, rgba(5, 5, 7, 0.94) 46%, rgba(5, 5, 7, 0.72) 72%, rgba(5, 5, 7, 0) 100%);`）；
-    3. 主文案 `<span class="asb-label">Start Building</span>`（`position: relative; z-index: 5; font: 500 26px/1 var(--asb-font); letter-spacing: -0.022em; color: #FFFFFF; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.65);`）。
-- **窄屏适配（`@media (max-width: 420px)`）**：按钮收缩为 `width: min(286px, calc(100vw - 48px)); height: 84px;`，文字 `23px`，暗核 `192×48px`，保证 `390×844` 零横向溢出。
+    2. 文字保护暗核 `.asb-scrim`（`position: absolute; width: 286px; height: 72px; border-radius: 999px; z-index: 2; background: radial-gradient(ellipse at center, rgba(5, 5, 7, 0.94) 46%, rgba(5, 5, 7, 0.72) 72%, rgba(5, 5, 7, 0) 100%);`）；
+    3. 主文案 `<span class="asb-label">Start Building</span>`（`position: relative; z-index: 5; font: 500 34px/1 var(--asb-font); letter-spacing: -0.022em; color: #FFFFFF; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.65);`）。
+- **窄屏适配（`@media (max-width: 480px)`）**：按钮收缩为 `width: min(312px, calc(100vw - 48px)); height: 92px;`，文字 `25px`，暗核 `210×54px`，保证 `390×844` 零横向溢出。
 
 ---
 
@@ -70,21 +70,21 @@
 
 ### B. 外层虹彩光晕 `.asb-aura-canvas`
 - 当 `energy > 0.004` 时，增益 `auraGain = (darkTheme ? 0.96 : 0.88) * energy`。
-- 沿胶囊轮廓均匀采样 `56` 个周长点 `(bx, by)`，对每点计算归一化坐标 `(nx, ny)` 与指针椭圆距 `distPtr = hypot((nx - px) * 1.15, (ny - py) * 0.65)`、`focus = smoothstep(0.92, 0.04, distPtr)`、`tail = 0.14 + 0.86 * focus^1.35`、`alpha = auraGain * tail * 0.42`，在 `(pad + bx, pad + by)` 绘制半径 `14 + focus * 13` 的三段径向渐变圆（中心 `alpha * 1.35`、中段 `0.55` 处 `alpha * 0.55`、外缘 `0`）。
-- 在离指针最近的胶囊边缘点叠加一枚半径 `34px` 的白芯光谱焦点光斑（`0`: `rgba(255,255,255, 0.55*auraGain)`、`0.35`: `focalRgb @ 0.52*auraGain`、`1`: 透明）。
+- 沿胶囊轮廓均匀采样 `56` 个周长点 `(bx, by)`，对每点计算归一化坐标 `(nx, ny)` 与指针椭圆距 `distPtr = hypot((nx - px) * 1.15, (ny - py) * 0.65)`、`focus = smoothstep(0.92, 0.04, distPtr)`、`tail = 0.14 + 0.86 * focus^1.35`、`alpha = auraGain * tail * 0.42`，在 `(pad + bx, pad + by)` 绘制半径 `18 + focus * 17` 的三段径向渐变圆（中心 `alpha * 1.35`、中段 `0.55` 处 `alpha * 0.55`、外缘 `0`）。
+- 在离指针最近的胶囊边缘点叠加一枚半径 `44px` 的白芯光谱焦点光斑（`0`: `rgba(255,255,255, 0.55*auraGain)`、`0.35`: `focalRgb @ 0.52*auraGain`、`1`: 透明）。
 
 ### C. 内层 ASCII 波浪矩阵与同源内轮廓 `.asb-canvas`
 1. 底色填充 `#050507`。当 `energy <= 0.004` 直接返回纯净纯黑胶囊。
 2. **内缘柔光**：沿胶囊周长采样 `44` 点，以 `rimAlpha = energy * (0.06 + 0.36 * focus^1.3)` 绘制半径 `20 + focus * 14` 的光谱径向柔光。
 3. **ASCII 点阵**：
    - 字符阶梯 `CHARS = [' ', '.', ':', '-', '=', '+', '*']`；
-   - 网格步长 `stepX = 7.5`、`stepY = 8.5`（居中排布于按钮内），字体 `500 8.5px "JetBrains Mono", ui-monospace, monospace`，居中对齐；
+   - 网格步长 `stepX = 9.5`、`stepY = 10.5`（居中排布于按钮内），字体 `500 10.5px "JetBrains Mono", ui-monospace, monospace`，居中对齐；
    - 跳过距胶囊内壁 `wallDepth < 3.2` 的点；
    - 双正弦波浪场：`wave = 0.5 + 0.35 * sin(col * 0.28 - t * 2.4 + sin(row * 0.55 + t * 1.1) * 1.4) + 0.15 * cos(col * 0.17 + row * 0.42 + t * 1.6)`；
    - 径向聚光 + 边缘余辉：`ellDist = hypot((nx - px) * 1.18, (ny - py) * 0.68)`、`spotCore = smoothstep(0.88, 0.06, ellDist)`、`edgeRing = smoothstep(26, 4, wallDepth) * 0.28`、`spot = max(0.22 * spotCore + 0.12, min(1, spotCore * 0.88 + edgeRing))`；
    - 文字暗核遮罩：`lx = (nx - 0.5) / 0.275`、`ly = (ny - 0.5) / 0.235`，当 `lx^2 + ly^2 < 1.65` 时按 `0.05 + 0.95 * smoothstep(0.42, 1.45, sqrt(lDist2))` 压暗字符透明度；
    - 字符索引：`floor(clamp(wave * (0.38 + 0.68 * spot) + rippleBoost * 0.45, 0, 0.999) * CHARS.length)`；透明度：`clamp(((wave * 0.78 + 0.22) * spot * energy + rippleBoost * 0.55) * textMask * smoothstep(3.0, 7.5, wallDepth) * 1.18, 0, 0.98)`；颜色取 `samplePalette(spectralCoord(nx, ny, px, py, t) + (wave - 0.5) * 0.06)` 并在波峰处轻微提白（`lift = clamp(spotCore * wave * 0.32 + rippleBoost * 0.45, 0, 0.55)`）。
-4. **分段光谱内描边**：沿缩进 `1px` 的胶囊内轮廓采样 `84` 段弧线，`lineWidth = 1.65`，每段按 `segAlpha = energy * (0.08 + 0.84 * focus^1.25)` 与 `spectralCoord` 着色，使胶囊边缘锋利透亮。
+4. **分段光谱内描边**：沿缩进 `1px` 的胶囊内轮廓采样 `84` 段弧线，`lineWidth = 2.1`，每段按 `segAlpha = energy * (0.08 + 0.84 * focus^1.25)` 与 `spectralCoord` 着色，使胶囊边缘锋利透亮。
 
 ---
 
