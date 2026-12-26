@@ -2,11 +2,11 @@
 
 > 技法参考 Bencho Block「Heat word」（https://bencho.dev/blocks/heat-word）：只借鉴「距离场融球 + 指针热力色带 + 按下换图形」的观感，代码与图形自写，MIT。
 
-做一个单文件 HTML（原生 WebGL，零依赖、无字体）：页面正中一块 `300×170` 的画布，平时是一组灰色圆点，指针停留的地方会「升温」。
+做一个单文件 HTML（原生 WebGL，零依赖、无字体）：页面正中一块 `min(520px, calc(100vw - 32px))`（宽高比 `300 / 170`，桌面约 `520×295`）的画布，平时是一组灰色圆点，指针停留的地方会「升温」。
 
 ## 结构
-- 背景浅色 `#f3f3f4`、深色 `#111113`；画布外包 `<button>`（`aria-label` 说明悬停升温、按下换图形），`border-radius: 12px`，`:focus-visible` 时 `2px` 主色描边、`outline-offset: 4px`；旁边一个 `aria-live` 的隐藏文本读出当前图形名。
-- 画布按 `min(2, devicePixelRatio)` 设置像素尺寸；片元着色器坐标换回 CSS px（左上为原点）。
+- 背景浅色 `#f3f3f4`、深色 `#111113`；画布外包 `<button>`（`aria-label` 说明悬停升温、按下换图形），`border-radius: 16px`，`:focus-visible` 时 `2px` 主色描边、`outline-offset: 4px`；旁边一个 `aria-live` 的隐藏文本读出当前图形名。
+- 画布按容器实际尺寸 × `min(2, devicePixelRatio)` 设置像素尺寸；片元着色器与指针坐标统一映射回 `300×170` 逻辑坐标系（左上为原点），兼顾高分屏清晰度与窄屏自适应。
 
 ## 图形（全部用距离场原语，最多 24 个）
 - 原语：胶囊 `sdCap(p, a, b, r)`（两端点相同即圆点）、圆环 `abs(|p−c| − R) − r`。

@@ -24,17 +24,17 @@ body {
 }
 .heat {
   display: block;
-  width: 300px;
-  height: 170px;
+  width: min(520px, calc(100vw - 32px));
+  aspect-ratio: 300 / 170;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: 16px;
   background: none;
   cursor: pointer;
   touch-action: none;
 }
 .heat:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
-.heat canvas { display: block; width: 300px; height: 170px; }
+.heat canvas { display: block; width: 100%; height: 100%; }
 .sr {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap;
@@ -43,7 +43,7 @@ body {
 </head>
 <body>
 <button class="heat" id="heat" type="button" aria-label="热感图形：悬停升温，按下换下一个图形" aria-describedby="shape-name">
-  <canvas id="cv" width="600" height="340"></canvas>
+  <canvas id="cv" width="1040" height="590"></canvas>
 </button>
 <p class="sr" id="shape-name" aria-live="polite"></p>
 <script>
@@ -137,7 +137,7 @@ vec3 ramp(float u) {
   return mix(c5, c6, (u - 0.88) / 0.12);
 }
 void main() {
-  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
+  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uRes * vec2(300.0, 170.0);
   float heat = 0.0;
   for (int j = 0; j < ${MAX_HEAT}; j++) {
     vec2 d = p - uHeat[j].xy;
@@ -191,8 +191,9 @@ const U = Object.fromEntries(['uRes', 'uScale', 'uA', 'uB', 'uHeat', 'uGrey', 'u
 let dpr = 1
 function resize() {
   dpr = Math.min(2, devicePixelRatio || 1)
-  cv.width = W * dpr
-  cv.height = H * dpr
+  const r = cv.getBoundingClientRect()
+  cv.width = Math.max(300, Math.round(r.width * dpr))
+  cv.height = Math.max(170, Math.round(r.height * dpr))
   gl.viewport(0, 0, cv.width, cv.height)
 }
 
@@ -282,13 +283,14 @@ const kick = () => { if (!raf) raf = requestAnimationFrame(tick) }
 
 btn.addEventListener('pointermove', (e) => {
   const r = cv.getBoundingClientRect()
-  pointer = { x: e.clientX - r.left, y: e.clientY - r.top }
+  pointer = { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }
   kick()
 })
 btn.addEventListener('pointerleave', () => { pointer = null; kick() })
 btn.addEventListener('click', nextShape)
 
 dark.addEventListener('change', draw)
+addEventListener('resize', () => { resize(); draw() })
 resize()
 
 // ?hot 定格：圆点阵左中部被指针捂了 1 秒的状态，供截图；点阵用固定种子，截图可复现
