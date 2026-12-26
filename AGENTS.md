@@ -42,5 +42,5 @@
 - 吸收外部来源只取判据和数值，不整段搬运；每个来源在 `sources/` 写声明、取用条目和落点，写完按 `sources/README.md` 的方法和原文逐句比对。
 - 改章节编号会让别处的 `§N` 引用漂移，门禁会拦；改完跑 `node scripts/check.mjs`，必要时带 `--repo` 检查项目层仓库。
 - 能写成脚本或 lint 的规则放进项目的设计巡检，skill 里只留指针。
-- demo 配图要奇异古怪、有艺术感、反常识：先定一个不可能的画面（谁变成了什么、什么放错了地方或尺度），再给整组定同一种媒介和色调；不用图库式的风景、旅行照和标准头像。参照 `demos/bencho-carousel/`、`demos/bencho-image-accordion/`。技术限额见 `demo-library.md` §4。
+- demo 配图要奇异古怪、有艺术感、反常识：先定一个不可能的画面（谁变成了什么、什么放错了地方或尺度），再给整组定同一种媒介和色调；不用图库式的风景、旅行照和标准头像。参照 `demos/bencho-carousel/`、`demos/bencho-image-accordion/`。图在 ego-browser 里用 Google Flow 生成（维护者账号已登录），`demo.json` 的 `assets.tool` 写 `Google Flow (<模型>)`，不用别的出图工具；技术限额见 `demo-library.md` §4。
 - skill 正文用中文；README 和 `demo.json` 中英双语。
