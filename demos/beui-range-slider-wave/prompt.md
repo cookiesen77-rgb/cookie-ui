@@ -27,13 +27,13 @@
 ## 3. 页面布局与精确几何
 
 - **居中舞台 `.wvs-stage`**：`min-height: 100vh; width: 100%; display: flex; align-items: center; justify-content: center; padding: 32px 24px; background: var(--bg); color: var(--fg); overflow-x: clip;`（`<= 479px`：`padding: 24px 16px;`）。
-- **主容器 `.wvs-shell`**：`width: 100%; max-width: 448px; min-width: 0; display: flex; flex-direction: column; gap: 8px;`
-- **顶部标签行 `.wvs-header`**：`display: flex; align-items: center; justify-content: space-between; font-size: 14px; line-height: 20px;`
+- **主容器 `.wvs-shell`**：`width: 100%; max-width: 520px; min-width: 0; display: flex; flex-direction: column; gap: 14px;`
+- **顶部标签行 `.wvs-header`**：`display: flex; align-items: center; justify-content: space-between; font-size: 18px; line-height: 24px;`
   - 左侧标题 `.wvs-label`：文案 `Gain`（`color: var(--muted-fg); font-weight: 400;`）
   - 右侧数值 `.wvs-value`：当前整数值，默认 `45`（`color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; /* tnum-checked: bare integer without comma or colon */`）
-- **声波轨道 `.wvs-track`**：`position: relative; display: flex; align-items: center; justify-content: space-between; gap: 4px; height: 80px; width: 100%; touch-action: none; user-select: none; cursor: grab;`（拖拽态 `data-dragging="true"` 切为 `cursor: grabbing;`）。
+- **声波轨道 `.wvs-track`**：`position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 152px; width: 100%; touch-action: none; user-select: none; cursor: grab;`（`≤479px` 为 `gap: 4px; height: 112px;`；拖拽态 `data-dragging="true"` 切为 `cursor: grabbing;`）。
 - **32 根声波柱 `.wvs-bar`**（索引 `i = 0..31`）：
-  - `height: 56px; flex: 1 1 0%; min-width: 2px; border-radius: 9999px; transform-origin: center center; transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1); will-change: transform;`
+  - `height: 124px; flex: 1 1 0%; min-width: 2px; border-radius: 9999px; transform-origin: center center; transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1); will-change: transform;`（`≤479px` 为 `height: 88px;`）
   - 已填充（`i <= Math.round(head)`）：`background-color: var(--primary);`
   - 未填充（`i > Math.round(head)`）：`background-color: var(--bar-unfilled);`
 - **全轨道滑块按钮 `.wvs-handle`**：
