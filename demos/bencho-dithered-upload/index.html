@@ -647,10 +647,12 @@ html, body {
     ctx.drawImage(img, dx, dy, dw, dh);
   }
 
+  let corsSpecimenImg = null;
+
   function loadDefaultSpecimen() {
     isCustomUpload = false;
     const applyPixels = (pixelImg, hiImg) => {
-      if (isCustomUpload) return;
+      if (isCustomUpload) return true;
       drawCover(hiCtx, hiImg || pixelImg, HI_W, HI_H);
       drawCover(loCtx, pixelImg, LOGICAL_W, LOGICAL_H);
       try {
@@ -673,26 +675,35 @@ html, body {
       fbImg.src = SPECIMEN_FALLBACK_URI;
     };
 
-    const onMainReady = () => {
-      if (isCustomUpload) return;
-      if (location.protocol === 'file:') {
-        // Draw crisp 2x original for final pass, sample pixels from same-origin data URI to avoid file:// taint
-        drawCover(hiCtx, specimenEl, HI_W, HI_H);
-        if (!sourcePixels) loadFallbackPixels();
-        else if (appState !== 'idle' && appState !== 'drag') renderDitherViewport();
-      } else {
-        if (!applyPixels(specimenEl, specimenEl)) loadFallbackPixels();
-      }
-    };
-
     if (location.protocol === 'file:') {
       loadFallbackPixels();
+      const onFileMainReady = () => {
+        if (isCustomUpload) return;
+        drawCover(hiCtx, specimenEl, HI_W, HI_H);
+        if (sourcePixels && appState !== 'idle' && appState !== 'drag') renderDitherViewport();
+      };
+      if (specimenEl && specimenEl.complete && specimenEl.naturalWidth) {
+        onFileMainReady();
+      } else if (specimenEl) {
+        specimenEl.addEventListener('load', onFileMainReady, { once: true });
+      }
+      return;
     }
-    if (specimenEl && specimenEl.complete && specimenEl.naturalWidth) {
-      onMainReady();
-    } else if (specimenEl) {
-      specimenEl.addEventListener('load', onMainReady, { once: true });
+
+    // Non-file origins (including cross-origin sandbox="allow-scripts" iframes): load via CORS anonymous Image
+    if (corsSpecimenImg && corsSpecimenImg.complete && corsSpecimenImg.naturalWidth) {
+      if (!applyPixels(corsSpecimenImg, corsSpecimenImg)) loadFallbackPixels();
+      return;
     }
+    corsSpecimenImg = new Image();
+    corsSpecimenImg.crossOrigin = 'anonymous';
+    corsSpecimenImg.onload = () => {
+      if (!applyPixels(corsSpecimenImg, corsSpecimenImg)) loadFallbackPixels();
+    };
+    corsSpecimenImg.onerror = () => {
+      loadFallbackPixels();
+    };
+    corsSpecimenImg.src = (specimenEl && specimenEl.getAttribute('src')) || 'assets/specimen.webp';
   }
 
   function paintProceduralStillLife() {
