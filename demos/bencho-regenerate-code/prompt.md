@@ -12,21 +12,21 @@
 ## 结构、尺寸与图标
 - 舞台：`min-height: 100svh; display: grid; place-items: center; padding: 24px 16px;`。
 - **主圆角条 `.code-pill`**：
-  - `height: 56px; padding: 0 10px 0 16px; border-radius: 16px; display: inline-flex; align-items: center; gap: 10px; position: relative; max-width: 100%; user-select: none;`
-  - 外壳通过内描边 + 轻投影与舞台区分，总宽随右侧复制钮弹簧宽度自然伸缩（空闲约 `280px`，复制展开约 `334px`）。
+  - `height: 80px; padding: 0 14px 0 22px; border-radius: 22px; display: inline-flex; align-items: center; gap: 14px; position: relative; max-width: 100%; user-select: none;`（`≤ 520px` 窄屏收缩至 `height: 54px; padding: 0 10px 0 14px; border-radius: 15px; gap: 8px;` 保证 `390px` 零横向溢出）
+  - 外壳通过内描边 + 轻投影与舞台区分，总宽随右侧复制钮弹簧宽度自然伸缩（桌面空闲约 `404px`，复制展开约 `480px`）。
 - **左侧验证码区 `.code-display`**：
-  - `position: relative; display: inline-flex; align-items: center; padding: 6px 8px; border-radius: 9px; margin-left: -4px; cursor: pointer;`
-  - **选中高亮底 `.code-highlight`**：`position: absolute; inset: 0; border-radius: 9px; background: var(--code-hl); transform-origin: left center; transform: scaleX(0); opacity: 0; pointer-events: none; z-index: 0;`。
-  - **字符行 `.code-chars`**：`position: relative; z-index: 1; display: inline-flex; align-items: center; font: 500 20px/24px 'Inter', system-ui, sans-serif; font-variant-numeric: tabular-nums;`
+  - `position: relative; display: inline-flex; align-items: center; padding: 9px 12px; border-radius: 13px; margin-left: -6px; cursor: pointer;`
+  - **选中高亮底 `.code-highlight`**：`position: absolute; inset: 0; border-radius: 13px; background: var(--code-hl); transform-origin: left center; transform: scaleX(0); opacity: 0; pointer-events: none; z-index: 0;`。
+  - **字符行 `.code-chars`**：`position: relative; z-index: 1; display: inline-flex; align-items: center; font: 500 29px/34px 'Inter', system-ui, sans-serif; font-variant-numeric: tabular-nums;`（窄屏 `19px/24px`）
     - 默认码 `K7M4-R9PX`（字符集 `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`，排除 `0/O/1/I`）。
-    - 8 个字符各自放入固定宽度槽 `.char-slot`（`width: 17px; height: 24px; display: inline-flex; align-items: center; justify-content: center;`），防止扰动换字时整条左右晃动。
-    - 中间连字符 `.code-dash`：`width: 14px; height: 24px; display: inline-flex; align-items: center; justify-content: center; font-weight: 400; color: var(--dash); transform: translateY(-0.5px);`（光学上提居中，不参与扰动）。
-- **右侧按钮组 `.actions`**：`display: inline-flex; align-items: center; gap: 4px; margin-left: 4px;`。
-  - 两颗原生 `<button type="button">` 均高 `36px`、`border-radius: 10px`、默认透明底、`color: var(--icon)`，`:focus-visible` 显示 `2px solid var(--focus)`、`outline-offset: 2px`，悬停切 `var(--btn-hover)`，按下 `scale(0.94)`。
-  - **刷新钮 `.btn-regen`**：固定宽 `36px`，内置 `16×16` 自绘顺时针单弧刷新 SVG（`viewBox="0 0 20 20"`, `fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"`：`M17.1 10a7.1 7.1 0 1 1-2.08-5.02L17.1 7` 与箭头 `M17.1 3.2V7h-3.8`）。
-  - **复制钮 `.btn-copy`**：`overflow: hidden; position: relative;`，宽度由弹簧驱动（空闲 `36px` ↔ 展开约 `90px`，以 `.copy-done.scrollWidth` 实测为准，并在 `document.fonts.ready` 后重测一次）：
-    - `.copy-idle`（`position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center;`）：`16×16` 自绘双叠矩形复制 SVG（`viewBox="0 0 20 20"`, `stroke-width="1.7"`：`rect x="7" y="7" width="9" height="9" rx="2"` + `M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2`）。
-    - `.copy-done`（`display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 12px; white-space: nowrap; font: 500 13.5px/18px 'Inter', system-ui, sans-serif; letter-spacing: -0.01em; color: var(--ink);`）：文字 `Copied` + `14×14` 对勾 SVG（`viewBox="0 0 14 14"`, `stroke-width="1.75"`, `M2.5 7.5 L5.6 10.6 L11.5 3.8`，`pathLength="14"`，光学微调 `translateY(0.25px)`）。
+    - 8 个字符各自放入固定宽度槽 `.char-slot`（桌面 `24×34px`、窄屏 `16×24px`），防止扰动换字时整条左右晃动。
+    - 中间连字符 `.code-dash`：桌面 `20×34px`（窄屏 `12×24px`），`font-weight: 400; color: var(--dash); transform: translateY(-0.7px);`（光学上提居中，不参与扰动）。
+- **右侧按钮组 `.actions`**：`display: inline-flex; align-items: center; gap: 6px; margin-left: 6px;`。
+  - 两颗原生 `<button type="button">` 均高 `52px`、`border-radius: 14px`（窄屏 `36px / 10px`）、默认透明底、`color: var(--icon)`，`:focus-visible` 显示 `2px solid var(--focus)`、`outline-offset: 2px`，悬停切 `var(--btn-hover)`，按下 `scale(0.94)`。
+  - **刷新钮 `.btn-regen`**：固定宽 `52px`（窄屏 `36px`），内置 `23×23`（窄屏 `16×16`）自绘顺时针单弧刷新 SVG。
+  - **复制钮 `.btn-copy`**：`overflow: hidden; position: relative;`，宽度由弹簧驱动（空闲读 `.btn-regen` 实测宽 `52px` ↔ 展开以 `.copy-done.scrollWidth` 实测约 `124px` 为准，并在 `document.fonts.ready` 与 `resize` 后重测）：
+    - `.copy-idle`：`23×23`（窄屏 `16×16`）自绘双叠矩形复制 SVG。
+    - `.copy-done`：`gap: 7px; padding: 0 16px; white-space: nowrap; font: 500 19px/24px 'Inter', system-ui, sans-serif;`（窄屏 `13.5px/18px`）：文字 `Copied` + `19×19`（窄屏 `14×14`）对勾 SVG（`pathLength="14"`）。
 
 ## 双主题精确配色
 - **浅色主题**：
