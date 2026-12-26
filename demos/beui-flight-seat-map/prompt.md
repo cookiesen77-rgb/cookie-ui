@@ -44,8 +44,8 @@
 - 紧急出口排：`[4]`。两个绿色发光条（`width: 6px; height: 44px; border-radius: 9999px; background: color-mix(in oklab, var(--success) 80%, transparent); box-shadow: 0 0 10px color-mix(in oklab, var(--success) 60%, transparent)`）**必须作为 `.cabin-row[data-row="4"]` 的子元素**定位：`position: absolute; top: 30px`（该排 `padding-top: 26px` 再加 `4px`），`left: -20px` 与 `right: -20px`——因为 `.cabin-grid` 嵌在 `.hull` 的 `padding: 68px 30px` 内，`-20px` 恰好把 6px 绿条落在 `.hull` 左右内边距区间中（距机身外框内缩 `10px`，紧贴 `4A` 左 / `4F` 右），切勿放到 `.hull` 外部。
 - 已占座位（16 个）：`["1A", "2E", "3C", "4F", "5A", "5B", "6E", "7C", "7D", "8F", "9B", "10A", "10E", "11C", "12D", "12F"]`。
 - 乘客列表（中性姓名）：
-  - `p1`：`Elena Vance`（首字母 `EV`），默认座位 `"3B"`
-  - `p2`：`Nolan Reed`（首字母 `NR`），默认座位 `null`
+  - `p1`：`Sabine Lindner`（首字母 `SL`），默认座位 `"3B"`
+  - `p2`：`Dario Ferretti`（首字母 `DF`），默认座位 `null`
 - 当前激活乘客默认取首位未选座乘客（`p2`），若传入 `?active=p1` 或 `?active=p2` 则按参数激活；支持 `?seats=3B,4D` 覆写初始座位、`?settled` 跳过入场直接落地、`?tip=3B` 固定展示对应座位提示卡。
 
 ## 3D 客舱几何、DOM 层级与精确垂直间距
@@ -89,7 +89,7 @@
 ## 图例、乘客汇总卡与悬浮提示
 - **底部图例**：居中横排换行（`gap: 6px 12px; font-size: 12px; color: var(--muted-fg)`），依次列出 `Premium`、`Extra legroom`、`Standard`、`Selected`、`Taken` 5 枚 `12×12` `border-radius: 4px` 色块。
 - **右侧乘客汇总卡**：`border-radius: 16px; border: 1px solid var(--border-strong); background: var(--bg); overflow: hidden;`：
-  - 每位乘客一行高 `56px`（行间 `1px solid var(--border)`），激活行底色 `color-mix(in oklab, var(--primary) 6%, transparent)`：左侧 `28×28` 首字母圆标（激活态 `--primary` 反白，非激活 `--muted`）、中间姓名（`14px / 500`）与副文案（已选显示 `"Middle, Extra legroom"`，未选且激活显示 `"Pick a seat for Nolan"`，否则 `"No seat yet"`）、右侧座位号（`14px / 600 / tabular-nums`）与价格（`12px / tabular-nums / --muted-fg`）及 `28×28` 圆形 `×` 清除按钮。
+  - 每位乘客一行高 `56px`（行间 `1px solid var(--border)`），激活行底色 `color-mix(in oklab, var(--primary) 6%, transparent)`：左侧 `28×28` 首字母圆标（激活态 `--primary` 反白，非激活 `--muted`）、中间姓名（`14px / 500`）与副文案（已选显示 `"Middle, Extra legroom"`，未选且激活显示 `"Pick a seat for Dario"`，否则 `"No seat yet"`）、右侧座位号（`14px / 600 / tabular-nums`）与价格（`12px / tabular-nums / --muted-fg`）及 `28×28` 圆形 `×` 清除按钮。
   - 底栏 `padding: 10px 12px; border-top: 1px solid var(--border);`，左侧 `Total`，右侧美元汇总（`600 / tabular-nums`，如 `$39`）。
 - **悬浮/聚焦提示卡（`role="tooltip"`）**：锚定于座位上方 `14px`（带朝下小三角并自动视口防裁切），圆角 `12px`、发丝边 `--border-strong`、柔和影、内边距 `8px 12px`，首行左 `Seat 3B`（600）右价格/乘客名/`Taken`，次行 `Middle · Extra legroom`。
 
