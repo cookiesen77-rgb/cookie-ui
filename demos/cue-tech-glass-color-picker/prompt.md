@@ -30,16 +30,16 @@
 - `:focus-visible` 焦点环：`outline: 2px solid #6c8cff; outline-offset: 2px;`。
 - 凡开启 `font-variant-numeric: tabular-nums` 的非等宽规则体，均加注释 `/* tnum-checked: Inter tabular-nums 冒号间隔正常无撑开 */`。
 
-## 布局与精确几何（`960×600` 封面与 `1440×900` / `390×844` 零溢出）
+## 布局与精确几何（`800×500` 封面与 `1440×900` / `390×844` 零溢出）
 
-- 舞台 `.gcp-backdrop`：`min-height: 100dvh; width: 100%; background: var(--page-bg); display: grid; place-items: center; padding: 24px 16px; box-sizing: border-box;`（`@media (max-width: 520px)`：`padding: 12px 16px 28px; align-items: start;`，确保 `390×844` 零横向溢出）。
-- 外壳 `.gcp-wrap`：`position: relative; width: 100%; display: flex; justify-content: center; padding: 40px 0;`（不按视口高度缩放 padding；在 `960×600` 下卡片顶边位于 `y = 64px`，底边至 `599px`）。
-- 动画舞台 `.gcp-stage`：`position: relative; width: min(352px, 100%); height: 535px; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);`
+- 舞台 `.gcp-backdrop`：`min-height: 100dvh; width: 100%; background: var(--page-bg); display: grid; place-items: center; padding: 12px 16px; box-sizing: border-box;`（`@media (max-width: 520px)`：`padding: 12px 16px 28px; align-items: start;`，确保 `390×844` 零横向溢出）。
+- 外壳 `.gcp-wrap`：`position: relative; width: 100%; display: flex; justify-content: center; padding: 12px 0;`。
+- 动画舞台 `.gcp-stage`：`position: relative; width: min(392px, 100%); height: 472px; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);`
   - 收起态：`transform: translate3d(0, 0, 0)`；卡片通过 `clip-path: inset(0 var(--pill-side) calc(100% - 40px) var(--pill-side) round 20px)` 裁成居中 `40px` 高胶囊（`--pill-side` 动态等于 `(cardWidth - pillWidth) / 2`）。
   - 展开态（`.is-open`）：
-    - 桌面（`> 520px`）：`transform: translate3d(67px, 0, 0)`；色滴位于卡片左侧 `left: -134px; top: -21px; width: 108px; height: 108px;`（与卡片间隔 `26px`，整组宽 `486px` 精确水平居中）。
+    - 桌面（`> 520px`）：`transform: translate3d(70px, 0, 0)`；色滴位于卡片左侧 `left: -140px; top: -12px; width: 112px; height: 112px;`（与卡片间隔 `28px`，整组宽 `532px` 水平居中撑满 `800×500` 封面）。
     - 窄屏（`≤ 520px`）：`transform: translate3d(0, 122px, 0)`；色滴位于卡片上方 `left: 26px; top: -116px; width: 88px; height: 88px;`。
-- 毛玻璃卡片 `.gcp-card`：`width: 100%; height: 535px; border-radius: 17px; background: var(--card); backdrop-filter: blur(28px) saturate(1.7); box-shadow: inset 0 0 0 0.5px var(--edge), inset 0 1px 0 rgba(255, 255, 255, 0.07); transition: clip-path 0.45s cubic-bezier(0.22, 1, 0.36, 1);`，展开时 `clip-path: inset(0px round 17px)`。
+- 毛玻璃卡片 `.gcp-card`：`width: 100%; height: 472px; border-radius: 17px; background: var(--card); backdrop-filter: blur(28px) saturate(1.7); box-shadow: inset 0 0 0 0.5px var(--edge), inset 0 1px 0 rgba(255, 255, 255, 0.07); transition: clip-path 0.45s cubic-bezier(0.22, 1, 0.36, 1);`，展开时 `clip-path: inset(0px round 17px)`。
 - 卡片内区 `.gcp-body`（`padding: 14px`，内宽 `324px`），从上到下严格对应：
   1. **顶栏 `.gcp-head`**（`gap: 11px; padding-bottom: 12px`）：左侧 `38×38` 圆角 `10px` 色块钮（中心 `12×12` 当前色圆点；右下 `right: -4px; bottom: -4px` 叠 `16×16` 圆形编辑徽标 `#1c1c1f` 配 `0 0 0 1.5px var(--ring)` 与 `8×8` 白色铅笔 SVG）+ 右侧可编辑名称 `<input>`（高 `24px`，默认 `Accent color`）。
   2. `0.5px` 发丝线 `<hr>`。
@@ -65,6 +65,6 @@
 
 - **SVG 粘连色滴**：隐藏 `<svg>` 内定义 `#gcp-goo`（`feGaussianBlur stdDeviation="10"` + `feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"`）；展开/收起过渡期间在 `.gcp-goo` 上启用滤镜，主球沿 `0.9s cubic-bezier(0.55, 0, 0.2, 1)` 牵丝脱出至目标坐标，落稳后显示可点击 `.gcp-drop` 球体（`box-shadow: inset 0 2px 1px rgba(255,255,255,0.35), inset 0 0 0 0.5px rgba(255,255,255,0.25), inset 0 -12px 20px rgba(0,0,0,0.16)`，文字按亮度自动取 `#111111` 或 `#FFFFFF`，点击复制 hex）。
 - **交互与键盘**：支持点击胶囊开合、点色板、拖拽/键盘（`ArrowLeft/Right`/`PageUp/Down`/`Home/End`）调三滑块、手动编辑名称与 Hex/数值框、`Reset` 还原、`Copy`/`Copy CSS` 复制、`Escape` 收起归还焦点；`prefers-reduced-motion: reduce` 禁用过渡与粘连滤镜。
-- **URL 定格参数**：`?open=1`、`?swatch=0..9`、`?hex=8997FC`、`?theme=light|dark`、`?card=light`、`?static=1`（首帧直接落稳）。封面截取采用 `960×600` + `?open=1&static=1`。
+- **URL 定格参数**：`?open=1`、`?swatch=0..9`、`?hex=8997FC`、`?theme=light|dark`、`?card=light`、`?static=1`（首帧直接落稳）。封面截取采用 `800×500`（`@1.6x` 输出 `1280×800`）+ `?open=1&static=1`。
 
 English summary: a frosted glass color picker card (`Inter` 400/500/600) on a neutral `#f3f3f2` (light) / `#141416` (dark) backdrop. At rest it clips into a `40px` pill (`Accent color #8997FC`); clicking expands the `352×535px` dark translucent glass card (`rgba(34,34,38,0.95)`, `backdrop-filter: blur(28px) saturate(1.7)`, `border-radius: 17px`) while shifting right `+67px` on desktop (`+122px` down on `≤520px`) as a `108×108px` (`88×88px` mobile) glossy color orb separates via an SVG gooey metaball filter (`feGaussianBlur` + `feColorMatrix`), revealing contrast-adaptive `Aa` (`22px 600`) and `#8997FC` (`11px`). Inside (`padding: 14px`): `38×38` swatch tile with edit badge + editable name input, 10 circular `19px` preset swatches (`#8997FC` active with double ring), `28px` hex input with Copy button, three `26px` pill HSL sliders (`Hue` 233° Periwinkle, `Saturation` 95% Vivid, `Lightness` 76%) with `±` buttons, clipped gradient fill, 5 subtle right-side dots, and a `5×16px` white bar thumb, live WCAG 2.1 Contrast section (`On white 2.7 : 1 too low`, `On black 7.9 : 1 AAA`, `Text color Black` with `/* tnum-checked */`), and footer with `Reset`, `Copy CSS`, and `Done`. Supports full keyboard navigation, `Escape` close, `prefers-reduced-motion`, zero overflow at `390×844`, and `?open=1&static=1` captured at `960×600`.
