@@ -1,6 +1,6 @@
 # 天文锁屏行星滑动选择器（Astronomy Lock-Screen Planet Swipe）
 
-原生单文件 HTML/CSS/JS 实现（除 Google Fonts `Inter` 外零外部依赖），参考 `21ar/open-ui` 条目 `shots/1881` 的极简天文锁屏壁纸自定义交互独立原创编写，搭配 `assets/planet-1.webp`–`planet-4.webp` 四张纯黑底高精度行星摄影素材（Mercury / Mars / Saturn / Europa）。
+原生单文件 HTML/CSS/JS 实现（除 Google Fonts `Inter` 外零外部依赖），参考 `21ar/open-ui` 条目 `shots/1881` 的极简天文锁屏壁纸自定义交互独立原创编写，搭配四张纯黑底微距雕塑摄影风格的反常识天体素材（金缮白瓷松树球 `Kintsugi` / 陶土珊瑚球 `Terracotta` / 黄铜钟表齿轮土星 `Clockwork` / 冰蓝吹制玻璃帆船球 `Glacier`，统一纯黑 `#000000` 虚空底、左侧月牙强侧逆光、1:1 正方形、零星空噪点与文字）。
 
 ## 1. 视觉与双主题规范
 
@@ -12,8 +12,8 @@
 
 - **顶栏**：左上 `Cancel` 与右上 `Add` 半透明微胶囊（`12px`，`rgba(255,255,255,0.14)`）。
 - **自定义细线框**：`Thu Feb 5` 日期细线框、`2:06` 矿物色调半透明大时钟（`Inter 700 82px`，`tabular-nums` + 微弱矿物描边）、`⊕ ADD WIDGETS` 细线槽；行星顶部自然微叠于 `ADD WIDGETS` 细线框后方形成景深层次。
-- **主星体画布**：4 张纯黑底行星 `<img>` 以 `mix-blend-mode: lighten` 无缝融入 `#000000` 深空，零星空噪点、零 HUD 遥测文案。
-- **底部静默控制栏**：左右圆形半透明手电筒与相机图标（可切换 `aria-pressed`），中间居中显示当前星体名称（`Mercury` / `Mars` / `Saturn` / `Europa`），下方 4 枚 `5px` 分页圆点。
+- **主星体画布**：4 张纯黑底超现实雕塑天体 `<img>` 以 `mix-blend-mode: lighten` 无缝融入 `#000000` 深空，零星空噪点、零 HUD 遥测文案。
+- **底部静默控制栏**：左右圆形半透明手电筒与相机图标（可切换 `aria-pressed`），中间居中显示当前星体名称（`Kintsugi` / `Terracotta` / `Clockwork` / `Glacier`），下方 4 枚 `5px` 分页圆点。
 
 ## 3. 弹簧手势与零空转门禁
 
