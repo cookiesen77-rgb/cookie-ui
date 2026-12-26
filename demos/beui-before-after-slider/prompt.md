@@ -27,9 +27,9 @@
 
 - **居中舞台 `.bas-stage`**：`min-height: 100vh; width: 100%; display: flex; align-items: center; justify-content: center; padding: 24px;`（`<= 480px` 缩至 `16px`）。
 - **对照主视口 `.bas-frame`**：`position: relative; isolation: isolate; width: min(860px, 90vw); aspect-ratio: 3 / 2; overflow: hidden; border-radius: 18px;`（`<= 480px` 为 `14px`），`background: var(--bas-frame-bg); box-shadow: var(--bas-frame-shadow); touch-action: pan-y; cursor: ew-resize;`（拖拽态 `data-dragging="true"` 切 `cursor: grabbing`）。
-  - **双层像素对齐实景与蓝图（`1248×832` WebP，原比例 3:2）**：
-    - 底层 `.bas-layer-after`：`assets/after.webp`（地中海蔚蓝晴空下阳光照射的赤陶混凝土庭院拱门、镜面悬浮球与倒影水池摄影）。
-    - 上层 `.bas-layer-before`：`assets/before.webp`（同一视角的深靛蓝晒建筑制图蓝图），通过动态 `clip-path` 随分割线同步弯曲裁切。
+  - **双层像素对齐超现实实景与蓝图（3:2 比例 WebP 原创配图）**：
+    - 底层 `.bas-layer-after`：中画幅胶片质感的超现实建筑摄影——暖砂岩浸水新古典柱廊与拱门正中悬浮着一只巨型白瓷茶杯，向镜面浅水倾泻金色午后积云瀑布，对称构图、克制日影、无文字水印。
+    - 上层 `.bas-layer-before`：与底层同一机位、建筑线条和茶杯云瀑轮廓像素级对齐的普鲁士深靛蓝晒建筑制图蓝图（细白线稿与建筑排线），通过动态 `clip-path` 随分割线同步弯曲裁切。
     - 两张 `<img>` 均设 `width: 100%; height: 100%; object-fit: cover; display: block; draggable="false"` 及完整语义 `alt`。
   - **浮动半透明角标 `.bas-badge`**（`top: 14px`，左 `left: 14px` `"Blueprint"`，右 `right: 14px` `"Photograph"`）：`height: 26px; padding: 0 11px; border-radius: 9999px; background: rgba(10, 14, 22, 0.46); border: 1px solid rgba(255, 255, 255, 0.14); color: #ffffff; font-size: 12px; font-weight: 500; backdrop-filter: blur(8px);`。
     - 随分割线位置 `p` 平滑渐隐：左标 `opacity = clamp((p - 8) / 14, 0, 1)`，右标 `opacity = clamp((92 - p) / 14, 0, 1)`。
