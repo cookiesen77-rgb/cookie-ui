@@ -27,9 +27,9 @@
 ## 3. 页面布局、精确几何与中性动作
 
 - 居中舞台 `.lam-stage`：`position: relative; min-height: 100vh; width: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: var(--bg); color: var(--fg); font-family: var(--font-sans); overflow: hidden;`
-- 居中画框 `.lam-canvas`：`position: relative; width: 100%; max-width: 480px; height: 320px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 24px;`
-- 顶部状态提示 `.lam-status`（`aria-live="polite"`）：`position: absolute; top: 16px; left: 0; right: 0; margin: 0; text-align: center; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--muted-fg);`，默认文案 `Pick an action`。
-- **菜单根节点 `.lam-root`**：`position: relative; isolation: isolate; display: inline-flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none;`
+- 居中画框 `.lam-canvas`：`position: relative; width: 100%; max-width: 520px; height: 368px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 16px;`
+- 顶部状态提示 `.lam-status`（`aria-live="polite"`）：`position: absolute; top: 6px; left: 0; right: 0; margin: 0; text-align: center; font-size: 16px; line-height: 22px; font-weight: 400; color: var(--muted-fg);`，默认文案 `Pick an action`。
+- **菜单根节点 `.lam-root`**：`position: relative; isolation: isolate; display: inline-flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none;`
 - **液态元球滤镜层 `.lam-goo`**（`aria-hidden="true"`）：
   - `position: absolute; inset: -32px; z-index: -1; pointer-events: none; filter: url(#lam-goo-filter);`（`GOO_PAD = 32` 避免高斯模糊边缘被裁切）。
   - 内联隐藏 `<svg width="0" height="0">` 定义滤镜 `#lam-goo-filter`（`x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"`）：
@@ -38,12 +38,12 @@
     - `<feComposite in="SourceGraphic" in2="goo" operator="atop" />`
   - 内部放置 1 枚 `.lam-disc`（与触发钮完全重合的圆形液态母体，`border-radius: 9999px; background: var(--primary);`）及 4 枚 `.lam-blob`（`position: absolute; inset: 0; visibility: hidden;`）。
 - **圆形触发钮 `.lam-trigger`**（DOM 排在列表之前确保 Tab 顺序，视觉借 `order: 2` 位于列表下方）：
-  - `pointer-events: auto; position: relative; order: 2; width: 44px; height: 44px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 9999px; background: var(--primary); color: var(--primary-fg); cursor: pointer; outline: none;`
+  - `pointer-events: auto; position: relative; order: 2; width: 56px; height: 56px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 9999px; background: var(--primary); color: var(--primary-fg); cursor: pointer; outline: none;`
   - `:focus-visible`：`box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-ring);`
-  - 内部 `16×16` 加号 SVG（`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="1.75"`, `stroke-linecap="round"`, `stroke-linejoin="round"`, `<path d="M5 12h14"/><path d="M12 5v14"/>`），展开态经 `300ms cubic-bezier(0.16, 1, 0.3, 1)` 旋转 `45deg` 成为 `×`（`prefers-reduced-motion: reduce` 下改切换静态 `×` SVG）。
-- **动作列表 `.lam-list`**（`order: 1`，右对齐 `align-items: flex-end`，`gap: 10px`，常驻布局以便 `ResizeObserver` 测量，收起态挂 `inert` 且 `pointer-events: none`，展开态移去 `inert` 且 `pointer-events: auto`）：
+  - 内部 `22×22` 加号 SVG（`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="1.75"`, `stroke-linecap="round"`, `stroke-linejoin="round"`, `<path d="M5 12h14"/><path d="M12 5v14"/>`），展开态经 `300ms cubic-bezier(0.16, 1, 0.3, 1)` 旋转 `45deg` 成为 `×`（`prefers-reduced-motion: reduce` 下改切换静态 `×` SVG）。
+- **动作列表 `.lam-list`**（`order: 1`，右对齐 `align-items: flex-end`，`gap: 12px`，常驻布局以便 `ResizeObserver` 测量，收起态挂 `inert` 且 `pointer-events: none`，展开态移去 `inert` 且 `pointer-events: auto`）：
   - 4 枚动作胶囊 `.lam-pill`（自上而下，右对齐堆叠在触发钮正上方）：
-    - `position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 0; border-radius: 9999px; background: transparent; color: var(--fg); font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; white-space: nowrap; cursor: pointer; outline: none;`
+    - `position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 22px; border: 0; border-radius: 9999px; background: transparent; color: var(--fg); font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 400; white-space: nowrap; cursor: pointer; outline: none;`
     - `:focus-visible`：`box-shadow: 0 0 0 2px var(--focus-ring);`
     - 双层背景容器（按压果冻缩放外层 `.lam-press-layer` 与落定果冻缩放内层 `.lam-surface-layer` 相乘，图标与文字不缩放不变形）：
       - `.lam-surface-layer`：`position: absolute; inset: 0; border-radius: 9999px; border: 1px solid var(--border-strong); background: var(--bg); transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);`，细指针悬停切 `background: var(--muted)`。
