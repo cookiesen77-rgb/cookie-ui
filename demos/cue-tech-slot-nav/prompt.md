@@ -6,12 +6,12 @@
 
 ## 布局与尺寸
 - 页面背景：浅色 `#f3f3f2`、深色 `#111112`（`prefers-color-scheme: dark`）；`min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px`。
-- 导航容器：`<nav aria-label="Primary navigation">`，横向 `display: flex; align-items: center; gap: 4px`。
+- 导航容器：`<nav aria-label="Primary navigation">`，横向 `display: flex; align-items: center; gap: 6px`。
 - 4 个导航项（`<a>`，标签依次为 `INDEX`、`STUDIO`、`PROJECTS`、`CONNECT`）：
-  - 静止尺寸：`72×72px`，外层圆角 `4px`，内层卡片背景浅色 `#2d2d2d` / 深色 `#262628`，`overflow: hidden`，居中放置 `24×24px` 白色线性 SVG 图标（线宽 `1.9`，自绘极简几何图标：命令键符号、分支折线、双向箭头、键帽矩阵）。
-  - 展开宽度按文字长度定制：`INDEX` `136px`、`STUDIO` `146px`、`PROJECTS` `180px`、`CONNECT` `164px`。
-  - 文字标签：`15px`、`font-weight: 600`、`letter-spacing: 1px`、全大写、白色 `#ffffff`、`white-space: nowrap`。
-- 当前页角标点：第 1 项默认带 `aria-current="page"`，右上角（`top: -4px; right: -4px`）放一个 `20×20px` 圆形指示点，填充 `#2563eb`（深色 `#3b82f6`），边框 `3px solid #111111`（深色 `#111112`），`z-index: 2`。
+  - 静止尺寸：`96×96px`，圆角 `6px`，内层卡片背景浅色 `#2d2d2d` / 深色 `#262628`，`overflow: hidden`，居中放置 `32×32px` 白色线性 SVG 图标（线宽 `1.9`，自绘极简几何图标：命令键符号、分支折线、双向箭头、键帽矩阵）。
+  - 展开宽度按文字长度定制：`INDEX` `178px`、`STUDIO` `190px`、`PROJECTS` `236px`、`CONNECT` `214px`。
+  - 文字标签：`20px`、`font-weight: 600`、`letter-spacing: 1.4px`、全大写、白色 `#ffffff`、`white-space: nowrap`。
+- 当前页角标点：第 1 项默认带 `aria-current="page"`，右上角（`top: -6px; right: -6px`）放一个 `26×26px` 圆形指示点，填充 `#2563eb`（深色 `#3b82f6`），边框 `4px solid #111111`（深色 `#111112`），`z-index: 2`。
 
 ## 交互与动效
 - 悬停（`@media (hover: hover) and (pointer: fine)`）或键盘 `:focus-visible` 或 `data-expanded="true"` 时：
