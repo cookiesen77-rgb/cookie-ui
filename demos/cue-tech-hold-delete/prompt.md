@@ -3,7 +3,7 @@
 Build a standalone, zero-dependency single-file HTML demo implementing a tactile hold-to-confirm destructive pill button that splits via an SVG liquid gooey filter into a crimson confirmation pill and a circular countdown Undo button. Technique inspired by Cue's Hold-To-Delete With Undo (`https://www.cuedesign.space/?c=cue287`); code written from scratch.
 
 ## 1. Visual Intent & Core Technique
-Four micro-interactions work in concert inside a `240×54px` pill footprint:
+Four micro-interactions work in concert inside a `416×92px` desktop pill footprint (`320×72px` on `≤480px` mobile, driven by CSS custom properties `--hd-w`, `--hd-h`, `--hd-part-w`, `--hd-mid-w`, `--hd-undo-x`, `--hd-bleed`, `--hd-font`, `--hd-ico`):
 1. **Illuminated Tactile Pill (No Drop Shadow)**: Depth comes solely from top-to-bottom specular shading (`::after`) and dual inset top/bottom rim highlights. While pressed, the pill scales to `0.975` and its specular gradient inverts so the top rim goes dark, creating an authentic physical depression.
 2. **Hold-to-Confirm Progress & Reactive Trash Lid**: Holding pointer or keyboard (`Space`/`Enter`) for `1600ms` sweeps a crimson (`#e5484d`) fill bar left-to-right across the pill while tilting the trash can's lid open proportionally (`0° → -38°`). Releasing early springs the fill smoothly back to `0%` (`0.5s`). Completing `100%` flings the lid off (`translate(9px,-15px) rotate(-150deg)`) and switches content to a self-drawing checkmark + `Removed` rising out of a soft 3px blur.
 3. **Asymmetric Liquid Gooey Parting & Joining**: An SVG `<filter id="pill-goo">` (`feGaussianBlur stdDeviation="8"` → `feColorMatrix` alpha `24 -10` → `feComposite operator="atop"`) wraps two solid background shapes (`240×54` main pill + `54×54` right-docked Undo circle). When deletion completes, the main shape shrinks from `240px` to `172px` slowly (`1.3s cubic-bezier(0.55, 0, 0.2, 1)`) so a liquid meniscus neck stretches thin before snapping into a clean `14px` gap. When merging back (on Undo click or countdown expiration), it snaps together quickly (`0.62s cubic-bezier(0.34, 1.45, 0.5, 1)`).
@@ -25,22 +25,22 @@ Support light theme (default), `@media (prefers-color-scheme: dark)`, and `?them
 
 ## 4. Exact Geometry, SVG Filter & Pill Lighting
 - **Page**: `min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--page-bg);`
-- **Root control (`.hold-delete`)**: `position: relative; width: 240px; height: 54px; user-select: none; touch-action: none;`
+- **Root control (`.hold-delete`)**: `position: relative; width: var(--hd-w); height: var(--hd-h);` (`416×92px` desktop, `320×72px` at `≤480px`; parted main pill `300px` + `24px` gap + `92px` undo circle = `416px`, mobile `230 + 18 + 72 = 320px`).
 - **Hidden SVG filter definition (`width="0" height="0"`)**:
   ```xml
   <filter id="pill-goo">
-    <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur"/>
+    <feGaussianBlur in="SourceGraphic" stdDeviation="11" result="blur"/>
     <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="goo"/>
     <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
   </filter>
   ```
 - **Body wrapper (`.hd-body`)**: `position: absolute; inset: 0; transition: scale 0.2s var(--ease-spring);` (`.is-pressed`: `scale: 0.975`).
-- **Gooey backdrop (`.hd-goo`)**: `position: absolute; inset: -20px; pointer-events: none; filter: url(#pill-goo);` (`280×94px` giving 20px filter margin on every side).
-  - Main shape (`.hd-shape.is-main`): `position: absolute; top: 20px; left: 20px; height: 54px; width: 240px; border-radius: 999px; background: var(--pill-bg);` (In `.is-danger`: `background: var(--danger-bg)`. In `.is-parted`: `width: 172px`. In `.is-mid-part`: `width: 186px`.)
-  - Undo shape (`.hd-shape.is-undo`): `position: absolute; top: 20px; left: 206px; height: 54px; width: 54px; border-radius: 999px; background: var(--pill-bg);` (In `.is-danger`: `background: var(--danger-bg)`. In `.is-undo-down`: `scale: 0.88`.)
+- **Gooey backdrop (`.hd-goo`)**: `position: absolute; inset: calc(var(--hd-bleed) * -1); pointer-events: none; filter: url(#pill-goo);` (`--hd-bleed: 28px`, mobile `24px`).
+  - Main shape (`.hd-shape.is-main`): `top/left: var(--hd-bleed); height: var(--hd-h); width: var(--hd-w);` (`.is-parted`: `var(--hd-part-w)`; `.is-mid-part`: `var(--hd-mid-w)`).
+  - Undo shape (`.hd-shape.is-undo`): `top: var(--hd-bleed); left: calc(var(--hd-bleed) + var(--hd-undo-x)); width/height: var(--hd-h);`.
 - **Foreground UI layer (`.hd-ui`, `position: absolute; inset: 0;`)**:
-  - **Main button (`.hd-main`)**: `position: absolute; top: 0; left: 0; height: 54px; width: 240px` (`172px` when `.is-parted`, `186px` when `.is-mid-part`), `border-radius: 999px; overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--pill-fg);`
-  - **Undo button (`.hd-undo`)**: `position: absolute; top: 0; left: 186px; width: 54px; height: 54px; border-radius: 999px; display: grid; place-items: center; color: var(--pill-fg); opacity: 0; pointer-events: none;` (Visible with `opacity: 1; pointer-events: auto;` when `.is-parted` / `.is-mid-part`.)
+  - **Main button (`.hd-main`)**: `height: var(--hd-h); width: var(--hd-w)` (`var(--hd-part-w)` when `.is-parted`), `font-size: 25px` (mobile `19px`), icons `28×28px` (mobile `22×22px`).
+  - **Undo button (`.hd-undo`)**: `left: var(--hd-undo-x); width/height: var(--hd-h);` (`opacity: 1; pointer-events: auto;` when `.is-visible`).
   - **Specular pill rim (`::after` on both buttons)**:
     - Rest: `background: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.04) 42%, rgba(0,0,0,0) 58%, rgba(0,0,0,0.2) 100%); box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.28), inset 0 -2px 0 rgba(0,0,0,0.28), inset 0 0 0 1px rgba(255,255,255,0.05);`
     - Pressed (`.is-down::after` / `.is-undo-down .hd-undo::after`): `background: linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0) 40%, rgba(255,255,255,0.05) 100%); box-shadow: inset 0 2px 3px rgba(0,0,0,0.35), inset 0 -1px 0 rgba(255,255,255,0.12);`
