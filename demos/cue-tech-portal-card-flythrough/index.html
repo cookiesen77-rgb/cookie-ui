@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
-  技法复刻自 Cue · Portal Card Flythrough（https://www.cuedesign.space/?c=cue385），代码、文案与图形全部原创自写，MIT
-  Technique study after Cue · Portal Card Flythrough (https://www.cuedesign.space/?c=cue385), code, copy, and artwork written from scratch, MIT.
+  技法复刻自 Cue · Portal Card Flythrough（https://www.cuedesign.space/?c=cue385），代码与 3D 透视投影自写，暮光盐湖天文环超现实视界图（assets/portal-world.webp）为 AI 原创生成，MIT
+  Technique study after Cue · Portal Card Flythrough (https://www.cuedesign.space/?c=cue385), code and 3D projection written from scratch, original AI-generated surreal twilight panorama in assets/, MIT.
 -->
 <title>Solstice — Portal Card Flythrough</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -177,6 +177,12 @@ body {
 :root[data-static="1"] *::after {
   transition: none !important;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .pcf-exit {
+    transition: none !important;
+  }
+}
 </style>
 </head>
 <body>
@@ -188,6 +194,7 @@ body {
 <div class="pcf-sr" id="pcf-live" aria-live="polite"></div>
 
 <main class="pcf-root" id="pcf-root">
+  <img class="pcf-sr" id="pcf-world-img" src="assets/portal-world.webp" alt="Monumental translucent alabaster astronomical ring rising from a mirror-still twilight salt flat framing a glowing white sun over dark indigo ridges" decoding="async">
   <canvas class="pcf-canvas" id="pcf-canvas"></canvas>
   <button class="pcf-trigger" id="pcf-trigger" type="button" aria-label="Solstice: click to enter"></button>
   <button class="pcf-exit" id="pcf-exit" type="button" tabindex="-1">Exit</button>
@@ -213,6 +220,7 @@ body {
 
   var canvas = document.getElementById('pcf-canvas');
   var ctx = canvas.getContext('2d');
+  var worldImg = document.getElementById('pcf-world-img');
   var elTrigger = document.getElementById('pcf-trigger');
   var elExit = document.getElementById('pcf-exit');
   var elLive = document.getElementById('pcf-live');
@@ -363,160 +371,58 @@ body {
     g.fill();
   }
 
-  function drawPortalWorld(g, project, p, ry) {
-    var deepShiftX = -Math.sin(ry) * 260;
+  function drawPortalWorld(g, project, p, ry, scaleView) {
+    var deepShiftX = -Math.sin(ry) * 180;
 
-    /* 1. Twilight Sky Gradient */
-    var skyTop = project(0, -1350, -2100);
-    var skyHorizon = project(0, 120, -2100);
-    var skyBot = project(0, 1100, -2100);
-    var skyG = g.createLinearGradient(0, Math.min(0, skyTop.y), 0, Math.max(viewH, skyBot.y));
-    var hFrac = Math.max(0.25, Math.min(0.75, (skyHorizon.y - Math.min(0, skyTop.y)) / (Math.max(viewH, skyBot.y) - Math.min(0, skyTop.y))));
-    skyG.addColorStop(0, '#FF12F2');
-    skyG.addColorStop(Math.max(0.08, hFrac * 0.58), '#FF3EB5');
-    skyG.addColorStop(hFrac * 0.92, '#FF6838');
-    skyG.addColorStop(Math.min(0.95, hFrac * 1.12), '#FFD670');
-    skyG.addColorStop(1, '#FF5C72');
+    /* 1. Fallback twilight sky backdrop while image decodes */
+    var skyG = g.createLinearGradient(0, 0, 0, viewH);
+    skyG.addColorStop(0, '#3b2458');
+    skyG.addColorStop(0.5, '#c4607c');
+    skyG.addColorStop(1, '#261b3e');
     g.fillStyle = skyG;
     g.fillRect(-20, -20, viewW + 40, viewH + 40);
 
-    /* Subtle high-altitude stars */
+    /* 2. High-res surreal twilight monument world projected on a deep parallax plane (z = -1280) */
+    if (worldImg && worldImg.complete && worldImg.naturalWidth > 0) {
+      var imgAspect = worldImg.naturalWidth / worldImg.naturalHeight;
+      var ctr = project(deepShiftX, 0, -1280);
+      var s0 = (1140 / (1140 + 1280)) * scaleView;
+      var s1 = (1140 / (-200 + 1280)) * scaleView;
+      /* Ensure full cover both inside resting portal frame (p=0) and full viewport (p=1) with tilt margin */
+      var needHAtCard = (CARD_H * 1.18) / Math.max(0.05, s0);
+      var needHAtFull = Math.max(viewH * 1.12, (viewW * 1.12) / imgAspect) / Math.max(0.05, s1);
+      var worldH = Math.max(needHAtCard, needHAtFull);
+      var drawH = worldH * ctr.s;
+      var drawW = drawH * imgAspect;
+      /* Guarantee full width coverage in resting vertical portal even under hover yaw */
+      var minW = Math.max(viewW * 1.12, CARD_W * scaleView * 1.35);
+      if (p > 0.25 && drawW < minW) {
+        drawW = minW;
+        drawH = drawW / imgAspect;
+      }
+      g.drawImage(worldImg, ctr.x - drawW * 0.5, ctr.y - drawH * 0.5, drawW, drawH);
+    }
+
+    /* 3. Nearer atmospheric depth layer: subtle drifting twilight stars & horizon shimmer */
     for (var si = 0; si < STARS.length; si++) {
       var st = STARS[si];
-      var sp = project(st.x * 2.3 + deepShiftX * 0.6, st.y * 2.1, -2000);
-      g.fillStyle = 'rgba(255, 255, 255, ' + st.a + ')';
+      var sp = project(st.x * 1.9 + deepShiftX * 0.5, st.y * 1.7, -960);
+      g.fillStyle = 'rgba(255, 250, 245, ' + (st.a * 0.65) + ')';
       g.beginPath();
-      g.arc(sp.x, sp.y, Math.max(0.8, st.r), 0, Math.PI * 2);
+      g.arc(sp.x, sp.y, Math.max(0.9, st.r), 0, Math.PI * 2);
       g.fill();
     }
 
-    /* 2. Luminous White Sun + Warm Radial Bloom at z = -1680 */
-    var sunCenter = project(18 + deepShiftX, -56, -1680);
-    var sunRadius = 152 * sunCenter.s;
-
-    var sunBloom = g.createRadialGradient(sunCenter.x, sunCenter.y, sunRadius * 0.65, sunCenter.x, sunCenter.y, sunRadius * 2.85);
-    sunBloom.addColorStop(0, 'rgba(255, 252, 238, 0.82)');
-    sunBloom.addColorStop(0.45, 'rgba(255, 214, 130, 0.48)');
-    sunBloom.addColorStop(1, 'rgba(255, 110, 160, 0)');
-    g.fillStyle = sunBloom;
-    g.beginPath();
-    g.arc(sunCenter.x, sunCenter.y, sunRadius * 2.85, 0, Math.PI * 2);
-    g.fill();
-
-    g.fillStyle = '#FFFFFF';
-    g.beginPath();
-    g.arc(sunCenter.x, sunCenter.y, sunRadius, 0, Math.PI * 2);
-    g.fill();
-
-    /* 3. Layer 1 (Far): Soft Peach-Apricot Mountain Range at z = -1420 */
-    var farTop = project(0, -145, -1420).y;
-    var farBot = project(0, 410, -1420).y;
-    var farG = g.createLinearGradient(0, farTop, 0, farBot);
-    farG.addColorStop(0, '#FFE0BA');
-    farG.addColorStop(0.48, '#FFC093');
-    farG.addColorStop(1, '#FF856D');
-
-    drawRidge(g, project, -1420, 32, [
-      [-1900, 120],
-      [-1280, 95],
-      [-860, 108],
-      [-510, -28],
-      [-340, 16],
-      [-195, -138],
-      [-12, 86],
-      [135, -44],
-      [275, 26],
-      [420, -16],
-      [690, 96],
-      [1150, 88],
-      [1900, 110]
-    ], farG, 1100);
-
-    /* 4. Layer 2 (Mid): Coral-Crimson Rolling Hills at z = -1060 */
-    var midTop = project(0, 74, -1060).y;
-    var midBot = project(0, 500, -1060).y;
-    var midG = g.createLinearGradient(0, midTop, 0, midBot);
-    midG.addColorStop(0, '#FF476C');
-    midG.addColorStop(1, '#FF6E88');
-
-    drawRidge(g, project, -1060, 134, [
-      [-1600, 54],
-      [-980, 42],
-      [-560, 62],
-      [-295, 10],
-      [-85, 58],
-      [165, 24],
-      [430, 8],
-      [740, 68],
-      [1600, 64]
-    ], midG, 1100);
-
-    /* 5. Layer 3: Signature 3-Puff Lilac Silhouette Tree at z = -920 */
-    var treeBase = project(-106 + deepShiftX * 0.72, 182, -920);
-    var ts = treeBase.s;
-    g.save();
-    /* Trunk */
-    g.fillStyle = '#C975FA';
-    var trunkW = 8.2 * ts;
-    var trunkH = 62 * ts;
-    g.beginPath();
-    g.roundRect(treeBase.x - trunkW * 0.5, treeBase.y - trunkH, trunkW, trunkH + 6 * ts, 3 * ts);
-    g.fill();
-
-    /* Three rounded crown puffs */
-    g.fillStyle = 'rgba(186, 98, 245, 0.92)';
-    g.beginPath();
-    g.arc(treeBase.x - 23 * ts, treeBase.y - 58 * ts, 24 * ts, 0, Math.PI * 2);
-    g.fill();
-    g.beginPath();
-    g.arc(treeBase.x + 21 * ts, treeBase.y - 56 * ts, 25 * ts, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = 'rgba(196, 110, 250, 0.95)';
-    g.beginPath();
-    g.arc(treeBase.x - 2 * ts, treeBase.y - 79 * ts, 27 * ts, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
-
-    /* 6. Mid-Near Orchid-Magenta Valley Floor at z = -720 */
-    var magTop = project(0, 155, -720).y;
-    var magBot = project(0, 560, -720).y;
-    var magG = g.createLinearGradient(0, magTop, 0, magBot);
-    magG.addColorStop(0, '#EA34BE');
-    magG.addColorStop(1, '#C418A6');
-
-    drawRidge(g, project, -720, 194, [
-      [-1300, 52],
-      [-640, 20],
-      [-180, -12],
-      [180, 34],
-      [560, -6],
-      [1300, 48]
-    ], magG, 1100);
-
-    /* 7. Layer 4 (Near Foreground): Twin Royal Indigo Peaks at z = -340 (fly past camera as p -> 1) */
-    var fgSlideY = smoothstep(0.38, 0.96, p) * 340;
-    var fgAlpha = 1 - smoothstep(0.82, 0.98, p);
-    if (fgAlpha > 0.005) {
-      g.save();
-      g.globalAlpha = fgAlpha;
-      var indTop = project(0, 100 + fgSlideY, -340).y;
-      var indBot = project(0, 480 + fgSlideY, -340).y;
-      var indG = g.createLinearGradient(0, indTop, 0, Math.max(indTop + 40, indBot));
-      indG.addColorStop(0, '#5309C4');
-      indG.addColorStop(0.45, '#370096');
-      indG.addColorStop(1, '#19005E');
-
-      drawRidge(g, project, -340, 214 + fgSlideY, [
-        [-900, 95],
-        [-420, 90],
-        [-275, 112],
-        [-138, -86],
-        [4, 116],
-        [152, -70],
-        [295, 112],
-        [900, 96]
-      ], indG, 1200);
-      g.restore();
+    /* 4. Subtle bottom twilight vignette scrim on card face for crisp white typography */
+    var scrimAlpha = 1 - smoothstep(0.32, 0.65, p);
+    if (scrimAlpha > 0.01) {
+      var botPt = project(0, WIN_H * 0.5, 0);
+      var midPt = project(0, WIN_H * 0.08, 0);
+      var scrimG = g.createLinearGradient(0, midPt.y, 0, botPt.y);
+      scrimG.addColorStop(0, 'rgba(18, 12, 36, 0)');
+      scrimG.addColorStop(1, 'rgba(18, 12, 36, ' + (0.52 * scrimAlpha).toFixed(3) + ')');
+      g.fillStyle = scrimG;
+      g.fillRect(-20, midPt.y, viewW + 40, Math.max(120, viewH - midPt.y + 40));
     }
   }
 
@@ -609,7 +515,7 @@ body {
       ctx.clip();
     }
 
-    drawPortalWorld(ctx, project, progress, ry);
+    drawPortalWorld(ctx, project, progress, ry, scaleView);
 
     /* Card-plane typography ("window" top-right, "Solstice" bottom-left) */
     var textAlpha = 1 - smoothstep(0.32, 0.58, progress);
@@ -775,6 +681,15 @@ body {
   /* Initial deterministic frame with 0 idle rAF */
   syncSize();
   render();
+
+  if (worldImg) {
+    worldImg.addEventListener('load', render);
+    if (worldImg.complete && worldImg.naturalWidth > 0) {
+      render();
+    } else if (worldImg.decode) {
+      worldImg.decode().then(render).catch(function () {});
+    }
+  }
 
   if (document.fonts && document.fonts.load) {
     Promise.all(['400 15px Inter', '500 16px Inter', '700 54px Inter'].map(function (f) {
