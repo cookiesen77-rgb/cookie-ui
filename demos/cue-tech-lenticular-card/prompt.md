@@ -15,7 +15,7 @@
 
 2. **精确几何与柱面光栅光学算法（`1440×900` Δ0px & `390×844` 零溢出）**：
    - 外舞台 `.lntc-bd`：`min-height: 100vh; display: grid; place-items: center; padding: 56px 16px; background: var(--lntc-bg); overflow-x: clip;`
-   - 居中栈 `.lntc-in`：桌面 `width: 340px;`（`1440×900` 下居中 `340×481px`）；`<= 420px` 缩为 `width: min(312px, calc(100vw - 48px));` 确保 3D 透视旋转后在 `390×844` 严格零横向溢出！
+   - 居中栈 `.lntc-in`：桌面 `width: 380px;`（`380×475px` 卡片配底栏，确保在 `1280×800` 画面中主体高度充盈）；`<= 420px` 缩为 `width: min(312px, calc(100vw - 48px));` 确保 3D 透视旋转后在 `390×844` 严格零横向溢出！
    - 3D 舞台 `.lntc-stage`：`width: 100%; aspect-ratio: 340 / 425; perspective: 900px; touch-action: pan-y; cursor: grab;`（`tabindex="0" role="slider" aria-label="Lenticular angle" aria-valuemin="0" aria-valuemax="100"`，支持 `ArrowLeft`/`ArrowRight`/`Home`/`End` 键盘控制）。
    - 卡片 `.lntc-card`：`width: 100%; height: 100%; border-radius: 26px; overflow: hidden; background: var(--lntc-card-bg); position: relative;`
      - `::after` 玻璃厚边高光：`inset: 0; border-radius: 26px; pointer-events: none; box-shadow: inset 0 0 0 1px var(--lntc-rim-outer), inset 0 0 0 2.5px var(--lntc-rim-inner);`
@@ -27,10 +27,10 @@
        - 底画 `.lntc-a`（白昼视角）：`transform: translateX(${(-t * 14).toFixed(2)}px) scale(${(1 + t * 0.025).toFixed(4)}); filter: blur(${blurPx}px);`；
        - 顶画 `.lntc-b`（静夜视角）：`opacity: ${t <= 0.005 ? 0 : 1}; transform-origin: 50% 18%; transform: translateX(${(15.23 * (1 - t)).toFixed(2)}px) scale(${(1.0865 - t * 0.04).toFixed(4)}); filter: blur(${blurPx}px); mask-image: linear-gradient(to right, #000 ${(t * 180 - 80).toFixed(1)}%, transparent ${(t * 180).toFixed(1)}%);`（如 `t=0.46` 时左半清晰呈现静夜靛蓝与暖灯、右半呈现白昼赤陶阳光，中段柔融！）。
 
-3. **两幅同构日夜双联工作室插画（100% 原创内联 SVG，`viewBox="0 0 380 476"`，零外链图）**：
-   - 两幅画的拱门外墙、半圆拱洞、左侧细立石柱、海平面与右下盆栽龙舌兰轮廓几何完全重合，形成真实光栅同位变幻：
-     - **Left view（`Solstice Day`）**：赤陶暖橘外墙（`#cf6b49`）配深陶拱圈（`#9e462b`）、拱内暖杏日光天穹（`#f6cca4`）+ 偏左上白炽太阳圆盘 + 钴蓝海面带（`#3364b4`）+ 暖砂滩地 + 米白石柱 + 右下赤陶盆绿叶龙舌兰 + 地面暖白日光与冷灰斜影。
-     - **Right view（`Solstice Night`）**：深午夜靛蓝外墙（`#282f5c`）配暗青拱圈（`#1a2042`）、拱内深空星穹（`#171e42`）+ 细碎微星 + 右上银白弯月 + 拱顶垂吊暖琥珀圆球吊灯（`#f8d38d` 带多层径向暖光晕）+ 静夜蓝海面 + 冷月光石柱与深蓝长影。
+3. **两幅同构日夜双联超现实建筑摄影（4:5 比例，对称一点透视）**：
+   - 两幅照片的罗马拱门轮廓、三级洞石台阶、远景海平面与悬空球体坐标几乎完全重合，扫幕划过时形成真实的柱面光栅同位变幻：
+     - **Left view（`Solstice Day`）**：正午日光下的暖赤陶灰泥罗马拱门，正中洞石台阶上方悬浮着一颗哑光白雪花石膏球并投下锐利圆影，拱内望见平静钴蓝海面与云朵晴空。
+     - **Right view（`Solstice Night`）**：同一座对称罗马拱门化为深靛蓝板岩，悬空石球变成发光琥珀玻璃灯球照亮拱壁与台阶，拱内是繁星夜空与银白弯月。
 
 4. **底部导航、弹簧物理、URL 参数与封面**：
    - 底栏 `.lntc-nav`：`margin-top: 18px; height: 38px; display: flex; align-items: center; justify-content: center; gap: 10px;`
