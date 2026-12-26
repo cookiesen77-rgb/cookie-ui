@@ -22,10 +22,9 @@
   - 原生 SVG（`viewBox="0 0 224 172"`）一体绘制带左上圆角梯形页签的圆角背板：
     - 路径：`M0 11 C0 4.925 4.925 0 11 0 H57.5 C62.2 0 66.5 2.45 68.9 6.5 L74.6 16.1 C76.8 19.75 80.75 22 85 22 H214 C219.523 22 224 26.477 224 32 V160 C224 166.627 218.627 172 212 172 H12 C5.373 172 0 166.627 0 160 V11 Z`
     - 竖向渐变填充：`#ac16f5`（0%）→ `#9e06ea`（55%）→ `#8b03d1`（100%），顶边 1px `rgba(255,255,255,0.22)` 细高光线，内腔叠加 `rect x="4" y="24" width="216" height="90" rx="8"` 的深紫向底柔影（`#350057 0% → #2a0047 28%`）。
-- **洋红渐变 3D 斜掀前盖 `.folder-front`**（包裹在 `z-index: 5` 的 `<button class="folder-trigger">` 内部）：
-  - `position: absolute; left: 0; bottom: 0; width: 224px; height: 140px; border-radius: 11px; transform-origin: 50% 100%;`
-  - 表面渐变：`background: linear-gradient(132deg, #f53ef4 0%, #ee2ae7 34%, #e718d8 74%, #dc11cb 100%);`
-  - 立体边缘光影：`box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.36), inset 2px 0 5px rgba(255,255,255,0.14), inset 0 -5px 8px rgba(122,0,112,0.46), var(--folder-glow);`
+- **洋红艺术封面 3D 斜掀前盖 `.folder-front`**（包裹在 `z-index: 5` 的 `<button class="folder-trigger">` 内部）：
+  - `position: absolute; left: 0; bottom: 0; width: 224px; height: 140px; border-radius: 11px; overflow: hidden; transform-origin: 50% 100%;`
+  - 封面内容位：满幅铺入一张品红与深梅紫色调的超现实影棚静物摄影（半融化的亮品红古典蜡质半身像偏右摆放，悬浮银剪刀正修剪一条飘动的大理石丝带，三只洁白折纸飞机在旁盘旋，左下留深梅紫暗部），上方叠加一层左下向右上衰减的柔和深紫暗角 scrim（确保左下白色等宽标签高对比可读），外加 `::after` 内高光与 `var(--folder-glow)` 立体边缘光影。
   - 3D 掀盖映射（由弹簧 `p ∈ [0, 1]` 驱动，闭合 `p = 0`，窥视 `p = 0.28`，全开 `p = 1.0`）：
     `transform: rotateX(${p * -15}deg) skewX(${p * -11.5}deg) scaleY(${1 - p * 0.11});`
   - 左下等宽标签（`position: absolute; left: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 2px;`）：
