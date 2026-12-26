@@ -342,7 +342,7 @@ body {
   const WALL_SIZE = 2048;
   const COLS = 5;
   const ROWS = 4;
-  const wallCanvas = document.createElement('canvas');
+  let wallCanvas = document.createElement('canvas');
   wallCanvas.width = WALL_SIZE;
   wallCanvas.height = WALL_SIZE;
 
@@ -424,17 +424,24 @@ body {
       uploadWallTexture();
       renderFrame();
     };
+    const makeFallbackImg = (idx) => {
+      const fb = new Image();
+      fb.onload = onAnyLoaded;
+      fb.src = FILE_POSTER_DATA[idx];
+      return fb;
+    };
     if (location.protocol === 'file:') {
-      safeWallImgs = FILE_POSTER_DATA.map((uri) => {
-        const im = new Image();
-        im.onload = onAnyLoaded;
-        im.src = uri;
-        return im;
-      });
+      safeWallImgs = FILE_POSTER_DATA.map((_, idx) => makeFallbackImg(idx));
     } else {
-      safeWallImgs = sourceImgs;
-      sourceImgs.forEach((im) => {
-        if (!im.complete) im.addEventListener('load', onAnyLoaded, { once: true });
+      safeWallImgs = sourceImgs.map((el, idx) => {
+        const im = new Image();
+        im.crossOrigin = 'anonymous';
+        im.onload = onAnyLoaded;
+        im.onerror = () => {
+          safeWallImgs[idx] = makeFallbackImg(idx);
+        };
+        im.src = el.getAttribute('src');
+        return im;
       });
     }
   }
@@ -635,8 +642,26 @@ body {
   function uploadWallTexture() {
     buildPosterWall();
     if (hasWebGL && gl && wallTex) {
-      gl.bindTexture(gl.TEXTURE_2D, wallTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, wallCanvas);
+      try {
+        gl.bindTexture(gl.TEXTURE_2D, wallTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, wallCanvas);
+      } catch {
+        // Fallback to clean canvas + same-origin data URIs if CORS headers are absent
+        wallCanvas = document.createElement('canvas');
+        wallCanvas.width = WALL_SIZE;
+        wallCanvas.height = WALL_SIZE;
+        safeWallImgs = FILE_POSTER_DATA.map((uri) => {
+          const im = new Image();
+          im.onload = () => {
+            buildPosterWall();
+            gl.bindTexture(gl.TEXTURE_2D, wallTex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, wallCanvas);
+            renderFrame();
+          };
+          im.src = uri;
+          return im;
+        });
+      }
     }
   }
 
