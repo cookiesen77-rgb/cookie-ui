@@ -17,16 +17,14 @@
 - **浅色**：`--bg: #fcfcfc`，`--fg: #171717`，`--stamp-bg: rgba(252, 252, 252, 0.92)`，`--card: #f7f7f7`，`--muted-fg: #6b6b6b`，`--border: rgba(23, 23, 23, 0.08)`，`--border-strong: rgba(23, 23, 23, 0.16)`，`--focus-solid: #171717`，`--success: #059669`，`--danger: #e11d48`
 - **深色**：`--bg: #151515`，`--fg: #f2f2f2`，`--stamp-bg: rgba(21, 21, 21, 0.92)`，`--card: #1c1c1c`，`--muted-fg: #949494`，`--border: rgba(255, 255, 255, 0.08)`，`--border-strong: rgba(255, 255, 255, 0.16)`，`--focus-solid: #f2f2f2`，`--success: #34d399`，`--danger: #fb7185`
 
-## 3. 4 张原创建筑版画卡片（零外链图片，全内联 SVG `viewBox="0 0 240 320"`）
+## 3. 4 张超现实建筑旅居卡片（3:4 纵向原创胶片摄影，全出血 `object-fit: cover`）
 
-1. `fjord-pavilion` — `Fjord Pavilion` / `Bergen Coast · $180 night`：
-   - 午夜蓝竖向渐变天空（`#13223a 0% → #253f5e 62% → #101b2d 100%`）、右上暖金圆月 `#f3d58d`（`cx=176 cy=66 r=24`）配细描边光环（`r=35 fill="none" stroke="#f3d58d" stroke-opacity="0.22" stroke-width="1"`，非填充圆盘）、两层深蓝峡湾山脉（`0,194 62,126 116,158 164,118 240,166 240,214 0,214` `#1a2c46`；`0,214 84,162 152,188 240,148 240,224 0,224` `#111e32`）、中左暖灯木屋（`x=64 y=168 w=76 h=30 rx=2` `#2c241e` + 人字屋顶 `56,170 102,148 148,170` `#3c3028` + 两扇暖黄亮窗 `x=74 y=175 w=22 h=16` `#f6ad55` 与 `x=102 y=175 w=26 h=16` `#fbd38d`）、底部深海水面（`y=212 h=108` `#0d1829`）与暖色水波倒影条（`#f6ad55`/`#f3d58d`）。
-2. `courtyard-atelier` — `Courtyard Atelier` / `Porto Hills · $115 night`：
-   - 暖石灰墙面 `#efe4d3` 与实色斜向赤陶日光束（`polygon points="0,0 172,0 84,320 0,320" fill="#d97b52"`，实色不降透明）、双圆拱门洞（`M26 250 V106 A42 42 0 0 1 110 106 V250 Z` `#fbf6ee` 与 `M130 250 V106 A42 42 0 0 1 214 106 V250 Z` `#f4eadb`）、底部赤陶地面（`y=236 h=84` `#c25934`）、右侧陶盆橄榄绿植（`#3d5a45`/`#54765c`/`#2f4736`）与左侧长木工作台（`x=36 y=216 w=92 h=8` `#5c3d28`）。
-3. `monolith-house` — `Monolith House` / `Almería Ridge · $240 night`：
-   - 钴蓝渐变天空（`#1d4e89 → #487eb0`）、暖赭沙丘地平线（`#d89b66`/`#b86f43`）、雕塑感浅灰混凝土悬挑体块（`#eae2d6`/`#cfc6b7`）与深蓝长条窗及前景水池。
-4. `alpine-shelter` — `Alpine Shelter` / `Engadin Pass · $160 night`：
-   - 暮色渐变天空（`#273646 → #5c6f7e → #e8a87c`）、覆雪山峰（`#4d6159` + `#edf2f4` 雪冠）、前景墨绿山脊与居中暖灯人字坡木屋（`#3a2921` + `#f59e0b` 亮窗）。
+整组统一为蓝调暮色中画幅 120mm 胶片超现实建筑摄影系列（沉静暮光、底部自然留出深暗水面或地面阴影以衬托白色卡底文字、无文字与水印）：
+
+1. `tideglass-pavilion` — `Tideglass Pavilion` / `Bergen Coast · $180 night`：一只巨型半透明海玻璃瓶直立浮于午夜北欧峡湾镜面，瓶内坐落暖灯亮窗的小木屋，上方悬一弯新月。
+2. `cloud-courtyard` — `Cloud Courtyard` / `Porto Hills · $145 night`：暮色中的珊瑚赤陶地中海石拱门洞，一团厚实洁白的积云如枕头般满溢倚靠在门廊之中。
+3. `monolith-stairwell` — `Monolith Stairwell` / `Atacama Basin · $240 night`：一块浅色洞石立方体悬浮于深蓝暮色镜面盐湖之上，底部垂下一座纤细黄铜螺旋楼梯伸入水面。
+4. `lantern-conservatory` — `Lantern Conservatory` / `Engadin Pass · $160 night`：一座精巧的高挑玻璃温室稳立在覆苔高山巨石之巅，内部盛满暖橙发光纸灯笼与银白桦枝。
 - 每张卡底边叠加 `linear-gradient(to top, rgba(0,0,0,0.74), rgba(0,0,0,0.28) 58%, transparent)`（`padding: 40px 12px 12px; color: #ffffff;`），标题 `14px/19px font-weight: 600`、副标题 `12px/16px rgba(255,255,255,0.82)`。
 
 ## 4. 精确页面布局与几何
