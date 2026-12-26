@@ -6,10 +6,10 @@
 
 ## 结构与尺寸
 - 背景浅色 `#f3f3f4`、深色 `#111113`；`body` grid 居中。
-- 外框：`display: flex; padding: 5px; border-radius: 16px`，底色浅色白 / 深色 `#1c1d20`。
-- 加减钮：`40×46`、`border-radius: 11px`，底色浅色 `#f1f1f1` / 深色 `#2a2b2f`，悬停浅色 `#e8e8e9` / 深色 `#333438`；16px 的「−」「+」线形图标（2px 圆头）；`transition: scale 200ms cubic-bezier(0.3, 0.9, 0.4, 1), background-color 160ms`，按下 `scale: 0.9`；到 0 / 99999 时对应按钮禁用（`opacity: 0.4`）。
-- 数字区 `role="spinbutton"`、`tabindex="0"`：`height: 46px; padding: 0 14px; border-radius: 8px`、`500 30px/46px Inter`、`letter-spacing: -0.6px`、`tabular-nums`、`cursor: ns-resize`、`touch-action: none`。
-- 5 列数字（万、千、逗号、百、十、个）：每列 `height: 46px; overflow: hidden`，宽度 = 一个等宽数字的实测宽（Inter 30px 约 19.2px），逗号列宽同理（约 7px）。列里一条竖向数字条：`0 1 2 … 9 0` 共 11 格、每格 46px，用 `translateY(−p × 46px)` 显示，`p` 是连续值、取模 10（9 → 0 时滚到最后那格 0，再无缝跳回顶部）。
+- 外框：`display: flex; padding: 10px; border-radius: 32px`（`≤ 520px` 窄屏收缩为 `padding: 6px; border-radius: 18px`），底色浅色白 / 深色 `#1c1d20`。
+- 加减钮：桌面 `82×92`、`border-radius: 22px`、`32px` 图标（窄屏 `44×52`、`border-radius: 12px`、`18px` 图标），底色浅色 `#f1f1f1` / 深色 `#2a2b2f`，悬停浅色 `#e8e8e9` / 深色 `#333438`；`transition: scale 200ms cubic-bezier(0.3, 0.9, 0.4, 1), background-color 160ms`，按下 `scale: 0.9`；到 0 / 99999 时对应按钮禁用（`opacity: 0.4`）。
+- 数字区 `role="spinbutton"`、`tabindex="0"`：桌面 `height: 92px; padding: 0 28px; border-radius: 16px`、`500 62px/92px Inter`、`letter-spacing: -1.4px`（窄屏 `height: 52px; padding: 0 16px; 34px/52px`）、`tabular-nums`、`cursor: ns-resize`、`touch-action: none`。
+- 5 列数字（万、千、逗号、百、十、个）：每列高取实时行高 `LINE`（桌面 `92px` / 窄屏 `52px`）、`overflow: hidden`，宽度 = 一个等宽数字的实测宽，逗号列宽同理。列里一条竖向数字条：`0 1 2 … 9 0` 共 11 格、每格高 `LINE`，用 `translateY(−p × LINE)` 显示，`p` 是连续值、取模 10（9 → 0 时滚到最后那格 0，再无缝跳回顶部）。
 - 只显示需要的位数，多余的列 `width: 0; opacity: 0`；逗号在 ≥ 1000 时出现。`transition: width 320ms cubic-bezier(0.3, 1.2, 0.4, 1), opacity 220ms ease`（透明度用 CSS 默认 `ease` = `cubic-bezier(0.25, 0.1, 0.25, 1)`，而非线性），所以新的一位会带回弹地撑开，且前半程透明度已迅速升至约 0.80。初始数值为 `95`。
 
 ## 滚动
