@@ -34,7 +34,7 @@ Build a standalone single-file HTML/CSS/JS demo (zero frameworks, zero build too
     - Inside each tab: base label `<span>` plus duplicate `<span class="qrc-tab-inv" aria-hidden="true">` (`position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--qrc-primary-fg); pointer-events: none;`) whose `clip-path: inset(0 ${right}px 0 ${left}px)` is synced per frame to the pill indicator's bounding box so text flips cleanly at the pill edge.
     - Roving `tabindex` (`0` on selected, `-1` on others), `ArrowLeft` / `ArrowRight` / `Home` / `End` wrapping keyboard navigation, `:focus-visible { outline: 2px solid var(--qrc-focus); outline-offset: -2px; }`.
 - **2. QR Canvas** (`.qrc-canvas`):
-  - `<canvas class="qrc-canvas" role="img" width="264" height="264" aria-label="QR code for https://northstar.example">`
+  - `<canvas class="qrc-canvas" role="img" width="264" height="264" aria-label="QR code for https://verdigris.example">`
   - `display: block; width: 264px; max-width: 100%; height: auto; aspect-ratio: 1 / 1; border-radius: 16px; background: var(--qrc-paper); box-shadow: 0 0 0 1px var(--qrc-border), var(--qrc-shadow);`
   - Backing store scaled by `dpr = Math.max(1, window.devicePixelRatio || 1)` (`width = Math.round(264 * dpr)`, `ctx.setTransform(dpr, 0, 0, dpr, 0, 0)`).
 - **3. Toggle Button** (`.qrc-toggle`):
@@ -44,33 +44,33 @@ Build a standalone single-file HTML/CSS/JS demo (zero frameworks, zero build too
     - Three `7×7` rounded rects (`rx="1.5"`) at `(3,3)`, `(14,3)`, `(3,14)` plus small data paths `M14 14h3v3h-3z`, `M20 14v3h-1`, `M14 20h3`, `M20 20h.01`.
   - Label reads `Hide code` when `shown === true` (`aria-pressed="true"`), `Show code` when `shown === false` (`aria-pressed="false"`).
 
-## 3. Exact ISO/IEC 18004 V2-M 25×25 QR Matrix (`https://northstar.example`)
+## 3. Exact ISO/IEC 18004 V2-M 25×25 QR Matrix (`https://verdigris.example`)
 Use this exact 25-row matrix (`'1'` = dark module, `'0'` = light module):
 ```text
-1111111000100100001111111
-1000001000100111001000001
+1111111000111100001111111
+1000001001100111101000001
 1011101010100000001011101
-1011101010000111101011101
-1011101011101000101011101
-1000001011000011101000001
+1011101010001111101011101
+1011101010111000101011101
+1000001010110011101000001
 1111111010101010101111111
-0000000011100011000000000
-1011111001011111001111100
-1001010101110110100100010
-0111001011001001010011011
-0010100101111001110110001
-0000101101111111111010111
-1101000101100000110101010
-1010101000011001101111011
-1011110110010010000110001
-1010011100111111111110100
-0000000010101100100011000
+0000000010100011000000000
+1011111001100110001111100
+1000010000110110100100010
+0111001000001001011011011
+0110010001001000011100001
+0010011000111111111110111
+1001110010100000110101010
+1001011011111001101111011
+1000010001110010100110001
+1010101010111111111110100
+0000000010001101100011000
 1111111001000010101010111
 1000001010100010100011011
-1011101011101111111110100
-1011101011110011101101111
-1011101011101001110001101
-1000001000000001111111001
+1011101010101111111110100
+1011101010010010011011111
+1011101010001001100001101
+1000001000100001111111001
 1111111011011110001111111
 ```
 
