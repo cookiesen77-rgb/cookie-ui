@@ -22,20 +22,20 @@
 
 ## 3. 四幅展馆静物摄影图版（2022–2025）
 
-所有卡片直接渲染本地实拍质感 WebP 摄影作品（`assets/event-1.webp` 至 `assets/event-4.webp`，`aspect-ratio: 4 / 3`、`object-fit: cover`、`border-radius: 10px`，无任何发光叠加层、彩色圆点或参数读数），配克制的画册图版标注与完整 `alt` 描述：
+所有卡片直接渲染成系列的 4:3 超现实展馆静物胶片摄影 WebP（`aspect-ratio: 4 / 3`、`object-fit: cover`、`border-radius: 10px`，无发光叠加层、彩色圆点或参数读数）。整组统一为暖白石膏画廊墙面、淡米洞石方台与斜射午后日影的中画幅胶片静物系列，配克制的画册图版标注与完整 `alt` 描述：
 
 1. **Index `0` · `2022` · `Refraction Study`**
    - 日期 `May 18 ’22` | 序号 `01 / 04` | 图注 `Prism & silk · Plate I` | 年份 `2022` | 水印 `’22`
-   - 素材：`assets/event-1.webp`（洞石上的复古光学三棱镜将日光折射为彩色丝线）
-2. **Index `1` · `2023` · `Suspended Tension`**（默认焦点 `?index=1`）
-   - 日期 `Sep 04 ’23` | 序号 `02 / 04` | 图注 `Brass coil · Plate II` | 年份 `2023` | 水印 `’23`
-   - 素材：`assets/event-2.webp`（悬浮于透明方形水体块内的哑光黄铜发条）
-3. **Index `2` · `2024` · `Three Lenses`**
-   - 日期 `Feb 21 ’24` | 序号 `03 / 04` | 图注 `Frosted glass · Plate III` | 年份 `2024` | 水印 `’24`
-   - 素材：`assets/event-3.webp`（悬浮于暖灰石灰岩台面上方的三片磨砂光学透镜与折射焦散）
+   - 画面：洞石方台上的复古光学三棱镜将斜射日光折成一束实体编织彩色丝线垂落台边。
+2. **Index `1` · `2023` · `Tide Vessel`**（默认焦点 `?index=1`）
+   - 日期 `Sep 04 ’23` | 序号 `02 / 04` | 图注 `Porcelain & ocean · Plate II` | 年份 `2023` | 水印 `’23`
+   - 画面：洞石方台上的哑光白瓷茶杯里翻涌出一朵定格在空中的松石绿海浪与白沫。
+3. **Index `2` · `2024` · `Cloud Horn`**
+   - 日期 `Feb 21 ’24` | 序号 `03 / 04` | 图注 `Brass & clouds · Plate III` | 年份 `2024` | 水印 `’24`
+   - 画面：洞石方台上直立的做旧黄铜圆号喇叭口源源不断涌出一团被日光染暖的雕塑感积云。
 4. **Index `3` · `2025` · `Still Frequency`**
-   - 日期 `Nov 12 ’25` | 序号 `04 / 04` | 图注 `Porcelain & stone · Plate IV` | 年份 `2025` | 水印 `’25`
-   - 素材：`assets/event-4.webp`（竖直立于黑色鹅卵石上的哑光白瓷音叉）
+   - 日期 `Nov 12 ’25` | 序号 `04 / 04` | 图注 `Stone & ember · Plate IV` | 年份 `2025` | 水印 `’25`
+   - 画面：洞石方台上三枚鹅卵石尖对尖垂直叠立，正中一枚化作透光琥珀雪花石散发暖金火光。
 
 ## 4. 布局架构与精确几何公式
 
@@ -73,4 +73,4 @@
 ## 6. URL 参数与封面取景
 
 - 支持 `?theme=light|dark`、`?static=1`、`?index=0..3`（默认 `1`）。
-- **封面验证参数**：视口 `1280×800`，URL `?index=1&static=1`，浅色模式（居中展示 `Suspended Tension`，左侧为 `Refraction Study`，右侧为 `Three Lenses`）。
+- **封面验证参数**：视口 `1280×800`，URL `?index=1&static=1`，浅色模式（居中展示 `Tide Vessel`，左侧为 `Refraction Study`，右侧为 `Cloud Horn`）。
