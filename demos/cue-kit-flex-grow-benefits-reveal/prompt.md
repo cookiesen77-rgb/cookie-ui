@@ -46,7 +46,7 @@
     - 第 4 张（viewBox 0 0 480 354）：(329.9, 37.4) 37.4×37.4 #61a8fe；(183.1, 92.1) 38.9×37.4 #88bdfc；(329.9, 109.4) 37.4×37.4 #8dbefc；(386.1, 146.8) 34.5×36.0 #c6ddf9；(239.3, 177.0) 37.4×38.9 #92c2fc；(314.1, 220.2) 37.4×37.4 #63a9fe；(92.5, 292.1) 37.4×38.9 #6aacfd；(384.6, 292.1) 36.0×38.9 #89bdfc；(258.0, 293.6) 37.4×37.4 #80b7fd
     下方是卡片标题（20px / 500，`font-family: sans-serif`）。卡片展开时收起层 `opacity: 0; transform: translateY(-10px); pointer-events: none`。
   - **展开层**（默认 `opacity: 0; transform: translateY(10px); pointer-events: none`，内边距 8px，纵向 flex；悬停 / `:focus-within` / `.is-open` 时归位可见）：
-    - 上方「截图」占位：`flex: none; aspect-ratio: 1.56`、圆角 12px、截图底色、居中一张宽 64% 的任务清单卡（清单卡底色、圆角 6px、内边距 8px 0、阴影 `0 8px 20px rgb(0 0 0/.08)`、8px / 行高 12px / 清单字色）：首行「TODAY'S PLAN」（7px、字距 .08em、下分隔线 1px 清单分隔色、下内边距 6px 下外边距 3px），后四行内边距 3px 10px、间距 6px，左带 7×7px 圆角 2px 方点（前 3 项实心散落方块主色、第 4 项空心 1px 清单分隔色内描边），文案依次为「Draft personal notes」「Send email to Alex」「Booked meeting」「Update CRM」。
+    - 上方「截图」占位：`flex: none; aspect-ratio: 1.56`、圆角 12px、截图底色、居中一张宽 64% 的任务清单卡（清单卡底色、圆角 6px、内边距 8px 0、阴影 `0 8px 20px rgb(0 0 0/.08)`、8px / 行高 12px / 清单字色）：首行「TODAY'S PLAN」（7px、字距 .08em、下分隔线 1px 清单分隔色、下内边距 6px 下外边距 3px），后四行内边距 3px 10px、间距 6px，左带 7×7px 圆角 2px 方点（前 3 项实心散落方块主色、第 4 项空心 1px 清单分隔色内描边），文案依次为「Draft personal notes」「Send email to Marek」「Booked meeting」「Update CRM」。
     - 下方文字区：`flex: 1`、纵向垂直居中、间距 8px、左右内边距 16px；标题 32px / 500 / 行高 1.1（`font-family: sans-serif`），描述 14px / 行高 1.2 / 次要文字色。
 - 四张卡的编号、标题与描述：
   1. `01.` /「Award-tier craft」/「Every section is modelled on site-of-the-day winners — hyper-polished, spring-driven, and calibrated to feel premium out of the box.」
