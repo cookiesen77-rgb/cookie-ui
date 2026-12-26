@@ -4,128 +4,227 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rewards burst button · 奖励撒花按钮</title>
-<!-- 技法复刻 react-rewards（MIT，thedevelobear/react-rewards）：只借鉴粒子参数与物理模型，代码自写。
-     Technique study of react-rewards (MIT); particle parameters and physics model only, code written from scratch. -->
+<!-- 技法复刻 react-rewards（MIT，thedevelobear/react-rewards）：只借鉴粒子参数与阻力抛射物理模型，按钮与全部粒子精灵均自绘、代码自写。
+     Technique study of react-rewards (MIT); drag-damped projectile physics only, button and illustrated sprites drawn from scratch. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@500;600&family=Geist+Mono:wght@400&display=swap">
 <script>
-  // 同步读主题参数，避免首帧闪色
   const theme = new URLSearchParams(location.search).get('theme')
   if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
 </script>
 <style>
 :root, :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #fff; --card: #fafafa; --surface: #f4f4f5; --raised: #fff; --border: #e4e4e7; --dot: #dcdce0;
-  --text: #09090b; --muted: #52525b; --success: #047857; --focus: #7c3aed;
-  --accent: #ff6b57; --accent-hover: #ff7f6e; --ink: #0a0a0b;
+  --bg: #f6f6f7;
+  --surface: rgba(0, 0, 0, 0.055);
+  --raised: #ffffff;
+  --border: rgba(0, 0, 0, 0.08);
+  --text: #111114;
+  --muted: #5c5c66;
+  --focus: #2563eb;
+  --accent-top: #ff735c;
+  --accent-bot: #f24b35;
+  --accent-hover-top: #ff826d;
+  --accent-hover-bot: #f65842;
+  --accent-glow: rgba(242, 75, 53, 0.36);
+  --ink: #ffffff;
   --seg-shadow: 0 0 0 1px rgb(0 0 0 / .06), 0 1px 2px rgb(0 0 0 / .08);
   --ease-out: cubic-bezier(.23, 1, .32, 1);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0a0a0b; --card: #0f0f11; --surface: #151517; --raised: #26262b; --border: #1e1e22; --dot: #202025;
-    --text: #f4f4f5; --muted: #a1a1aa; --success: #6ee7b7; --focus: #a78bfa;
-    --seg-shadow: inset 0 0 0 1px rgb(255 255 255 / .06);
+    --bg: #0f0f12;
+    --surface: rgba(255, 255, 255, 0.07);
+    --raised: #24242a;
+    --border: rgba(255, 255, 255, 0.1);
+    --text: #f4f4f6;
+    --muted: #a1a1aa;
+    --focus: #60a5fa;
+    --accent-glow: rgba(255, 92, 68, 0.34);
+    --seg-shadow: inset 0 0 0 1px rgb(255 255 255 / .08);
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a0a0b; --card: #0f0f11; --surface: #151517; --raised: #26262b; --border: #1e1e22; --dot: #202025;
-  --text: #f4f4f5; --muted: #a1a1aa; --success: #6ee7b7; --focus: #a78bfa;
-  --seg-shadow: inset 0 0 0 1px rgb(255 255 255 / .06);
+  --bg: #0f0f12;
+  --surface: rgba(255, 255, 255, 0.07);
+  --raised: #24242a;
+  --border: rgba(255, 255, 255, 0.1);
+  --text: #f4f4f6;
+  --muted: #a1a1aa;
+  --focus: #60a5fa;
+  --accent-glow: rgba(255, 92, 68, 0.34);
+  --seg-shadow: inset 0 0 0 1px rgb(255 255 255 / .08);
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--text);
-  font: 500 14px/20px Geist, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px 16px;
+  background: var(--bg);
+  color: var(--text);
+  font: 500 14px/20px Geist, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
 
-/* 舞台：点阵底、20px 网格，按钮居中 */
-.stage { position: relative; display: grid; place-items: center; width: min(800px, 100%); height: clamp(320px, calc(100dvh - 48px), 420px);
-  overflow: hidden; border: 1px solid var(--border); border-radius: 20px; background-color: var(--card);
-  background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 20px 20px; }
-.bar { position: absolute; top: 14px; right: 14px; left: 18px; display: flex; flex-wrap: wrap; align-items: center;
-  justify-content: space-between; gap: 8px; min-height: 28px; }
-.label { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font: 400 12px/18px "Geist Mono", ui-monospace, monospace; }
-.label::before { content: ""; width: 7px; height: 7px; border-radius: 999px; background: var(--success); }
+.stage {
+  position: relative;
+  width: min(560px, 100%);
+  height: min(360px, calc(100dvh - 40px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 18px;
+  gap: 28px;
+}
 
-/* 粒子种类：原生单选组，方向键切换 */
-.seg { display: flex; gap: 2px; margin: 0; padding: 2px; border: 0; border-radius: 999px; background: var(--surface); }
+/* 触发钮：立体高光珊瑚胶囊，按下缩到 .97 */
+.reward {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 76px;
+  padding: 0 38px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--accent-top) 0%, var(--accent-bot) 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.16),
+    0 18px 40px -12px var(--accent-glow),
+    0 4px 12px rgba(0, 0, 0, 0.12);
+  color: var(--ink);
+  font: 600 22px/28px Geist, system-ui, sans-serif;
+  letter-spacing: -0.015em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .12s var(--ease-out), filter .15s ease;
+}
+.reward:hover { filter: brightness(1.04); }
+.reward:active, .reward[data-pressed] { transform: scale(.97); }
+.reward:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.reward svg { flex: none; width: 24px; height: 24px; }
+.reward svg [data-icon] { display: none; }
+.stage[data-effect="confetti"] [data-icon="confetti"],
+.stage[data-effect="emoji"] [data-icon="emoji"],
+.stage[data-effect="balloon"] [data-icon="balloon"] { display: inline; }
+
+/* 底部紧凑切换条 */
+.seg {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+}
 .seg legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
-.seg label { height: 24px; padding: 0 10px; border-radius: 999px; color: var(--muted); font: 500 12px/24px Geist, system-ui, sans-serif;
-  cursor: pointer; transition: background-color .15s var(--ease-out), color .15s var(--ease-out); }
+.seg label {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--muted);
+  font: 500 13px/30px Geist, system-ui, sans-serif;
+  cursor: pointer;
+  transition: background-color .15s var(--ease-out), color .15s var(--ease-out);
+}
 .seg label:hover { color: var(--text); }
 .seg input:checked + label { background: var(--raised); color: var(--text); box-shadow: var(--seg-shadow); }
 .seg input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-/* 触发钮：按下缩到 .97，120ms */
-.reward { display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 26px; border: 0; border-radius: 999px;
-  background: var(--accent); box-shadow: 0 12px 40px -12px var(--accent); color: var(--ink);
-  font: 600 16px/24px Geist, system-ui, sans-serif; cursor: pointer; transition: transform .12s var(--ease-out), background-color .12s; }
-.reward:hover { background: var(--accent-hover); }
-.reward:active, .reward[data-pressed] { transform: scale(.97); }
-.reward:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-.reward svg { flex: none; }
-.reward svg [data-icon] { display: none; }
-.stage[data-effect="confetti"] [data-icon="confetti"], .stage[data-effect="emoji"] [data-icon="emoji"],
-.stage[data-effect="balloon"] [data-icon="balloon"] { display: inline; }
-
-/* 减少动态：不发粒子，只在按钮下方给一行文字 */
-.note { position: absolute; bottom: 18px; left: 0; right: 0; margin: 0; text-align: center; color: var(--muted);
-  font: 400 12px/18px "Geist Mono", ui-monospace, monospace; opacity: 0; }
+/* 减少动态：不发粒子，在按钮上方显示一行文字回执 */
+.note {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font: 400 13px/18px "Geist Mono", ui-monospace, monospace;
+  opacity: 0;
+  pointer-events: none;
+}
 .note[data-show] { opacity: 1; }
+
 canvas.burst { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2147483647; }
-@media (prefers-reduced-motion: reduce) { .reward, .seg label { transition: none; } .reward:active, .reward[data-pressed] { transform: none; } }
+
+@media (max-width: 480px) {
+  .reward { height: 64px; padding: 0 28px; font-size: 19px; gap: 10px; }
+  .reward svg { width: 20px; height: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reward, .seg label { transition: none; }
+  .reward:active, .reward[data-pressed] { transform: none; }
+}
 </style>
 </head>
 <body>
 <section class="stage" data-effect="confetti" aria-label="Rewards demo">
-  <div class="bar">
-    <p class="label">Live preview · <span id="effect-name">confetti</span></p>
-    <fieldset class="seg">
-      <legend>Particle</legend>
-      <input type="radio" name="effect" id="e-confetti" value="confetti" checked><label for="e-confetti">Confetti</label>
-      <input type="radio" name="effect" id="e-emoji" value="emoji"><label for="e-emoji">Emoji</label>
-      <input type="radio" name="effect" id="e-balloon" value="balloon"><label for="e-balloon">Balloons</label>
-    </fieldset>
-  </div>
+  <p class="note" aria-live="polite"></p>
   <button class="reward" type="button">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <g data-icon="confetti"><path d="M4 20 8.5 9.5l6 6Z"/><path d="M13 3.5c.8 1 .8 2.2 0 3.2"/><path d="M20.5 11c-1-.8-2.2-.8-3.2 0"/><path d="m15 9 3-3"/><path d="M18.5 3h.01M21 7h.01M10 4h.01"/></g>
-      <g data-icon="emoji"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></g>
+      <g data-icon="emoji"><path d="M12 2.5 14.7 8.4l6.3.7-4.7 4.2 1.3 6.2L12 16.4 6.4 19.5l1.3-6.2L3 9.1l6.3-.7Z"/></g>
       <g data-icon="balloon"><path d="M12 3a6 6.5 0 0 1 6 6.5c0 3.6-2.7 6.5-6 6.5s-6-2.9-6-6.5A6 6.5 0 0 1 12 3Z"/><path d="M12 16c0 2 1.5 2.5 1.5 4s-1.5 2-1.5 2"/></g>
     </svg>
     Reward me
   </button>
-  <p class="note" aria-live="polite"></p>
+  <fieldset class="seg">
+    <legend>Particle</legend>
+    <input type="radio" name="effect" id="e-confetti" value="confetti" checked><label for="e-confetti">Confetti</label>
+    <input type="radio" name="effect" id="e-emoji" value="emoji"><label for="e-emoji">Charms</label>
+    <input type="radio" name="effect" id="e-balloon" value="balloon"><label for="e-balloon">Balloons</label>
+  </fieldset>
 </section>
 <script>
 const stage = document.querySelector('.stage')
 const button = document.querySelector('.reward')
 const note = document.querySelector('.note')
-const effectName = document.getElementById('effect-name')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const params = new URLSearchParams(location.search)
 
-const PALETTE = ['#A45BF1', '#25C6F6', '#72F753', '#F76C88', '#F5F770']
-const EMOJIS = ['🎉', '✨', '🥳']
+// 精选饱和纸艺/箔片色板（正面高亮、背面压暗，翻面时有双面金属质感）
+const CONFETTI_PAIR = [
+  ['#FF5542', '#B8291A'],
+  ['#FFC12E', '#C48400'],
+  ['#3B7BFF', '#1C48B5'],
+  ['#12C98E', '#08825A'],
+  ['#FF63B1', '#B52B70'],
+  ['#9463FF', '#582EC4'],
+]
+const BALLOON_PALETTE = [
+  { hi: '#FF9E92', mid: '#F95340', lo: '#A81E12' },
+  { hi: '#FFE184', mid: '#F5AD16', lo: '#9E6100' },
+  { hi: '#93BEFF', mid: '#3574F8', lo: '#173EA3' },
+  { hi: '#7AF0C7', mid: '#12B981', lo: '#066B4A' },
+  { hi: '#FF9ED0', mid: '#EE4C9B', lo: '#9A1D5B' },
+]
+const CHARM_KINDS = ['star', 'gem', 'comet', 'medal']
 const DEG = Math.PI / 180
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi)
 const easeOutCubic = (t) => 1 - (1 - t) ** 3
-// 带线性阻力的速度积分：解析解，任何帧率下轨迹一致，末速度趋近 加速度 / 阻力
 const accelerate = (v, a, drag, dt) => a / drag + (v - a / drag) * Math.exp(-drag * dt)
 
-// 三种粒子的实测默认值：数量、尺寸、发射锥、初速、阻力、重力、寿命（毫秒）
 const EFFECTS = {
-  confetti: { count: 100, size: 10, spread: 60, velocity: 1500, drag: 3, gravity: 900, lifetime: 3000 },
-  emoji: { count: 20, size: 25, spread: 45, velocity: 1500, drag: 3, gravity: 900, lifetime: 3000 },
-  balloon: { count: 16, size: 30, spread: 90, velocity: 300, drag: 2, gravity: -300, lifetime: 5000 },
+  confetti: { count: 96, size: 15, spread: 86, velocity: 1220, drag: 3, gravity: 880, lifetime: 3000 },
+  emoji: { count: 22, size: 38, spread: 58, velocity: 1350, drag: 3, gravity: 880, lifetime: 3000 },
+  balloon: { count: 16, size: 36, spread: 90, velocity: 320, drag: 2, gravity: -300, lifetime: 5000 },
 }
-const FADE = 0.2 // 寿命最后 20% 线性淡出
+const FADE = 0.2
 
-// 可复现的随机数，?burst 截图要逐帧一致
 const createRng = (seed) => {
   let s = seed >>> 0
   const next = () => {
@@ -141,26 +240,37 @@ const createRng = (seed) => {
 const spawn = (kind, x, y, rng, index) => {
   const c = EFFECTS[kind]
   const dir = (90 + (rng.next() - 0.5) * c.spread) * DEG
-  const speed = c.velocity * rng.range(0.5, 1.5)
-  const p = { kind, x, y, vx: Math.cos(dir) * speed, vy: -Math.sin(dir) * speed, age: 0,
-    life: c.lifetime * rng.range(0.85, 1) / 1000, alpha: 1, rotation: 0 }
+  const speed = c.velocity * rng.range(0.55, 1.45)
+  const p = {
+    kind, x, y,
+    vx: Math.cos(dir) * speed,
+    vy: -Math.sin(dir) * speed,
+    age: 0,
+    life: c.lifetime * rng.range(0.85, 1) / 1000,
+    alpha: 1,
+    rotation: 0,
+  }
   if (kind === 'confetti') {
-    p.color = PALETTE[Math.floor(rng.next() * PALETTE.length)]
+    const pair = CONFETTI_PAIR[Math.floor(rng.next() * CONFETTI_PAIR.length)]
+    p.front = pair[0]
+    p.back = pair[1]
+    p.shape = index % 4 // 0: 彩带条 1: 菱形箔片 2: 燕尾小旗 3: 弯弧彩条
+    p.scale = rng.range(0.85, 1.2)
     p.rotation = rng.range(0, Math.PI * 2)
     p.phase = rng.range(0, Math.PI * 2)
-    p.swing = rng.range(4, 8) * rng.sign() // 摆动角速度：慢的像落叶左右飘，快的翻跟头
-    p.gravity = c.gravity * rng.range(0.8, 1.2) // 每片落速不同，下落时自然散开
+    p.swing = rng.range(4, 8) * rng.sign()
+    p.gravity = c.gravity * rng.range(0.8, 1.2)
     p.flip = 1
   } else if (kind === 'emoji') {
-    p.glyph = EMOJIS[index % EMOJIS.length] // 轮流取，小批量也能每种都出现
-    p.full = rng.range(0.9, 1.1)
+    p.charm = CHARM_KINDS[index % CHARM_KINDS.length]
+    p.full = rng.range(0.88, 1.14)
     p.scale = 0
-    p.rotation = rng.range(-15, 15) * DEG
-    p.spin = rng.range(0.5, 2) * rng.sign()
+    p.rotation = rng.range(-18, 18) * DEG
+    p.spin = rng.range(0.5, 1.8) * rng.sign()
   } else {
-    p.color = PALETTE[Math.floor(rng.next() * PALETTE.length)]
-    p.scale = rng.range(0.9, 1.1)
-    p.gravity = c.gravity * rng.range(0.8, 1.2) // 负重力即浮力
+    p.tone = BALLOON_PALETTE[index % BALLOON_PALETTE.length]
+    p.scale = rng.range(0.88, 1.14)
+    p.gravity = c.gravity * rng.range(0.8, 1.2)
     p.phase = rng.range(0, Math.PI * 2)
     p.swayRate = rng.range(1, 2)
     p.rotation = 0.2 * Math.cos(p.phase)
@@ -175,7 +285,6 @@ const step = (p, dt) => {
     const fall = p.gravity / c.drag
     p.vx *= Math.exp(-c.drag * dt)
     p.vy = accelerate(p.vy, p.gravity, c.drag, dt)
-    // 越接近末速度越「定」：上升段只旋转，过了顶点逐渐换成左右摆、翻面
     const settled = clamp(p.vy / fall, 0, 1) ** 2
     const tumbler = (Math.abs(p.swing) - 4) / 4
     p.phase += Math.abs(p.swing) * dt
@@ -186,16 +295,15 @@ const step = (p, dt) => {
     p.flip = Math.cos(1.4 * p.phase)
   } else if (p.kind === 'emoji') {
     p.vx *= Math.exp(-c.drag * dt)
-    p.vy = accelerate(p.vy, c.gravity, c.drag, dt)
+    p.vy = accelerate(p.vy, p.gravity, c.drag, dt)
     p.x += p.vx * dt
     p.y += p.vy * dt
     p.rotation += p.spin * dt
-    p.scale = p.full * easeOutCubic(clamp(p.age / 0.15, 0, 1)) // 150ms 弹出
+    p.scale = p.full * easeOutCubic(clamp(p.age / 0.15, 0, 1))
   } else {
     p.vx *= Math.exp(-c.drag * dt)
     p.vy = accelerate(p.vy, p.gravity, c.drag, dt)
     p.phase += p.swayRate * dt
-    // 左右摆的幅度 = 宽度 × 摆速，球身朝摆动方向倾斜，绳子拖在后面
     const sway = c.size * p.swayRate * Math.cos(p.phase)
     p.x += (p.vx + sway) * dt
     p.y += p.vy * dt
@@ -204,10 +312,101 @@ const step = (p, dt) => {
   p.alpha = clamp((p.life - p.age) / (p.life * FADE), 0, 1)
 }
 
-// 气球精灵：每种颜色预绘一次。宽 30，连绳总高约 3.1 倍宽
+// 预绘高精度模切徽章精灵（取代粗糙的系统 emoji）
+const charmSprites = new Map()
+const charmSprite = (kind, dpr) => {
+  const key = kind + '@' + dpr
+  if (charmSprites.has(key)) return charmSprites.get(key)
+  const s = EFFECTS.emoji.size + 12
+  const cv = document.createElement('canvas')
+  cv.width = Math.ceil(s * dpr); cv.height = Math.ceil(s * dpr)
+  const g = cv.getContext('2d')
+  g.scale(dpr, dpr)
+  const cx = s / 2, cy = s / 2
+
+  // 柔和贴纸阴影 + 白色模切底边
+  const drawStickerBase = (pathFn) => {
+    g.save()
+    g.shadowColor = 'rgba(0,0,0,0.18)'
+    g.shadowBlur = 5
+    g.shadowOffsetY = 2
+    g.fillStyle = '#ffffff'
+    g.strokeStyle = '#ffffff'
+    g.lineWidth = 6
+    g.lineJoin = 'round'
+    pathFn(g)
+    g.stroke()
+    g.fill()
+    g.restore()
+  }
+
+  if (kind === 'star') {
+    const starPath = (ctx, rOut = 15, rIn = 7) => {
+      ctx.beginPath()
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5
+        const r = i % 2 === 0 ? rOut : rIn
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)
+      }
+      ctx.closePath()
+    }
+    drawStickerBase((c) => starPath(c, 15, 7))
+    const grad = g.createLinearGradient(cx - 12, cy - 14, cx + 12, cy + 14)
+    grad.addColorStop(0, '#FFE36E'); grad.addColorStop(0.55, '#FFB017'); grad.addColorStop(1, '#E87300')
+    g.fillStyle = grad
+    starPath(g, 15, 7); g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.45)'
+    starPath(g, 8, 4); g.fill()
+  } else if (kind === 'gem') {
+    const gemPath = (ctx) => {
+      ctx.beginPath()
+      ctx.moveTo(cx, cy - 14)
+      ctx.lineTo(cx + 13, cy - 3)
+      ctx.lineTo(cx, cy + 15)
+      ctx.lineTo(cx - 13, cy - 3)
+      ctx.closePath()
+    }
+    drawStickerBase(gemPath)
+    const grad = g.createLinearGradient(cx - 12, cy - 14, cx + 12, cy + 14)
+    grad.addColorStop(0, '#FF9AD0'); grad.addColorStop(0.5, '#F43F8E'); grad.addColorStop(1, '#A31656')
+    g.fillStyle = grad
+    gemPath(g); g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.35)'
+    g.beginPath(); g.moveTo(cx, cy - 14); g.lineTo(cx + 6, cy - 3); g.lineTo(cx, cy + 1); g.lineTo(cx - 6, cy - 3); g.closePath(); g.fill()
+  } else if (kind === 'comet') {
+    const disc = (ctx) => { ctx.beginPath(); ctx.arc(cx, cy, 14, 0, Math.PI * 2) }
+    drawStickerBase(disc)
+    const grad = g.createRadialGradient(cx - 5, cy - 5, 2, cx, cy, 14)
+    grad.addColorStop(0, '#78B2FF'); grad.addColorStop(0.6, '#2F6BFF'); grad.addColorStop(1, '#1A3BA3')
+    g.fillStyle = grad; disc(g); g.fill()
+    g.fillStyle = '#FFE46B'
+    g.beginPath()
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4
+      const r = i % 2 === 0 ? 8.5 : 3
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r
+      i === 0 ? g.moveTo(x, y) : g.lineTo(x, y)
+    }
+    g.closePath(); g.fill()
+  } else {
+    const medalPath = (ctx) => { ctx.beginPath(); ctx.arc(cx, cy, 14, 0, Math.PI * 2) }
+    drawStickerBase(medalPath)
+    const grad = g.createLinearGradient(cx - 12, cy - 12, cx + 12, cy + 12)
+    grad.addColorStop(0, '#5BF0B8'); grad.addColorStop(0.6, '#0FB97E'); grad.addColorStop(1, '#06734D')
+    g.fillStyle = grad; medalPath(g); g.fill()
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round'
+    g.beginPath(); g.moveTo(cx - 5.5, cy + 0.5); g.lineTo(cx - 1.5, cy + 4.5); g.lineTo(cx + 6, cy - 4); g.stroke()
+  }
+
+  charmSprites.set(key, cv)
+  return cv
+}
+
+// 预绘 3D 径向高光气球精灵
 const balloonSprites = new Map()
-const balloonSprite = (color, dpr) => {
-  const key = color + dpr
+const balloonSprite = (tone, dpr) => {
+  const key = tone.mid + '@' + dpr
   if (balloonSprites.has(key)) return balloonSprites.get(key)
   const w = EFFECTS.balloon.size, h = Math.round(w * 3.1)
   const cv = document.createElement('canvas')
@@ -215,19 +414,74 @@ const balloonSprite = (color, dpr) => {
   const g = cv.getContext('2d')
   g.scale(dpr, dpr)
   const cx = w / 2, bodyH = w * 1.2
-  g.strokeStyle = 'rgb(120 120 128 / .7)'; g.lineWidth = 1
-  g.beginPath(); g.moveTo(cx, bodyH + 3)
-  g.bezierCurveTo(cx - 5, bodyH + 18, cx + 5, bodyH + 34, cx - 1, bodyH + 50)
-  g.bezierCurveTo(cx - 4, bodyH + 58, cx + 3, h - 6, cx, h - 1); g.stroke()
-  g.fillStyle = color
-  g.beginPath(); g.moveTo(cx, 0)
-  g.bezierCurveTo(cx + w * .56, 0, cx + w * .5, bodyH * .78, cx, bodyH)
-  g.bezierCurveTo(cx - w * .5, bodyH * .78, cx - w * .56, 0, cx, 0); g.fill()
-  g.beginPath(); g.moveTo(cx - 2.5, bodyH + 3.5); g.lineTo(cx + 2.5, bodyH + 3.5); g.lineTo(cx, bodyH - 1); g.closePath(); g.fill()
-  g.fillStyle = 'rgb(255 255 255 / .45)'
-  g.beginPath(); g.ellipse(cx - w * .2, bodyH * .26, w * .07, w * .14, -0.5, 0, Math.PI * 2); g.fill()
+
+  // 柔和缎带绳
+  g.strokeStyle = 'rgba(130, 130, 142, 0.55)'; g.lineWidth = 1.25; g.lineCap = 'round'
+  g.beginPath(); g.moveTo(cx, bodyH + 4)
+  g.bezierCurveTo(cx - 6, bodyH + 20, cx + 6, bodyH + 38, cx - 2, bodyH + 56)
+  g.bezierCurveTo(cx - 5, bodyH + 66, cx + 4, h - 8, cx, h - 2); g.stroke()
+
+  // 立体径向渐变球体
+  const bodyGrad = g.createRadialGradient(cx - w * 0.18, bodyH * 0.25, w * 0.06, cx, bodyH * 0.52, w * 0.68)
+  bodyGrad.addColorStop(0, tone.hi)
+  bodyGrad.addColorStop(0.52, tone.mid)
+  bodyGrad.addColorStop(1, tone.lo)
+  g.fillStyle = bodyGrad
+  g.beginPath(); g.moveTo(cx, 1)
+  g.bezierCurveTo(cx + w * 0.54, 1, cx + w * 0.48, bodyH * 0.78, cx, bodyH)
+  g.bezierCurveTo(cx - w * 0.48, bodyH * 0.78, cx - w * 0.54, 1, cx, 1); g.fill()
+
+  // 底部绳结
+  g.fillStyle = tone.lo
+  g.beginPath(); g.moveTo(cx - 3.2, bodyH + 4.2); g.lineTo(cx + 3.2, bodyH + 4.2); g.lineTo(cx, bodyH - 1); g.closePath(); g.fill()
+
+  // 曲面高光反射 + 底部柔反光
+  g.fillStyle = 'rgba(255, 255, 255, 0.52)'
+  g.beginPath(); g.ellipse(cx - w * 0.19, bodyH * 0.28, w * 0.075, w * 0.16, -0.45, 0, Math.PI * 2); g.fill()
+  g.fillStyle = 'rgba(255, 255, 255, 0.22)'
+  g.beginPath(); g.ellipse(cx + w * 0.14, bodyH * 0.76, w * 0.05, w * 0.09, 0.5, 0, Math.PI * 2); g.fill()
+
   balloonSprites.set(key, cv)
   return cv
+}
+
+const drawConfetti = (ctx, p) => {
+  const s = EFFECTS.confetti.size * p.scale
+  const facingFront = p.flip >= 0
+  ctx.scale(1, Math.max(0.14, Math.abs(p.flip)) * (facingFront ? 1 : -1))
+  ctx.fillStyle = facingFront ? p.front : p.back
+
+  if (p.shape === 0) {
+    // 经典金属箔片条
+    ctx.beginPath()
+    ctx.roundRect(-s * 0.55, -s * 0.26, s * 1.1, s * 0.52, 2)
+    ctx.fill()
+  } else if (p.shape === 1) {
+    // 切面菱形
+    ctx.beginPath()
+    ctx.moveTo(0, -s * 0.52); ctx.lineTo(s * 0.44, 0); ctx.lineTo(0, s * 0.52); ctx.lineTo(-s * 0.44, 0)
+    ctx.closePath(); ctx.fill()
+  } else if (p.shape === 2) {
+    // 燕尾小旗
+    ctx.beginPath()
+    ctx.moveTo(-s * 0.55, -s * 0.34); ctx.lineTo(s * 0.55, -s * 0.34)
+    ctx.lineTo(s * 0.3, 0); ctx.lineTo(s * 0.55, s * 0.34); ctx.lineTo(-s * 0.55, s * 0.34)
+    ctx.closePath(); ctx.fill()
+  } else {
+    // 弧形弯条
+    ctx.strokeStyle = facingFront ? p.front : p.back
+    ctx.lineWidth = s * 0.32
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.arc(0, s * 0.25, s * 0.48, Math.PI * 1.15, Math.PI * 1.85)
+    ctx.stroke()
+  }
+
+  // 正面微光泽高光带
+  if (facingFront && p.shape !== 3) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)'
+    ctx.fillRect(-s * 0.32, -s * 0.2, s * 0.22, s * 0.4)
+  }
 }
 
 const draw = (ctx, p, dpr) => {
@@ -235,21 +489,20 @@ const draw = (ctx, p, dpr) => {
   ctx.setTransform(dpr, 0, 0, dpr, p.x * dpr, p.y * dpr)
   ctx.rotate(p.rotation)
   if (p.kind === 'confetti') {
-    const w = EFFECTS.confetti.size, h = w * 0.625
-    ctx.scale(1, p.flip) // 翻面：按余弦压扁，看起来像纸片在转
-    ctx.fillStyle = p.color
-    ctx.fillRect(-w / 2, -h / 2, w, h)
+    drawConfetti(ctx, p)
   } else if (p.kind === 'emoji') {
-    ctx.scale(p.scale, p.scale)
-    ctx.fillText(p.glyph, 0, 0)
+    const sp = charmSprite(p.charm, dpr)
+    const w = (sp.width / dpr) * p.scale
+    const h = (sp.height / dpr) * p.scale
+    ctx.drawImage(sp, -w / 2, -h / 2, w, h)
   } else {
-    const s = balloonSprite(p.color, dpr)
-    const w = s.width / dpr * p.scale, h = s.height / dpr * p.scale
-    ctx.drawImage(s, -w / 2, -h / 2, w, h)
+    const sp = balloonSprite(p.tone, dpr)
+    const w = (sp.width / dpr) * p.scale
+    const h = (sp.height / dpr) * p.scale
+    ctx.drawImage(sp, -w / 2, -h / 2, w, h)
   }
 }
 
-// 画布只在有粒子时存在：最后一颗死掉就停 rAF 并移除节点
 let canvas = null, ctx = null, particles = [], raf = 0, last = 0
 const mountCanvas = () => {
   if (canvas) return
@@ -262,7 +515,7 @@ const mountCanvas = () => {
 }
 const resize = () => {
   if (!canvas) return
-  const dpr = devicePixelRatio || 1
+  const dpr = Math.min(devicePixelRatio || 1, 2)
   canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr)
 }
 addEventListener('resize', resize)
@@ -271,13 +524,11 @@ const render = () => {
   const dpr = canvas.width / innerWidth
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, canvas.width, canvas.height)
-  ctx.font = `${EFFECTS.emoji.size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
   for (const p of particles) draw(ctx, p, dpr)
   ctx.globalAlpha = 1
 }
 const tick = (now) => {
-  const dt = Math.min((now - last) / 1000, 1 / 30) // 切后台回来不跳帧
+  const dt = Math.min((now - last) / 1000, 1 / 30)
   last = now
   for (const p of particles) step(p, dt)
   particles = particles.filter((p) => p.age < p.life)
@@ -299,8 +550,8 @@ let noteTimer = 0
 const fire = () => {
   const kind = stage.dataset.effect
   if (reduceMotion.matches) {
-    // 原作在减少动态下直接跳过；这里保留一句文字反馈，读屏也能听到
-    note.textContent = `Reward sent · ${kind}`
+    const label = kind === 'emoji' ? 'charms' : kind
+    note.textContent = `Reward sent · ${label}`
     note.toggleAttribute('data-show', true)
     clearTimeout(noteTimer)
     noteTimer = setTimeout(() => note.removeAttribute('data-show'), 1600)
@@ -312,7 +563,6 @@ const fire = () => {
 }
 
 button.addEventListener('click', (e) => {
-  // 键盘触发没有 :active 的按压态，补一次 120ms 的按下
   if (e.detail === 0 && !reduceMotion.matches) {
     button.setAttribute('data-pressed', '')
     setTimeout(() => button.removeAttribute('data-pressed'), 120)
@@ -320,23 +570,26 @@ button.addEventListener('click', (e) => {
   fire()
 })
 const setEffect = (kind) => {
-  stage.dataset.effect = kind
-  effectName.textContent = kind
-  document.getElementById('e-' + kind).checked = true
+  const normalized = kind === 'charms' ? 'emoji' : kind
+  if (!EFFECTS[normalized]) return
+  stage.dataset.effect = normalized
+  document.getElementById('e-' + normalized).checked = true
 }
 document.querySelectorAll('.seg input').forEach((input) => input.addEventListener('change', () => setEffect(input.value)))
 
-// ?effect=emoji 预选；?burst=confetti&t=160 用固定种子推进到 t 毫秒后定格（截图用）
-if (EFFECTS[params.get('effect')]) setEffect(params.get('effect'))
-if (EFFECTS[params.get('burst')]) {
-  setEffect(params.get('burst'))
-  document.fonts.ready.then(() => {
-    mountCanvas()
-    burst(params.get('burst'), createRng(7))
-    const t = Number(params.get('t') || 160) / 1000
-    for (let s = 0; s < t; s += 1 / 120) particles.forEach((p) => step(p, 1 / 120))
-    requestAnimationFrame(render)
-  })
+if (params.get('effect')) setEffect(params.get('effect'))
+if (params.get('burst')) {
+  const targetKind = params.get('burst') === 'charms' ? 'emoji' : params.get('burst')
+  if (EFFECTS[targetKind]) {
+    setEffect(targetKind)
+    document.fonts.ready.then(() => {
+      mountCanvas()
+      burst(targetKind, createRng(7))
+      const t = Number(params.get('t') || 95) / 1000
+      for (let s = 0; s < t; s += 1 / 120) particles.forEach((p) => step(p, 1 / 120))
+      requestAnimationFrame(render)
+    })
+  }
 }
 </script>
 </body>
