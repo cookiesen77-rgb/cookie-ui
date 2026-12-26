@@ -44,7 +44,7 @@
   - 右：一对 `28×28` 圆形步进钮 `.idp-nav-btn`（左/右尖括号 SVG，`gap: 4px`）。
 - **顶部当前图标预览区 `.idp-preview-well`**：
   - `padding: 16px 18px; border-radius: 20px; display: flex; align-items: center; gap: 18px; background: var(--idp-surface-well);`
-  - 左侧 `.idp-preview-badge`：`76×76px; border-radius: 19px; overflow: hidden;` 渲染当前选中的高质感 SVG 图标，内置 `.idp-preview-sheen` 斜向高光扫光层（切换时触发一次性 `520ms` 扫光 + `340ms` 轻微回弹缩放，动画结束即移除类名，静止不运行）。
+  - 左侧 `.idp-preview-badge`：`76×76px; border-radius: 19px; overflow: hidden;` 渲染当前选中的雕塑感圆角方形图标 `<img>`（叠加玻璃顶高光与内倒角环），内置 `.idp-preview-sheen` 斜向高光扫光层（切换时触发一次性 `520ms` 扫光 + `340ms` 轻微回弹缩放，动画结束即移除类名，静止不运行）。
   - 右侧 `.idp-preview-meta`：
     - 眉标 `.idp-preview-eyebrow`：`6px` 蓝色实心圆点 + `ACTIVE BADGE`（`10.5px; font-weight: 600; letter-spacing: 0.08em; uppercase`）。
     - 主标题行：`19px; font-weight: 700; letter-spacing: -0.025em;` 图标主题名（默认 `Obsidian`）+ `12px; font-weight: 500;` 虚构工作室名 `Kino Studio`。
@@ -58,21 +58,21 @@
   - 上层 `.idp-dock-list`（`role="radiogroup"`，`grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 0 16px; z-index: 2;`）：
     - 5 枚 `.idp-dock-btn`（`role="radio"`，roving `tabindex`）：
       - 图标块 `.idp-tile-wrap`：`64×64px; border-radius: 16px;` 未选中 `scale(0.94)`，选中态弹性抬起 `translateY(-7px) scale(1.09)`（`320ms cubic-bezier(0.22, 1.32, 0.36, 1)`），按下态 `scale(0.90)`，仅在 `@media (hover: hover) and (pointer: fine)` 下未选中项悬停微抬 `translateY(-4px) scale(1.01)`。
-      - 镜像倒影 `.idp-tile-reflection`：`60×20px; margin-top: 2px; overflow: hidden; opacity: 0.44; filter: blur(0.9px);`（内置 `60×60` SVG 沿 `50% 50%` 执行 `scaleY(-1)` 将图标底缘精准映射至倒影顶缘）并以 `mask-image: linear-gradient(to bottom, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.24) 52%, transparent 94%)` 向下渐隐到玻璃台面；选中抬起时倒影变软下沉（`opacity: 0.30; translateY(3px) scaleX(1.02); filter: blur(1.4px)`）。
+      - 镜像倒影 `.idp-tile-reflection`：`60×20px; margin-top: 2px; overflow: hidden; opacity: 0.44; filter: blur(0.9px);`（内置 `60×60` `<img>` 沿 `50% 50%` 执行 `scaleY(-1)` 将图标底缘精准映射至倒影顶缘）并以 `mask-image: linear-gradient(to bottom, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.24) 52%, transparent 94%)` 向下渐隐到玻璃台面；选中抬起时倒影变软下沉（`opacity: 0.30; translateY(3px) scaleX(1.02); filter: blur(1.4px)`）。
       - 底部标签 `.idp-dock-label`：`11.5px; margin-top: 8px;`，选中项加粗至 `600` 并转主前景色。
   - 移动端适配（`@media (max-width: 460px)`）：卡片内边距缩至 `18px 16px 20px`，预览图标 `64×64px`，托架图标 `52×52px`、`gap: 6px; padding: 0 8px`，确保 390px 宽度零横向溢出。
 
-## 4. 5 套原创多图层内联 SVG 图标（`Kino Studio` 几何折带徽标）
+## 4. 5 枚原创反常识雕塑感应用图标（`Kino Studio`）
 
-每个图标均为 `viewBox="0 0 100 100"` 原创多图层 SVG（使用实例唯一渐变 ID 避免同页碰撞），含主底色渐变、光晕/材质层、带柔和投影的双片几何 `K` 折带徽标、顶弧高光玻璃层与内描边倒角环：
+整套 5 枚图标采用统一的**极简雕塑静物棚拍摄影**风格（单一反常识器物居中、四周留白、深沉宝石色哑光棚拍背景、清晰剪影在小尺寸下依然一目了然、无任何文字与字母），配玻璃倒角叠加环：
 
-| idx | Name | Finish | 视觉配色与材质 |
+| idx | Name | Finish | 画面主题与色调 |
 |---:|---|---|---|
-| 0 | `Prism` | `Iridescent Glass` | 深靛蓝渐变底 `#2B2E8F → #131245` + 青蓝/珊瑚粉双色折带 |
-| 1 | `Obsidian` | `Matte Carbon` | **默认项**：哑光黑炭陶瓷 `#2D313C → #0B0C10` + 精加工铂银金属折带与细外环 |
-| 2 | `Terracotta` | `Kiln Ceramic` | 窑变陶土赭红 `#E47A53 → #8A2B18` + 暖瓷白折带 |
-| 3 | `Aurora` | `Emerald Foil` | 极光墨绿青渐变 `#0D5C54 → #132347` + 薄荷青玉折带与极光晕 |
-| 4 | `Blueprint` | `Drafting Vellum` | 工程蓝图蓝 `#2563EB → #123487` + 20px 精细网格、虚线圆与白色线框折带 |
+| 0 | `Prism` | `Optical Crystal` | 深靛蓝底上的多面体透明水晶香蕉，折射出一道清晰彩虹光束 |
+| 1 | `Obsidian` | `Volcanic Basalt` | **默认项**：哑光黑曜石炭底上的玄武岩茶杯，杯口定格飞溅的镜面液态银珠 |
+| 2 | `Terracotta` | `Kiln Ceramic` | 窑烧陶土赭红底上的素烧陶土玻璃灯泡，玻璃泡内长出嫩绿橄榄枝 |
+| 3 | `Aurora` | `Carved Jade` | 极光墨绿青底上的薄荷青玉玻璃千纸鹤，翼间托着一颗微光珍珠 |
+| 4 | `Blueprint` | `Porcelain & Brass` | 工程钴蓝底上的白瓷蜗牛，背壳是古董黄铜钟表与制图齿轮 |
 
 ## 5. 毛玻璃确认弹窗与交互细节
 
