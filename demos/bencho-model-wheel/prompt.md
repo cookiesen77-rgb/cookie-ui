@@ -36,10 +36,10 @@
 ## 3. 极简构图与 8 项模型数据（基准 `640×400`）
 
 - **舞台 `.mwh-stage`**：`width: 100%; min-height: 100svh; display: grid; place-items: center; padding: 20px;`。舞台上**无任何多余装饰、边框卡片、标题栏、按钮、页脚或快捷键栏**。
-- **滚筒容器 `.mwh-drum`**：`width: min(210px, calc(100vw - 32px)); height: 244px;`；`role="listbox"`、`tabindex="0"`、`:focus-visible` 呈现清晰外环。
-- **中央高亮带 `.mwh-highlight`**：绝对居中于滚筒后层（`z-index: 1`），`width: 138px; height: 44px; border-radius: 12px;`。
-- **视口层 `.mwh-viewport`**：绝对铺满滚筒（`z-index: 2`），`perspective: 620px; perspective-origin: 50% 50%;`，带上下线性渐隐 `mask-image` 使边缘行自然融进舞台背景色。
-- **每行 `.mwh-item`**：高 `44px`，横向居中排布 `18×18px` 双色几何 SVG 微图标 + `9px` 间距 + `16.5px` `Inter 500` 模型名。
+- **滚筒容器 `.mwh-drum`**：`width: min(300px, calc(100vw - 32px)); height: 348px;`；`role="listbox"`、`tabindex="0"`、`:focus-visible` 呈现清晰外环。
+- **中央高亮带 `.mwh-highlight`**：绝对居中于滚筒后层（`z-index: 1`），`width: 216px; height: 64px; border-radius: 16px;`。
+- **视口层 `.mwh-viewport`**：绝对铺满滚筒（`z-index: 2`），`perspective: 880px; perspective-origin: 50% 50%;`，带上下线性渐隐 `mask-image` 使边缘行自然融进舞台背景色。
+- **每行 `.mwh-item`**：高 `64px`，横向居中排布 `26×26px` 双色几何 SVG 微图标 + `12px` 间距 + `24px` `Inter 500` 模型名。
 
 ### 8 项中性虚构模型（默认居中 `index = 3` 即 `Loom`，上下各露 3 行完全对称）
 
@@ -58,11 +58,11 @@
 
 ## 4. 3D 柱面投影、物理弹簧与无障碍
 
-- **3D 柱面投影**：`RADIUS = 112`，`STEP_DEG = 24°`；令 `delta = i - pos`、`theta = delta * STEP_RAD`：
-  - `y = sin(theta) * 112`，`z = (cos(theta) - 1) * 112`，`rotX = -delta * 24°`，`scale = 0.90 + 0.10 * cos(theta)`
+- **3D 柱面投影**：`RADIUS = 162`，`STEP_DEG = 24°`；令 `delta = i - pos`、`theta = delta * STEP_RAD`：
+  - `y = sin(theta) * 162`，`z = (cos(theta) - 1) * 162`，`rotX = -delta * 24°`，`scale = 0.90 + 0.10 * cos(theta)`
   - 透明度 `opacity = pow(cos(theta), 0.55) * (0.42 + 0.58 * exp(-delta^2 * 0.11))`，离中 `|delta| > 1.65` 时追加极轻柔景深模糊（上限 `0.45px`），超过 `|delta| > 3.65` 或 `cos(theta) <= 0.04` 隐藏；文字色按 `exp(-delta^2 * 3.2)` 在居中主色与离中灰之间平滑插值。
 - **拖拽、惯性、滚轮与弹簧**：
-  - 拖拽灵敏度 `PX_PER_STEP = 46`，越界 `[0, 7]` 施加渐近橡皮筋阻尼（`MAX_OVERSHOOT = 0.56`）；位移 `< 5px` 且时长 `< 300ms` 视为点击直接滚至目标行。
+  - 拖拽灵敏度 `PX_PER_STEP = 66`，越界 `[0, 7]` 施加渐近橡皮筋阻尼（`MAX_OVERSHOOT = 0.56`）；位移 `< 5px` 且时长 `< 300ms` 视为点击直接滚至目标行。
   - 释放后末段 `95ms` 速度驱动指数滑行（`COAST_DRAG = 5.2`），低速无缝切入固定步长弹簧（`dt = 1/240`，`k = 360`，`d = 30`）；收敛后停止 `rAF` 保证 `0` 空转。
   - 鼠标滚轮分格滚动与触控板连续滑动均支持并在停顿后弹簧归位；键盘支持 `↑`/`↓`/`←`/`→`/`PageUp`/`PageDown`/`Home`/`End` 与 `aria-live="polite"` 播报。
   - 首次用户交互后延迟创建 `AudioContext`，越过整数档位播放 `12ms` 极轻带通滤波棘轮声（无任何界面按钮 chrome）；`prefers-reduced-motion: reduce` 或 `?static=1` 下取消动画循环与音效。
