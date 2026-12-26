@@ -23,19 +23,19 @@
 ## 3. 精确页面布局与几何
 
 - **居中舞台 `.vnt-stage`**：`min-height: 100vh; width: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 20px; background: var(--bg); color: var(--fg); overflow-x: clip;`
-- **包裹列 `.vnt-wrap`**：`width: 100%; max-width: 384px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 14px;`
-- **控件容器 `.vnt-root`**：`position: relative; display: flex; height: 40px; width: 100%; justify-content: center;`（`data-state="idle|recording|sent"`、`data-bar-shown="true|false"`）。
-- **空闲 / 已发送圆钮 `.vnt-mic`**：`width: 40px; height: 40px; border-radius: 9999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted-fg);`（`sent` 态切 `--emerald`，hover 切 `--fg`，`:active` 缩至 `scale(0.95)`）。内部双层 `.vnt-icon-slot` 在 `Mic` 与 `Check` 间做 `scale(0.65→1)` + `opacity` 交叉过渡；`barShown` 为 `true` 时瞬时 `opacity: 0` 让位于形变条。
+- **包裹列 `.vnt-wrap`**：`width: 100%; max-width: 520px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 18px;`
+- **控件容器 `.vnt-root`**：`position: relative; display: flex; height: 60px; width: 100%; justify-content: center;`（`data-state="idle|recording|sent"`、`data-bar-shown="true|false"`）。
+- **空闲 / 已发送圆钮 `.vnt-mic`**：`width: 60px; height: 60px; border-radius: 9999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted-fg);`（`sent` 态切 `--emerald`，hover 切 `--fg`，`:active` 缩至 `scale(0.95)`）。内部双层 `.vnt-icon-slot` 在 `Mic` 与 `Check` 间做 `scale(0.65→1)` + `opacity` 交叉过渡；`barShown` 为 `true` 时瞬时 `opacity: 0` 让位于形变条。
 - **双层 `clip-path` 形变胶囊（核心技法）**：
-  - 外框 `.vnt-frame`：`position: absolute; top: 0; bottom: 0; left: -16px; right: -16px; padding: 1px; border-radius: 20px; background: var(--border); clip-path: inset(0 <inset>px round 20px);`（左右各预留 `OVERSHOOT = 16px` 过冲缓冲）。
-  - 内面 `.vnt-surface`：`position: relative; width: 100%; height: 100%; border-radius: 19px; background: var(--surface); clip-path: inset(0 <inset>px round 19px);`（与外框共享同一 `<inset>`，因外框 `padding: 1px`，两侧圆帽随形变全程自带精确 1px 描边环）。
-  - 闭合位置 `closed = Math.max(0, rootWidth / 2 + 16 - 20)`（384px 宽时为 `188px`，恰落成居中 40×40 圆钮）；展开静止位置 `inset = 16px`（可见宽 384px）。
+  - 外框 `.vnt-frame`：`position: absolute; top: 0; bottom: 0; left: -16px; right: -16px; padding: 1px; border-radius: 30px; background: var(--border); clip-path: inset(0 <inset>px round 30px);`（左右各预留 `OVERSHOOT = 16px` 过冲缓冲）。
+  - 内面 `.vnt-surface`：`position: relative; width: 100%; height: 100%; border-radius: 29px; background: var(--surface); clip-path: inset(0 <inset>px round 29px);`（与外框共享同一 `<inset>`，因外框 `padding: 1px`，两侧圆帽随形变全程自带精确 1px 描边环）。
+  - 闭合位置 `closed = Math.max(0, rootWidth / 2 + 16 - 30)`（520px 宽时为 `246px`，恰落成居中 60×60 圆钮）；展开静止位置 `inset = 16px`（可见宽 520px）。
   - 居中折回图标 `.vnt-fold-icon`：`position: absolute; inset: 0; display: grid; place-items: center;`，收拢时延迟 `60ms` 经 `160ms EASE_OUT` 淡入（丢弃显 `Mic`，发送显 `--emerald` `Check`），落位后与 `.vnt-mic` 无缝互换。
-- **录音控制行 `.vnt-controls`**：`display: flex; width: 100%; height: 100%; align-items: center; gap: 8px; padding: 0 19px;`（`16px` 外框留白 + `3px` 内边距，令两端 `32×32` 圆形按钮与 `19px` 内圆角同心对齐）。展开时延迟 `80ms` 经 `200ms EASE_OUT` 淡入，收起时 `100ms EASE_OUT` 淡出。
-  1. **丢弃钮 `.vnt-discard`**：`32×32` 圆形透明钮，`--muted-fg`，hover 显 `--hover-tint` 底与 `--rose` 图标（`16×16` Trash2 SVG）。
-  2. **等宽计时器 `.vnt-timer`**：`display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */`，内含 `6×6` `--rose` 圆点 `.vnt-dot`（实时录音时 `1.2s ease-in-out infinite` 脉动 `opacity 1→0.35→1`）+ `M:SS` 文本（如 `14s` 显示 `0:14`）。
-  3. **滚动声波 `.vnt-wave-mask` + `.vnt-wave-strip`**：高度 `24px`，`flex: 1; min-width: 0; justify-content: flex-end; overflow: hidden;` 并加左缘 28px 渐隐遮罩 `mask-image: linear-gradient(to right, transparent, #000 28px)`。内含 **56 根** `.vnt-bar`（`width: 3px; height: 100%; gap: 2px; border-radius: 9999px; background: var(--wave-bar); transform-origin: center;`），静默最小 `scaleY(0.12)`。
-  4. **发送钮 `.vnt-send`**：`32×32` 圆形主按钮，`background: var(--primary); color: var(--primary-fg);`，hover 切 `--primary-hover`，内嵌 `16×16` ArrowUp SVG。
+- **录音控制行 `.vnt-controls`**：`display: flex; width: 100%; height: 100%; align-items: center; gap: 12px; padding: 0 23px;`（`16px` 外框留白 + `7px` 内边距，令两端 `44×44` 圆形按钮与 `29px` 内圆角同心对齐）。展开时延迟 `80ms` 经 `200ms EASE_OUT` 淡入，收起时 `100ms EASE_OUT` 淡出。
+  1. **丢弃钮 `.vnt-discard`**：`44×44` 圆形透明钮，`--muted-fg`，hover 显 `--hover-tint` 底与 `--rose` 图标（`22×22` Trash2 SVG）。
+  2. **等宽计时器 `.vnt-timer`**：`display: inline-flex; flex-shrink: 0; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 16px; line-height: 20px; font-variant-numeric: tabular-nums; /* tnum-checked: Inter spacing verified */`，内含 `8×8` `--rose` 圆点 `.vnt-dot`（实时录音时 `1.2s ease-in-out infinite` 脉动 `opacity 1→0.35→1`）+ `M:SS` 文本（如 `14s` 显示 `0:14`）。
+  3. **滚动声波 `.vnt-wave-mask` + `.vnt-wave-strip`**：高度 `36px`，`flex: 1; min-width: 0; justify-content: flex-end; overflow: hidden;` 并加左缘 36px 渐隐遮罩 `mask-image: linear-gradient(to right, transparent, #000 36px)`。内含 **56 根** `.vnt-bar`（`width: 4px; height: 100%; gap: 3px; border-radius: 9999px; background: var(--wave-bar); transform-origin: center;`），静默最小 `scaleY(0.12)`。
+  4. **发送钮 `.vnt-send`**：`44×44` 圆形主按钮，`background: var(--primary); color: var(--primary-fg);`，hover 切 `--primary-hover`，内嵌 `22×22` ArrowUp SVG。
 - **底部辅助栏 `.vnt-meta`**：`min-height: 26px; display: flex; align-items: center; justify-content: center; font-size: 12px;`（定高防状态切换跳动）：
   - `idle` 态：提示 `"Press [Space] or tap mic to record"`（`.vnt-kbd` 等宽 10px 键帽）。
   - `recording` 态：轻描边胶囊切换钮 `.vnt-cadence-btn`（`height: 24px; padding: 0 9px; border-radius: 9999px; border: 1px solid var(--border); background: var(--surface);`），左侧 12×12 声波 SVG + `"Input:"` + 粗体值 `"Speaking"` / `"Quiet"`，点击可在实时录音中切换模拟语流强度。
