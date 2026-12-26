@@ -24,23 +24,23 @@
 
 ## 2. 双层架构与 SVG 液态滤镜
 
-页面居中放置一个固定尺寸为 `280px × 54px` 的主容器（`position: relative; user-select: none;`），内部严格分离为两层以保证液态融合边缘顺滑同时文字与图标保持绝对锐利：
+页面居中放置一个由 CSS 变量驱动尺寸的主容器：桌面与 `640×400` 视口为 `434px × 84px`（`≤480px` 窄屏为 `320px × 62px`），内部严格分离为两层以保证液态融合边缘顺滑同时文字与图标保持绝对锐利：
 
 1. **隐藏的 SVG 滤镜定义**（`width="0" height="0" aria-hidden="true"`）：
    ```xml
    <filter id="liquid-goo">
-     <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
+     <feGaussianBlur in="SourceGraphic" stdDeviation="11" result="blur" />
      <feColorMatrix in="blur" mode="matrix"
        values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="goo" />
      <feComposite in="SourceGraphic" in2="goo" operator="atop" />
    </filter>
    ```
-2. **下层液态造型层**：`position: absolute; inset: -20px; pointer-events: none; filter: url(#liquid-goo);`（外扩 `20px` 防止模糊核在边界被裁切）。内含 3 个纯色 `border-radius: 999px; height: 54px; top: 20px; background: var(--blob-bg);` 的色块，其 `left` 为对应按钮 `left + 20px`、宽度与按钮完全同步。
-3. **上层无滤镜交互按钮层**：`position: absolute; inset: 0;`。内含 3 个真实 `<button>`（`top: 0; height: 54px; border-radius: 999px; background: transparent; color: var(--btn-fg);`），严格对齐 3 块液态造型的 `left` 与 `width`。
+2. **下层液态造型层**：`position: absolute; inset: calc(var(--lw-bleed) * -1); pointer-events: none; filter: url(#liquid-goo);`（桌面外扩 `28px`、窄屏 `22px`）。内含 3 个纯色 `border-radius: 999px; height: var(--lw-h); top: var(--lw-bleed); background: var(--blob-bg);` 的色块。
+3. **上层无滤镜交互按钮层**：`position: absolute; inset: 0;`。内含 3 个真实 `<button>`（`top: 0; height: var(--lw-h);`），严格对齐 3 块液态造型的 `left` 与 `width`。
 
 ## 3. 五态精确几何坐标与文案
 
-胶囊与圆钮分裂后的间距恒为 `14px`，圆钮尺寸恒为 `54px × 54px`，总宽严格守恒 `280px`：
+桌面总宽严格守恒 `434px`（间距 `22px`，圆钮 `84×84px`：Running 为 `328 + 22 + 84 = 434`，Paused 为 `222 + 22 + 84 + 22 + 84 = 434`）；`≤480px` 窄屏守恒 `320px`（间距 `16px`，圆钮 `62×62px`：Running `242 + 16 + 62 = 320`，Paused `164 + 16 + 62 + 16 + 62 = 320`）。文字字号桌面 `22px`、图标 `24×24px`（窄屏 `16px` / `18×18px`）。
 
 | 状态 | 主胶囊 (`left`, `width`) | 暂停/继续圆钮 (`left`, `width`, `opacity`) | 停止圆钮 (`left`, `width`, `opacity`) | 主胶囊内容与进度条 |
 |---|---|---|---|---|
