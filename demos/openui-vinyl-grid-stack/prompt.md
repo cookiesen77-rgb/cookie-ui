@@ -15,13 +15,13 @@
 
 ## 3. 五张原创超现实专辑封面与 3D 垂直倾斜厚板
 
-5 张本地 WebP 封面均通过原生 `<img>`（带完整 `alt` 描述）渲染：
+5 张 1:1 专辑封面均通过原生 `<img>`（带完整 `alt` 描述）渲染，统一采用**冷峻克制的中画幅 120mm 胶片超现实摄影**风格（银雾蓝灰、暖洞石、深牛血红与蓝调水泥色调、自然胶片颗粒、零文字零水印）：
 
-1. `assets/album-1.webp` — `Low Tide Canopy` / `Maren Lind`（浅蓝灰脊条）
-2. `assets/album-2.webp` — `Concrete Bloom` / `Kenji Mori`（暖砂石脊条）
-3. `assets/album-3.webp` — `Salt Threshold` / `Clara Vane`（默认焦点，深红木脊条）
-4. `assets/album-4.webp` — `Red Cello` / `Tomas Ravel`（深绯红脊条）
-5. `assets/album-5.webp` — `Wet Stairwell` / `Hannah Cho`（湿混凝土炭灰脊条）
+1. `Tide Canopy` / `Maren Lind`（浅蓝灰脊条）：倒立在雾面潮滩上的巨型钴蓝玻璃伞，伞内盛着发光琥珀晚霞云
+2. `Plaster Orchard` / `Kenji Mori`（暖砂石脊条）：洞石庭院中央竖起的古典白石膏巨手，掌心托着长满微型黄铜铃铛的盆景树
+3. `Salt Threshold` / `Soraia Bento`（默认焦点，深红木脊条）：银雾盐滩中央微敞的胡桃木孤门，倾泻出暖金灯光与漫地白色折纸鸟
+4. `Crimson Acoustics` / `Tomas Ravel`（深绯红脊条）：深牛血红墙前的白瓷大提琴，音孔涌出细流落入脚下暗石水池
+5. `Lantern Stairwell` / `Hannah Cho`（湿混凝土炭灰脊条）：蓝调雨夜粗野主义湿润混凝土阶梯上空悬浮的巨型暖黄纸灯笼
 
 每张唱片在 `perspective: 900px` 舞台中构造成带 16px 物理厚度的 3D 倾斜盒体（正面封面 + 前沿配色侧脊与微缩专辑名/艺人文字 + 左右侧厚边 + 柔和投影）：
 
