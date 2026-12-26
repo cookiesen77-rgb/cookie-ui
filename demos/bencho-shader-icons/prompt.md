@@ -13,19 +13,19 @@
 ## 结构、尺寸与原创矢量图标
 - 舞台：`min-height: 100svh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg);`。
 - **主胶囊 `.shader-pill`**：
-  - `position: relative; display: inline-flex; align-items: center; height: 68px; padding: 9px 26px 9px 9px; border-radius: 999px; border: 0; overflow: hidden; cursor: pointer; user-select: none; background: var(--surface);`（总宽约 `292px`，390px 手机端零溢出）。
+  - `position: relative; display: inline-flex; align-items: center; height: 100px; padding: 13px 38px 13px 13px; border-radius: 999px; border: 0; overflow: hidden; cursor: pointer; user-select: none; background: var(--surface);`（桌面与 640 视口总宽约 `428px` 撑满画面；`≤480px` 窄屏缩回 `height: 70px; padding: 9px 24px 9px 9px;`，390px 手机端零溢出）。
   - 按压时 `scale(0.982)`（`120ms ease-out`）。
 - **底层着色器画布 `.pill-shader`**：`position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; border-radius: inherit;`，初始 `width="0" height="0"`，按 `Math.min(devicePixelRatio || 1, 2)` 同步尺寸。
 - **三枚重叠圆形徽章 `.badge-stack`**（`position: relative; z-index: 2; display: inline-flex; align-items: center; flex-shrink: 0;`）：
-  - 每枚 `.icon-badge` 为 `50px × 50px` 正圆，背景 `var(--badge-bg)`，内描边 + 轻投影分隔叠层；第 2、3 枚 `margin-left: -16px`，`z-index` 从左到右依次 `1, 2, 3`。
-  - 每枚内含居中的 `26px × 26px` 容器 `.icon-slot`，叠放底层静态 `<svg viewBox="0 0 24 24" width="26" height="26">` 与顶层 `<canvas class="icon-shader">`（完全重叠）：
+  - 每枚 `.icon-badge` 为 `74px × 74px` 正圆（`≤480px` 为 `52px`），背景 `var(--badge-bg)`，内描边 + 轻投影分隔叠层；第 2、3 枚 `margin-left: -24px`（`≤480px` 为 `-16px`），`z-index` 从左到右依次 `1, 2, 3`。
+  - 每枚内含居中的 `38px × 38px` 容器 `.icon-slot`（`≤480px` 为 `26px`），叠放底层静态 `<svg viewBox="0 0 24 24">` 与顶层 `<canvas class="icon-shader">`（完全重叠）：
     1. **左一星芒（Spark）**：静止色 `var(--accent)`，`stroke-width="2.2" stroke-linecap="round"`，绕中心旋转 `14°` 的 8 根中心镂空放射短线（四正方向 `2.2 → 8.45`、四斜方向半径更短）。
     2. **左二棱晶（Prism）**：静止色 `var(--fg)`，三块围绕中心白色倒三角镂空的等轴六边形实心切面（左、右、下三片，不透明度分别为 `1 / 0.82 / 0.92`）。
     3. **左三星环（Orbit）**：静止色 `var(--fg)`，三枚互成 `60°` 交织的描边椭圆（`cx="12" cy="12" rx="9.15" ry="4.3"`，`0° / 60° / 120°`，`stroke-width="1.9"`）。
   - **同源图标着色遮罩**：将每枚静态 SVG 克隆序列化为实心黑色 Data URI，赋给对应 `.icon-shader` 的 `-webkit-mask-image` 与 `mask-image`（`100% 100% no-repeat center`）。每帧绘制完 `.pill-shader` 后，按各 `.icon-slot` 相对于胶囊的精确坐标矩形，用 `drawImage` 直接裁切贴入 `.icon-shader`，实现胶囊背景与图标笔画无缝衔接的世界坐标光谱着色。
 - **右侧标签 `.pill-label`**：
-  - `position: relative; z-index: 2; margin-left: 16px; display: inline-grid; align-items: center; font: 500 20px/24px 'Inter', system-ui, sans-serif; letter-spacing: -0.02em; color: var(--fg); white-space: nowrap;`
-  - 同一网格格内叠放 `Copy prompt` 与 `Copied` + `15×15` 描边对勾 SVG（`M3.2 8.4L6.5 11.7L12.9 4.7`），复制态以 `220ms` 竖向 `5px` 位移 + `blur(4px)` 交叉切换，保持胶囊宽度稳定不抖动。
+  - `position: relative; z-index: 2; margin-left: 22px; display: inline-grid; align-items: center; font: 500 29px/34px 'Inter', system-ui, sans-serif; letter-spacing: -0.02em; color: var(--fg); white-space: nowrap;`（`≤480px` 为 `20px/24px`、`margin-left: 14px`）
+  - 同一网格格内叠放 `Copy prompt` 与 `Copied` + `22×22`（窄屏 `15×15`）描边对勾 SVG（`M3.2 8.4L6.5 11.7L12.9 4.7`），复制态以 `220ms` 竖向 `5px` 位移 + `blur(4px)` 交叉切换，保持胶囊宽度稳定不抖动。
 
 ## 双主题精确配色
 - **浅色主题**：
@@ -39,9 +39,9 @@
 
 ## 光谱着色器与交互时序
 - **着色器实现**：优先使用原生 WebGL2 片元着色器（带三角哈希 `±1/255` 抖动消色带），若环境不支持 WebGL2 自动无缝降级至 Canvas 2D 等效径向渐变。
-- **光环几何与光谱**：
-  - 基准圆心位于左一徽章中心 `(34px, 34px)`；悬停移动时朝指针轻柔微偏最多 `±6px`（弹簧 `k = 170, c = 24`）。
-  - 环半径 `R = mix(6px, 93px, progress)`，内半宽 `wIn = 43px`（柔雾冷尾）、外半宽 `wOut = 15px`（紧致暖橙外缘），叠加极微弱角度呼吸涟漪（`±1.75px`）。
+- **光环几何与光谱**（所有像素量按 `geomScale = pillCssH / 68` 随胶囊高度等比缩放）：
+  - 基准圆心位于左一徽章中心 `(34px, 34px) × geomScale`；悬停移动时朝指针轻柔微偏最多 `±6px × geomScale`（弹簧 `k = 170, c = 24`）。
+  - 环半径 `R = mix(6px, 93px, progress) × geomScale`，内半宽 `wIn = 43px × geomScale`（柔雾冷尾）、外半宽 `wOut = 15px × geomScale`（紧致暖橙外缘），叠加极微弱角度呼吸涟漪（`±1.75px × geomScale`）。
   - 光谱色带由内向外依次插值：`#7c9eff`（0.00）→ `#735cff`（0.28）→ `#a84bff`（0.54）→ `#ec4aa8`（0.74）→ `#ff6b35`（0.88）→ `#ffaa2b`（0.98），外缘光滑淡出。
 - **交互状态**：
   - 悬停 / 聚焦：`progress` 弹簧（展开 `k = 190, c = 25`、收回 `k = 210, c = 26`）在 `0 ↔ 1` 间往返，光强在 `progress ∈ [0, 0.14]` 用 `smoothstep` 平滑淡入淡出。

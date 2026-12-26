@@ -73,8 +73,8 @@ body {
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 68px;
-  padding: 9px 26px 9px 9px;
+  height: 100px;
+  padding: 13px 38px 13px 13px;
   border-radius: 999px;
   border: 0;
   overflow: hidden;
@@ -120,8 +120,8 @@ body {
 
 .icon-badge {
   position: relative;
-  width: 50px;
-  height: 50px;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
   background: var(--badge-bg);
   box-shadow: inset 0 0 0 1px var(--badge-border), var(--badge-shadow);
@@ -131,7 +131,7 @@ body {
 }
 
 .icon-badge + .icon-badge {
-  margin-left: -16px;
+  margin-left: -24px;
 }
 
 .icon-badge:nth-child(1) {
@@ -148,15 +148,15 @@ body {
 
 .icon-slot {
   position: relative;
-  width: 26px;
-  height: 26px;
+  width: 38px;
+  height: 38px;
   display: grid;
   place-items: center;
 }
 
 .icon-base {
-  width: 26px;
-  height: 26px;
+  width: 38px;
+  height: 38px;
   display: block;
   color: var(--fg);
 }
@@ -168,8 +168,8 @@ body {
 .icon-shader {
   position: absolute;
   inset: 0;
-  width: 26px;
-  height: 26px;
+  width: 38px;
+  height: 38px;
   pointer-events: none;
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
@@ -182,13 +182,13 @@ body {
 .pill-label {
   position: relative;
   z-index: 2;
-  margin-left: 16px;
+  margin-left: 22px;
   display: inline-grid;
   align-items: center;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   font-weight: 500;
-  font-size: 20px;
-  line-height: 24px;
+  font-size: 29px;
+  line-height: 34px;
   letter-spacing: -0.02em;
   color: var(--fg);
   white-space: nowrap;
@@ -230,10 +230,39 @@ body {
 }
 
 .check-glyph {
-  width: 15px;
-  height: 15px;
+  width: 22px;
+  height: 22px;
   flex-shrink: 0;
   transform: translateY(0.5px);
+}
+
+@media (max-width: 480px) {
+  .shader-pill {
+    height: 70px;
+    padding: 9px 24px 9px 9px;
+  }
+  .icon-badge {
+    width: 52px;
+    height: 52px;
+  }
+  .icon-badge + .icon-badge {
+    margin-left: -16px;
+  }
+  .icon-slot,
+  .icon-base,
+  .icon-shader {
+    width: 26px;
+    height: 26px;
+  }
+  .pill-label {
+    margin-left: 14px;
+    font-size: 20px;
+    line-height: 24px;
+  }
+  .check-glyph {
+    width: 15px;
+    height: 15px;
+  }
 }
 
 .sr-only {
@@ -529,7 +558,7 @@ body {
 
         void main() {
           vec2 p = vec2(gl_FragCoord.x / u_dpr, u_size.y - gl_FragCoord.y / u_dpr);
-          float amp = ${'1.75'};
+          float amp = 1.75 * (u_size.y / 68.0);
 
           vec4 mainRing = evalRing(p, u_center, u_radius, u_intensity, u_wIn, u_wOut, amp);
           vec4 pulseRing = evalRing(p, u_center, u_pulseR, u_pulseA, u_wIn * 1.15, u_wOut * 1.35, amp * 0.6);
@@ -640,16 +669,21 @@ body {
     syncMetrics();
     if (pillBackW <= 0 || pillBackH <= 0) return;
 
+    const geomScale = pillCssH / 68;
     const clampedP = Math.max(0, progress);
-    const radius = R_MIN + (R_MAX - R_MIN) * clampedP;
+    const rMin = R_MIN * geomScale;
+    const rMax = R_MAX * geomScale;
+    const wIn = W_IN * geomScale;
+    const wOut = W_OUT * geomScale;
+    const radius = rMin + (rMax - rMin) * clampedP;
     const intensity = smoothstep(0.0, 0.14, clampedP);
 
     const pulseEase = 1 - Math.pow(1 - pulseProgress, 3);
-    const pulseR = R_MAX + (310 - R_MAX) * pulseEase;
+    const pulseR = rMax + (310 * geomScale - rMax) * pulseEase;
     const pulseA = pulseActive ? Math.pow(1 - pulseProgress, 1.85) * 0.92 : 0;
 
-    const cx = BASE_CX + centerOffsetX;
-    const cy = BASE_CY + centerOffsetY;
+    const cx = (BASE_CX + centerOffsetX) * geomScale;
+    const cy = (BASE_CY + centerOffsetY) * geomScale;
 
     if (gl && glProg) {
       gl.viewport(0, 0, pillBackW, pillBackH);
@@ -667,18 +701,18 @@ body {
         gl.uniform1f(glUniforms.pulseR, pulseR);
         gl.uniform1f(glUniforms.pulseA, pulseA);
         gl.uniform1f(glUniforms.time, prefersReduced ? 0.85 : shaderTime);
-        gl.uniform1f(glUniforms.wIn, W_IN);
-        gl.uniform1f(glUniforms.wOut, W_OUT);
+        gl.uniform1f(glUniforms.wIn, wIn);
+        gl.uniform1f(glUniforms.wOut, wOut);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
         gl.bindVertexArray(null);
       }
     } else if (fallbackCtx) {
       fallbackCtx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
       fallbackCtx.clearRect(0, 0, pillCssW, pillCssH);
-      drawRing2D(fallbackCtx, cx, cy, radius, intensity, W_IN, W_OUT);
+      drawRing2D(fallbackCtx, cx, cy, radius, intensity, wIn, wOut);
       if (pulseA > 0.001) {
         fallbackCtx.globalCompositeOperation = 'source-over';
-        drawRing2D(fallbackCtx, cx, cy, pulseR, pulseA, W_IN * 1.15, W_OUT * 1.35);
+        drawRing2D(fallbackCtx, cx, cy, pulseR, pulseA, wIn * 1.15, wOut * 1.35);
       }
     }
 
@@ -794,8 +828,9 @@ body {
   pill.addEventListener('pointermove', (e) => {
     if (!isHovered) return;
     const rect = pill.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const geomScale = rect.height / 68 || 1;
+    const px = (e.clientX - rect.left) / geomScale;
+    const py = (e.clientY - rect.top) / geomScale;
     if (px <= 136) {
       targetOffsetX = Math.max(-6, Math.min(6, (px - 68) * 0.11));
       targetOffsetY = Math.max(-4, Math.min(4, (py - BASE_CY) * 0.12));
