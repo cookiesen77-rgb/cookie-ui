@@ -19,19 +19,19 @@
 - **浅色**：`--bg: #fcfcfc`，`--fg: #171717`，`--muted: #f2f2f2`，`--muted-fg: #6b6b6b`，`--muted-fg-60: rgba(107, 107, 107, 0.6)`，`--primary: #171717`，`--primary-fg: #fafafa`，`--focus-solid: #171717`，`--switch-thumb: #ffffff`
 - **深色**：`--bg: #151515`，`--fg: #f2f2f2`，`--muted: #222222`，`--muted-fg: #949494`，`--muted-fg-60: rgba(148, 148, 148, 0.6)`，`--primary: #f5f5f5`，`--primary-fg: #151515`，`--focus-solid: #f2f2f2`，`--switch-thumb: #151515`
 
-## 3. 10 本原创工作室典藏书目（零外链封面，原创排印 + 内联 SVG）
+## 3. 10 本原创艺术典藏书目（成系列 2:3 超现实静物画册封面）
 
-每本书含编号 `no`（`01`–`10`，封面顶眉显示 `EDITION 04`）、标题、作者、布面色、高对比文字色（深色布用 `#fafaf9`，浅色布 `#e3d7b8` / `#d9a93f` 用 `#1c1917`）、书脊宽度与 `viewBox="0 0 100 100"` 几何内联 SVG 徽记：
-1. `quiet-grids` (`01`) — `Quiet Grids` / `Maren Lind` | `#5b6248` | `#fafaf9` | `38px` | 3×3 网格与角格
-2. `light-and-stone` (`02`) — `Light & Stone` / `Tomasz Krol` | `#2f3a4a` | `#fafaf9` | `34px` | 建筑圆拱与日光束
-3. `vermilion-press` (`03`) — `Vermilion Press` / `Sora Takahashi` | `#b5452f` | `#fafaf9` | `28px` | 双同心圆与横轴
-4. `form-in-motion` (`04`，默认展开) — `Form in Motion` / `Clara Vance` | `#e3d7b8` | `#1c1917` | `52px` | 包豪斯同心半弧（`r=36` 淡全圆 + 上半弧、`r=24` 上实弧/下虚弧、中线、`cx=63 cy=37 r=8.5` 实心圆点、`cx=34 cy=63 r=4.5` 淡圆点）
-5. `cobalt-atlas` (`05`) — `Cobalt Atlas` / `Nolan Reed` | `#1f4e79` | `#fafaf9` | `48px` | 经纬椭圆与罗盘菱针
-6. `shadow-studies` (`06`) — `Shadow Studies` / `Hana Okafor` | `#3b3b3b` | `#fafaf9` | `36px` | 交错双圆与竖条光栅
-7. `brass-and-type` (`07`) — `Brass & Type` / `Julian Mercer` | `#d9a93f` | `#1c1917` | `30px` | 圆规三角与底部基线标尺
-8. `botanical-index` (`08`) — `Botanical Index` / `Linnea Berg` | `#3f6b4f` | `#fafaf9` | `42px` | 中轴与左右对称几何叶
-9. `paper-mechanics` (`09`) — `Paper Mechanics` / `Devon Marsh` | `#8a8174` | `#fafaf9` | `32px` | 菱形与对角折痕虚线
-10. `kiln-and-glaze` (`10`) — `Kiln & Glaze` / `Amina Patel` | `#7a3b2e` | `#fafaf9` | `46px` | 陶瓷器皿轮廓与双横釉环
+每本书含编号 `no`（`01`–`10`，封面顶眉显示 `EDITION 04`）、标题、作者、布面色、高对比文字色（深色布用 `#fafaf9`，浅色布 `#e3d7b8` / `#d9a93f` 用 `#1c1917`）、书脊宽度与全出血 `2:3` 纵向超现实静物摄影封面（统一 1970 年代美术馆画册静物风格：每本以与书脊呼应的哑光纯色纸为背景，中央单件反常识雕塑静物，上下留出干净空白托起标题与作者排印，无文字水印）：
+1. `quiet-grids` (`01`) — `Quiet Grids` / `Signe Halvorsen` | `#5b6248` | `#fafaf9` | `38px` | 橄榄绿底，长出微缩石灰岩阶梯的苔藓粗陶茶壶
+2. `light-and-stone` (`02`) — `Light & Stone` / `Piotr Kowalczyk` | `#2f3a4a` | `#fafaf9` | `34px` | 岩灰蓝底，裂开玄武岩巨石缝里发光的微型白瓷灯塔
+3. `vermilion-press` (`03`) — `Vermilion Press` / `Haruka Mizuno` | `#b5452f` | `#fafaf9` | `28px` | 朱红陶底，枝梢开满做旧黄铜小喇叭的白色珊瑚
+4. `form-in-motion` (`04`，默认展开) — `Form in Motion` / `Beatrice Morandi` | `#e3d7b8` | `#1c1917` | `52px` | 暖沙亚麻底，长颈轻柔打结环抱悬浮黄铜球摆的哑光白瓷天鹅胸像
+5. `cobalt-atlas` (`05`) — `Cobalt Atlas` / `Dario Castiglioni` | `#1f4e79` | `#fafaf9` | `48px` | 钴蓝底，剖开螺室里飘满微缩白积云的珍珠鹦鹉螺
+6. `shadow-studies` (`06`) — `Shadow Studies` / `Chidinma Eze` | `#3b3b3b` | `#fafaf9` | `36px` | 深炭灰底，流淌银白细羽的手工玻璃沙漏
+7. `brass-and-type` (`07`) — `Brass & Type` / `Kaspar Breitenbach` | `#d9a93f` | `#1c1917` | `30px` | 暖赭黄底，直立平衡在古铁钥匙尖上的蜂蜡哥特尖塔
+8. `botanical-index` (`08`) — `Botanical Index` / `Mireille Delacroix` | `#3f6b4f` | `#fafaf9` | `42px` | 森林绿底，叶柄两侧长出透明吹制玻璃小提琴的蕨芽
+9. `paper-mechanics` (`09`) — `Paper Mechanics` / `Yael Ben-David` | `#8a8174` | `#fafaf9` | `32px` | 暖灰褐底，栖息于黑鹅卵石上的灰纹大理石折纸鹤
+10. `kiln-and-glaze` (`10`) — `Kiln & Glaze` / `Rohan Deshmukh` | `#7a3b2e` | `#fafaf9` | `46px` | 焦赤陶底，下身融化为褶皱沙带的素烧双耳陶瓶
 
 ## 4. 精确 3D 几何与页面布局
 
@@ -46,7 +46,7 @@
   - `.bkf-tilt`（`transform-origin: 102px 50% 0`）：展开态鼠标移动由 `SPRING_MOUSE (k=200, d=15, m=0.3)` 倾转 `±6°`，离开归零停 `rAF`。
   - `.bkf-turn`（`transform-origin: ${thickness/2}px 50% -102px`）：`turn = (204 - thickness) / 2`，展开时 `translateX(turn) translateZ(turn) rotateY(-90deg)`（`500ms EASE_OUT`，展开延迟 `80ms`、合上 `0ms`）。
 - **书脊 `.bkf-spine`**：`width: thickness; height: 300px; border-radius: 2px; padding: 12px 0; backface-visibility: hidden;`；含布面圆柱光影渐变 `linear-gradient(90deg, rgba(0,0,0,0.28), rgba(255,255,255,0.14) 28%, transparent 55%, rgba(0,0,0,0.22))`、上下 `8px` 处 `1px` `opacity: 0.3` 压痕线、竖排 `writing-mode: vertical-rl` 顶部作者名（`11px Inter uppercase tracking 0.14em opacity 0.75 max-height 30%`）与主标题（`14px Newsreader`）以及随转角变化的黑色面暗角层。
-- **封面 `.bkf-cover`**：`width: 204px; height: 300px; border-radius: 2px 3px 3px 2px; padding: 20px; transform-origin: 0 50%; transform: translateX(${thickness}px) rotateY(90deg); backface-visibility: hidden;`；内含左侧书槽折痕渐变、顶部眉标 `EDITION 04`（`9.5px uppercase tracking 0.16em opacity 0.55`）+ `20px Newsreader` 标题 + 居中 `112×112` 原创 SVG 徽记（`opacity: 0.82`）+ 底部 `11px Inter uppercase tracking 0.14em opacity 0.75` 作者名。
+- **封面 `.bkf-cover`**：`width: 204px; height: 300px; border-radius: 2px 3px 3px 2px; padding: 20px; transform-origin: 0 50%; transform: translateX(${thickness}px) rotateY(90deg); backface-visibility: hidden;`；全出血底图 `<img class="bkf-cover-art">`（`object-fit: cover; object-position: center 54%`），上层叠左侧书槽折痕渐变、顶部眉标 `EDITION 04`（`9.5px uppercase tracking 0.16em opacity 0.62`）+ `20px Newsreader` 标题 + 底部 `11px Inter font-weight 500 uppercase tracking 0.14em opacity 0.82` 作者名。
 - **底部提示与 `Sound` 开关**：
   - 提示文案：`"Click a book to pull it out. Arrow keys browse the shelf."`（`12px color: var(--muted-fg)`）。
   - `Switch` 开关（`role="switch"`, 默认 `aria-checked="true"`，轨道 `48×28px`，`20×20px` 圆形滑块由 `THUMB_SPRING (k=800, d=80, m=4)` 驱动，标签 `"Sound"` `14px`，整体 `scale(0.85)`）。
